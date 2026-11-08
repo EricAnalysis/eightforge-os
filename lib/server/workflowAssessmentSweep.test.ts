@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const execute = vi.hoisted(() => vi.fn());
 
-vi.mock('@/lib/server/workflowAssessmentClaim', () => ({
+vi.mock('@/lib/server/workflowAssessmentClaim', async (importOriginal) => ({
+  summarizeRecoveredWorkflowAssessmentAttempts:
+    (await importOriginal<typeof import('@/lib/server/workflowAssessmentClaim')>()).summarizeRecoveredWorkflowAssessmentAttempts,
   sweepWorkflowAssessments: execute,
 }));
 
@@ -39,7 +41,7 @@ describe('workflow assessment sweep', () => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = SECRET;
     execute.mockResolvedValue({
-      attempted: 1, recorded: 1, outcomes: [], stoppedBecause: 'nothing_claimable',
+      attempted: 1, recorded: 1, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause: 'nothing_claimable',
     });
   });
 
@@ -83,7 +85,7 @@ describe('workflow assessment sweep', () => {
 
   it('reports nothing claimable without claiming to have assessed', async () => {
     execute.mockResolvedValue({
-      attempted: 0, recorded: 0, outcomes: [], stoppedBecause: 'nothing_claimable',
+      attempted: 0, recorded: 0, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause: 'nothing_claimable',
     });
     await expect((await GET(request())).json()).resolves.toMatchObject({
       attempted: 0, assessed: 0, reason: 'nothing_claimable',
@@ -92,7 +94,7 @@ describe('workflow assessment sweep', () => {
 
   it('reports a disabled deployment without error', async () => {
     execute.mockResolvedValue({
-      attempted: 0, recorded: 0, outcomes: [], stoppedBecause: 'disabled',
+      attempted: 0, recorded: 0, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause: 'disabled',
     });
     await expect((await GET(request())).json()).resolves.toMatchObject({
       attempted: 0, assessed: 0, reason: 'disabled',
@@ -102,7 +104,7 @@ describe('workflow assessment sweep', () => {
   it('distinguishes attempts made from assessments recorded', async () => {
     // Three attempts, one of which produced an assessment.
     execute.mockResolvedValue({
-      attempted: 3, recorded: 1, outcomes: [], stoppedBecause: 'batch_full',
+      attempted: 3, recorded: 1, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause: 'batch_full',
     });
     await expect((await GET(request())).json()).resolves.toMatchObject({
       attempted: 3, assessed: 1, reason: 'batch_full',
@@ -116,7 +118,7 @@ describe('workflow assessment sweep', () => {
 
   it('surfaces a claim failure as unavailable rather than success', async () => {
     execute.mockResolvedValue({
-      attempted: 0, recorded: 0, outcomes: [], stoppedBecause: 'claim_failed',
+      attempted: 0, recorded: 0, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause: 'claim_failed',
     });
     const response = await GET(request());
     expect(response.status).toBe(503);
@@ -125,12 +127,34 @@ describe('workflow assessment sweep', () => {
 
   it('surfaces finalization failure with accurate attempted and recorded counts', async () => {
     execute.mockResolvedValue({
-      attempted: 2, recorded: 1, outcomes: [], stoppedBecause: 'attempt_finalization_failed',
+      attempted: 2, recorded: 1, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause: 'attempt_finalization_failed',
     });
     const response = await GET(request());
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({
       ok: false, error: 'attempt_finalization_failed', attempted: 2, assessed: 1,
+      recovered: [], recoveryFailed: false,
     });
+  });
+
+  it('reports recovered abandoned claims with identifiers and reason codes only', async () => {
+    execute.mockResolvedValue({
+      attempted: 0, recorded: 0, outcomes: [], recoveryFailed: false, stoppedBecause: 'nothing_claimable',
+      recovered: [{ attemptId: 'att-9', submissionId: SUBMISSION, outcome: 'recovered',
+        failureClass: 'claim_abandoned_pre_dispatch', unknownCalls: 0 }],
+    });
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ ok: true, recovered: [{ attemptId: 'att-9', outcome: 'recovered',
+      failureClass: 'claim_abandoned_pre_dispatch', unknownCalls: 0 }], recoveryFailed: false });
+    expect(JSON.stringify(body)).not.toContain(SUBMISSION);
+  });
+
+  it.each(['generation_mode_unsupported', 'attempt_left_for_recovery'])('surfaces %s as unavailable', async (stoppedBecause) => {
+    execute.mockResolvedValue({ attempted: 0, recorded: 0, outcomes: [], recovered: [], recoveryFailed: false, stoppedBecause });
+    const response = await GET(request());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ ok: false, error: stoppedBecause });
   });
 });

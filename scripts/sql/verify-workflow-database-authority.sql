@@ -45,6 +45,15 @@ BEGIN
     OR claimed.attempt_number <> 1 OR claimed.attempt_id IS NULL THEN
     RAISE EXCEPTION 'first claim returned incorrect values';
   END IF;
+  -- Success requires the attempt's own assessment (20261108120000): the
+  -- claim-fenced insert links it to the live claim.
+  INSERT INTO public.workflow_assessments (
+    id, source_submission_id, assessment_version, assessment,
+    assessment_digest_sha256, model, prompt_template_id, prompt_template_version
+  ) VALUES (
+    '93000000-0000-4000-8000-000000000110', '93000000-0000-4000-8000-000000000010', 1, '{}'::jsonb,
+    repeat('a',64), 'none', 'proof', '1'
+  );
   PERFORM public.finalize_workflow_assessment_attempt(claimed.attempt_id, 'succeeded', NULL);
   IF NOT EXISTS (
     SELECT 1 FROM public.workflow_assessment_attempts

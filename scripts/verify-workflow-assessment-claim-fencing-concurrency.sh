@@ -84,21 +84,19 @@ SELECT ('9a120000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'c
 FROM generate_series(1, 22) AS n;
 SQL
 
-# ---- 1. Concurrent claims of one submission: fenced/fenced and legacy/fenced ----
+# ---- 1. Concurrent claims of one submission ------------------------------
 bg c1a "${svc} BEGIN; SELECT count(*) FROM public.claim_fenced_workflow_assessment_attempt(2, '$(sub 1)', NULL, ${ELIG1}, 10);
 $(hold c1a) COMMIT;"
 ready c1a
 [[ "$(q -c "${svc} SELECT count(*) FROM public.claim_fenced_workflow_assessment_attempt(2, '$(sub 1)', NULL, ${ELIG1}, 10);")" == 0 ]] \
   || fail "a second fenced claim of a held submission"
-[[ "$(q -c "${svc} SELECT count(*) FROM public.claim_workflow_assessment_attempt(2, '$(sub 1)', NULL, ${ELIG1}, 10);")" == 0 ]] \
-  || fail "a legacy claim of a submission held by a fenced claim"
 release c1a; [[ "$(finish c1a)" == 0 ]] || fail "holding claim session failed: $(cat "${tmp}/c1a.err")"
 check "SELECT count(*) = 1 FROM public.workflow_assessment_attempts WHERE source_submission_id = '$(sub 1)'" "exactly one attempt after the claim race"
 # Unheld races in both directions settle on exactly one attempt each.
-bg c1b "${svc} SELECT count(*) FROM public.claim_workflow_assessment_attempt(2, '$(sub 2)', NULL, ${ELIG1}, 10);"
+bg c1b "${svc} SELECT count(*) FROM public.claim_fenced_workflow_assessment_attempt(2, '$(sub 2)', NULL, ${ELIG1}, 10);"
 bg c1c "${svc} SELECT count(*) FROM public.claim_fenced_workflow_assessment_attempt(2, '$(sub 2)', NULL, ${ELIG1}, 10);"
 finish c1b >/dev/null; finish c1c >/dev/null
-check "SELECT count(*) = 1 FROM public.workflow_assessment_attempts WHERE source_submission_id = '$(sub 2)'" "legacy/fenced race produced exactly one attempt"
+check "SELECT count(*) = 1 FROM public.workflow_assessment_attempts WHERE source_submission_id = '$(sub 2)'" "an unheld claim race produced exactly one attempt"
 check "SELECT count(*) = 2 FROM public.forgewing_provider_call_reservations WHERE organization_id = '${ORG1}'" "one reservation per attempt after the races"
 
 # ---- 2. Budget exhaustion under concurrency (per-organization advisory lock) ----
@@ -204,7 +202,7 @@ check "SELECT status = 'succeeded' AND recovered_at IS NULL FROM public.workflow
 
 # ---- 9. A recovered submission versus the automatic sweep claim ----------
 bg c9a "${svc} SELECT count(*) FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, NULL, ${ELIG1}, 100);"
-bg c9b "${svc} SELECT count(*) FROM public.claim_workflow_assessment_attempt(2, NULL, NULL, ${ELIG1}, 100);"
+bg c9b "${svc} SELECT count(*) FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, NULL, ${ELIG1}, 100);"
 finish c9a >/dev/null; finish c9b >/dev/null
 check "SELECT NOT EXISTS (SELECT 1 FROM public.workflow_assessment_attempts WHERE source_submission_id IN ('$(sub 4)', '$(sub 5)', '$(sub 6)')
   AND recovered_at IS NULL)" "a sweep claimed a recovered submission"

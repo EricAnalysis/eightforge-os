@@ -22,13 +22,15 @@ INSERT INTO public.workflow_intake_submissions (
 DO $$ BEGIN
   IF has_function_privilege('anon', 'public.list_workflow_assessment_candidate_organizations()', 'EXECUTE')
     OR has_function_privilege('authenticated', 'public.list_workflow_assessment_candidate_organizations()', 'EXECUTE')
-    OR has_function_privilege('anon', 'public.claim_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)', 'EXECUTE')
-    OR has_function_privilege('authenticated', 'public.claim_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)', 'EXECUTE')
-    OR NOT has_function_privilege('service_role', 'public.claim_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.claim_fenced_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.claim_fenced_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)', 'EXECUTE')
+    OR NOT has_function_privilege('service_role', 'public.claim_fenced_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)', 'EXECUTE')
   THEN RAISE EXCEPTION 'S3 function grants are wrong'; END IF;
-  -- No overload without the narrowing survives.
-  IF to_regprocedure('public.claim_workflow_assessment_attempt(integer, uuid, uuid[])') IS NOT NULL THEN
-    RAISE EXCEPTION 'the unnarrowed three-argument claim still exists';
+  -- No overload without the narrowing survives, nor the unfenced claim or finalize.
+  IF to_regprocedure('public.claim_workflow_assessment_attempt(integer, uuid, uuid[])') IS NOT NULL
+    OR to_regprocedure('public.claim_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)') IS NOT NULL
+    OR to_regprocedure('public.finalize_workflow_assessment_attempt(uuid, text, text)') IS NOT NULL THEN
+    RAISE EXCEPTION 'an unnarrowed or unfenced claim entry point still exists';
   END IF;
 END $$;
 
@@ -50,15 +52,15 @@ BEGIN
   END IF;
 
   -- No eligible organization: nothing is claimed.
-  IF EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(2, NULL, NULL, NULL, 10))
-    OR EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(2, NULL, NULL, ARRAY[]::uuid[], 10)) THEN
+  IF EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, NULL, NULL, 10))
+    OR EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, NULL, ARRAY[]::uuid[], 10)) THEN
     RAISE EXCEPTION 'a claim without eligible organizations succeeded';
   END IF;
 
   -- An ineligible organization's submission and an organization-less one are never claimed.
-  IF EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(2,
+  IF EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2,
         '95300000-0000-4000-8000-000000000002', NULL, ARRAY['95300000-0000-4000-8000-0000000000a1'::uuid], 10))
-    OR EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(2,
+    OR EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2,
         '95300000-0000-4000-8000-000000000003', NULL, ARRAY['95300000-0000-4000-8000-0000000000a1'::uuid], 10)) THEN
     RAISE EXCEPTION 'an ineligible or organization-less submission was claimed';
   END IF;
@@ -68,7 +70,7 @@ BEGIN
   END IF;
 
   -- An eligible claim returns its organization and the reservation it spent.
-  SELECT * INTO claimed FROM public.claim_workflow_assessment_attempt(2,
+  SELECT * INTO claimed FROM public.claim_fenced_workflow_assessment_attempt(2,
     '95300000-0000-4000-8000-000000000001', NULL, ARRAY['95300000-0000-4000-8000-0000000000a1'::uuid], 10);
   IF claimed.attempt_id IS NULL OR claimed.attempt_number <> 1
     OR claimed.organization_id <> '95300000-0000-4000-8000-0000000000a1'::uuid
@@ -84,16 +86,16 @@ BEGIN
           'workflow_assessment:95300000-0000-4000-8000-000000000001:1', 'UTF8')), 'hex')) THEN
     RAISE EXCEPTION 'the claim did not spend the organization''s workflow_assessment budget';
   END IF;
-  PERFORM public.finalize_workflow_assessment_attempt(claimed.attempt_id, 'failed', 'proof');
+  PERFORM public.fail_workflow_assessment_attempt(claimed.attempt_id, claimed.claim_token, 'proof');
 
   -- Budget exhaustion excludes the organization without creating an attempt.
-  SELECT * INTO claimed FROM public.claim_workflow_assessment_attempt(2,
+  SELECT * INTO claimed FROM public.claim_fenced_workflow_assessment_attempt(2,
     NULL, NULL, ARRAY['95300000-0000-4000-8000-0000000000a3'::uuid], 1);
   IF claimed.source_submission_id IS DISTINCT FROM '95300000-0000-4000-8000-000000000004'::uuid THEN
     RAISE EXCEPTION 'capped organization first claim wrong: %', claimed;
   END IF;
-  PERFORM public.finalize_workflow_assessment_attempt(claimed.attempt_id, 'failed', 'proof');
-  IF EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(2,
+  PERFORM public.fail_workflow_assessment_attempt(claimed.attempt_id, claimed.claim_token, 'proof');
+  IF EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2,
       NULL, NULL, ARRAY['95300000-0000-4000-8000-0000000000a3'::uuid], 1)) THEN
     RAISE EXCEPTION 'a claim beyond the organization''s daily cap succeeded';
   END IF;
@@ -108,7 +110,7 @@ BEGIN
 
   -- An invalid cap fails loudly, never silently widening.
   BEGIN
-    PERFORM * FROM public.claim_workflow_assessment_attempt(2,
+    PERFORM * FROM public.claim_fenced_workflow_assessment_attempt(2,
       '95300000-0000-4000-8000-000000000005', NULL, ARRAY['95300000-0000-4000-8000-0000000000a3'::uuid], 5000);
     RAISE EXCEPTION 'an out-of-range daily cap was accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
@@ -121,7 +123,7 @@ RESET request.jwt.claim.role;
 SET ROLE service_role;
 DO $$ BEGIN
   BEGIN
-    PERFORM * FROM public.claim_workflow_assessment_attempt(2,
+    PERFORM * FROM public.claim_fenced_workflow_assessment_attempt(2,
       '95300000-0000-4000-8000-000000000005', NULL, ARRAY['95300000-0000-4000-8000-0000000000a3'::uuid], 10);
     RAISE EXCEPTION 'a claim without the service-role claim reserved budget';
   EXCEPTION WHEN insufficient_privilege THEN NULL;

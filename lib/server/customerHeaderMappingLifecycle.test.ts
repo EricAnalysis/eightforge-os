@@ -78,8 +78,10 @@ describe('customer header mapping lifecycle authenticated adapter', () => {
     expect((await transitionCustomerHeaderMapping(actor, id(20), 'activate', body, s.admin)).status).toBe('activated');
     expect((await transitionCustomerHeaderMapping(actor, id(20), 'withdraw', body, s.admin)).status).toBe('withdrawn');
     expect(s.rpc.mock.calls.map(call => call[1].p_action)).toEqual(['activate', 'withdraw']);
-    s.setRpcError('40001');
-    expect(await transitionCustomerHeaderMapping(actor, id(20), 'activate', body, s.admin)).toMatchObject({ httpStatus: 409 });
+    for (const code of ['55000', '40001']) {
+      s.setRpcError(code);
+      expect(await transitionCustomerHeaderMapping(actor, id(20), 'activate', body, s.admin)).toMatchObject({ httpStatus: 409 });
+    }
   });
   it('loads and freezes one explicit active snapshot with tenant/document scope filters', async () => {
     const s = setup(); const result = await loadActiveCustomerHeaderMappings({ organizationId: actor.organizationId, documentType: 'contract' }, s.admin);

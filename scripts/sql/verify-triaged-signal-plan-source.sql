@@ -269,7 +269,7 @@ BEGIN
     PERFORM * FROM public.read_workflow_repository_plan_generation_signal_source(
       (SELECT value::uuid FROM b83d_state WHERE name = 'job'), gen_random_uuid());
     RAISE EXCEPTION 'signal source read without the claim token';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 END
 $b83d_signal_source$;

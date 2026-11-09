@@ -109,7 +109,8 @@ export async function recordRegionBoundAssertion(
   }
   if (error) {
     if (isRegionAssertionSchemaUnavailable(error) || error.code === '42883') return { status: 'unavailable' };
-    if (error.code === '40001') return { status: 'stale_chain_head' };
+    // 55000 since 20261109120000 (PostgREST retries 40001 indefinitely); 40001 kept for older schemas.
+    if (error.code === '55000' || error.code === '40001') return { status: 'stale_chain_head' };
     if (input.forgewingProposalId && error.code === '23514') {
       return { status: 'proposal_not_bound', reason: error.message ?? 'proposal does not bind' };
     }

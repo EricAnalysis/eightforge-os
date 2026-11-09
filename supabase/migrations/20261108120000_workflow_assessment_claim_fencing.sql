@@ -262,17 +262,17 @@ BEGIN
   IF NOT FOUND THEN
     IF p_application THEN
       RAISE EXCEPTION 'workflow assessment insert requires a live claim'
-        USING ERRCODE = 'serialization_failure';
+        USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     RETURN NULL;
   END IF;
   IF v_attempt.claim_protocol = 'fenced' THEN
     RAISE EXCEPTION 'workflow_assessment_fenced_attempt_requires_token'
-      USING ERRCODE = 'serialization_failure';
+      USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF v_attempt.lease_expires_at IS NOT NULL AND clock_timestamp() >= v_attempt.lease_expires_at THEN
     RAISE EXCEPTION 'workflow_assessment_claim_expired'
-      USING ERRCODE = 'serialization_failure';
+      USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   RETURN v_attempt.id;
 END;
@@ -584,17 +584,17 @@ BEGIN
   SELECT * INTO v_attempt FROM public.workflow_assessment_attempts AS attempt
   WHERE attempt.id = p_attempt_id FOR UPDATE;
   IF NOT FOUND OR v_attempt.claim_protocol IS DISTINCT FROM 'fenced' THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_not_found' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_not_found' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF p_claim_token IS NULL
      OR public.workflow_assessment_token_digest(p_claim_token) IS DISTINCT FROM v_attempt.claim_token_sha256 THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_token_mismatch' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_token_mismatch' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF v_attempt.status <> 'claimed' THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_terminal' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_terminal' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF clock_timestamp() >= v_attempt.lease_expires_at THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_expired' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_expired' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   RETURN v_attempt;
 END;
@@ -687,23 +687,23 @@ BEGIN
 
   v_deadline := clock_timestamp() + make_interval(secs => p_timeout_ms / 1000.0);
   IF v_deadline + public.workflow_assessment_dispatch_margin() > v_attempt.lease_expires_at THEN
-    RAISE EXCEPTION 'workflow_assessment_insufficient_lease' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_insufficient_lease' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
   -- Stage A first; stage B only after a stage A that succeeded; no slot twice.
   IF p_stage = 'A' AND EXISTS (
     SELECT 1 FROM public.workflow_assessment_provider_calls AS existing WHERE existing.attempt_id = p_attempt_id) THEN
-    RAISE EXCEPTION 'workflow_assessment_call_sequence_invalid' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_call_sequence_invalid' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF p_stage = 'B' AND NOT EXISTS (
     SELECT 1 FROM public.workflow_assessment_provider_calls AS stage_a
     WHERE stage_a.attempt_id = p_attempt_id AND stage_a.stage = 'A' AND stage_a.status = 'succeeded') THEN
-    RAISE EXCEPTION 'workflow_assessment_call_sequence_invalid' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_call_sequence_invalid' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF EXISTS (
     SELECT 1 FROM public.workflow_assessment_provider_calls AS existing
     WHERE existing.attempt_id = p_attempt_id AND existing.stage = p_stage AND existing.stage_batch = p_stage_batch) THEN
-    RAISE EXCEPTION 'workflow_assessment_call_already_begun' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_call_already_begun' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
   INSERT INTO public.workflow_assessment_provider_calls AS inserted (
@@ -758,7 +758,7 @@ BEGIN
   SELECT * INTO v_call FROM public.workflow_assessment_provider_calls AS call
   WHERE call.id = p_call_id AND call.attempt_id = v_attempt.id FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'workflow_assessment_call_not_found' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_call_not_found' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
   IF v_call.status <> 'intent' THEN
@@ -768,7 +768,7 @@ BEGIN
        AND v_observation.provider_request_id IS NOT DISTINCT FROM NULLIF(left(btrim(p_provider_request_id), 200), '') THEN
       RETURN 'already_recorded';
     END IF;
-    RAISE EXCEPTION 'workflow_assessment_call_result_conflict' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_call_result_conflict' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
   v_observation_id := public.record_workflow_assessment_call_observation(v_call, p_outcome, p_returned_model,
@@ -861,7 +861,7 @@ BEGIN
              WHERE call.attempt_id = v_attempt.id AND call.stage = 'A' AND call.status = 'succeeded')
      OR NOT EXISTS (SELECT 1 FROM public.workflow_assessment_provider_calls AS call
              WHERE call.attempt_id = v_attempt.id AND call.stage = 'B' AND call.status = 'succeeded') THEN
-    RAISE EXCEPTION 'workflow_assessment_calls_not_settled' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_calls_not_settled' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
   v_problem := public.workflow_assessment_payload_problem(p_assessment, v_attempt.source_submission_id);
@@ -929,25 +929,25 @@ BEGIN
   SELECT * INTO v_attempt FROM public.workflow_assessment_attempts AS attempt
   WHERE attempt.id = p_attempt_id FOR UPDATE;
   IF NOT FOUND OR v_attempt.claim_protocol IS DISTINCT FROM 'fenced' THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_not_found' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_not_found' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF p_claim_token IS NULL
      OR public.workflow_assessment_token_digest(p_claim_token) IS DISTINCT FROM v_attempt.claim_token_sha256 THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_token_mismatch' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_token_mismatch' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   -- Idempotent: an already failed attempt (ordinary or recovered) is reported, not rewritten.
   IF v_attempt.status = 'failed' THEN RETURN 'already_failed'; END IF;
   IF v_attempt.status = 'succeeded' THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_terminal' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_terminal' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF clock_timestamp() >= v_attempt.lease_expires_at THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_expired' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_expired' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   -- Every dispatched call must be accounted for first; otherwise recovery
   -- declares it unknown after the lease.
   IF EXISTS (SELECT 1 FROM public.workflow_assessment_provider_calls AS call
              WHERE call.attempt_id = v_attempt.id AND call.status = 'intent') THEN
-    RAISE EXCEPTION 'workflow_assessment_call_unresolved' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_call_unresolved' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   UPDATE public.workflow_assessment_attempts AS attempt
   SET status = 'failed', completed_at = clock_timestamp(), failure_class = p_failure_class
@@ -1173,11 +1173,11 @@ BEGIN
       USING ERRCODE = 'no_data_found';
   END IF;
   IF v_attempt.claim_protocol = 'fenced' THEN
-    RAISE EXCEPTION 'workflow_assessment_fenced_attempt_requires_token' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_fenced_attempt_requires_token' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF v_attempt.status = 'claimed' AND v_attempt.lease_expires_at IS NOT NULL
      AND clock_timestamp() >= v_attempt.lease_expires_at THEN
-    RAISE EXCEPTION 'workflow_assessment_claim_expired' USING ERRCODE = 'serialization_failure';
+    RAISE EXCEPTION 'workflow_assessment_claim_expired' USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   IF v_attempt.status = 'claimed' AND p_status = 'succeeded' AND NOT EXISTS (
     SELECT 1 FROM public.workflow_assessments AS assessment WHERE assessment.source_attempt_id = v_attempt.id) THEN

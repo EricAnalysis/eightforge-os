@@ -125,21 +125,21 @@ BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, gen_random_uuid(), 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 400000);
     RAISE EXCEPTION 'a wrong token began a provider call';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_claim_token_mismatch' THEN RAISE; END IF;
   END;
   BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, NULL, 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 400000);
     RAISE EXCEPTION 'a missing token began a provider call';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   -- Stage B cannot precede stage A.
   BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'B', 0,
       'claude-sonnet-4-6', repeat('b', 64), 200000);
     RAISE EXCEPTION 'stage B began before stage A';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_call_sequence_invalid' THEN RAISE; END IF;
   END;
   IF EXISTS (SELECT 1 FROM public.workflow_assessment_provider_calls WHERE attempt_id = s.attempt_id) THEN
@@ -156,14 +156,14 @@ BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 400000);
     RAISE EXCEPTION 'stage A began twice';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   -- Stage B still waits for stage A to succeed.
   BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'B', 0,
       'claude-sonnet-4-6', repeat('b', 64), 200000);
     RAISE EXCEPTION 'stage B began while stage A was unresolved';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   -- Success cannot be recorded while a call is unresolved.
   BEGIN
@@ -171,13 +171,13 @@ BEGIN
       pg_temp.wa_payload(s.attempt_id), repeat('c', 64), 'claude-sonnet-4-6',
       'forgewing-workflow-assessment-decomposed', 'v2');
     RAISE EXCEPTION 'success with an unresolved call';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   -- Ordinary failure is refused while a dispatched call is unaccounted.
   BEGIN
     PERFORM public.fail_workflow_assessment_attempt(s.attempt_id, s.token, 'provider_failed');
     RAISE EXCEPTION 'failure with an unresolved call';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_call_unresolved' THEN RAISE; END IF;
   END;
 
@@ -192,7 +192,7 @@ BEGIN
     PERFORM public.record_workflow_assessment_provider_call_result(s.attempt_id, s.token, b.call_id,
       'provider_failed', NULL, 'req_other', NULL, NULL, NULL, 5);
     RAISE EXCEPTION 'a conflicting result rewrote a resolved call';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_call_result_conflict' THEN RAISE; END IF;
   END;
   -- The owner can never declare an outcome unknown; only recovery can.
@@ -277,7 +277,7 @@ BEGIN
       pg_temp.wa_payload('9a110000-0000-4000-8000-000000000001'), repeat('c', 64), 'claude-sonnet-4-6',
       'forgewing-workflow-assessment-decomposed', 'v2');
     RAISE EXCEPTION 'success with a wrong token';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   IF EXISTS (SELECT 1 FROM public.workflow_assessments WHERE source_submission_id = '9a110000-0000-4000-8000-000000000001') THEN
     RAISE EXCEPTION 'a refused success left an assessment';
@@ -300,19 +300,19 @@ BEGIN
       pg_temp.wa_payload('9a110000-0000-4000-8000-000000000001'), repeat('c', 64), 'claude-sonnet-4-6',
       'forgewing-workflow-assessment-decomposed', 'v2');
     RAISE EXCEPTION 'a duplicate success was accepted';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_claim_terminal' THEN RAISE; END IF;
   END;
   BEGIN
     PERFORM public.fail_workflow_assessment_attempt(s.attempt_id, s.token, 'provider_failed');
     RAISE EXCEPTION 'a succeeded attempt was failed';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   BEGIN
     PERFORM public.record_workflow_assessment_provider_call_result(s.attempt_id, s.token, s.call_b,
       'succeeded', 'claude-sonnet-4-6', 'req_fixture_b', 'end_turn', 20000, 4000, 130000);
     RAISE EXCEPTION 'a terminal claim recorded a call result';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 END $$;
 
@@ -333,7 +333,7 @@ DO $$ BEGIN
     VALUES (gen_random_uuid(), '9a110000-0000-4000-8000-000000000002', 1, 'workflow_assessment_v1',
       pg_temp.wa_payload('9a110000-0000-4000-8000-000000000002'), repeat('d', 64), 'm', 'p', 'v');
     RAISE EXCEPTION 'a direct insert without a live claim was accepted';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   BEGIN
     INSERT INTO public.workflow_assessment_provider_calls (attempt_id, organization_id, source_submission_id,
@@ -373,7 +373,7 @@ BEGIN
   BEGIN
     PERFORM public.fail_workflow_assessment_attempt(c.attempt_id, gen_random_uuid(), 'provider_failed');
     RAISE EXCEPTION 'a wrong token reached a terminal attempt';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   IF (SELECT recovered_at FROM public.workflow_assessment_attempts WHERE id = c.attempt_id) IS NOT NULL THEN
     RAISE EXCEPTION 'an ordinary failure was marked recovered';
@@ -410,7 +410,7 @@ BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 400000);
     RAISE EXCEPTION 'a call longer than the remaining lease began';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_insufficient_lease' THEN RAISE; END IF;
   END;
   -- 100 s left: 71 s + 30 s margin does not fit, 69 s does.
@@ -418,7 +418,7 @@ BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 71000);
     RAISE EXCEPTION 'the dispatch margin was not enforced';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   SELECT * INTO b FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'A', 0,
     'claude-sonnet-4-6', repeat('a', 64), 60000);
@@ -457,13 +457,13 @@ BEGIN
     PERFORM public.record_workflow_assessment_provider_call_result(s.attempt_id, s.token, s.call_a,
       'succeeded', 'claude-sonnet-4-6', 'req_late', 'end_turn', 1, 1, 1);
     RAISE EXCEPTION 'an expired claim recorded a result';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_claim_expired' THEN RAISE; END IF;
   END;
   BEGIN
     PERFORM public.fail_workflow_assessment_attempt(s.attempt_id, s.token, 'provider_failed');
     RAISE EXCEPTION 'an expired claim finalized';
-  EXCEPTION WHEN serialization_failure THEN
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'workflow_assessment_claim_expired' THEN RAISE; END IF;
   END;
   BEGIN
@@ -471,14 +471,14 @@ BEGIN
       pg_temp.wa_payload('9a110000-0000-4000-8000-000000000003'), repeat('c', 64), 'claude-sonnet-4-6',
       'forgewing-workflow-assessment-decomposed', 'v2');
     RAISE EXCEPTION 'an expired claim persisted an assessment';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   SELECT * INTO s FROM wa_claims WHERE label = 'pre_dispatch';
   BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(s.attempt_id, s.token, 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 1000);
     RAISE EXCEPTION 'an expired claim began a provider call';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   IF EXISTS (SELECT 1 FROM public.recover_abandoned_workflow_assessment_attempts(10, 'proof')
              WHERE source_submission_id::text LIKE '9a110000-%') THEN
@@ -552,7 +552,7 @@ BEGIN
     PERFORM public.record_workflow_assessment_provider_call_result(s.attempt_id, s.token, s.call_a,
       'succeeded', 'claude-sonnet-4-6', 'req_late', 'end_turn', 1, 1, 1);
     RAISE EXCEPTION 'a late response was recorded after recovery';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   IF public.fail_workflow_assessment_attempt(s.attempt_id, s.token, 'provider_failed') <> 'already_failed'
      OR (SELECT failure_class FROM public.workflow_assessment_attempts WHERE id = s.attempt_id)
@@ -604,7 +604,7 @@ BEGIN
     PERFORM * FROM public.begin_workflow_assessment_provider_call(c.attempt_id, gen_random_uuid(), 'A', 0,
       'claude-sonnet-4-6', repeat('a', 64), 1000);
     RAISE EXCEPTION 'a legacy claim began a fenced call';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   -- Legacy success still requires its assessment.
   BEGIN
@@ -630,7 +630,7 @@ BEGIN
   BEGIN
     PERFORM public.finalize_workflow_assessment_attempt((SELECT attempt_id FROM wa_claims WHERE label = 'pre_dispatch'), 'failed', 'x');
     RAISE EXCEPTION 'legacy finalize reached a fenced attempt';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 
   SELECT * INTO c FROM public.claim_workflow_assessment_attempt(2,
@@ -655,12 +655,12 @@ BEGIN
     VALUES (gen_random_uuid(), '9a110000-0000-4000-8000-000000000007', 1, 'workflow_assessment_v1',
       pg_temp.wa_payload('9a110000-0000-4000-8000-000000000007'), repeat('d', 64), 'm', 'p', 'v');
     RAISE EXCEPTION 'an expired legacy claim persisted';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   BEGIN
     PERFORM public.finalize_workflow_assessment_attempt(s.attempt_id, 'failed', 'late');
     RAISE EXCEPTION 'an expired legacy claim finalized';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 END $$;
 RESET ROLE;

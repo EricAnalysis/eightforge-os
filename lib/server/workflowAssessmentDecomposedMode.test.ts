@@ -320,6 +320,9 @@ describe('decomposed mode through the fenced server seam', () => {
     expect(leaseSeconds).toBe(660);
     expect(marginSeconds).toBe(30);
     expect(attemptMs + 2 * marginSeconds * 1000).toBeLessThanOrEqual(leaseSeconds * 1000);
+    // Fenced refusals must be final: PostgREST retries serialization_failure (40001) indefinitely, which
+    // turned an expired claim into an endless retry loop in the disposable PostgREST qualification.
+    expect(migration).not.toContain('serialization_failure');
     // The calls ceiling matches the ledger's three slots (A0, B0, B1).
     expect(migration).toContain("(stage = 'A' AND stage_batch = 0) OR (stage = 'B' AND stage_batch BETWEEN 0 AND 1)");
     for (const route of ['app/api/internal/workflow-assessment/route.ts', 'app/api/internal/workflow-assessment-sweep/route.ts']) {

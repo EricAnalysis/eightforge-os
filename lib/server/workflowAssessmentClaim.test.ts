@@ -194,7 +194,7 @@ describe('workflow assessment claim', () => {
     ['an unaccounted dispatched call', 'workflow_assessment_call_unresolved', 'assessment_not_produced'],
     ['an expired claim', 'workflow_assessment_claim_expired', 'claim_lost'],
   ])('leaves %s for recovery, never retrying', async (_label, code, outcomeStatus) => {
-    const { state } = claimingDatabase({ failError: { code: '40001', message: code } });
+    const { state } = claimingDatabase({ failError: { code: '55000', message: code } });
     runAssessment.mockResolvedValue(outcomeStatus === 'claim_lost'
       ? { status: 'claim_lost', reason: 'workflow_assessment_claim_expired' }
       : { status: 'assessment_not_produced', reason: 'provider_failed' });

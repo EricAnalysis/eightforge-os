@@ -105,9 +105,16 @@ INSERT INTO public.workflow_assessments (
   '93000000-0000-4000-8000-000000000011', 1, '{}'::jsonb,
   repeat('a',64), 'none', 'proof', '1'
 );
-INSERT INTO public.workflow_assessment_attempts
-  (id, source_submission_id, attempt_number, status)
-VALUES ('93000000-0000-4000-8000-000000000112','93000000-0000-4000-8000-000000000012',1,'claimed');
+-- An active claim on submission 12. After enforcement (20261108130000) every
+-- live claim is a fenced one, so it is taken through the fenced claim.
+SET ROLE service_role;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2,
+      '93000000-0000-4000-8000-000000000012', NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100)) THEN
+    RAISE EXCEPTION 'active-claim fixture was not claimed';
+  END IF;
+END $$;
+RESET ROLE;
 INSERT INTO public.workflow_assessment_attempts
   (id, source_submission_id, attempt_number, status, completed_at, failure_class)
 VALUES

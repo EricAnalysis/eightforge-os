@@ -597,30 +597,39 @@ BEGIN
   END LOOP;
 END $$;
 
--- 10. Enforcement: the unfenced entry points are gone, and a legacy claim the
---     previous application revision left behind is still recovered (it never
---     had a token, so its spend is recorded as unaccounted).
+-- 10. Enforcement: the unfenced entry points are gone, and no legacy claim can
+--     exist afterwards, not even one written by the table owner. (A legacy
+--     claim in flight while enforcement applies makes the migration refuse; it
+--     is recovered as claim_abandoned_legacy_unaccounted before a re-run. That
+--     staged race is proven against PostgREST outside this replay.)
 DO $$ BEGIN
   IF to_regprocedure('public.claim_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)') IS NOT NULL
      OR to_regprocedure('public.finalize_workflow_assessment_attempt(uuid, text, text)') IS NOT NULL
      OR has_table_privilege('service_role', 'public.workflow_assessments', 'INSERT') THEN
     RAISE EXCEPTION 'an unfenced write path survived enforcement';
   END IF;
-END $$;
-RESET ROLE;
-INSERT INTO public.workflow_assessment_attempts (source_submission_id, attempt_number, status, claimed_at, claim_protocol)
-VALUES ('9a110000-0000-4000-8000-000000000007', 1, 'claimed', clock_timestamp() - interval '30 minutes', 'legacy');
-SET ROLE service_role;
-DO $$
-DECLARE
-  rec record;
-BEGIN
-  SELECT * INTO rec FROM public.recover_abandoned_workflow_assessment_attempts(10, 'proof')
-  WHERE source_submission_id = '9a110000-0000-4000-8000-000000000007';
-  IF rec.failure_class IS DISTINCT FROM 'claim_abandoned_legacy_unaccounted' THEN
-    RAISE EXCEPTION 'legacy abandonment misclassified: %', rec;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'public.workflow_assessment_attempts'::regclass
+        AND conname = 'workflow_assessment_attempts_claimed_is_fenced' AND convalidated) THEN
+    RAISE EXCEPTION 'enforcement did not make legacy claims structurally impossible';
   END IF;
 END $$;
+RESET ROLE;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO public.workflow_assessment_attempts (source_submission_id, attempt_number, status, claimed_at, claim_protocol)
+    VALUES ('9a110000-0000-4000-8000-000000000007', 1, 'claimed', clock_timestamp() - interval '30 minutes', 'legacy');
+    RAISE EXCEPTION 'a legacy claim was accepted after enforcement';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.workflow_assessment_attempts (source_submission_id, attempt_number, status, claimed_at)
+    VALUES ('9a110000-0000-4000-8000-000000000007', 1, 'claimed', clock_timestamp() - interval '30 minutes');
+    RAISE EXCEPTION 'a protocol-less claim was accepted after enforcement';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END $$;
+SET ROLE service_role;
 
 -- 11. Organization isolation and budget: another organization's submission is
 --     never claimed under this one, and the per-organization cap still binds.

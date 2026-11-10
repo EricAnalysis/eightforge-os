@@ -20,9 +20,18 @@
 -- Precondition: no live legacy claim. One left by the previous revision is
 -- terminalized by recover_abandoned_workflow_assessment_attempts once its
 -- lease plus grace has passed; re-run this migration afterwards.
+--
+-- The check and the guarantee are one statement. A legacy claim still inside
+-- its transaction is invisible to a plain check and would commit after it, and
+-- dropping its entry point does not stop a call already executing it. So:
+--   * the lock waits for every in-flight claim or attempt change to commit, then
+--     holds off new ones, so the check sees every committed claim;
+--   * the constraint, effective when this statement commits, refuses any legacy
+--     claim that entered the old entry point and waited on the lock.
 
 DO $precondition$
 BEGIN
+  LOCK TABLE public.workflow_assessment_attempts IN ACCESS EXCLUSIVE MODE;
   IF EXISTS (
     SELECT 1 FROM public.workflow_assessment_attempts AS attempt
     WHERE attempt.status = 'claimed' AND attempt.claim_protocol IS DISTINCT FROM 'fenced'
@@ -30,6 +39,9 @@ BEGIN
     RAISE EXCEPTION 'a live legacy workflow assessment claim exists; wait for recovery to terminalize it, then apply this migration'
       USING ERRCODE = 'object_in_use';
   END IF;
+  ALTER TABLE public.workflow_assessment_attempts
+    ADD CONSTRAINT workflow_assessment_attempts_claimed_is_fenced
+    CHECK (status <> 'claimed' OR claim_protocol IS NOT DISTINCT FROM 'fenced');
 END
 $precondition$;
 

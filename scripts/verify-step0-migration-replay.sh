@@ -74,6 +74,11 @@ if [[ "${#migrations[@]}" -eq 0 ]]; then
   echo "FRESH REPLAY: FAILED AT no migration files found"
   exit 1
 fi
+a1_migration='supabase/migrations/20261109033515_document_extraction_authority_publication.sql'
+if [[ "${migrations[$((${#migrations[@]} - 1))]}" != "${a1_migration}" ]]; then
+  echo "FRESH REPLAY: FAILED AT A1 authority migration is not the final ordered migration" >&2
+  exit 1
+fi
 repository_root="$(pwd -P)"
 migration_replay_parent="$(realpath -- "${TMPDIR:-/tmp}")"
 case "${migration_replay_parent}/" in
@@ -103,6 +108,10 @@ CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
 );
 SQL
 for migration in "${migrations[@]}"; do
+  # Historical rollback-only SQL fixtures insert blob rows directly. Qualify
+  # them against their original schema, then apply the A1 guard and run its
+  # own authoritative publication fixture. No historical fixture is changed.
+  if [[ "${migration}" == "${a1_migration}" ]]; then break; fi
   migration_file="$(basename "${migration}" .sql)"
   normalized_migration="${migration_replay_root}/${migration_file}.sql"
   # PostgreSQL retains SQL-function body line endings in pg_proc.prosrc. Feed
@@ -120,7 +129,7 @@ VALUES (:'migration_version', :'migration_name');
 SQL
 done
 
-"${psql[@]}" --set="expected_migration_count=${#migrations[@]}" <<'SQL'
+"${psql[@]}" --set="expected_migration_count=$((${#migrations[@]} - 1))" <<'SQL'
 SELECT 1 / CASE WHEN
   (SELECT count(*) FROM supabase_migrations.schema_migrations)
     = :'expected_migration_count'::integer
@@ -2914,6 +2923,30 @@ WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
     scripts/verify-value-reading-disposition-concurrency.ts
 "${psql[@]}" --file scripts/sql/verify-customer-header-mapping-lifecycle.sql
 "${psql[@]}" --file scripts/sql/verify-assertion-source-provenance.sql
+
+# Apply the final forward-only A1 migration after the historical fixtures.
+# Its direct blob-write guard then remains enabled for the new A1 fixture.
+a1_migration_file="$(basename "${a1_migration}" .sql)"
+a1_normalized_migration="${migration_replay_root}/${a1_migration_file}.sql"
+LC_ALL=C perl -0777 -pe 's/\r\n/\n/g' -- "${a1_migration}" > "${a1_normalized_migration}"
+chmod 0644 -- "${a1_normalized_migration}"
+"${psql[@]}" --file "${a1_normalized_migration}" >/dev/null
+"${psql[@]}" \
+  --set="migration_version=${a1_migration_file%%_*}" \
+  --set="migration_name=${a1_migration_file#*_}" <<'SQL' >/dev/null
+INSERT INTO supabase_migrations.schema_migrations(version, name)
+VALUES (:'migration_version', :'migration_name');
+SQL
+"${psql[@]}" --set="expected_migration_count=${#migrations[@]}" <<'SQL'
+SELECT 1 / CASE WHEN
+  (SELECT count(*) FROM supabase_migrations.schema_migrations)
+    = :'expected_migration_count'::integer
+  AND (SELECT count(DISTINCT version) FROM supabase_migrations.schema_migrations)
+    = :'expected_migration_count'::integer
+  THEN 1 ELSE 0 END AS a1_migration_ledger_complete;
+SQL
+"${psql[@]}" --file scripts/sql/verify-blob-extraction-authority.sql
+echo "A1 BLOB AUTHORITY PUBLICATION / ACL / DIRECT-WRITE GUARD / BACKFILL: PASS"
 echo "B8.2 CUSTOMER MAPPING LIFECYCLE / ACL / HISTORY / HISTORICAL PINS: PASS"
 echo "FRESH REPLAY: PASS (${#migrations[@]} migrations)"
 echo "PHASE 1B MIGRATION LEDGER / OBJECT REPLAY: PASS"

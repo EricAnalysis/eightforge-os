@@ -10,6 +10,7 @@ const MOCKED_MODULES = [
   '@/lib/server/intelligenceAdapter',
   '@/lib/server/documentPrecedence',
   '@/lib/server/transactionDataPersistence',
+  '@/lib/server/blobExtractionPublication',
 ] as const;
 
 async function loadModule() {
@@ -395,6 +396,19 @@ function makePersistenceAdmin(params: {
   updates: Array<Record<string, unknown>>;
   onExtractionUpdate: (next: Record<string, unknown>) => void;
 }) {
+  vi.doMock('@/lib/server/blobExtractionPublication', () => ({
+    publishUpdatedBlobExtraction: vi.fn(async (_admin: unknown, input: {
+      expectedData: Record<string, unknown>;
+      data: Record<string, unknown>;
+    }) => {
+      if (JSON.stringify(input.expectedData) !== JSON.stringify(params.extractionData)) {
+        throw new Error('stale extraction JSON');
+      }
+      params.updates.push(input.data);
+      params.extractionData = input.data;
+      params.onExtractionUpdate(input.data);
+    }),
+  }));
   const updateChain = {
     eq() {
       return updateChain;

@@ -31,6 +31,7 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
+import { publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
 
@@ -245,18 +246,17 @@ export async function POST(
       console.log('AI decision persistence result', aiDecisionResult);
     }
 
-    const { data: inserted, error: insertError } = await admin
-      .from('document_extractions')
-      .insert({
-        document_id: job.document_id,
-        organization_id: job.organization_id,
-        data: payload,
-      })
-      .select('id, data, created_at')
-      .single();
-
-    if (insertError) {
-      await markJobFailed(jobId, job.document_id, insertError.message);
+    let inserted: { id: string; data: Record<string, unknown> | null; created_at: string | null };
+    try {
+      const published = await publishNewBlobExtraction(admin, {
+        documentId: job.document_id,
+        organizationId: job.organization_id,
+        data: payload as unknown as Record<string, unknown>,
+      });
+      inserted = published.extraction;
+    } catch (insertError) {
+      await markJobFailed(jobId, job.document_id,
+        insertError instanceof Error ? insertError.message : 'Extraction publication failed');
       return jsonError('Analysis failed. Please try again.', 500);
     }
 

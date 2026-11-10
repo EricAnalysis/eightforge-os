@@ -21,6 +21,7 @@ import {
 import {
   pickPreferredExtractionBlob,
 } from '@/lib/blobExtractionSelection';
+import { publishUpdatedBlobExtraction } from '@/lib/server/blobExtractionPublication';
 import {
   scheduleEligiblePricingReasoningShadow,
 } from '@/lib/extraction/persistence/complianceShadow';
@@ -344,6 +345,8 @@ async function loadLatestExtractionSnapshot(
 async function persistExtractionDiagnostics(
   admin: SupabaseClient,
   params: {
+    documentId: string;
+    organizationId: string;
     extractionSnapshotId: string;
     extractionData: Record<string, unknown> | null;
     diagnosticsPatch: Record<string, unknown>;
@@ -367,15 +370,18 @@ async function persistExtractionDiagnostics(
     },
   };
 
-  const { error } = await admin
-    .from('document_extractions')
-    .update({ data: nextData })
-    .eq('id', params.extractionSnapshotId);
-
-  if (error) {
+  try {
+    await publishUpdatedBlobExtraction(admin, {
+      documentId: params.documentId,
+      organizationId: params.organizationId,
+      extractionId: params.extractionSnapshotId,
+      expectedData: root,
+      data: nextData,
+    });
+  } catch (error) {
     console.error(`[generateAndPersistCanonicalIntelligence] failed to persist ${params.logLabel}`, {
       extractionSnapshotId: params.extractionSnapshotId,
-      message: error.message,
+      message: error instanceof Error ? error.message : 'Extraction diagnostics publication failed',
     });
   }
 }
@@ -384,6 +390,7 @@ async function persistExtractionInspectionSnapshots(
   admin: SupabaseClient,
   params: {
     documentId: string;
+    organizationId: string;
     extractionSnapshotId?: string;
     extractionData: Record<string, unknown> | null;
     extracted: unknown;
@@ -410,6 +417,8 @@ async function persistExtractionInspectionSnapshots(
   if (!extractionSnapshotId) return;
 
   await persistExtractionDiagnostics(admin, {
+    documentId: params.documentId,
+    organizationId: params.organizationId,
     extractionSnapshotId,
     extractionData: root,
     diagnosticsPatch: snapshots,
@@ -421,6 +430,7 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
   admin: SupabaseClient,
   params: {
     documentId: string;
+    organizationId: string;
     projectId?: string | null;
     relatedDocs: RelatedDocInput[];
     extracted: unknown;
@@ -471,6 +481,8 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
 
   if (warnings.length > 0 || !contract) {
     await persistExtractionDiagnostics(admin, {
+      documentId: params.documentId,
+      organizationId: params.organizationId,
       extractionSnapshotId: latestInvoiceSnapshot.id,
       extractionData: latestInvoiceSnapshot.data,
       diagnosticsPatch: {
@@ -490,6 +502,8 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
   });
 
   await persistExtractionDiagnostics(admin, {
+    documentId: params.documentId,
+    organizationId: params.organizationId,
     extractionSnapshotId: latestInvoiceSnapshot.id,
     extractionData: latestInvoiceSnapshot.data,
     diagnosticsPatch: {
@@ -1464,6 +1478,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
 
   await persistExtractionInspectionSnapshots(params.admin, {
     documentId: params.documentId,
+    organizationId: params.organizationId,
     extractionSnapshotId: buildContext.extractionSnapshotId,
     extractionData: buildContext.buildParams.extractionData,
     extracted: pipelineResult.extracted,
@@ -1474,6 +1489,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
   if (invoiceDocument) {
     const rateDiffResult = await persistOperationalRateDiffFromInspectionSnapshots(params.admin, {
       documentId: params.documentId,
+      organizationId: params.organizationId,
       projectId: params.projectId ?? null,
       relatedDocs: buildContext.buildParams.relatedDocs,
       extracted: pipelineResult.extracted,

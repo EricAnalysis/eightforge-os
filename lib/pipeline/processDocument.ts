@@ -41,6 +41,7 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
+import { publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
 
@@ -490,44 +491,37 @@ export async function processDocument(params: {
       });
     } else {
       const payloadForInsert = compactSpreadsheetExtractionPayloadForInsert(payload);
-      console.log('[documents/process] document_extractions insert start', {
+      console.log('[documents/process] document_extractions publication start', {
         documentId: params.documentId,
         jobId: job.id,
         extractionMode: payload.extraction?.mode ?? null,
         payloadBytesBefore: jsonByteLength(payload),
         payloadBytesAfter: jsonByteLength(payloadForInsert),
       });
-      const { data: insertedRow, error: insertError } = await withStageTimeout(
-        admin
-          .from('document_extractions')
-          .insert({
-            document_id: params.documentId,
-            organization_id: params.organizationId,
+      try {
+        const published = await withStageTimeout(
+          publishNewBlobExtraction(admin, {
+            documentId: params.documentId,
+            organizationId: params.organizationId,
             data: payloadForInsert,
-          })
-          .select('id, data, created_at')
-          .single(),
-        'document_extractions insert',
-      );
-
-      if (insertError) {
+          }),
+          'document_extractions publication',
+        );
+        inserted = published.extraction as ProcessDocumentResult['extraction'];
+      } catch (insertError) {
+        const message = insertError instanceof Error ? insertError.message : 'Extraction publication failed';
         if (extractionDebug) {
           console.error('[processDocument][extraction-persist-failed]', {
             documentId: params.documentId,
             organizationId: params.organizationId,
             projectId: (docRow.project_id as string | null) ?? null,
-            code: insertError.code ?? null,
-            message: insertError.message,
-            details: insertError.details ?? null,
-            hint: insertError.hint ?? null,
+            message,
           });
         }
-        await markFailed(job.id, params.documentId, insertError.message);
+        await markFailed(job.id, params.documentId, message);
         return { success: false, error: 'Failed to persist extraction', jobId: job.id };
       }
-
-      inserted = insertedRow as ProcessDocumentResult['extraction'];
-      console.log('[documents/process] document_extractions insert complete', {
+      console.log('[documents/process] document_extractions publication complete', {
         documentId: params.documentId,
         jobId: job.id,
         extractionId: inserted?.id ?? null,

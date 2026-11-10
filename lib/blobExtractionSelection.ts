@@ -4,6 +4,30 @@ export type BlobExtractionRow = {
   data?: Record<string, unknown> | null;
 };
 
+/** Place a reserved candidate into the database's `(created_at DESC, id DESC)` order. */
+export function materializeReservedBlobCandidates<T extends BlobExtractionRow & { id: string }>(
+  databaseOrderedRows: readonly T[],
+  candidate: T,
+  candidateRank: number,
+  operation: 'insert' | 'update',
+): T[] {
+  if (!Number.isSafeInteger(candidateRank) || candidateRank < 0) {
+    throw new Error('Invalid extraction candidate rank');
+  }
+  const rows = [...databaseOrderedRows];
+  if (operation === 'insert') {
+    if (candidateRank > rows.length || rows.some((row) => row.id === candidate.id)) {
+      throw new Error('Reserved extraction candidate conflicts with existing rows');
+    }
+    rows.splice(candidateRank, 0, candidate);
+  } else if (rows[candidateRank]?.id === candidate.id) {
+    rows[candidateRank] = candidate;
+  } else {
+    throw new Error('Reserved extraction update target is not in authority order');
+  }
+  return rows;
+}
+
 function hasMeaningfulFieldValue(
   value: unknown,
   opts: { treatZeroAsMeaningful: boolean },

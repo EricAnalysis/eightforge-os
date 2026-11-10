@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attachLocatedOcrObservations } from '@/lib/extraction/ocrObservationSidecar';
+import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
 import type { CustomerHeaderMappingContext } from '@/lib/customerAdaptation/headerMappingConsumption';
 
 const MOCKED_MODULES = [
@@ -21,6 +22,7 @@ const MOCKED_MODULES = [
   '@/lib/pipeline/projectRerun',
   '@/lib/extraction/persistence/complianceShadow',
   '@/lib/extraction/persistence/sourceArtifactIdentity',
+  '@/lib/server/blobExtractionPublication',
 ] as const;
 
 type SetupParams = {
@@ -120,27 +122,17 @@ async function setupProcessDocumentTest(params: SetupParams) {
   };
   documentSelectChain.eq.mockReturnValue(documentSelectChain);
 
-  const extractionInsertSelectChain = {
-    single: vi.fn(async () => ({
-      data: insertedExtraction,
-      error: null,
-    })),
-  };
-  const extractionInsertChain = {
-    select: vi.fn(() => extractionInsertSelectChain),
-  };
+  const publishNewBlobExtraction = vi.fn(async () => ({
+    extraction: insertedExtraction,
+    authorityVersion: 1,
+    preferredExtractionId: insertedExtraction.id,
+  }));
 
   const admin = {
     from: vi.fn((table: string) => {
       if (table === 'documents') {
         return {
           select: vi.fn(() => documentSelectChain),
-        };
-      }
-
-      if (table === 'document_extractions') {
-        return {
-          insert: vi.fn(() => extractionInsertChain),
         };
       }
 
@@ -311,6 +303,7 @@ async function setupProcessDocumentTest(params: SetupParams) {
   vi.doMock('@/lib/extraction/persistence/sourceArtifactIdentity', () => ({
     persistUploadedSourceArtifactIdentity,
   }));
+  vi.doMock('@/lib/server/blobExtractionPublication', () => ({ publishNewBlobExtraction }));
 
   const processDocument = await loadProcessDocument();
 
@@ -338,6 +331,7 @@ async function setupProcessDocumentTest(params: SetupParams) {
       scheduleExtractionComplianceShadow,
       loadConfirmedRecoverySelections,
       persistUploadedSourceArtifactIdentity,
+      publishNewBlobExtraction,
     },
   };
 }
@@ -351,6 +345,27 @@ afterEach(() => {
 });
 
 describe('processDocument canonical persistence gating', () => {
+  it('passes a newer nonpreferred extraction payload to both current-output writers', async () => {
+    const a = { id: 'ext-a', created_at: '2026-11-08T12:00:00Z', data: {
+      extraction: { text_preview: 'Usable contract evidence' }, fields: { typed_fields: { contract_ceiling: '100' } },
+    } };
+    const b = { id: 'ext-b', created_at: '2026-11-08T12:01:00Z', data: {
+      extraction: { mode: 'pdf_fallback', text_preview: '' }, fields: { detected_document_type: 'contract' },
+    } };
+    expect(pickPreferredExtractionBlob([b, a])?.id).toBe(a.id);
+
+    const { processDocument, spies } = await setupProcessDocumentTest({ documentType: 'contract' });
+    spies.extractDocument.mockResolvedValueOnce(b.data);
+    await expect(processDocument({ organizationId: 'org-1', documentId: 'doc-1',
+      analysisMode: 'deterministic', triggeredBy: 'manual' })).resolves.toMatchObject({ success: true });
+    expect(spies.publishNewBlobExtraction).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ documentId: 'doc-1', organizationId: 'org-1', data: b.data }));
+    expect(spies.normalizeExtraction).toHaveBeenCalledWith(expect.objectContaining({ payload: b.data }));
+    expect(spies.generateAndPersistCanonicalIntelligence).toHaveBeenCalledWith(
+      expect.objectContaining({ extractionData: b.data }),
+    );
+  });
+
   it('resolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot', async () => {
     const snapshot: CustomerHeaderMappingContext = Object.freeze({ organizationId: 'org-1', documentType: 'contract', revisions: Object.freeze([]) });
     const { processDocument, spies } = await setupProcessDocumentTest({ documentType: 'contract', customerHeaderMappings: snapshot });

@@ -333,7 +333,8 @@ export type MeasurementDecisionResult =
 
 const DECISION_ERRORS: Readonly<Record<string, Exclude<MeasurementDecisionResult['status'], 'decided'>>> = {
   P0002: 'snapshot_not_found', B8407: 'not_completed_measurement', B8408: 'decision_not_allowed',
-  '40001': 'version_conflict', '22023': 'invalid_input',
+  // 55000 since 20261109120000 (PostgREST retries 40001 indefinitely); 40001 kept for older schemas.
+  '55000': 'version_conflict', '40001': 'version_conflict', '22023': 'invalid_input',
 };
 
 export async function recordMeasurementDecision(

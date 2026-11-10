@@ -236,7 +236,7 @@ describe('resolution impact preview (B5-C)', () => {
   });
 
   it('refuses to preview what the write path would refuse', async () => {
-    // Someone superseded the head meanwhile: the record function would raise 40001.
+    // Someone superseded the head meanwhile: the record function would raise 55000 (40001 before 20261109120000).
     const other = { id: 'other', organization_id: ORG, source_document_id: DOC, fact_key: 'contract_rate_row',
       source_binding: 'region_bound', anchor_key: TARGET.anchorKey, supersedes_assertion_id: null } as HumanFactAssertionRow;
     const stale = await preview({ cases: [baseCase({ actions: [enterAction] })], rows: [other] });

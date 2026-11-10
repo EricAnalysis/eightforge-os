@@ -11,15 +11,30 @@
 -- conflict). Re-running the same request can never succeed, so through
 -- supabase-js the caller hung instead of receiving the conflict it maps.
 --
--- Each function is re-created exactly as currently deployed (taken from
--- pg_get_functiondef after a fresh replay of every prior migration), with
--- one change: those refusals now raise 55000
+-- Each function is re-created exactly as it stands after every prior
+-- migration, including PR #305's 20261106120000 and 20261107195610 (taken from
+-- pg_get_functiondef after a fresh replay of main plus #305), with one change:
+-- those refusals now raise 55000
 -- (object_not_in_prerequisite_state), which PostgREST returns once. Messages,
 -- conditions, signatures, ownership and grants are unchanged (CREATE OR
 -- REPLACE keeps owner and ACL). Callers map 55000 to the same outcomes they
 -- mapped 40001 to, and keep accepting 40001.
 --
 -- Forward-only. No table, data, grant or signature change.
+--
+-- Lineage precondition. record_region_bound_human_fact_assertion below is
+-- #305's definition. Applied without #305 it would install #305's body
+-- without #305's helper; applied before #305, #305 would re-create the
+-- function with 40001. Either way the result is wrong, so refuse instead.
+
+DO $lineage$
+BEGIN
+  IF to_regprocedure('public.region_assertion_source_region_normal_form(jsonb)') IS NULL THEN
+    RAISE EXCEPTION 'apply after PR #305 (20261107195610_c1b_proposal_source_region_integrity): the region-bound assertion definition here is its successor'
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+END
+$lineage$;
 
 CREATE OR REPLACE FUNCTION public.approve_customer_header_mapping(p_organization_id uuid, p_actor_id uuid, p_revision_envelope_canonical_json text, p_verified_extraction_data jsonb)
  RETURNS TABLE(revision_id uuid, digest text, inserted boolean)
@@ -561,6 +576,8 @@ DECLARE
   v_asserted_rate_row jsonb;
   v_origin text;
   v_source_extraction_id uuid;
+  v_proposal_snapshot_id text;
+  v_proposal_organization_id uuid;
   v_source_identity jsonb;
   v_source_revision text;
   v_source_environment text;
@@ -595,26 +612,6 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(
     p_organization_id::text || '|' || p_source_document_id::text || '|' || p_fact_key || '|' || p_anchor_key, 0));
 
-  SELECT * INTO v_existing FROM public.human_fact_assertions
-    WHERE request_digest_sha256 = p_request_digest_sha256;
-  IF FOUND THEN
-    IF v_existing.organization_id <> p_organization_id
-       OR v_existing.actor_id <> p_actor_id
-       OR v_existing.source_document_id IS DISTINCT FROM p_source_document_id
-       OR v_existing.fact_key <> p_fact_key
-       OR v_existing.anchor_key IS DISTINCT FROM p_anchor_key
-       OR v_existing.asserted_value IS DISTINCT FROM p_asserted_value
-       OR v_existing.status <> p_status
-       OR v_existing.page_representation_digest IS DISTINCT FROM p_page_representation_digest
-       OR v_existing.supersedes_assertion_id IS DISTINCT FROM p_supersedes_assertion_id
-       OR v_existing.forgewing_proposal_id IS DISTINCT FROM p_forgewing_proposal_id
-       OR v_existing.customer_mapping_evidence IS DISTINCT FROM p_customer_mapping_evidence THEN
-      RAISE EXCEPTION 'region assertion request digest collision' USING ERRCODE = '23505';
-    END IF;
-    RETURN QUERY SELECT v_existing.id, false;
-    RETURN;
-  END IF;
-
   IF NOT EXISTS (SELECT 1 FROM public.documents
                  WHERE id = p_source_document_id AND organization_id = p_organization_id) THEN
     RAISE EXCEPTION 'document outside actor organization' USING ERRCODE = '42501';
@@ -622,6 +619,71 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.user_profiles
                  WHERE id = p_actor_id AND organization_id = p_organization_id) THEN
     RAISE EXCEPTION 'actor not found in organization' USING ERRCODE = '42501';
+  END IF;
+
+  -- Resolve the same producer for both replay and insertion. A proposal pins
+  -- its own extraction; the caller cannot replace it with a different one.
+  IF p_forgewing_proposal_id IS NOT NULL THEN
+    SELECT extraction_snapshot_id, organization_id
+      INTO v_proposal_snapshot_id, v_proposal_organization_id
+    FROM public.forgewing_recovery_proposals
+    WHERE proposal_id = p_forgewing_proposal_id AND proposal_version = 3;
+    IF v_proposal_organization_id IS NOT NULL
+       AND v_proposal_organization_id IS DISTINCT FROM p_organization_id THEN
+      RAISE EXCEPTION 'cited proposal belongs to another organization' USING ERRCODE = '42501';
+    END IF;
+    IF v_proposal_snapshot_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      v_source_extraction_id := v_proposal_snapshot_id::uuid;
+    END IF;
+  ELSE
+    v_source_extraction_id := p_source_extraction_id;
+  END IF;
+  IF v_source_extraction_id IS NULL THEN
+    RAISE EXCEPTION 'verified source extraction required' USING ERRCODE = '23514';
+  END IF;
+  SELECT e.data #> '{extraction,runtime_identity_v1,identity}' INTO v_source_identity
+  FROM public.document_extractions e
+  WHERE e.id = v_source_extraction_id AND e.document_id = p_source_document_id
+    AND e.organization_id = p_organization_id AND e.field_key IS NULL
+    AND coalesce(e.data #>> '{extraction,content_layers_v1,pdf,layout_observations_v1,source_artifact_id}',
+      e.data #>> '{extraction,physical_page_provenance_v1,source_artifact_id}') = p_source_artifact_id::text;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'source extraction does not bind to document and artifact' USING ERRCODE = '23514';
+  END IF;
+  v_source_revision := CASE WHEN v_source_identity->>'deployment_revision' ~ '^[a-f0-9]{40}$'
+    THEN v_source_identity->>'deployment_revision' END;
+  v_source_environment := CASE WHEN v_source_revision IS NOT NULL
+    AND v_source_identity->>'deployment_environment' IN ('production', 'preview', 'development')
+    THEN v_source_identity->>'deployment_environment' END;
+
+  SELECT * INTO v_existing FROM public.human_fact_assertions
+    WHERE request_digest_sha256 = p_request_digest_sha256;
+  IF FOUND THEN
+    IF v_existing.organization_id IS DISTINCT FROM p_organization_id
+       OR v_existing.actor_id IS DISTINCT FROM p_actor_id
+       OR v_existing.source_document_id IS DISTINCT FROM p_source_document_id
+       OR v_existing.fact_key IS DISTINCT FROM p_fact_key
+       OR v_existing.anchor_key IS DISTINCT FROM p_anchor_key
+       OR v_existing.asserted_value IS DISTINCT FROM p_asserted_value
+       OR v_existing.status IS DISTINCT FROM p_status
+       OR v_existing.page_representation_digest IS DISTINCT FROM p_page_representation_digest
+       OR v_existing.supersedes_assertion_id IS DISTINCT FROM p_supersedes_assertion_id
+       OR v_existing.forgewing_proposal_id IS DISTINCT FROM p_forgewing_proposal_id
+       OR v_existing.customer_mapping_evidence IS DISTINCT FROM p_customer_mapping_evidence
+       OR v_existing.reason IS DISTINCT FROM btrim(p_reason)
+       OR v_existing.source_artifact_id IS DISTINCT FROM p_source_artifact_id
+       OR v_existing.physical_page_number IS DISTINCT FROM p_physical_page_number
+       OR v_existing.source_region IS DISTINCT FROM p_source_region
+       OR v_existing.parser_version IS DISTINCT FROM p_parser_version
+       OR (SELECT array_agg(DISTINCT id ORDER BY id) FROM unnest(v_existing.source_observation_ids) id)
+          IS DISTINCT FROM
+          (SELECT array_agg(DISTINCT id ORDER BY id) FROM unnest(p_source_observation_ids) id)
+       OR v_existing.original_source_text IS DISTINCT FROM p_original_source_text
+       OR v_existing.source_extraction_id IS DISTINCT FROM v_source_extraction_id THEN
+      RAISE EXCEPTION 'region assertion request digest collision' USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT v_existing.id, false;
+    RETURN;
   END IF;
 
   IF NOT public.is_valid_customer_mapping_assertion_evidence(p_customer_mapping_evidence, p_organization_id, p_source_document_id, p_physical_page_number, p_page_representation_digest,p_source_observation_ids,p_source_artifact_id) THEN
@@ -657,6 +719,12 @@ BEGIN
        (SELECT array_agg(DISTINCT id ORDER BY id) FROM unnest(p_source_observation_ids) id) THEN
       RAISE EXCEPTION 'cited proposal cites other source observations' USING ERRCODE = '23514';
     END IF;
+    IF public.region_assertion_source_region_normal_form(v_proposal.source_region) IS NULL
+       OR public.region_assertion_source_region_normal_form(p_source_region) IS NULL
+       OR public.region_assertion_source_region_normal_form(v_proposal.source_region)
+          IS DISTINCT FROM public.region_assertion_source_region_normal_form(p_source_region) THEN
+      RAISE EXCEPTION 'cited proposal source region differs from reviewed region' USING ERRCODE = '23514';
+    END IF;
     IF v_proposal.reading_outcome IS DISTINCT FROM 'value' THEN
       RAISE EXCEPTION 'an unreadable reading proposes no value' USING ERRCODE = '23514';
     END IF;
@@ -676,38 +744,6 @@ BEGIN
     END IF;
     v_origin := CASE WHEN v_asserted_rate_row = v_proposal.proposed_rate_row
       THEN 'ai_proposed_operator_approved' ELSE 'ai_proposed_operator_modified' END;
-  END IF;
-
-  -- B8.4b: the historical producer of the evidence being corrected. A cited
-  -- proposal's pinned extraction is what the reviewed value was read from;
-  -- otherwise the trusted server names the extraction it verified the region
-  -- against. Either way it must bind to this document, organization and source
-  -- artifact, or no provenance is recorded and the correction proceeds. The
-  -- revision is read from that extraction's own runtime identity, never from
-  -- the deployment running now.
-  IF p_forgewing_proposal_id IS NOT NULL THEN
-    IF v_proposal.extraction_snapshot_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-      v_source_extraction_id := v_proposal.extraction_snapshot_id::uuid;
-    END IF;
-  ELSE
-    v_source_extraction_id := p_source_extraction_id;
-  END IF;
-  IF v_source_extraction_id IS NOT NULL THEN
-    SELECT e.data #> '{extraction,runtime_identity_v1,identity}' INTO v_source_identity
-    FROM public.document_extractions e
-    WHERE e.id = v_source_extraction_id AND e.document_id = p_source_document_id
-      AND e.organization_id = p_organization_id AND e.field_key IS NULL
-      AND coalesce(e.data #>> '{extraction,content_layers_v1,pdf,layout_observations_v1,source_artifact_id}',
-        e.data #>> '{extraction,physical_page_provenance_v1,source_artifact_id}') = p_source_artifact_id::text;
-    IF NOT FOUND THEN
-      v_source_extraction_id := NULL;
-    ELSE
-      v_source_revision := CASE WHEN v_source_identity->>'deployment_revision' ~ '^[a-f0-9]{40}$'
-        THEN v_source_identity->>'deployment_revision' END;
-      v_source_environment := CASE WHEN v_source_revision IS NOT NULL
-        AND v_source_identity->>'deployment_environment' IN ('production', 'preview', 'development')
-        THEN v_source_identity->>'deployment_environment' END;
-    END IF;
   END IF;
 
   -- One linear chain per (document, fact_key, anchor_key). A new row must

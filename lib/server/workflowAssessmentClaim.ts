@@ -6,9 +6,12 @@
 // sweep/sweep, sweep/manual and manual/manual double-spend with a single rule
 // rather than three.
 //
-// The claim is acquired atomically in the database before any provider access,
-// and released to a terminal state afterwards. A caller that loses the race
-// receives `already_claimed` and does nothing.
+// The claim is acquired atomically in the database before any provider access
+// and carries a one-time claim token and an immutable lease (20261108120000).
+// Every later write -- call intent, call result, the assessment with the
+// attempt's success, or the attempt's failure -- presents that token and is
+// refused once the claim is expired or terminal. A caller that loses the race
+// receives `nothing_claimable` and does nothing.
 //
 // Attempts are operational coordination state. Nothing here writes canonical
 // truth, Validator state, Project Truth, decisions, actions, or any executable
@@ -24,14 +27,17 @@ import {
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import {
   isWorkflowAssessmentEnabled,
+  isWorkflowAssessmentGenerationQualified,
   runAndRecordWorkflowAssessment,
   type WorkflowAssessmentRunResult,
 } from '@/lib/server/workflowAssessment';
 
 export const WORKFLOW_ASSESSMENT_CLAIM_FUNCTION =
-  'claim_workflow_assessment_attempt' as const;
-export const WORKFLOW_ASSESSMENT_FINALIZE_FUNCTION =
-  'finalize_workflow_assessment_attempt' as const;
+  'claim_fenced_workflow_assessment_attempt' as const;
+export const WORKFLOW_ASSESSMENT_FAIL_FUNCTION =
+  'fail_workflow_assessment_attempt' as const;
+export const WORKFLOW_ASSESSMENT_RECOVER_FUNCTION =
+  'recover_abandoned_workflow_assessment_attempts' as const;
 export const WORKFLOW_ASSESSMENT_CANDIDATE_ORGANIZATIONS_FUNCTION =
   'list_workflow_assessment_candidate_organizations' as const;
 
@@ -48,7 +54,8 @@ export const WORKFLOW_ASSESSMENT_CONTENT_CLASSES: readonly AiProviderContentClas
  * provider spend, and one retry absorbs a transient failure without funding
  * repeated attempts on a submission that will never succeed. After the second
  * failure the submission is exhausted and excluded from automatic execution, so
- * a permanently failing row cannot starve later work.
+ * a permanently failing row cannot starve later work. A recovered (abandoned)
+ * attempt is never followed by an automatic attempt at all.
  *
  * Server-side only. It is never read from client input and never appears in
  * provider output, so neither can widen it.
@@ -59,9 +66,12 @@ export const WORKFLOW_ASSESSMENT_MAX_ATTEMPTS = 2;
  * Maximum provider attempts one scheduled sweep may make.
  *
  * The cron is daily, so this is the scheduled ceiling on provider spend: at
- * most three attempts per day, independent of how many submissions are waiting.
- * It counts ATTEMPTS, not successes -- three failures consume the batch just as
- * three successes would.
+ * most one attempt per day, independent of how many submissions are waiting.
+ * It counts ATTEMPTS, not successes -- a failure consumes the batch just as a
+ * success would.
+ *
+ * One, not three, since D2 (2026-11-06): a single attempt may run up to 600 s (D4),
+ * so only one fits the sweep route's 660 s budget, which is also the claim lease.
  *
  * It does not interact with the per-submission ceiling. A submission still gets
  * at most WORKFLOW_ASSESSMENT_MAX_ATTEMPTS across its whole lifetime, and never
@@ -71,7 +81,10 @@ export const WORKFLOW_ASSESSMENT_MAX_ATTEMPTS = 2;
  * before there is any usage, latency, failure-rate or cost measurement to tune
  * against. Server-side only, never client- or provider-configurable.
  */
-export const WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE = 3;
+export const WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE = 1;
+
+/** Abandoned claims one sweep may terminalize. Database-only work; no provider. */
+export const WORKFLOW_ASSESSMENT_RECOVERY_BATCH_SIZE = 10;
 
 /**
  * Organizations whose submissions may be claimed, resolved through the shared
@@ -121,42 +134,48 @@ export async function resolveWorkflowAssessmentOrganizationGate(
   };
 }
 
+type AttemptIdentity = Readonly<{
+  attemptId: string;
+  submissionId: string;
+  attemptNumber: number;
+  outcome: WorkflowAssessmentRunResult['status'];
+  recorded: boolean;
+}>;
+
 export type WorkflowAssessmentExecutionResult =
   | Readonly<{ status: 'not_configured' }>
   | Readonly<{ status: 'assessment_disabled' }>
+  | Readonly<{ status: 'generation_mode_unsupported' }>
   | Readonly<{ status: 'no_eligible_organization'; candidates: number }>
   | Readonly<{ status: 'gate_lookup_failed' }>
   | Readonly<{ status: 'nothing_claimable' }>
   | Readonly<{ status: 'claim_failed'; reason: string }>
-  | Readonly<{
+  | (AttemptIdentity & Readonly<{
       status: 'attempt_finalization_failed';
-      attemptId: string;
-      submissionId: string;
-      attemptNumber: number;
-      outcome: WorkflowAssessmentRunResult['status'];
-      recorded: boolean;
       reason: 'finalization_rpc_error' | 'finalization_rpc_threw';
-    }>
-  | Readonly<{
-      status: 'attempt_completed';
-      attemptId: string;
-      submissionId: string;
-      attemptNumber: number;
-      outcome: WorkflowAssessmentRunResult['status'];
-      recorded: boolean;
-    }>;
+    }>)
+  // The claim can no longer be finalized by its owner (expired, or a dispatched
+  // call is unaccounted). It stays claimed until recovery terminalizes it; it
+  // is never retried automatically.
+  | (AttemptIdentity & Readonly<{ status: 'attempt_left_for_recovery'; reason: string }>)
+  | (AttemptIdentity & Readonly<{ status: 'attempt_completed' }>);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const RECOVERY_ROUTED_FAILURES = [
+  'workflow_assessment_call_unresolved',
+  'workflow_assessment_claim_expired',
+] as const;
+
 /**
  * Claims one submission, assesses it, and finalizes the attempt.
  *
  * `submissionId` narrows the claim to a specific submission for the manual
- * trigger. It does not relax eligibility: an exhausted or already-claimed
- * submission is refused identically, so manual execution cannot bypass the
- * retry cap that bounds the sweep.
+ * trigger. It does not relax eligibility: an exhausted, recovered or
+ * already-claimed submission is refused identically, so manual execution
+ * cannot bypass the retry cap that bounds the sweep.
  */
 export async function executeClaimedWorkflowAssessment(
   submissionId?: string,
@@ -168,6 +187,9 @@ export async function executeClaimedWorkflowAssessment(
   // Checked before the claim: a disabled deployment must not create attempt
   // rows, let alone approach the provider.
   if (!isWorkflowAssessmentEnabled()) return { status: 'assessment_disabled' };
+  // Only the qualified decomposed generation may run. An absent, invalid or
+  // single-call mode fails closed here, before any claim or attempt.
+  if (!isWorkflowAssessmentGenerationQualified()) return { status: 'generation_mode_unsupported' };
 
   const admin = getSupabaseAdmin();
   if (!admin) return { status: 'not_configured' };
@@ -181,8 +203,8 @@ export async function executeClaimedWorkflowAssessment(
     p_max_attempts: WORKFLOW_ASSESSMENT_MAX_ATTEMPTS,
     p_submission_id: submissionId ?? null,
     // Submissions already attempted in this sweep. A failed attempt is terminal
-    // and leaves the submission eligible again, so without this the next claim
-    // in the same invocation could immediately spend its second attempt.
+    // and may leave the submission eligible again, so without this the next
+    // claim in the same invocation could immediately spend its second attempt.
     p_exclude_submission_ids: excludeSubmissionIds.length > 0
       ? [...excludeSubmissionIds] : null,
     // Narrowing only: the claim selects within these organizations and spends
@@ -194,21 +216,31 @@ export async function executeClaimedWorkflowAssessment(
 
   const row = Array.isArray(claim.data) ? claim.data[0] : claim.data;
   // No row means nothing was eligible: already assessed, already claimed by a
-  // concurrent caller, or out of attempts. In every case, no provider call.
+  // concurrent caller, recovered, or out of attempts. In every case, no
+  // provider call.
   if (!isRecord(row)) return { status: 'nothing_claimable' };
 
   const attemptId = row.attempt_id;
   const claimedSubmission = row.source_submission_id;
   const attemptNumber = row.attempt_number;
+  const claimToken = row.claim_token;
+  const leaseExpiresAt = row.lease_expires_at;
   if (typeof attemptId !== 'string' || typeof claimedSubmission !== 'string') {
     return { status: 'claim_failed', reason: 'claim_row_malformed' };
+  }
+  // A claim without a token is not fenced: refuse it rather than run unfenced.
+  // It expires and is recovered without any provider call.
+  if (typeof claimToken !== 'string' || typeof leaseExpiresAt !== 'string') {
+    return { status: 'claim_failed', reason: 'claim_unfenced' };
   }
 
   // The provider call happens here, and only here, while the claim is held.
   let outcome: WorkflowAssessmentRunResult;
   let executionThrew = false;
   try {
-    outcome = await runAndRecordWorkflowAssessment(claimedSubmission);
+    outcome = await runAndRecordWorkflowAssessment(claimedSubmission, {
+      attemptId, submissionId: claimedSubmission, claimToken, leaseExpiresAt,
+    });
   } catch {
     // The error itself is never surfaced: it may quote provider output.
     executionThrew = true;
@@ -216,23 +248,37 @@ export async function executeClaimedWorkflowAssessment(
   }
 
   const recorded = outcome.status === 'assessment_recorded';
-  const attempt = {
+  const attempt: AttemptIdentity = {
     attemptId,
     submissionId: claimedSubmission,
     attemptNumber: typeof attemptNumber === 'number' ? attemptNumber : 0,
     outcome: outcome.status,
     recorded,
   };
+  // Success was finalized atomically with the assessment, inside the run.
+  if (recorded) return { status: 'attempt_completed', ...attempt };
+
+  const failureClass = executionThrew ? 'execution_threw'
+    : outcome.status === 'accounting_failed' ? 'call_accounting_failed'
+      : outcome.status;
   try {
-    const finalized = await admin.rpc(WORKFLOW_ASSESSMENT_FINALIZE_FUNCTION, {
+    const failed = await admin.rpc(WORKFLOW_ASSESSMENT_FAIL_FUNCTION, {
       p_attempt_id: attemptId,
-      p_status: recorded ? 'succeeded' : 'failed',
+      p_claim_token: claimToken,
       // Reason code only, never provider or intake prose.
-      p_failure_class: recorded ? null : executionThrew ? 'execution_threw' : outcome.status,
+      p_failure_class: failureClass,
     });
-    // This void RPC raises for missing rows and already-terminal attempts.
-    // NULL data is a successful void result, not a row-count receipt.
-    if (finalized.error) {
+    if (failed.error) {
+      const message = failed.error.message ?? '';
+      const routed = RECOVERY_ROUTED_FAILURES.find((code) => message.includes(code));
+      // An unaccounted call or an expired claim cannot be failed by its owner;
+      // recovery terminalizes it after the lease. Never retried here.
+      if (routed || outcome.status === 'claim_lost') {
+        return {
+          status: 'attempt_left_for_recovery', ...attempt,
+          reason: routed ?? (outcome.status === 'claim_lost' ? outcome.reason : 'claim_lost'),
+        };
+      }
       return { status: 'attempt_finalization_failed', ...attempt, reason: 'finalization_rpc_error' };
     }
   } catch {
@@ -245,17 +291,80 @@ export async function executeClaimedWorkflowAssessment(
   return { status: 'attempt_completed', ...attempt };
 }
 
+export type RecoveredWorkflowAssessmentAttempt = Readonly<{
+  attemptId: string;
+  submissionId: string;
+  outcome: string;
+  failureClass: string | null;
+  unknownCalls: number;
+}>;
+
+/** The operator-facing projection: attempt identifiers and reason codes only. */
+export function summarizeRecoveredWorkflowAssessmentAttempts(
+  recovered: readonly RecoveredWorkflowAssessmentAttempt[] | undefined,
+): ReadonlyArray<Readonly<{ attemptId: string; outcome: string; failureClass: string | null; unknownCalls: number }>> {
+  return (recovered ?? []).map((entry) => ({
+    attemptId: entry.attemptId, outcome: entry.outcome,
+    failureClass: entry.failureClass, unknownCalls: entry.unknownCalls,
+  }));
+}
+
+export type WorkflowAssessmentRecoveryResult =
+  | Readonly<{ status: 'not_configured' }>
+  | Readonly<{ status: 'recovery_failed'; reason: string }>
+  | Readonly<{ status: 'ok'; recovered: readonly RecoveredWorkflowAssessmentAttempt[] }>;
+
+/**
+ * Terminalizes abandoned claims (lease plus grace elapsed) through the
+ * privileged database recovery. No provider call, no new attempt, no budget
+ * change; recovered submissions are never claimed again automatically.
+ * Identifiers and reason codes only.
+ */
+export async function recoverAbandonedWorkflowAssessmentAttempts(): Promise<WorkflowAssessmentRecoveryResult> {
+  const admin = getSupabaseAdmin();
+  if (!admin) return { status: 'not_configured' };
+  try {
+    const result = await admin.rpc(WORKFLOW_ASSESSMENT_RECOVER_FUNCTION, {
+      p_limit: WORKFLOW_ASSESSMENT_RECOVERY_BATCH_SIZE,
+      p_recovered_by: 'sweep',
+    });
+    if (result.error) return { status: 'recovery_failed', reason: 'recovery_rpc_error' };
+    const recovered = (Array.isArray(result.data) ? result.data : []).flatMap(
+      (entry): RecoveredWorkflowAssessmentAttempt[] => {
+        if (!isRecord(entry) || typeof entry.attempt_id !== 'string'
+          || typeof entry.source_submission_id !== 'string') return [];
+        return [{
+          attemptId: entry.attempt_id,
+          submissionId: entry.source_submission_id,
+          outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
+          failureClass: typeof entry.failure_class === 'string' ? entry.failure_class : null,
+          unknownCalls: typeof entry.unknown_calls === 'number' ? entry.unknown_calls : 0,
+        }];
+      });
+    return { status: 'ok', recovered };
+  } catch {
+    return { status: 'recovery_failed', reason: 'recovery_rpc_threw' };
+  }
+}
+
 export type WorkflowAssessmentSweepResult = Readonly<{
   attempted: number;
   recorded: number;
   outcomes: readonly WorkflowAssessmentExecutionResult[];
+  recovered: readonly RecoveredWorkflowAssessmentAttempt[];
+  recoveryFailed: boolean;
   stoppedBecause: 'batch_full' | 'nothing_claimable' | 'disabled' | 'not_configured'
-    | 'no_eligible_organization' | 'gate_lookup_failed'
-    | 'claim_failed' | 'attempt_finalization_failed';
+    | 'generation_mode_unsupported' | 'no_eligible_organization' | 'gate_lookup_failed'
+    | 'claim_failed' | 'attempt_finalization_failed' | 'attempt_left_for_recovery';
 }>;
 
 /**
- * One scheduled sweep: claim, assess, finalize, repeat, up to the batch cap.
+ * One scheduled sweep: recover abandoned claims, then claim, assess, finalize,
+ * repeat, up to the batch cap.
+ *
+ * Recovery runs first and regardless of enablement: it is database-only
+ * bookkeeping (no provider call, no attempt, no budget), and a disabled
+ * deployment must still be able to terminalize claims left by a previous one.
  *
  * Deliberately "find next eligible, claim, process" rather than "select three
  * then process those three". A projection taken up front goes stale the moment
@@ -266,66 +375,54 @@ export type WorkflowAssessmentSweepResult = Readonly<{
  *
  * Sequential, never parallel: three concurrent provider calls would be three
  * simultaneous costs and a much wider failure window.
- *
- * A failing submission does not abort the batch. Its attempt is recorded as
- * failed and the sweep moves to the next eligible submission, so one bad row
- * cannot starve everything behind it. If finalization fails, the sweep stops
- * with the known assessment outcomes and leaves attempt state to the database.
  */
 export async function sweepWorkflowAssessments(
   dependencies: WorkflowAssessmentGateDependencies = {},
 ): Promise<WorkflowAssessmentSweepResult> {
   const outcomes: WorkflowAssessmentExecutionResult[] = [];
   const attemptedSubmissions: string[] = [];
-  if (!isWorkflowAssessmentEnabled()) {
-    return { attempted: 0, recorded: 0, outcomes, stoppedBecause: 'disabled' };
-  }
   const admin = getSupabaseAdmin();
-  if (!admin) return { attempted: 0, recorded: 0, outcomes, stoppedBecause: 'not_configured' };
+  const recovery = admin ? await recoverAbandonedWorkflowAssessmentAttempts() : null;
+  const recovered = recovery?.status === 'ok' ? recovery.recovered : [];
+  const recoveryFailed = recovery?.status === 'recovery_failed';
+  const done = (stoppedBecause: WorkflowAssessmentSweepResult['stoppedBecause']): WorkflowAssessmentSweepResult => ({
+    attempted: outcomes.length,
+    recorded: outcomes.filter((entry) => 'recorded' in entry && entry.recorded).length,
+    outcomes,
+    recovered,
+    recoveryFailed,
+    stoppedBecause,
+  });
+
+  if (!isWorkflowAssessmentEnabled()) return done('disabled');
+  if (!isWorkflowAssessmentGenerationQualified()) return done('generation_mode_unsupported');
+  if (!admin) return done('not_configured');
   // One gate resolution per sweep. The claim still reserves each call's budget.
   const gate = await resolveWorkflowAssessmentOrganizationGate(admin, dependencies);
-  if (gate.status !== 'eligible') {
-    return { attempted: 0, recorded: 0, outcomes, stoppedBecause: gate.status };
-  }
+  if (gate.status !== 'eligible') return done(gate.status);
 
   for (let index = 0; index < WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE; index += 1) {
     const result = await executeClaimedWorkflowAssessment(undefined, attemptedSubmissions, gate);
 
-    if (result.status === 'attempt_finalization_failed') {
+    if (result.status === 'attempt_finalization_failed' || result.status === 'attempt_left_for_recovery') {
       outcomes.push(result);
-      return {
-        attempted: outcomes.length,
-        recorded: outcomes.filter((entry) => 'recorded' in entry && entry.recorded).length,
-        outcomes,
-        stoppedBecause: 'attempt_finalization_failed',
-      };
+      return done(result.status);
     }
 
     if (result.status !== 'attempt_completed') {
       // Nothing left to claim, or a condition that applies to the whole sweep.
-      return {
-        attempted: outcomes.length,
-        recorded: outcomes.filter((entry) =>
-          entry.status === 'attempt_completed' && entry.recorded).length,
-        outcomes,
-        stoppedBecause: result.status === 'nothing_claimable' ? 'nothing_claimable'
-          : result.status === 'assessment_disabled' ? 'disabled'
-          : result.status === 'not_configured' ? 'not_configured'
-          : result.status === 'no_eligible_organization' ? 'no_eligible_organization'
-          : result.status === 'gate_lookup_failed' ? 'gate_lookup_failed'
-          : 'claim_failed',
-      };
+      return done(result.status === 'nothing_claimable' ? 'nothing_claimable'
+        : result.status === 'assessment_disabled' ? 'disabled'
+          : result.status === 'generation_mode_unsupported' ? 'generation_mode_unsupported'
+            : result.status === 'not_configured' ? 'not_configured'
+              : result.status === 'no_eligible_organization' ? 'no_eligible_organization'
+                : result.status === 'gate_lookup_failed' ? 'gate_lookup_failed'
+                  : 'claim_failed');
     }
 
     outcomes.push(result);
     attemptedSubmissions.push(result.submissionId);
   }
 
-  return {
-    attempted: outcomes.length,
-    recorded: outcomes.filter((entry) =>
-      entry.status === 'attempt_completed' && entry.recorded).length,
-    outcomes,
-    stoppedBecause: 'batch_full',
-  };
+  return done('batch_full');
 }

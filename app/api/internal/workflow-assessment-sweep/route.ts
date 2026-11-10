@@ -16,10 +16,15 @@
 
 import { timingSafeEqual } from 'node:crypto';
 
-import { sweepWorkflowAssessments } from '@/lib/server/workflowAssessmentClaim';
+import {
+  summarizeRecoveredWorkflowAssessmentAttempts,
+  sweepWorkflowAssessments,
+} from '@/lib/server/workflowAssessmentClaim';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+// Same budget as the manual trigger: the sweep makes one attempt of up to
+// 600 s (WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE = 1), plus claim and finalization.
+export const maxDuration = 660;
 
 function authorized(request: Request, secret: string): boolean {
   const provided = request.headers.get('authorization') ?? '';
@@ -42,25 +47,37 @@ async function sweep(request: Request): Promise<Response> {
   // At most WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE attempts, claimed one at a
   // time. A backlog drains at the batch cap per day rather than in one burst.
   const result = await sweepWorkflowAssessments();
+  // Abandoned claims this sweep terminalized: identifiers and reason codes only.
+  const recovery = {
+    recovered: summarizeRecoveredWorkflowAssessmentAttempts(result.recovered),
+    recoveryFailed: result.recoveryFailed,
+  };
+  if (result.recoveryFailed) console.error('[workflowAssessmentSweep] abandoned-claim recovery failed');
 
   if (result.stoppedBecause === 'not_configured') {
     return Response.json({ ok: false, error: 'not_configured' }, { status: 503 });
   }
+  if (result.stoppedBecause === 'generation_mode_unsupported') {
+    // Only the qualified decomposed generation may run; nothing was claimed.
+    return Response.json({ ok: false, error: 'generation_mode_unsupported', ...recovery }, { status: 503 });
+  }
   if (result.stoppedBecause === 'gate_lookup_failed') {
     console.error('[workflowAssessmentSweep] organization gate lookup failed');
-    return Response.json({ ok: false, error: 'gate_lookup_failed' }, { status: 503 });
+    return Response.json({ ok: false, error: 'gate_lookup_failed', ...recovery }, { status: 503 });
   }
   if (result.stoppedBecause === 'claim_failed') {
     console.error('[workflowAssessmentSweep] claim failed');
-    return Response.json({ ok: false, error: 'claim_failed' }, { status: 503 });
+    return Response.json({ ok: false, error: 'claim_failed', ...recovery }, { status: 503 });
   }
-  if (result.stoppedBecause === 'attempt_finalization_failed') {
-    console.error('[workflowAssessmentSweep] attempt finalization failed');
+  if (result.stoppedBecause === 'attempt_finalization_failed'
+    || result.stoppedBecause === 'attempt_left_for_recovery') {
+    console.error(`[workflowAssessmentSweep] ${result.stoppedBecause}`);
     return Response.json({
       ok: false,
-      error: 'attempt_finalization_failed',
+      error: result.stoppedBecause,
       attempted: result.attempted,
       assessed: result.recorded,
+      ...recovery,
     }, { status: 503 });
   }
 
@@ -71,6 +88,7 @@ async function sweep(request: Request): Promise<Response> {
     attempted: result.attempted,
     assessed: result.recorded,
     reason: result.stoppedBecause,
+    ...recovery,
   });
 }
 

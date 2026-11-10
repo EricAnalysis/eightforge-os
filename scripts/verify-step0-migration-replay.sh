@@ -149,6 +149,9 @@ SQL
 "${psql[@]}" --file scripts/sql/verify-workflow-assessment-evidence.sql
 "${psql[@]}" --file scripts/sql/verify-fde-plan-approval.sql
 "${psql[@]}" --file scripts/sql/verify-workflow-assessment-gates.sql
+"${psql[@]}" --file scripts/sql/verify-workflow-assessment-claim-fencing.sql
+WA_FENCE_DATABASE_URL="${replay_database_url}" \
+  bash scripts/verify-workflow-assessment-claim-fencing-concurrency.sh
 "${psql[@]}" --file scripts/sql/verify-repository-plan-v2-persistence.sql
 "${psql[@]}" --file scripts/sql/verify-repository-plan-engineering-review.sql
 "${psql[@]}" --file scripts/sql/verify-document-extraction-fact-status.sql
@@ -216,6 +219,10 @@ WSLENV="${WSLENV:+${WSLENV}:}PHASE11E_B3_DATABASE_URL" \
 
 workflow_exclusions="ARRAY['93000000-0000-4000-8000-000000000010'::uuid,'93000000-0000-4000-8000-000000000011'::uuid,'93000000-0000-4000-8000-000000000012'::uuid,'93000000-0000-4000-8000-000000000013'::uuid,'93000000-0000-4000-8000-000000000014'::uuid,'93000000-0000-4000-8000-000000000015'::uuid,'93000000-0000-4000-8000-000000000020'::uuid,'93000000-0000-4000-8000-000000000021'::uuid,'93000000-0000-4000-8000-000000000023'::uuid,'93000000-0000-4000-8000-000000000030'::uuid,'93000000-0000-4000-8000-000000000031'::uuid]"
 
+# Claim tokens are returned once; the matrix keeps them so it can finalize the
+# attempts it created through the claim-fenced failure path.
+"${psql[@]}" --command "CREATE SCHEMA workflow_replay_fixture; CREATE TABLE workflow_replay_fixture.claim_tokens (attempt_id uuid PRIMARY KEY, claim_token uuid NOT NULL); GRANT USAGE ON SCHEMA workflow_replay_fixture TO service_role; GRANT SELECT, INSERT ON workflow_replay_fixture.claim_tokens TO service_role;"
+
 run_claim_race() {
   local first_sql="$1"
   local second_sql="$2"
@@ -223,7 +230,7 @@ run_claim_race() {
   # Keep the first real PostgreSQL session's intake lock open until the second
   # session has executed. Observing PgSleep proves the overlap; starting two
   # short processes alone could accidentally test only serial execution.
-  "${psql[@]}" --command "SET application_name = 'workflow_claim_race_a'; SET ROLE service_role; SET request.jwt.claim.role = 'service_role'; BEGIN; CREATE TEMP TABLE workflow_race_result AS ${first_sql} SELECT 1 / CASE WHEN count(*) = 1 AND min(attempt_number) = ${expected_attempt} THEN 1 ELSE 0 END AS winning_claim_correct, count(*) AS returned_claims, min(attempt_number) AS returned_attempt FROM workflow_race_result; SELECT pg_sleep(3); COMMIT;" &
+  "${psql[@]}" --command "SET application_name = 'workflow_claim_race_a'; SET ROLE service_role; SET request.jwt.claim.role = 'service_role'; BEGIN; CREATE TEMP TABLE workflow_race_result AS ${first_sql} INSERT INTO workflow_replay_fixture.claim_tokens SELECT attempt_id, claim_token FROM workflow_race_result; SELECT 1 / CASE WHEN count(*) = 1 AND min(attempt_number) = ${expected_attempt} THEN 1 ELSE 0 END AS winning_claim_correct, count(*) AS returned_claims, min(attempt_number) AS returned_attempt FROM workflow_race_result; SELECT pg_sleep(3); COMMIT;" &
   local first_pid=$!
   local overlap_seen=false
   for _ in {1..100}; do
@@ -246,24 +253,24 @@ run_claim_race() {
 
 # concurrent retry after attempt 1 failed: exactly one attempt 2, never 3
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" 2
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" 2
 
 # manual/manual first-claim race
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
 
 # sweep/sweep race, narrowed only by same-sweep exclusions
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, NULL, ${workflow_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, NULL, ${workflow_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, ${workflow_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, ${workflow_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
 
 # sweep/manual race on a separate submission
 mixed_exclusions="ARRAY['93000000-0000-4000-8000-000000000010'::uuid,'93000000-0000-4000-8000-000000000011'::uuid,'93000000-0000-4000-8000-000000000012'::uuid,'93000000-0000-4000-8000-000000000013'::uuid,'93000000-0000-4000-8000-000000000014'::uuid,'93000000-0000-4000-8000-000000000015'::uuid,'93000000-0000-4000-8000-000000000020'::uuid,'93000000-0000-4000-8000-000000000021'::uuid,'93000000-0000-4000-8000-000000000022'::uuid,'93000000-0000-4000-8000-000000000030'::uuid,'93000000-0000-4000-8000-000000000031'::uuid]"
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, NULL, ${mixed_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000023'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, ${mixed_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000023'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
 
 "${psql[@]}" <<'SQL'
 DO $$
@@ -297,19 +304,21 @@ END $$;
 SET ROLE service_role;
 DO $$
 DECLARE retry_attempt uuid;
+  retry_token uuid;
 BEGIN
-  SELECT attempt.id INTO STRICT retry_attempt
+  SELECT attempt.id, token.claim_token INTO STRICT retry_attempt, retry_token
   FROM public.workflow_assessment_attempts AS attempt
+  JOIN workflow_replay_fixture.claim_tokens AS token ON token.attempt_id = attempt.id
   WHERE attempt.source_submission_id = '93000000-0000-4000-8000-000000000020'
     AND attempt.attempt_number = 2;
-  PERFORM public.finalize_workflow_assessment_attempt(retry_attempt, 'failed', 'persist_failed');
+  PERFORM public.fail_workflow_assessment_attempt(retry_attempt, retry_token, 'persist_failed');
   IF (SELECT count(*) FROM public.workflow_assessment_attempts AS attempt
       WHERE attempt.source_submission_id = '93000000-0000-4000-8000-000000000020'
         AND attempt.status = 'failed' AND attempt.failure_class = 'persist_failed'
         AND attempt.completed_at IS NOT NULL) <> 2 THEN
     RAISE EXCEPTION 'both persistence failures must remain auditable';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020', NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100)) THEN
+  IF EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020', NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100)) THEN
     RAISE EXCEPTION 'exhausted persistence failures incorrectly allowed attempt 3';
   END IF;
 END $$;

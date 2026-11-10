@@ -4,35 +4,37 @@ import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 const dependencyMocks = vi.hoisted(() => ({
   admin: null as unknown,
-  run: vi.fn(),
+  singleCall: vi.fn(),
+  decomposed: vi.fn(),
 }));
 
 vi.mock('@/lib/server/supabaseAdmin', () => ({
   getSupabaseAdmin: () => dependencyMocks.admin,
 }));
 
-vi.mock('@/lib/forgewing/tasks/workflowAssessment', () => ({
-  runForgewingWorkflowAssessment: (...args: unknown[]) => dependencyMocks.run(...args),
+// The unqualified single-call task must be unreachable from the server seam.
+vi.mock('@/lib/forgewing/tasks/workflowAssessment', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runForgewingWorkflowAssessment: (...args: unknown[]) => dependencyMocks.singleCall(...args),
 }));
-
-// S7: the observed provider reports metadata only; content never leaves it.
-vi.mock('@/lib/forgewing/runtime/observedWorkflowAssessmentClient', () => ({
-  createObservedWorkflowAssessmentProvider: (observer: (observation: Record<string, unknown>) => void) =>
-    async () => {
-      observer({ messageId: 'msg_1', requestId: 'req_1', returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn',
-        inputTokens: 3000, outputTokens: 900, latencyMs: 4200, systemPromptSha256: 'f'.repeat(64) });
-      return '{"secret":"provider output never recorded"}';
-    },
+vi.mock('@/lib/forgewing/tasks/workflowAssessmentDecomposed', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runDecomposedWorkflowAssessment: (...args: unknown[]) => dependencyMocks.decomposed(...args),
 }));
 
 import {
   loadWorkflowIntakeSubmission,
   runAndRecordWorkflowAssessment,
-  WORKFLOW_ASSESSMENT_TABLE,
+  type WorkflowAssessmentClaimContext,
   WORKFLOW_INTAKE_READ_FUNCTION,
+  WORKFLOW_ASSESSMENT_SUCCEED_FUNCTION,
 } from '@/lib/server/workflowAssessment';
 
 const SUBMISSION_ID = '11111111-1111-4111-8111-111111111111';
+const claim: WorkflowAssessmentClaimContext = {
+  attemptId: '22222222-2222-4222-8222-222222222222', submissionId: SUBMISSION_ID,
+  claimToken: '44444444-4444-4444-8444-444444444444', leaseExpiresAt: '2099-01-01T00:00:00.000Z',
+};
 
 function intakeRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -49,59 +51,24 @@ function intakeRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const assessment = {
-  schemaVersion: 'workflow_assessment_v1',
-  assessmentId: 'forgewing-workflow-assessment-abc',
-  sourceSubmissionId: SUBMISSION_ID,
-  sourceSubmissionSchemaVersion: 'workflow_intake_v1',
-  sourceSubmissionDigestSha256: 'a'.repeat(64),
-  authority: 'non_authoritative',
-  requiresHumanReview: true,
-  summary: 'x',
-  workflowSteps: [],
-  automationAssessment: { basis: 'classified_workflow_steps', totalSteps: 0 },
-} as never;
-
-const metadata = {
-  model: 'fake-model',
-  promptTemplateId: 'forgewing-workflow-assessment',
-  promptTemplateVersion: 'v1',
-  calls: 1,
-} as never;
-
 beforeEach(() => {
   dependencyMocks.admin = null;
-  dependencyMocks.run.mockReset();
+  dependencyMocks.singleCall.mockReset();
+  dependencyMocks.decomposed.mockReset();
+  vi.unstubAllEnvs();
+  vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
+  vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_ENABLED', '1');
+  vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+  vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_GENERATION', 'decomposed');
 });
 
-/** Records every table touched so intake immutability can be asserted. */
-function fakeAdmin(options: { latestVersion?: number | null; insertError?: string } = {}) {
-  const touched: Array<{ table: string; op: string }> = [];
-  const insert = vi.fn(async (row: Record<string, unknown>) => {
-    touched.push({ table: WORKFLOW_ASSESSMENT_TABLE, op: 'insert' });
-    void row;
-    return options.insertError ? { error: { message: options.insertError } } : { error: null };
-  });
-  const select = vi.fn(() => {
-    touched.push({ table: WORKFLOW_ASSESSMENT_TABLE, op: 'select' });
-    const chain = {
-      eq: () => chain,
-      order: () => chain,
-      limit: async () => ({
-        data: options.latestVersion == null
-          ? []
-          : [{ assessment_version: options.latestVersion }],
-        error: null,
-      }),
-    };
-    return chain;
-  });
-  const from = vi.fn((table: string) => {
-    if (table !== WORKFLOW_ASSESSMENT_TABLE) touched.push({ table, op: 'from' });
-    return { insert, select };
-  });
-  const rpc = vi.fn(async () => ({ data: [intakeRow()], error: null }));
-  return { admin: { from, rpc } as never, from, rpc, insert, select, touched };
+/** Records every table and function touched so intake immutability can be asserted. */
+function fakeAdmin(intake: unknown = [intakeRow()]) {
+  const from = vi.fn((table: string) => { throw new Error(`no direct table access: ${table}`); });
+  const rpc = vi.fn(async (name: string) => (name === WORKFLOW_INTAKE_READ_FUNCTION
+    ? { data: intake, error: null }
+    : { data: null, error: { message: `unexpected ${name}` } }));
+  return { admin: { from, rpc } as never, from, rpc };
 }
 
 describe('workflow intake read seam', () => {
@@ -133,49 +100,13 @@ describe('workflow intake read seam', () => {
   });
 });
 
-describe('workflow assessment recording', () => {
-  it('records a non-authoritative assessment at version 1 without touching intake', async () => {
-    const fake = fakeAdmin({ latestVersion: null });
+describe('workflow assessment run under a claim', () => {
+  it('reports a missing submission without running any task', async () => {
+    const fake = fakeAdmin([]);
     dependencyMocks.admin = fake.admin;
-    dependencyMocks.run.mockResolvedValue({ status: 'requires_human_review', assessment, metadata });
-    const result = await runAndRecordWorkflowAssessment(SUBMISSION_ID);
-
-    expect(result).toMatchObject({
-      status: 'assessment_recorded',
-      sourceSubmissionId: SUBMISSION_ID,
-      assessmentVersion: 1,
-      authority: 'non_authoritative',
-      requiresHumanReview: true,
-    });
-
-    const row = fake.insert.mock.calls[0]![0] as Record<string, unknown>;
-    expect(row.authority).toBe('non_authoritative');
-    expect(row.requires_human_review).toBe(true);
-    expect(row.review_status).toBe('pending_human_review');
-    expect(row.source_submission_id).toBe(SUBMISSION_ID);
-    expect(String(row.assessment_digest_sha256)).toMatch(/^[a-f0-9]{64}$/);
-
-    // The intake table is never written to, under any name.
-    expect(fake.touched.every((entry) => entry.table === WORKFLOW_ASSESSMENT_TABLE)).toBe(true);
-    expect(fake.from).not.toHaveBeenCalledWith('workflow_intake_submissions');
-  });
-
-  it('appends a new version rather than overwriting a prior assessment', async () => {
-    const fake = fakeAdmin({ latestVersion: 3 });
-    dependencyMocks.admin = fake.admin;
-    dependencyMocks.run.mockResolvedValue({ status: 'requires_human_review', assessment, metadata });
-    const result = await runAndRecordWorkflowAssessment(SUBMISSION_ID);
-    expect(result).toMatchObject({ status: 'assessment_recorded', assessmentVersion: 4 });
-    const row = fake.insert.mock.calls[0]![0] as Record<string, unknown>;
-    expect(row.assessment_version).toBe(4);
-  });
-
-  it('reports a missing submission without calling the assessment task', async () => {
-    const admin = { rpc: vi.fn(async () => ({ data: [], error: null })), from: vi.fn() } as never;
-    dependencyMocks.admin = admin;
-    await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID))
-      .resolves.toEqual({ status: 'submission_not_found' });
-    expect(dependencyMocks.run).not.toHaveBeenCalled();
+    await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID, claim)).resolves.toEqual({ status: 'submission_not_found' });
+    expect(dependencyMocks.decomposed).not.toHaveBeenCalled();
+    expect(dependencyMocks.singleCall).not.toHaveBeenCalled();
   });
 
   it('persists nothing when the assessment is not produced', async () => {
@@ -185,93 +116,51 @@ describe('workflow assessment recording', () => {
     ] as const) {
       const fake = fakeAdmin();
       dependencyMocks.admin = fake.admin;
-      dependencyMocks.run.mockResolvedValueOnce({ status, reason: 'x' });
-      const result = await runAndRecordWorkflowAssessment(SUBMISSION_ID);
-      expect(result).toEqual({ status: 'assessment_not_produced', reason: status });
-      expect(fake.insert).not.toHaveBeenCalled();
+      dependencyMocks.decomposed.mockResolvedValueOnce({ status, reason: 'x' });
+      await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID, claim))
+        .resolves.toEqual({ status: 'assessment_not_produced', reason: status });
+      expect(fake.rpc.mock.calls.map(([name]) => name)).not.toContain(WORKFLOW_ASSESSMENT_SUCCEED_FUNCTION);
+      expect(fake.from).not.toHaveBeenCalled();
     }
   });
 
-  it('contains a persistence failure without altering intake', async () => {
-    const fake = fakeAdmin({ insertError: 'permission denied' });
-    dependencyMocks.admin = fake.admin;
-    dependencyMocks.run.mockResolvedValue({ status: 'requires_human_review', assessment, metadata });
-    const result = await runAndRecordWorkflowAssessment(SUBMISSION_ID);
-    expect(result).toMatchObject({ status: 'persist_failed' });
-    expect(fake.from).not.toHaveBeenCalledWith('workflow_intake_submissions');
+  it('never reaches the unqualified single-call task, in any mode', async () => {
+    for (const mode of ['decomposed', 'single_call', '']) {
+      vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_GENERATION', mode);
+      const fake = fakeAdmin();
+      dependencyMocks.admin = fake.admin;
+      dependencyMocks.decomposed.mockResolvedValueOnce({ status: 'provider_failed', reason: 'x' });
+      await runAndRecordWorkflowAssessment(SUBMISSION_ID, claim);
+    }
+    expect(dependencyMocks.singleCall).not.toHaveBeenCalled();
+    expect(dependencyMocks.decomposed).toHaveBeenCalledTimes(1);
   });
 
   it('reports unconfigured storage instead of throwing', async () => {
-    await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID))
+    await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID, claim))
       .resolves.toEqual({ status: 'not_configured' });
   });
 
-  it('does not expose or honor production dependency overrides', async () => {
+  it('takes only the submission and its claim, and honors no dependency overrides', async () => {
     expectTypeOf(runAndRecordWorkflowAssessment)
-      .parameters.toEqualTypeOf<[submissionId: string]>();
+      .parameters.toEqualTypeOf<[submissionId: string, attempt: WorkflowAssessmentClaimContext]>();
 
     const fake = fakeAdmin();
     dependencyMocks.admin = fake.admin;
-    dependencyMocks.run.mockResolvedValue({ status: 'requires_human_review', assessment, metadata });
+    dependencyMocks.decomposed.mockResolvedValue({ status: 'provider_failed', reason: 'x' });
     const injectedAdmin = { from: vi.fn(), rpc: vi.fn() };
-    const injectedLoad = vi.fn();
     const injectedRun = vi.fn();
     const widened = runAndRecordWorkflowAssessment as unknown as (
-      submissionId: string,
-      overrides: unknown,
+      submissionId: string, attempt: WorkflowAssessmentClaimContext, overrides: unknown,
     ) => ReturnType<typeof runAndRecordWorkflowAssessment>;
 
-    await widened(SUBMISSION_ID, {
-      admin: injectedAdmin,
-      load: injectedLoad,
-      run: injectedRun,
-    });
+    await widened(SUBMISSION_ID, claim, { admin: injectedAdmin, run: injectedRun });
 
     expect(injectedAdmin.from).not.toHaveBeenCalled();
     expect(injectedAdmin.rpc).not.toHaveBeenCalled();
-    expect(injectedLoad).not.toHaveBeenCalled();
     expect(injectedRun).not.toHaveBeenCalled();
     expect(fake.rpc).toHaveBeenCalled();
-    expect(dependencyMocks.run).toHaveBeenCalledOnce();
-  });
-});
-
-describe('workflow assessment provider telemetry (S7)', () => {
-  it('records one content-free observation when the provider is called', async () => {
-    const fake = fakeAdmin({ latestVersion: null });
-    dependencyMocks.admin = fake.admin;
-    dependencyMocks.run.mockImplementation(async (_input: unknown, deps: { provider: (request: unknown) => Promise<string> }) => {
-      await deps.provider({ model: 'claude-sonnet-4-6', timeoutMs: 15000, maxOutputTokens: 4000, inputJson: '{}' });
-      return { status: 'requires_human_review', assessment, metadata };
-    });
-
-    await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID)).resolves.toMatchObject({ status: 'assessment_recorded' });
-
-    expect(fake.from).toHaveBeenCalledWith('forgewing_provider_call_observations');
-    const row = fake.insert.mock.calls.map(([inserted]) => inserted as Record<string, unknown>)
-      .find((inserted) => inserted.workflow === 'workflow_assessment');
-    expect(row).toMatchObject({
-      workflow: 'workflow_assessment', model: 'claude-sonnet-4-6', outcome: 'succeeded',
-      provider_request_id: 'req_1', input_tokens: 3000, output_tokens: 900, latency_ms: 4200,
-    });
-    expect(JSON.stringify(row)).not.toContain('provider output never recorded');
-  });
-
-  it('records the failure class when the provider fails, and nothing when it is never called', async () => {
-    const fake = fakeAdmin();
-    dependencyMocks.admin = fake.admin;
-    dependencyMocks.run.mockImplementationOnce(async (_input: unknown, deps: { provider: (request: unknown) => Promise<string> }) => {
-      await deps.provider({ model: 'claude-sonnet-4-6', timeoutMs: 15000, maxOutputTokens: 4000, inputJson: '{}' });
-      return { status: 'provider_failed', reason: 'provider_timeout' };
-    });
-    await runAndRecordWorkflowAssessment(SUBMISSION_ID);
-    expect(fake.insert.mock.calls.at(-1)![0]).toMatchObject({ workflow: 'workflow_assessment', outcome: 'provider_timeout' });
-
-    const quiet = fakeAdmin();
-    dependencyMocks.admin = quiet.admin;
-    dependencyMocks.run.mockResolvedValueOnce({ status: 'assessment_disabled' });
-    await runAndRecordWorkflowAssessment(SUBMISSION_ID);
-    expect(quiet.from).not.toHaveBeenCalledWith('forgewing_provider_call_observations');
+    expect(dependencyMocks.decomposed).toHaveBeenCalledOnce();
   });
 });
 
@@ -297,6 +186,10 @@ describe('workflow assessment boundaries', () => {
     }
 
     expect(sources.join(' ')).toContain(WORKFLOW_INTAKE_READ_FUNCTION);
+    // Assessments, provider calls and attempts are written only through the
+    // claim-fenced RPCs: no direct table write and no single-call task remain.
+    expect(sources[0]).not.toMatch(/\.from\([^)]*\)\s*\.insert/);
+    expect(sources[0]).not.toContain('runForgewingWorkflowAssessment');
   });
 
   it('exposes no anonymous read path for assessments', () => {
@@ -317,7 +210,6 @@ describe('workflow assessment boundaries', () => {
     expect(migration).toContain('ENABLE ROW LEVEL SECURITY');
     expect(migration).toMatch(
       /REVOKE ALL ON TABLE "public"\."workflow_assessments" FROM "anon", "authenticated"/);
-    expect(migration).toContain('GRANT SELECT, INSERT ON TABLE "public"."workflow_assessments" TO "service_role"');
     // Append-only: no UPDATE or DELETE grant, plus a trigger that refuses both.
     expect(migration).not.toMatch(/GRANT[^;]*UPDATE[^;]*workflow_assessments/);
     expect(migration).toContain('BEFORE UPDATE OR DELETE ON "public"."workflow_assessments"');

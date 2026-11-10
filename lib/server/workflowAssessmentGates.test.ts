@@ -13,6 +13,7 @@ vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: getAdmin }));
 vi.mock('@/lib/server/workflowAssessment', () => ({
   runAndRecordWorkflowAssessment: runAssessment,
   isWorkflowAssessmentEnabled: enabled,
+  isWorkflowAssessmentGenerationQualified: () => true,
 }));
 
 import {
@@ -37,6 +38,7 @@ function database(candidates: unknown, options: { listError?: boolean } = {}) {
       return options.listError ? { data: null, error: { message: 'down' } } : { data: candidates, error: null };
     }
     if (name === WORKFLOW_ASSESSMENT_CLAIM_FUNCTION) return { data: [], error: null };
+    if (name === 'recover_abandoned_workflow_assessment_attempts') return { data: [], error: null };
     throw new Error(`unexpected rpc ${name}`);
   });
   getAdmin.mockReturnValue({ rpc });
@@ -124,7 +126,7 @@ describe('Workflow Assessment organization gates (S3)', () => {
     expect(rpc.mock.calls.some(([name]) => name === WORKFLOW_ASSESSMENT_CLAIM_FUNCTION)).toBe(false);
   });
 
-  it('a disabled deployment touches neither the gates nor the database', async () => {
+  it('a disabled deployment touches neither the gates nor a claim (only database-only recovery runs)', async () => {
     enabled.mockReturnValue(false);
     const rpc = database([{ organization_id: ENTITLED }]);
     const resolveEligibility = vi.fn();
@@ -132,7 +134,7 @@ describe('Workflow Assessment organization gates (S3)', () => {
       .resolves.toMatchObject({ stoppedBecause: 'disabled' });
     await expect(executeClaimedWorkflowAssessment(undefined, [], undefined, { resolveEligibility }))
       .resolves.toEqual({ status: 'assessment_disabled' });
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['recover_abandoned_workflow_assessment_attempts']);
     expect(resolveEligibility).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,9 @@
-// Bounded daily batch: at most three provider attempts per scheduled sweep.
+// Bounded daily batch: at most one provider attempt per scheduled sweep (D2).
 //
-// The cron is daily because the hosting plan permits nothing finer, so this
-// constant is the scheduled ceiling on provider spend. It counts attempts, not
-// successes, and never relaxes the per-submission lifetime cap.
+// The cron is daily, so this constant is the scheduled ceiling on provider
+// spend. It counts attempts, not successes, and never relaxes the
+// per-submission lifetime cap. It was three until D2 (2026-11-06): one
+// attempt may now run up to 420 s, and only one fits the 480 s sweep route.
 //
 // Every test is provider-free.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getAdmin = vi.hoisted(() => vi.fn());
 const runAssessment = vi.hoisted(() => vi.fn());
 const enabled = vi.hoisted(() => vi.fn());
+const qualified = vi.hoisted(() => vi.fn(() => true));
 
 // The organization gates (S3) are exercised in workflowAssessmentGates.test.ts.
 // Here every candidate organization is eligible, and the candidate listing is
@@ -36,12 +38,14 @@ vi.mock('@/lib/server/forgewingGates', () => ({
 vi.mock('@/lib/server/workflowAssessment', () => ({
   runAndRecordWorkflowAssessment: runAssessment,
   isWorkflowAssessmentEnabled: enabled,
+  isWorkflowAssessmentGenerationQualified: qualified,
 }));
 
 import {
   sweepWorkflowAssessments,
   WORKFLOW_ASSESSMENT_CLAIM_FUNCTION,
-  WORKFLOW_ASSESSMENT_FINALIZE_FUNCTION,
+  WORKFLOW_ASSESSMENT_FAIL_FUNCTION,
+  WORKFLOW_ASSESSMENT_RECOVER_FUNCTION,
   WORKFLOW_ASSESSMENT_MAX_ATTEMPTS,
   WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE,
 } from '@/lib/server/workflowAssessmentClaim';
@@ -79,31 +83,38 @@ function database(submissions: Submission[]) {
           attempt_id: `att-${eligible.id}-${eligible.attempts}`,
           source_submission_id: eligible.id,
           attempt_number: eligible.attempts,
+          claim_token: `token-${eligible.id}`,
+          lease_expires_at: '2026-11-08T12:11:00.000Z',
         }],
         error: null,
       };
     }
-    if (name === WORKFLOW_ASSESSMENT_FINALIZE_FUNCTION) {
+    if (name === WORKFLOW_ASSESSMENT_FAIL_FUNCTION) {
       const id = String(args.p_attempt_id).split('-')[1]!;
       const row = submissions.find((s) => s.id === id);
-      if (row) {
-        row.live = false;
-        if (args.p_status === 'succeeded') row.assessed = true;
-      }
-      finalized.push({ id, status: args.p_status as string });
-      return { data: null, error: null };
+      if (row) row.live = false;
+      finalized.push({ id, status: 'failed' });
+      return { data: 'failed', error: null };
     }
+    // Recovery runs first in every sweep; nothing is abandoned here.
+    if (name === WORKFLOW_ASSESSMENT_RECOVER_FUNCTION) return { data: [], error: null };
     throw new Error(`unexpected rpc ${name}`);
   });
 
   getAdmin.mockReturnValue({ rpc });
+  // A recorded assessment is the attempt's atomic success: the claim ends with it.
+  const succeed = (submissionId: string) => {
+    const row = submissions.find((s) => s.id === submissionId);
+    if (row) { row.live = false; row.assessed = true; }
+  };
   runAssessment.mockImplementation(async (submissionId: string) => {
     providerCalls.push(submissionId);
+    succeed(submissionId);
     return { status: 'assessment_recorded', assessmentId: 'a', sourceSubmissionId: submissionId,
       assessmentVersion: 1, requiresHumanReview: true, authority: 'non_authoritative' };
   });
 
-  return { providerCalls, finalized, rpc };
+  return { providerCalls, finalized, rpc, succeed };
 }
 
 const pending = (...ids: string[]): Submission[] =>
@@ -115,8 +126,8 @@ describe('bounded daily sweep batch', () => {
     enabled.mockReturnValue(true);
   });
 
-  it('caps a scheduled sweep at three attempts', () => {
-    expect(WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE).toBe(3);
+  it('caps a scheduled sweep at one attempt', () => {
+    expect(WORKFLOW_ASSESSMENT_SWEEP_BATCH_SIZE).toBe(1);
     // Independent of the per-submission lifetime ceiling.
     expect(WORKFLOW_ASSESSMENT_MAX_ATTEMPTS).toBe(2);
   });
@@ -137,32 +148,47 @@ describe('bounded daily sweep batch', () => {
     expect(providerCalls).toEqual(['a']);
   });
 
-  // 3/4. three pending -> three; four+ -> still three
+  // 3/4. three pending -> one; five pending -> still one, oldest first
   it.each([
-    ['three pending', ['a', 'b', 'c'], ['a', 'b', 'c']],
-    ['five pending', ['a', 'b', 'c', 'd', 'e'], ['a', 'b', 'c']],
-  ])('%s attempts at most three, oldest first', async (_label, ids, expected) => {
+    ['three pending', ['a', 'b', 'c'], ['a']],
+    ['five pending', ['a', 'b', 'c', 'd', 'e'], ['a']],
+  ])('%s attempts at most one, oldest first', async (_label, ids, expected) => {
     const { providerCalls } = database(pending(...ids));
     const result = await sweepWorkflowAssessments();
     expect(providerCalls).toEqual(expected);
-    expect(result.attempted).toBe(3);
+    expect(result.attempted).toBe(1);
     expect(result.stoppedBecause).toBe('batch_full');
   });
 
-  // 5. first item fails -> later eligible items still run
-  it('continues past a failure instead of aborting the batch', async () => {
-    const { providerCalls, finalized } = database(pending('a', 'b', 'c'));
+  it('drains a backlog one oldest-first submission per sweep', async () => {
+    const { providerCalls } = database(pending('a', 'b', 'c'));
+    for (let run = 0; run < 3; run += 1) {
+      expect(await sweepWorkflowAssessments()).toMatchObject({ attempted: 1, recorded: 1, stoppedBecause: 'batch_full' });
+    }
+    expect(providerCalls).toEqual(['a', 'b', 'c']);
+    expect(await sweepWorkflowAssessments()).toMatchObject({ attempted: 0, stoppedBecause: 'nothing_claimable' });
+  });
+
+  // 5. a failure is finalized and never blocks the queue past its lifetime cap
+  it('finalizes a failure and moves on once the submission exhausts its lifetime attempts', async () => {
+    const { providerCalls, finalized, succeed } = database(pending('a', 'b'));
     runAssessment.mockImplementation(async (submissionId: string) => {
       providerCalls.push(submissionId);
-      if (submissionId === 'a') return { status: 'provider_failed', reason: 'timeout' };
+      if (submissionId === 'a') return { status: 'assessment_not_produced', reason: 'provider_failed' };
+      succeed(submissionId);
       return { status: 'assessment_recorded', assessmentId: 'x',
         sourceSubmissionId: submissionId, assessmentVersion: 1,
         requiresHumanReview: true, authority: 'non_authoritative' };
     });
-    const result = await sweepWorkflowAssessments();
-    expect(providerCalls).toEqual(['a', 'b', 'c']);
-    expect(result).toMatchObject({ attempted: 3, recorded: 2 });
+    const first = await sweepWorkflowAssessments();
+    expect(first).toMatchObject({ attempted: 1, recorded: 0, stoppedBecause: 'batch_full' });
     expect(finalized[0]).toEqual({ id: 'a', status: 'failed' });
+    // Oldest first, so 'a' takes its final lifetime attempt next, then 'b' runs.
+    await sweepWorkflowAssessments();
+    const third = await sweepWorkflowAssessments();
+    expect(providerCalls).toEqual(['a', 'a', 'b']);
+    expect(providerCalls.filter((id) => id === 'a')).toHaveLength(WORKFLOW_ASSESSMENT_MAX_ATTEMPTS);
+    expect(third).toMatchObject({ attempted: 1, recorded: 1 });
   });
 
   // 9. no submission receives two attempts in one sweep
@@ -173,11 +199,11 @@ describe('bounded daily sweep batch', () => {
     const { providerCalls } = database(pending('a'));
     runAssessment.mockImplementation(async (submissionId: string) => {
       providerCalls.push(submissionId);
-      return { status: 'provider_failed', reason: 'timeout' };
+      return { status: 'assessment_not_produced', reason: 'provider_failed' };
     });
     const result = await sweepWorkflowAssessments();
     expect(providerCalls).toEqual(['a']);
-    expect(result).toMatchObject({ attempted: 1, stoppedBecause: 'nothing_claimable' });
+    expect(result).toMatchObject({ attempted: 1, stoppedBecause: 'batch_full' });
   });
 
   // 6. exhausted oldest item -> later items run
@@ -217,9 +243,9 @@ describe('bounded daily sweep batch', () => {
   it('lets two concurrent sweeps share the work without overlap', async () => {
     const { providerCalls } = database(pending('a', 'b', 'c', 'd', 'e', 'f'));
     await Promise.all([sweepWorkflowAssessments(), sweepWorkflowAssessments()]);
-    // Six attempts across two sweeps, each capped at three, none repeated.
-    expect(providerCalls).toHaveLength(6);
-    expect(new Set(providerCalls).size).toBe(6);
+    // Two attempts across two sweeps, each capped at one, none repeated.
+    expect(providerCalls).toHaveLength(2);
+    expect(new Set(providerCalls).size).toBe(2);
   });
 
   // 11. feature flag off -> zero claims and zero provider attempts
@@ -228,8 +254,34 @@ describe('bounded daily sweep batch', () => {
     enabled.mockReturnValue(false);
     const result = await sweepWorkflowAssessments();
     expect(result).toMatchObject({ attempted: 0, stoppedBecause: 'disabled' });
-    expect(rpc).not.toHaveBeenCalled();
+    // Only database-only recovery runs while disabled: no claim, no provider.
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([WORKFLOW_ASSESSMENT_RECOVER_FUNCTION]);
     expect(providerCalls).toEqual([]);
+  });
+
+  it('claims nothing when the generation mode is not the qualified one', async () => {
+    const { providerCalls, rpc } = database(pending('a'));
+    qualified.mockReturnValueOnce(false);
+    const result = await sweepWorkflowAssessments();
+    expect(result).toMatchObject({ attempted: 0, stoppedBecause: 'generation_mode_unsupported' });
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([WORKFLOW_ASSESSMENT_RECOVER_FUNCTION]);
+    expect(providerCalls).toEqual([]);
+  });
+
+  it('reports recovered abandoned claims and still sweeps', async () => {
+    const { rpc, providerCalls } = database(pending('a'));
+    const normalRpc = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (name, args) => (name === WORKFLOW_ASSESSMENT_RECOVER_FUNCTION
+      ? { data: [{ attempt_id: 'att-z-1', source_submission_id: 'z', organization_id: 'o', outcome: 'recovered',
+          failure_class: 'claim_abandoned_dispatch_unknown', unknown_calls: 1 }], error: null }
+      : normalRpc(name, args)));
+    const result = await sweepWorkflowAssessments();
+    expect(result.recovered).toEqual([{ attemptId: 'att-z-1', submissionId: 'z', outcome: 'recovered',
+      failureClass: 'claim_abandoned_dispatch_unknown', unknownCalls: 1 }]);
+    expect(result.recoveryFailed).toBe(false);
+    expect(providerCalls).toEqual(['a']);
+    expect(rpc.mock.calls[0]![0]).toBe(WORKFLOW_ASSESSMENT_RECOVER_FUNCTION);
+    expect(rpc.mock.calls[0]![1]).toEqual({ p_limit: 10, p_recovered_by: 'sweep' });
   });
 
   it('stops the batch without spending when a claim errors', async () => {
@@ -237,16 +289,17 @@ describe('bounded daily sweep batch', () => {
       rpc: vi.fn(async () => ({ data: null, error: { message: 'deadlock' } })),
     });
     const result = await sweepWorkflowAssessments();
-    expect(result).toMatchObject({ attempted: 0, stoppedBecause: 'claim_failed' });
+    expect(result).toMatchObject({ attempted: 0, stoppedBecause: 'claim_failed', recoveryFailed: true });
     expect(runAssessment).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])('stops after finalization failure and preserves recorded=%s', async (recorded) => {
+  // Success is finalized atomically inside the run, so only a failure can fail to finalize here.
+  it.each([false])('stops after finalization failure and preserves recorded=%s', async (recorded) => {
     const submissions = pending('a', 'b', 'c');
     const { rpc } = database(submissions);
     const normalRpc = rpc.getMockImplementation()!;
     rpc.mockImplementation(async (name, args) => {
-      if (name === WORKFLOW_ASSESSMENT_FINALIZE_FUNCTION) {
+      if (name === WORKFLOW_ASSESSMENT_FAIL_FUNCTION) {
         return { data: null, error: { message: 'finalization failed' } };
       }
       return normalRpc(name, args);
@@ -262,13 +315,13 @@ describe('bounded daily sweep batch', () => {
     expect(submissions[1]!.attempts).toBe(0);
   });
 
-  it.each([true, false])('preserves earlier outcomes when second finalization fails, recorded=%s', async (recorded) => {
+  it.each([false])('reports a later sweep finalization failure without disturbing an earlier finalized attempt, recorded=%s', async (recorded) => {
     const submissions = pending('a', 'b', 'c');
     const { rpc, finalized } = database(submissions);
     const normalRpc = rpc.getMockImplementation()!;
     const normalRunner = runAssessment.getMockImplementation()!;
     rpc.mockImplementation(async (name, args) => {
-      if (name === WORKFLOW_ASSESSMENT_FINALIZE_FUNCTION && args.p_attempt_id === 'att-b-1') {
+      if (name === WORKFLOW_ASSESSMENT_FAIL_FUNCTION && args.p_attempt_id === 'att-b-1') {
         throw new Error('private transport details');
       }
       return normalRpc(name, args);
@@ -280,17 +333,22 @@ describe('bounded daily sweep batch', () => {
       return normalRunner(submissionId);
     });
 
+    const first = await sweepWorkflowAssessments();
+    expect(first).toMatchObject({
+      attempted: 1, recorded: 1, stoppedBecause: 'batch_full',
+      outcomes: [{ status: 'attempt_completed', submissionId: 'a', recorded: true }],
+    });
     const result = await sweepWorkflowAssessments();
     expect(result).toMatchObject({
-      attempted: 2, recorded: recorded ? 2 : 1, stoppedBecause: 'attempt_finalization_failed',
+      attempted: 1, recorded: recorded ? 1 : 0, stoppedBecause: 'attempt_finalization_failed',
       outcomes: [
-        { status: 'attempt_completed', submissionId: 'a', recorded: true },
         { status: 'attempt_finalization_failed', submissionId: 'b', recorded,
           outcome: recorded ? 'assessment_recorded' : 'persist_failed',
           reason: 'finalization_rpc_threw' },
       ],
     });
-    expect(finalized).toEqual([{ id: 'a', status: 'succeeded' }]);
+    // 'a' succeeded atomically inside its run; only failures are finalized here.
+    expect(finalized).toEqual([]);
     expect(runAssessment).toHaveBeenCalledTimes(2);
     expect(submissions[1]!.live).toBe(true);
     expect(submissions[2]!.attempts).toBe(0);
@@ -312,7 +370,8 @@ describe('bounded daily sweep batch', () => {
         requiresHumanReview: true, authority: 'non_authoritative' };
     });
     await sweepWorkflowAssessments();
-    // Three simultaneous provider calls would be three simultaneous costs.
+    // One sweep holds at most one provider call: never two simultaneous costs.
+    expect(providerCalls).toEqual(['a']);
     expect(peak).toBe(1);
   });
 });

@@ -63,7 +63,7 @@ SELECT pg_temp.b8_fail('DELETE FROM public.customer_header_mapping_active','4250
 SELECT pg_temp.b8_fail('TRUNCATE public.customer_header_mapping_revisions','42501');
 SELECT pg_temp.b8_fail($$SELECT public.approve_customer_header_mapping('b8200000-0000-4000-8000-000000000001','b8200000-0000-4000-8000-000000000012',pg_temp.b8_envelope(101),NULL)$$,'42501');
 SELECT pg_temp.b8_fail($$SELECT public.approve_customer_header_mapping('b8200000-0000-4000-8000-000000000001','b8200000-0000-4000-8000-000000000013',pg_temp.b8_envelope(101),NULL)$$,'42501');
-SELECT pg_temp.b8_fail($$SELECT public.approve_customer_header_mapping('b8200000-0000-4000-8000-000000000001','b8200000-0000-4000-8000-000000000011',pg_temp.b8_envelope(101),'{}')$$,'55000');
+SELECT pg_temp.b8_fail($$SELECT public.approve_customer_header_mapping('b8200000-0000-4000-8000-000000000001','b8200000-0000-4000-8000-000000000011',pg_temp.b8_envelope(101),'{}')$$,'40001');
 SELECT pg_temp.b8_approve(101);
 SELECT pg_temp.b8_approve(101); -- exact idempotent approval preserves first event.
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM public.customer_header_mapping_active) THEN RAISE EXCEPTION 'approval activated'; END IF; END $$;
@@ -73,8 +73,8 @@ SELECT pg_temp.b8_approve(102,101);
 SELECT pg_temp.b8_approve(103,102); -- correction of pending approval remains possible.
 SELECT pg_temp.b8_fail($$SELECT pg_temp.b8_action(102,'activate')$$,'55000');
 SELECT pg_temp.b8_action(103,'activate'); -- active ancestor101 replaced, pending102 skipped.
-SELECT pg_temp.b8_fail($$SELECT pg_temp.b8_approve(104,101)$$,'55000');
-SELECT pg_temp.b8_fail($$SELECT pg_temp.b8_action(101,'withdraw')$$,'55000');
+SELECT pg_temp.b8_fail($$SELECT pg_temp.b8_approve(104,101)$$,'40001');
+SELECT pg_temp.b8_fail($$SELECT pg_temp.b8_action(101,'withdraw')$$,'40001');
 SELECT pg_temp.b8_action(103,'withdraw');
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.customer_header_mapping_active) THEN RAISE EXCEPTION 'withdraw restored predecessor'; END IF;

@@ -23,6 +23,7 @@ const MOCKED_MODULES = [
   '@/lib/extraction/persistence/complianceShadow',
   '@/lib/extraction/persistence/sourceArtifactIdentity',
   '@/lib/server/blobExtractionPublication',
+  '@/lib/server/spreadsheetGenerationProcessing',
 ] as const;
 
 type SetupParams = {
@@ -127,6 +128,7 @@ async function setupProcessDocumentTest(params: SetupParams) {
     authorityVersion: 1,
     preferredExtractionId: insertedExtraction.id,
   }));
+  const publishSpreadsheetGenerationFromProcessing = vi.fn(async () => null);
 
   const admin = {
     from: vi.fn((table: string) => {
@@ -304,6 +306,7 @@ async function setupProcessDocumentTest(params: SetupParams) {
     persistUploadedSourceArtifactIdentity,
   }));
   vi.doMock('@/lib/server/blobExtractionPublication', () => ({ publishNewBlobExtraction }));
+  vi.doMock('@/lib/server/spreadsheetGenerationProcessing', () => ({ publishSpreadsheetGenerationFromProcessing }));
 
   const processDocument = await loadProcessDocument();
 
@@ -332,6 +335,7 @@ async function setupProcessDocumentTest(params: SetupParams) {
       loadConfirmedRecoverySelections,
       persistUploadedSourceArtifactIdentity,
       publishNewBlobExtraction,
+      publishSpreadsheetGenerationFromProcessing,
     },
   };
 }
@@ -677,6 +681,26 @@ describe('processDocument canonical persistence gating', () => {
     expect(spies.evaluateDocument).not.toHaveBeenCalled();
     expect(spies.generateAndPersistDecisions).not.toHaveBeenCalled();
     expect(spies.orchestrateWorkflows).not.toHaveBeenCalled();
+  });
+
+  it('offers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence', async () => {
+    const { processDocument, spies } = await setupProcessDocumentTest({
+      documentId: 'spreadsheet-doc', documentType: 'transaction_data', extractionMode: 'spreadsheet',
+      canonicalResult: { family: 'spreadsheet' },
+    });
+    const result = await processDocument({ documentId: 'spreadsheet-doc',
+      organizationId: 'org-1', analysisMode: 'deterministic', triggeredBy: 'manual' });
+    expect(result).toMatchObject({ success: true });
+    expect(spies.publishSpreadsheetGenerationFromProcessing).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1', documentId: 'spreadsheet-doc', projectId: 'project-123',
+        sourceBytes: expect.any(ArrayBuffer), processingAttemptId: 'job-1',
+        storageVersionBeforeDownload: 'object-1:version-1',
+        storageVersionAfterDownload: 'object-1:version-1',
+      }),
+    );
+    expect(spies.generateAndPersistCanonicalIntelligence.mock.invocationCallOrder[0])
+      .toBeLessThan(spies.publishSpreadsheetGenerationFromProcessing.mock.invocationCallOrder[0]);
   });
 
   it('fails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure', async () => {

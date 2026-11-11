@@ -28,7 +28,7 @@ export type ExtractionFactInput = {
   created_by?: string;
 };
 
-type ExtractionRow = {
+export type ExtractionRow = {
   document_id: string;
   organization_id: string | null;
   field_key: string;
@@ -62,7 +62,8 @@ export type ExtractionRowForFacts = {
 // Value Normalization
 // ---------------------------------------------------------------------------
 
-function normalizeToRow(input: ExtractionFactInput, orgId: string | null): ExtractionRow {
+/** Existing fact serialization shared by legacy and source-bound publication. */
+export function normalizeToRow(input: ExtractionFactInput, orgId: string | null): ExtractionRow {
   const row: ExtractionRow = {
     document_id: input.document_id,
     organization_id: input.organization_id ?? orgId,

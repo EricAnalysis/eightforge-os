@@ -28,7 +28,9 @@ type Result = { data: unknown; error: { code?: string; message?: string } | null
 
 export function psqlServiceRoleClient(databaseUrl: string) {
   const runSql = (statement: string): unknown => {
-    const output = execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-At',
+    const output = execFileSync(process.platform === 'win32' ? 'wsl.exe' : 'psql', [
+      ...(process.platform === 'win32' ? ['-e', '/usr/bin/psql'] : []),
+      '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-At',
       '--dbname', databaseUrl], { input: statement, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
     const text = output.trim();
     return text.length === 0 ? null : JSON.parse(text);

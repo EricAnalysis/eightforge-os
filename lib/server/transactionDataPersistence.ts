@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createHash } from 'node:crypto';
 
 import type {
   ProjectTransactionSummaries,
@@ -532,6 +533,103 @@ export async function persistTransactionDataForDocument(params: {
     skipped: false,
     rowCount: rowInserts.length,
   };
+}
+
+/**
+ * Source-bound publication entry point for the existing transaction normalizer.
+ * Deliberately not called by the legacy persistence path: its current readers
+ * still consume the replace-by-document tables until a separate serving cutover.
+ */
+export async function publishTransactionGenerationForDocument(params: {
+  admin: SupabaseClient;
+  organizationId: string;
+  projectId: string;
+  documentId: string;
+  sourceArtifactId: string;
+  sourceAuthorityVersion: number | string;
+  requestKey: string;
+  extracted: Record<string, unknown>;
+}): Promise<{ generationId: string; rowCount: number }> {
+  const normalized = coercePersistableTransactionData(params.extracted);
+  if (!normalized || normalized.rowCount !== normalized.records.length) {
+    throw new Error('Complete normalized transaction records required for generation publication');
+  }
+  const seen = new Set<string>();
+  for (const record of normalized.records) {
+    const id = asString(record.id);
+    if (!id || seen.has(id) || !asString(record.evidence_ref)
+      || !asString(record.source_sheet_name) || asInteger(record.source_row_number) == null
+      || !asRecord(record.raw_row)) {
+      throw new Error('Unique source-row identity and evidence required for generation publication');
+    }
+    seen.add(id);
+  }
+  const batches = chunk(normalized.records, TRANSACTION_DATA_ROW_INSERT_BATCH_SIZE)
+    .map((records) => {
+      const payload = JSON.stringify(records);
+      const digest = createHash('sha256').update(payload, 'utf8').digest('hex');
+      return { payload, digest };
+    });
+  const manifest = createHash('sha256')
+    .update(batches.map((batch) => batch.digest).join('\n'), 'utf8').digest('hex');
+  const { data: begun, error: beginError } = await withStageTimeout(
+    params.admin.rpc('begin_spreadsheet_transaction_generation', {
+      p_organization_id: params.organizationId,
+      p_project_id: params.projectId,
+      p_document_id: params.documentId,
+      p_source_artifact_id: params.sourceArtifactId,
+      p_source_authority_version: params.sourceAuthorityVersion,
+      p_expected_row_count: normalized.records.length,
+      p_expected_batch_count: batches.length,
+      p_expected_manifest_sha256: manifest,
+      p_request_key: params.requestKey,
+    }), 'spreadsheet generation begin', TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+  );
+  const generationId = asString(asRecord(Array.isArray(begun) ? begun[0] : begun)?.generation_id);
+  if (beginError || !generationId) {
+    throw new Error(`Failed to begin transaction generation: ${beginError?.message ?? 'missing generation ID'}`);
+  }
+  let failureReason = 'batch_staging_failed';
+  try {
+    for (const [index, batch] of batches.entries()) {
+      const { error } = await withStageTimeout(
+        params.admin.rpc('stage_spreadsheet_transaction_batch', {
+          p_generation_id: generationId,
+          p_batch_index: index,
+          p_rows_text: batch.payload,
+          p_payload_sha256: batch.digest,
+        }), `spreadsheet generation batch ${index}`, TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+      );
+      if (error) throw new Error(`Failed to stage transaction batch ${index}: ${error.message}`);
+    }
+    failureReason = 'finalization_failed';
+    const { error: completionError } = await withStageTimeout(
+      params.admin.rpc('complete_spreadsheet_transaction_generation', {
+        p_generation_id: generationId,
+        p_expected_manifest_sha256: manifest,
+      }), 'spreadsheet generation completion', TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+    );
+    if (completionError) {
+      throw new Error(`Failed to complete transaction generation: ${completionError.message}`);
+    }
+  } catch (error) {
+    // If completion succeeded but its response was lost, the database refuses
+    // this failure transition and retains the completed generation. Never
+    // rewrite an uncertain outcome or silently leave a known staging failure.
+    try {
+      const failed = await withStageTimeout(
+        params.admin.rpc('fail_spreadsheet_transaction_generation', {
+          p_generation_id: generationId,
+          p_reason: failureReason,
+        }), 'spreadsheet generation failure evidence', TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+      );
+      if (failed.error) throw new Error(failed.error.message);
+    } catch (failureError) {
+      throw new Error(`Transaction publication outcome requires inspection: ${failureError instanceof Error ? failureError.message : String(failureError)}`, { cause: error });
+    }
+    throw error;
+  }
+  return { generationId, rowCount: normalized.records.length };
 }
 
 function mapPersistedDataset(row: Record<string, unknown>): PersistedTransactionDataDataset {

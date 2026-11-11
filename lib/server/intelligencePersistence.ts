@@ -55,6 +55,12 @@ import {
 } from '@/lib/server/intelligenceAdapter';
 import { loadPrecedenceAwareRelatedDocs } from '@/lib/server/documentPrecedence';
 import {
+  planIntelligenceDecisionPersistence,
+  planIntelligenceTaskPersistence,
+  type ExistingIntelligenceDecision,
+  type ExistingIntelligenceTask,
+} from '@/lib/server/intelligencePersistencePlan';
+import {
   persistTransactionDataForDocument,
   type PersistTransactionDataResult,
 } from '@/lib/server/transactionDataPersistence';
@@ -80,25 +86,8 @@ type DocumentRow = {
   projects: { name?: string | null } | Array<{ name?: string | null }> | null;
 };
 
-type ExistingDecisionRow = {
-  id: string;
-  decision_type: string;
-  status: string;
-  assigned_to: string | null;
-  assigned_at: string | null;
-  due_at: string | null;
-  details: Record<string, unknown> | null;
-};
-
-type ExistingTaskRow = {
-  id: string;
-  task_type: string;
-  status: string;
-  assigned_to: string | null;
-  assigned_at: string | null;
-  due_at: string | null;
-  details: Record<string, unknown> | null;
-};
+type ExistingDecisionRow = ExistingIntelligenceDecision;
+type ExistingTaskRow = ExistingIntelligenceTask;
 
 type ExistingGeneratedDecisionRow = ExistingDecisionRow & {
   source: string | null;
@@ -697,23 +686,6 @@ function hasV2DetailsMarker(details: Record<string, unknown> | null | undefined)
     details?.generated_by === INTELLIGENCE_PERSISTENCE_GENERATOR;
 }
 
-function hasSupersededMarker(details: Record<string, unknown> | null | undefined): boolean {
-  return typeof details?.superseded_at === 'string' && details.superseded_at.length > 0;
-}
-
-function getIdentityKey(details: Record<string, unknown> | null | undefined): string | null {
-  const identityKey = details?.identity_key;
-  return typeof identityKey === 'string' && identityKey.length > 0 ? identityKey : null;
-}
-
-function isReusableDecisionRow(row: ExistingDecisionRow): boolean {
-  return !hasSupersededMarker(row.details) && ['open', 'in_review'].includes(row.status);
-}
-
-function isReusableTaskRow(row: ExistingTaskRow): boolean {
-  return !hasSupersededMarker(row.details) && ['open', 'in_progress', 'blocked'].includes(row.status);
-}
-
 function withSupersededDetails(
   details: Record<string, unknown> | null | undefined,
   supersededAt: string,
@@ -1047,43 +1019,21 @@ async function upsertV2Decisions(
   const { documentId, organizationId, projectId, decisions, allowLegacyTypeFallback } = params;
   const now = new Date().toISOString();
   const existing = await loadExistingV2Decisions(admin, documentId, organizationId);
-  const reusableExisting = existing.filter((row) => isReusableDecisionRow(row));
-  const existingByIdentityKey = new Map(
-    reusableExisting
-      .map((row) => [getIdentityKey(row.details), row] as const)
-      .filter((entry): entry is [string, ExistingDecisionRow] => entry[0] != null),
-  );
-  const fallbackRowsByType = new Map<string, ExistingDecisionRow[]>();
-  for (const row of reusableExisting) {
-    if (getIdentityKey(row.details)) continue;
-    const rows = fallbackRowsByType.get(row.decision_type) ?? [];
-    rows.push(row);
-    fallbackRowsByType.set(row.decision_type, rows);
-  }
-  const incomingCountByType = new Map<string, number>();
-  for (const decision of decisions) {
-    incomingCountByType.set(
-      decision.decision_type,
-      (incomingCountByType.get(decision.decision_type) ?? 0) + 1,
-    );
-  }
-  const matchedExistingIds = new Set<string>();
+  const operations = planIntelligenceDecisionPersistence({
+    incoming: decisions,
+    existing,
+    allowLegacyTypeFallback,
+    now,
+  });
   const decisionIdsByLocalId = new Map<string, string>();
-
   let created = 0;
   let updated = 0;
+  let deleted = 0;
+  let preserved = 0;
 
-  for (const decision of decisions) {
-    const fallbackRows = allowLegacyTypeFallback
-      ? (fallbackRowsByType.get(decision.decision_type) ?? [])
-      : [];
-    const existingRow =
-      existingByIdentityKey.get(decision.identity_key) ??
-      (fallbackRows.length === 1 && (incomingCountByType.get(decision.decision_type) ?? 0) === 1
-        ? fallbackRows[0]
-        : undefined);
-
-    if (existingRow) {
+  for (const operation of operations) {
+    if (operation.kind === 'update') {
+      const { incoming: decision, existing: existingRow } = operation;
       const { error } = await admin
         .from('decisions')
         .update({
@@ -1097,92 +1047,69 @@ async function upsertV2Decisions(
           updated_at: now,
         })
         .eq('id', existingRow.id);
-
       if (error) {
         throw new Error(`Failed to update v2 decision ${existingRow.id}: ${error.message}`);
       }
-
-      matchedExistingIds.add(existingRow.id);
       decisionIdsByLocalId.set(decision.local_id, existingRow.id);
       updated += 1;
       continue;
     }
 
-    const { data: inserted, error } = await admin
-      .from('decisions')
-      .insert({
-        organization_id: organizationId,
-        document_id: documentId,
-        project_id: projectId ?? null,
-        decision_type: decision.decision_type,
-        title: decision.title,
-        summary: decision.summary,
-        severity: decision.severity,
-        status: decision.lifecycle_status,
-        confidence: decision.confidence,
-        details: decision.details,
-        source: decision.source,
-        first_detected_at: now,
-        last_detected_at: now,
-        created_at: now,
-        updated_at: now,
-      })
-      .select('id')
-      .single();
-
-    if (error || !inserted) {
-      throw new Error(`Failed to insert v2 decision ${decision.decision_type}: ${error?.message ?? 'unknown error'}`);
-    }
-
-    const insertedId = (inserted as { id: string }).id;
-    matchedExistingIds.add(insertedId);
-    decisionIdsByLocalId.set(decision.local_id, insertedId);
-    created += 1;
-  }
-
-  let deleted = 0;
-  let preserved = 0;
-
-  for (const existingRow of existing) {
-    if (matchedExistingIds.has(existingRow.id)) continue;
-
-    if (hasSupersededMarker(existingRow.details)) {
-      preserved += 1;
-      continue;
-    }
-
-    if (isOperatorManagedDecision(existingRow)) {
-      const { error } = await admin
+    if (operation.kind === 'insert') {
+      const decision = operation.incoming;
+      const { data: inserted, error } = await admin
         .from('decisions')
-        .update({
-          details: withSupersededDetails(existingRow.details, now),
+        .insert({
+          organization_id: organizationId,
+          document_id: documentId,
+          project_id: projectId ?? null,
+          decision_type: decision.decision_type,
+          title: decision.title,
+          summary: decision.summary,
+          severity: decision.severity,
+          status: decision.lifecycle_status,
+          confidence: decision.confidence,
+          details: decision.details,
+          source: decision.source,
+          first_detected_at: now,
+          last_detected_at: now,
+          created_at: now,
           updated_at: now,
         })
-        .eq('id', existingRow.id);
-
-      if (error) {
-        throw new Error(`Failed to preserve stale v2 decision ${existingRow.id}: ${error.message}`);
+        .select('id')
+        .single();
+      if (error || !inserted) {
+        throw new Error(`Failed to insert v2 decision ${decision.decision_type}: ${error?.message ?? 'unknown error'}`);
       }
-
-      preserved += 1;
+      decisionIdsByLocalId.set(decision.local_id, (inserted as { id: string }).id);
+      created += 1;
       continue;
     }
 
-    const { error } = await admin
-      .from('decisions')
-      .delete()
-      .eq('id', existingRow.id);
-
-    if (error) {
-      throw new Error(`Failed to delete stale v2 decision ${existingRow.id}: ${error.message}`);
+    if (operation.kind === 'already_superseded') {
+      preserved += 1;
+      continue;
     }
-
+    if (operation.kind === 'preserve') {
+      const { error } = await admin
+        .from('decisions')
+        .update({ details: operation.details, updated_at: now })
+        .eq('id', operation.existing.id);
+      if (error) {
+        throw new Error(`Failed to preserve stale v2 decision ${operation.existing.id}: ${error.message}`);
+      }
+      preserved += 1;
+      continue;
+    }
+    const { error } = await admin.from('decisions').delete().eq('id', operation.existing.id);
+    if (error) {
+      throw new Error(`Failed to delete stale v2 decision ${operation.existing.id}: ${error.message}`);
+    }
     deleted += 1;
   }
 
   return { decisionIdsByLocalId, created, updated, deleted, preserved };
 }
-
 async function upsertV2Tasks(
   admin: SupabaseClient,
   params: {
@@ -1203,46 +1130,24 @@ async function upsertV2Tasks(
   const { documentId, organizationId, projectId, tasks, decisionIdsByLocalId, allowLegacyTypeFallback } = params;
   const now = new Date().toISOString();
   const existing = await loadExistingV2Tasks(admin, documentId, organizationId);
-  const reusableExisting = existing.filter((row) => isReusableTaskRow(row));
-  const existingByIdentityKey = new Map(
-    reusableExisting
-      .map((row) => [getIdentityKey(row.details), row] as const)
-      .filter((entry): entry is [string, ExistingTaskRow] => entry[0] != null),
-  );
-  const fallbackRowsByType = new Map<string, ExistingTaskRow[]>();
-  for (const row of reusableExisting) {
-    if (getIdentityKey(row.details)) continue;
-    const rows = fallbackRowsByType.get(row.task_type) ?? [];
-    rows.push(row);
-    fallbackRowsByType.set(row.task_type, rows);
-  }
-  const incomingCountByType = new Map<string, number>();
-  for (const task of tasks) {
-    incomingCountByType.set(
-      task.task_type,
-      (incomingCountByType.get(task.task_type) ?? 0) + 1,
-    );
-  }
-  const matchedExistingIds = new Set<string>();
+  const operations = planIntelligenceTaskPersistence({
+    incoming: tasks,
+    existing,
+    allowLegacyTypeFallback,
+    now,
+  });
   const taskIdsByLocalId = new Map<string, string>();
-
   let created = 0;
   let updated = 0;
+  let deleted = 0;
+  let preserved = 0;
 
-  for (const task of tasks) {
-    const fallbackRows = allowLegacyTypeFallback
-      ? (fallbackRowsByType.get(task.task_type) ?? [])
-      : [];
-    const existingRow =
-      existingByIdentityKey.get(task.identity_key) ??
-      (fallbackRows.length === 1 && (incomingCountByType.get(task.task_type) ?? 0) === 1
-        ? fallbackRows[0]
-        : undefined);
-    const decisionId = task.related_decision_local_id
-      ? decisionIdsByLocalId.get(task.related_decision_local_id) ?? null
-      : null;
-
-    if (existingRow) {
+  for (const operation of operations) {
+    if (operation.kind === 'update') {
+      const { incoming: task, existing: existingRow } = operation;
+      const decisionId = task.related_decision_local_id
+        ? decisionIdsByLocalId.get(task.related_decision_local_id) ?? null
+        : null;
       const { error } = await admin
         .from('workflow_tasks')
         .update({
@@ -1256,90 +1161,71 @@ async function upsertV2Tasks(
           updated_at: now,
         })
         .eq('id', existingRow.id);
-
       if (error) {
         throw new Error(`Failed to update v2 workflow task ${existingRow.id}: ${error.message}`);
       }
-
-      matchedExistingIds.add(existingRow.id);
       taskIdsByLocalId.set(task.local_id, existingRow.id);
       updated += 1;
       continue;
     }
 
-    const { data: inserted, error } = await admin
-      .from('workflow_tasks')
-      .insert({
-        organization_id: organizationId,
-        document_id: documentId,
-        project_id: projectId ?? null,
-        decision_id: decisionId,
-        task_type: task.task_type,
-        title: task.title,
-        description: task.description,
-        priority: task.priority,
-        status: task.lifecycle_status,
-        source: task.source,
-        source_metadata: task.source_metadata,
-        details: task.details,
-        created_at: now,
-        updated_at: now,
-      })
-      .select('id')
-      .single();
-
-    if (error || !inserted) {
-      throw new Error(`Failed to insert v2 workflow task ${task.task_type}: ${error?.message ?? 'unknown error'}`);
-    }
-
-    const insertedId = (inserted as { id: string }).id;
-    taskIdsByLocalId.set(task.local_id, insertedId);
-    created += 1;
-  }
-
-  let deleted = 0;
-  let preserved = 0;
-
-  for (const existingRow of existing) {
-    if (matchedExistingIds.has(existingRow.id)) continue;
-
-    if (hasSupersededMarker(existingRow.details)) {
-      preserved += 1;
-      continue;
-    }
-
-    if (isOperatorManagedTask(existingRow)) {
-      const { error } = await admin
+    if (operation.kind === 'insert') {
+      const task = operation.incoming;
+      const decisionId = task.related_decision_local_id
+        ? decisionIdsByLocalId.get(task.related_decision_local_id) ?? null
+        : null;
+      const { data: inserted, error } = await admin
         .from('workflow_tasks')
-        .update({
-          details: withSupersededDetails(existingRow.details, now),
+        .insert({
+          organization_id: organizationId,
+          document_id: documentId,
+          project_id: projectId ?? null,
+          decision_id: decisionId,
+          task_type: task.task_type,
+          title: task.title,
+          description: task.description,
+          priority: task.priority,
+          status: task.lifecycle_status,
+          source: task.source,
+          source_metadata: task.source_metadata,
+          details: task.details,
+          created_at: now,
           updated_at: now,
         })
-        .eq('id', existingRow.id);
-
-      if (error) {
-        throw new Error(`Failed to preserve stale v2 workflow task ${existingRow.id}: ${error.message}`);
+        .select('id')
+        .single();
+      if (error || !inserted) {
+        throw new Error(`Failed to insert v2 workflow task ${task.task_type}: ${error?.message ?? 'unknown error'}`);
       }
-
-      preserved += 1;
+      taskIdsByLocalId.set(task.local_id, (inserted as { id: string }).id);
+      created += 1;
       continue;
     }
 
-    const { error } = await admin
-      .from('workflow_tasks')
-      .delete()
-      .eq('id', existingRow.id);
-
-    if (error) {
-      throw new Error(`Failed to delete stale v2 workflow task ${existingRow.id}: ${error.message}`);
+    if (operation.kind === 'already_superseded') {
+      preserved += 1;
+      continue;
     }
-
+    if (operation.kind === 'preserve') {
+      const { error } = await admin
+        .from('workflow_tasks')
+        .update({ details: operation.details, updated_at: now })
+        .eq('id', operation.existing.id);
+      if (error) {
+        throw new Error(`Failed to preserve stale v2 workflow task ${operation.existing.id}: ${error.message}`);
+      }
+      preserved += 1;
+      continue;
+    }
+    const { error } = await admin.from('workflow_tasks').delete().eq('id', operation.existing.id);
+    if (error) {
+      throw new Error(`Failed to delete stale v2 workflow task ${operation.existing.id}: ${error.message}`);
+    }
     deleted += 1;
   }
 
   return { taskIdsByLocalId, created, updated, deleted, preserved };
 }
-
 export async function generateAndPersistCanonicalIntelligence(params: {
   admin: SupabaseClient;
   documentId: string;

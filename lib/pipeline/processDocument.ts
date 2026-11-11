@@ -42,6 +42,7 @@ import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3Shad
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
 import { publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { publishSpreadsheetGenerationFromProcessing } from '@/lib/server/spreadsheetGenerationProcessing';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
 
@@ -666,6 +667,33 @@ export async function processDocument(params: {
         processing_status: 'failed',
         error: errorMessage,
       };
+    }
+
+    if (isSpreadsheetTransactionDataDocument && projectId) {
+      // A2-S2 is a default-off evidence publication beside the existing writer.
+      // Its outcome cannot claim contribution, reconciliation, or a new document status.
+      try {
+        await publishSpreadsheetGenerationFromProcessing({
+          admin,
+          organizationId: params.organizationId,
+          projectId,
+          documentId: params.documentId,
+          storageBucket: BUCKET,
+          storagePath,
+          storageVersionBeforeDownload,
+          storageVersionAfterDownload,
+          sourceBytes: bytes,
+          processingIdentity,
+          processingAttemptId: job.id,
+          extractionPayload: payload as unknown as Record<string, unknown>,
+        });
+      } catch (publicationError) {
+        console.error('[processDocument] source-bound spreadsheet generation unavailable', {
+          documentId: params.documentId,
+          jobId: job.id,
+          error: publicationError instanceof Error ? publicationError.message : String(publicationError),
+        });
+      }
     }
 
     if (canonicalResult?.handled) {

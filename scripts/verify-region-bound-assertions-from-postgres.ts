@@ -27,10 +27,11 @@ function literal(value: unknown): string {
 }
 
 function runSql(statement: string): unknown {
-  const command = dockerContainer ? 'docker' : 'psql';
+  const command = dockerContainer ? 'docker' : process.platform === 'win32' ? 'wsl.exe' : 'psql';
   const args = dockerContainer
     ? ['exec', '-i', dockerContainer, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-U', 'postgres', '-d', 'postgres']
-    : ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '--dbname', databaseUrl!];
+    : [...(process.platform === 'win32' ? ['-e', '/usr/bin/psql'] : []),
+      '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '--dbname', databaseUrl!];
   const output = execFileSync(command, args,
     { input: statement, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
   const text = output.trim();

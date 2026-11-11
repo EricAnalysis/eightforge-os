@@ -5,8 +5,15 @@
 -- raises on failure, so ON_ERROR_STOP fails the replay. Runs after the Phase
 -- 11E plan, review and job verifications, whose Plan V2 fixture it reuses.
 
-INSERT INTO public.organizations (id, name) VALUES
-  ('b8d00000-0000-4000-8000-000000000001', 'B8.3d regression organization');
+DO $b83d_source_organization$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.organizations
+                 WHERE id = 'b8d00000-0000-4000-8000-000000000001'
+                   AND name = 'B8.3d regression organization') THEN
+    RAISE EXCEPTION 'B8.3d historical source organization missing or changed';
+  END IF;
+END
+$b83d_source_organization$;
 INSERT INTO auth.users (id) VALUES ('b8d00000-0000-4000-8000-0000000000a1');
 INSERT INTO public.user_profiles (id, organization_id) VALUES
   ('b8d00000-0000-4000-8000-0000000000a1', 'b8d00000-0000-4000-8000-000000000001');

@@ -6,8 +6,16 @@
 -- replay. Runs after the B8.3d verification, whose triage-sourced Plan V2 run
 -- it reuses, beside the Phase 11E assessment-sourced run.
 
-INSERT INTO public.organizations (id, name) VALUES
-  ('b84b0000-0000-4000-8000-000000000001', 'B8.4b regression organization');
+-- The exact organization was seeded before A1 with B8.4c's historical source.
+DO $b84b_source_organization$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.organizations
+                 WHERE id = 'b84b0000-0000-4000-8000-000000000001'
+                   AND name = 'B8.4b regression organization') THEN
+    RAISE EXCEPTION 'B8.4b historical source organization missing or changed';
+  END IF;
+END
+$b84b_source_organization$;
 INSERT INTO auth.users (id) VALUES ('b84b0000-0000-4000-8000-0000000000a1');
 INSERT INTO public.user_profiles (id, organization_id) VALUES
   ('b84b0000-0000-4000-8000-0000000000a1', 'b84b0000-0000-4000-8000-000000000001');

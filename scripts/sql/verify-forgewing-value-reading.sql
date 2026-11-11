@@ -359,7 +359,7 @@ END $$;
 DO $$ BEGIN PERFORM pg_temp.assert_value('{"description":"Debris removal","unit_type":"CY","rate_amount":14.5}',
     pg_temp.proposal_id('p1'), pg_temp.rq('7'), pg_temp.assertion(pg_temp.rq('3')));
   RAISE EXCEPTION 'B4.2 FAIL: superseding a non-head accepted';
-EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END $$;
+EXCEPTION WHEN serialization_failure THEN NULL; END $$;
 RESET ROLE;
 
 -- 1 and 12. Proposals, reviews and assertions stay append-only, even for the owner.

@@ -31,11 +31,19 @@ $b84m_fixture$;
 INSERT INTO auth.users (id) VALUES ('b84e0000-0000-4000-8000-0000000000a1');
 INSERT INTO public.user_profiles (id, organization_id)
 SELECT 'b84e0000-0000-4000-8000-0000000000a1', value::uuid FROM b84m_state WHERE name = 'organization';
-INSERT INTO public.projects (id, organization_id, name)
-SELECT 'b84e0000-0000-4000-8000-000000000021', value::uuid, 'B8.4c project' FROM b84m_state WHERE name = 'organization';
-INSERT INTO public.documents (id, organization_id, project_id, name, storage_path)
-SELECT 'b84e0000-0000-4000-8000-0000000000d1', value::uuid, 'b84e0000-0000-4000-8000-000000000021',
-  'generic.pdf', 'b84e/generic.pdf' FROM b84m_state WHERE name = 'organization';
+DO $b84m_source_identity$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.documents d
+    JOIN public.projects p ON p.id = d.project_id
+    WHERE d.id = 'b84e0000-0000-4000-8000-0000000000d1'
+      AND d.organization_id = (SELECT value::uuid FROM b84m_state WHERE name = 'organization')
+      AND p.id = 'b84e0000-0000-4000-8000-000000000021'
+      AND p.organization_id = d.organization_id
+      AND d.name = 'generic.pdf' AND d.storage_path = 'b84e/generic.pdf'
+  ) THEN RAISE EXCEPTION 'B8.4c historical source document changed'; END IF;
+END
+$b84m_source_identity$;
 -- Production revisions this organization's units came from: two Validator
 -- runs, one extraction with a mapping pin; one preview run is not production.
 INSERT INTO public.project_validation_runs (project_id, triggered_by, rule_version, status, deployment_revision,
@@ -43,18 +51,22 @@ INSERT INTO public.project_validation_runs (project_id, triggered_by, rule_versi
 VALUES ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('c', 40), 'production'),
        ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('d', 40), 'production'),
        ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('f', 40), 'preview');
-INSERT INTO public.document_extractions (id, organization_id, document_id, data, created_at)
-SELECT 'b84e0000-0000-4000-8000-000000000071', value::uuid, 'b84e0000-0000-4000-8000-0000000000d1',
-  jsonb_build_object('extraction', jsonb_build_object(
-    'runtime_identity_v1', jsonb_build_object('identity', jsonb_build_object(
-      'deployment_revision', repeat('e', 40), 'deployment_environment', 'production')),
-    'content_layers_v1', jsonb_build_object('pdf', jsonb_build_object('priced_schedule_reconstruction_v1',
-      jsonb_build_object('pages', jsonb_build_array(jsonb_build_object('physical_page_number', 1,
-        'customer_header_mapping_pins', jsonb_build_array(
-          jsonb_build_object('revisionId', 'b84e0000-0000-4000-8000-000000000081', 'digest', repeat('9', 64)),
-          jsonb_build_object('revisionId', 'b84e0000-0000-4000-8000-000000000081', 'digest', repeat('9', 64)))))))))),
-  '2026-09-15T00:00:00Z'
-FROM b84m_state WHERE name = 'organization';
+DO $b84m_extraction_identity$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.document_extractions e
+    JOIN public.document_extraction_authority a ON a.document_id = e.document_id
+    WHERE e.id = 'b84e0000-0000-4000-8000-000000000071'
+      AND e.document_id = 'b84e0000-0000-4000-8000-0000000000d1'
+      AND e.organization_id = (SELECT value::uuid FROM b84m_state WHERE name = 'organization')
+      AND e.created_at = '2026-09-15T00:00:00Z'::timestamptz
+      AND a.preferred_extraction_id = e.id AND a.authority_version = 2
+      AND e.data #>> '{extraction,runtime_identity_v1,identity,deployment_revision}' = repeat('e',40)
+      AND e.data #>> '{extraction,runtime_identity_v1,identity,deployment_environment}' = 'production'
+      AND jsonb_array_length(e.data #> '{extraction,content_layers_v1,pdf,priced_schedule_reconstruction_v1,pages,0,customer_header_mapping_pins}') = 2
+  ) THEN RAISE EXCEPTION 'B8.4c historical extraction publication changed'; END IF;
+END
+$b84m_extraction_identity$;
 
 -- 1. Worker: revisions to classify (SHAs only), then proven classifications.
 SET ROLE forgewing_engineering_worker;

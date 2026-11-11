@@ -22,7 +22,9 @@ function check(condition: unknown, label: string): asserts condition {
   if (!condition) throw new Error(`B4.4 CONCURRENCY FAIL: ${label}`);
 }
 function session(name: string) {
-  const child = spawn('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-At',
+  const child = spawn(process.platform === 'win32' ? 'wsl.exe' : 'psql', [
+    ...(process.platform === 'win32' ? ['-e', '/usr/bin/psql'] : []),
+    '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-At',
     '--dbname', databaseUrl!], { stdio: ['pipe', 'pipe', 'pipe'] });
   let stdout = ''; let stderr = ''; let finished = false;
   child.stdout.on('data', (data) => { stdout += String(data); });

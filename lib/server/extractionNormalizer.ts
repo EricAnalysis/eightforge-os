@@ -93,11 +93,11 @@ function flattenTypedFields(
  * Extracts typed_fields from the payload and creates fact rows
  * that the deterministic rule engine can query.
  */
-export async function normalizeExtraction(params: {
+export function deriveExtractionFacts(params: {
   documentId: string;
   organizationId: string;
   payload: ExtractionBlob;
-}): Promise<{ inserted: number; errors: number }> {
+}): ExtractionFactInput[] {
   const { documentId, organizationId, payload } = params;
   const facts: ExtractionFactInput[] = [];
 
@@ -201,9 +201,15 @@ export async function normalizeExtraction(params: {
     });
   }
 
-  if (facts.length === 0) {
-    return { inserted: 0, errors: 0 };
-  }
+  return facts;
+}
 
-  return upsertManyExtractionFacts(documentId, facts);
+export async function normalizeExtraction(params: {
+  documentId: string;
+  organizationId: string;
+  payload: ExtractionBlob;
+}): Promise<{ inserted: number; errors: number }> {
+  const facts = deriveExtractionFacts(params);
+  if (facts.length === 0) return { inserted: 0, errors: 0 };
+  return upsertManyExtractionFacts(params.documentId, facts);
 }

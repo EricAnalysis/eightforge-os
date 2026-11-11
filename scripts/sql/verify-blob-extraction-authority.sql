@@ -1,37 +1,22 @@
--- A1 source authority verification. All test writes roll back.
+-- A1 source authority verification. Historical rows were seeded before A1;
+-- all writes made by this final-schema proof roll back.
 BEGIN;
 SET LOCAL request.jwt.claim.role = 'service_role';
 
-INSERT INTO public.organizations(id, name)
-VALUES ('f9100000-0000-4000-8000-000000000001', 'A1 authority fixture'),
-       ('f9100000-0000-4000-8000-000000000002', 'A1 mismatch fixture');
 INSERT INTO public.documents(id, organization_id, name, storage_path)
 VALUES
   ('f9100000-0000-4000-8000-000000000011', 'f9100000-0000-4000-8000-000000000001', 'A1 document', 'a1/one'),
   ('f9100000-0000-4000-8000-000000000012', 'f9100000-0000-4000-8000-000000000001', 'A1 delete document', 'a1/two'),
-  ('f9100000-0000-4000-8000-000000000013', 'f9100000-0000-4000-8000-000000000001', 'A1 fresh document', 'a1/three'),
-  ('f9100000-0000-4000-8000-000000000014', 'f9100000-0000-4000-8000-000000000001', 'A1 historical document', 'a1/four'),
-  ('f9100000-0000-4000-8000-000000000015', 'f9100000-0000-4000-8000-000000000001', 'A1 mismatch document', 'a1/five');
+  ('f9100000-0000-4000-8000-000000000013', 'f9100000-0000-4000-8000-000000000001', 'A1 fresh document', 'a1/three');
 
--- Existing historical rows may share an exact timestamp and have null org ID.
--- Seed them under the fixture owner's temporary trigger disable, then restore
--- the guard before any authority RPC or bypass assertion runs.
-ALTER TABLE public.document_extractions DISABLE TRIGGER document_extractions_authority_guard;
-INSERT INTO public.document_extractions(id, document_id, organization_id, data, created_at)
-VALUES
-  ('f9100000-0000-4000-8000-000000000021',
-   'f9100000-0000-4000-8000-000000000014', NULL,
-   '{"extraction":{"text_preview":"historical source"}}'::jsonb,
-   '2026-11-09 03:00:00.123456+00'),
-  ('f9100000-0000-4000-8000-000000000022',
-   'f9100000-0000-4000-8000-000000000014', NULL,
-   '{"fields":{"detected_document_type":"contract"}}'::jsonb,
-   '2026-11-09 03:00:00.123456+00'),
-  ('f9100000-0000-4000-8000-000000000023',
-   'f9100000-0000-4000-8000-000000000015',
-   'f9100000-0000-4000-8000-000000000002',
-   '{"extraction":{"text_preview":"cross tenant"}}'::jsonb, now());
-ALTER TABLE public.document_extractions ENABLE TRIGGER document_extractions_authority_guard;
+DO $$ BEGIN
+  IF (SELECT count(*) FROM public.document_extractions
+      WHERE id IN ('f9100000-0000-4000-8000-000000000021',
+                   'f9100000-0000-4000-8000-000000000022',
+                   'f9100000-0000-4000-8000-000000000023')) <> 3 THEN
+    RAISE EXCEPTION 'A1 historical source setup missing';
+  END IF;
+END $$;
 
 -- Existing schema permits a historical blob with an organization different
 -- from its parent document. A1 must refuse to publish that cross-tenant set.

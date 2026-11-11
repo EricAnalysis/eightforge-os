@@ -104,95 +104,11 @@ export function normalizeToRow(input: ExtractionFactInput, orgId: string | null)
 }
 
 // ---------------------------------------------------------------------------
-// Org Lookup (backfill from document if not supplied)
+// Fact writes
 // ---------------------------------------------------------------------------
-
-async function resolveOrgId(documentId: string): Promise<string | null> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return null;
-
-  const { data } = await admin
-    .from('documents')
-    .select('organization_id')
-    .eq('id', documentId)
-    .single();
-
-  return (data as { organization_id?: string } | null)?.organization_id ?? null;
-}
-
-// ---------------------------------------------------------------------------
-// Upsert Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Upsert a single extraction fact row.
- * If a row with the same document_id + field_key already exists and is active,
- * it will be soft-deactivated and a new row inserted.
- */
-export async function upsertExtractionFact(input: ExtractionFactInput): Promise<boolean> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return false;
-
-  const orgId = input.organization_id ?? (await resolveOrgId(input.document_id));
-  const row = normalizeToRow(input, orgId);
-
-  // Soft-deactivate existing active fact for this field
-  await admin
-    .from('document_extractions')
-    .update({ status: 'superseded' })
-    .eq('document_id', input.document_id)
-    .eq('field_key', input.field_key)
-    .eq('status', 'active');
-
-  const { error } = await admin
-    .from('document_extractions')
-    .insert(row);
-
-  if (error) {
-    console.error('[documentExtractions] upsert error:', error);
-    return false;
-  }
-
-  return true;
-}
-
-/**
- * Upsert many extraction fact rows for a single document.
- * Deactivates all existing active fact-rows for this document first,
- * then inserts the new set. Does NOT touch legacy blob rows (field_key IS NULL).
- */
-export async function upsertManyExtractionFacts(
-  documentId: string,
-  facts: ExtractionFactInput[],
-): Promise<{ inserted: number; errors: number }> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return { inserted: 0, errors: 0 };
-
-  if (facts.length === 0) return { inserted: 0, errors: 0 };
-
-  const orgId = facts[0].organization_id ?? (await resolveOrgId(documentId));
-
-  // Soft-deactivate all existing active fact rows (not legacy blob rows)
-  await admin
-    .from('document_extractions')
-    .update({ status: 'superseded' })
-    .eq('document_id', documentId)
-    .eq('status', 'active')
-    .not('field_key', 'is', null);
-
-  const rows = facts.map((f) => normalizeToRow({ ...f, document_id: documentId }, orgId));
-
-  const { error } = await admin
-    .from('document_extractions')
-    .insert(rows);
-
-  if (error) {
-    console.error('[documentExtractions] upsertMany error:', error);
-    return { inserted: 0, errors: rows.length };
-  }
-
-  return { inserted: rows.length, errors: 0 };
-}
+// There is deliberately no direct fact writer here. Normalized fact rows are
+// published only through promote_source_bound_normalized_facts, bound to the
+// A1-preferred blob (see lib/server/sourceBoundNormalizationPublication.ts).
 
 // ---------------------------------------------------------------------------
 // Facts Conversion (single source of truth for rule engine)

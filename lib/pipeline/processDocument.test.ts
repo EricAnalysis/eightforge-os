@@ -8,7 +8,6 @@ const MOCKED_MODULES = [
   '@/lib/server/analysisJobService',
   '@/lib/server/documentExtraction',
   '@/lib/server/customerHeaderMappingLifecycle',
-  '@/lib/server/extractionNormalizer',
   '@/lib/server/documentAiEnrichment',
   '@/lib/server/aiDecisionPersistence',
   '@/lib/pipeline/decisionEngine',
@@ -167,7 +166,6 @@ async function setupProcessDocumentTest(params: SetupParams) {
     if (params.mappingLoadError) throw params.mappingLoadError;
     return params.customerHeaderMappings ?? null;
   });
-  const normalizeExtraction = vi.fn(async () => undefined);
   const recoverySelections = params.recoverySelections ?? {
     confirmedRateObservations: [],
     confirmedRecoveryCandidates: [],
@@ -256,9 +254,6 @@ async function setupProcessDocumentTest(params: SetupParams) {
     extractDocument,
   }));
   vi.doMock('@/lib/server/customerHeaderMappingLifecycle', () => ({ loadActiveCustomerHeaderMappings }));
-  vi.doMock('@/lib/server/extractionNormalizer', () => ({
-    normalizeExtraction,
-  }));
   vi.doMock('@/lib/server/documentAiEnrichment', () => ({
     runAiEnrichment,
   }));
@@ -318,7 +313,6 @@ async function setupProcessDocumentTest(params: SetupParams) {
       setDocumentStatus,
       extractDocument,
       loadActiveCustomerHeaderMappings,
-      normalizeExtraction,
       runAiEnrichment,
       persistAiEnrichmentDecisions,
       generateAndPersistCanonicalIntelligence,
@@ -364,7 +358,8 @@ describe('processDocument canonical persistence gating', () => {
       analysisMode: 'deterministic', triggeredBy: 'manual' })).resolves.toMatchObject({ success: true });
     expect(spies.publishNewBlobExtraction).toHaveBeenCalledWith(expect.anything(),
       expect.objectContaining({ documentId: 'doc-1', organizationId: 'org-1', data: b.data }));
-    expect(spies.normalizeExtraction).toHaveBeenCalledWith(expect.objectContaining({ payload: b.data }));
+    // Facts are no longer written from this payload: the A1 publication binds
+    // them to its preferred blob (A here), not to the newer unusable B.
     expect(spies.generateAndPersistCanonicalIntelligence).toHaveBeenCalledWith(
       expect.objectContaining({ extractionData: b.data }),
     );
@@ -701,6 +696,58 @@ describe('processDocument canonical persistence gating', () => {
     );
     expect(spies.generateAndPersistCanonicalIntelligence.mock.invocationCallOrder[0])
       .toBeLessThan(spies.publishSpreadsheetGenerationFromProcessing.mock.invocationCallOrder[0]);
+  });
+
+  it('fails the job before extracted or canonical work when normalized facts do not bind', async () => {
+    const { processDocument, spies } = await setupProcessDocumentTest({ documentType: 'contract' });
+    spies.publishNewBlobExtraction.mockRejectedValueOnce(Object.assign(new Error(
+      'Extraction ext-1 published at authority version 3, but its normalized facts were not bound: '
+      + 'Normalized fact source authority changed: stale normalized fact source authority'),
+    { name: 'NormalizationBindingFailure', code: '55000' }));
+    const result = await processDocument({ organizationId: 'org-1', documentId: 'doc-1',
+      analysisMode: 'deterministic', triggeredBy: 'manual' });
+    expect(result).toMatchObject({ success: false, error: 'Failed to persist extraction', jobId: 'job-1' });
+    expect(spies.setDocumentStatus.mock.calls.map(([call]) => call.status)).not.toContain('extracted');
+    expect(spies.updateJobStatus).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-1',
+      status: 'failed', errorMessage: expect.stringContaining('normalized facts were not bound') }));
+    expect(spies.generateAndPersistCanonicalIntelligence).not.toHaveBeenCalled();
+    expect(spies.evaluateDocument).not.toHaveBeenCalled();
+    expect(spies.orchestrateWorkflows).not.toHaveBeenCalled();
+  });
+
+  it('keeps legacy document and job statuses identical whatever the A2-S2 publication outcome', async () => {
+    const outcomes = [
+      ['gate off', async () => null],
+      ['generation completed', async () => ({ generationId: 'generation-1', rowCount: 3 })],
+      ['stale source refused', async () => {
+        throw Object.assign(new Error('selected spreadsheet source changed'), { code: '55000' });
+      }],
+    ] as const;
+    const observed: Array<{ label: string; observation: unknown }> = [];
+    for (const [label, publish] of outcomes) {
+      vi.restoreAllMocks();
+      vi.resetModules();
+      for (const moduleId of MOCKED_MODULES) vi.doUnmock(moduleId);
+      const { processDocument, spies } = await setupProcessDocumentTest({
+        documentId: 'spreadsheet-doc', documentType: 'transaction_data', extractionMode: 'spreadsheet',
+        canonicalResult: { family: 'spreadsheet' },
+      });
+      spies.publishSpreadsheetGenerationFromProcessing.mockImplementationOnce(publish as never);
+      const result = await processDocument({ documentId: 'spreadsheet-doc',
+        organizationId: 'org-1', analysisMode: 'deterministic', triggeredBy: 'manual' });
+      expect(spies.publishSpreadsheetGenerationFromProcessing).toHaveBeenCalledTimes(1);
+      observed.push({ label, observation: {
+        result,
+        documentStatuses: spies.setDocumentStatus.mock.calls.map(([call]) => call.status),
+        jobStatuses: spies.updateJobStatus.mock.calls.map((args) =>
+          ((args as unknown[])[0] as { status?: string } | undefined)?.status),
+      } });
+    }
+    // A completed generation is evidence only: it never upgrades a status, and a
+    // refused one never downgrades the legacy-served outcome.
+    expect(observed[0].observation).toMatchObject({ result: { success: true } });
+    expect(observed[1].observation).toEqual(observed[0].observation);
+    expect(observed[2].observation).toEqual(observed[0].observation);
   });
 
   it('fails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure', async () => {

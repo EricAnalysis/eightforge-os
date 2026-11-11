@@ -3,6 +3,10 @@ import {
   materializeReservedBlobCandidates,
   pickPreferredExtractionBlob,
 } from '@/lib/blobExtractionSelection';
+import {
+  bindNormalizationToPublishedAuthority,
+  type SourceBoundNormalizationPublication,
+} from '@/lib/server/sourceBoundNormalizationPublication';
 
 type BlobRow = {
   id: string;
@@ -34,6 +38,23 @@ export class BlobExtractionAuthorityConflict extends Error {
   constructor(readonly stage: 'reserve' | 'publish', message: string) {
     super(`Failed to ${stage} extraction authority: ${message}`);
     this.name = 'BlobExtractionAuthorityConflict';
+  }
+}
+
+/**
+ * The blob and its A1 authority committed, but the normalized facts could not be
+ * bound to that authority version. The previous fact generation stays active and
+ * the A2 read boundary reports it stale; callers must not report success.
+ */
+export class NormalizationBindingFailure extends Error {
+  readonly code: string | null;
+
+  constructor(readonly extractionId: string, readonly authorityVersion: string, cause: unknown) {
+    super(`Extraction ${extractionId} published at authority version ${authorityVersion}, `
+      + `but its normalized facts were not bound: ${cause instanceof Error ? cause.message : String(cause)}`,
+    { cause });
+    this.name = 'NormalizationBindingFailure';
+    this.code = (cause as { code?: unknown } | null)?.code === '55000' ? '55000' : null;
   }
 }
 
@@ -91,7 +112,7 @@ async function publishBlobExtraction(
     targetExtractionId?: string;
     expectedTargetData?: Record<string, unknown>;
   },
-): Promise<{ extraction: BlobRow; authorityVersion: string; preferredExtractionId: string | null }> {
+): Promise<BlobPublicationResult> {
   const { data: reservedData, error: reserveError } = await admin.rpc(
     'reserve_blob_extraction_publication',
     {
@@ -152,17 +173,39 @@ async function publishBlobExtraction(
   if (BigInt(publishedVersion) !== BigInt(reservedVersion) + BigInt(1)) {
     throw new Error('Extraction publication did not advance authority version exactly once');
   }
+  // Every committed authority advance rebinds normalization to the preferred
+  // blob at exactly this version (A2). `preferred` is the candidate A1 just
+  // verified, carrying its stored data.
+  let normalization: SourceBoundNormalizationPublication | null;
+  try {
+    normalization = await bindNormalizationToPublishedAuthority(admin, {
+      organizationId: params.organizationId,
+      documentId: params.documentId,
+      authorityVersion: publishedVersion,
+      preferred: preferred ? { id: preferred.id, data: preferred.data } : null,
+    });
+  } catch (error) {
+    throw new NormalizationBindingFailure(published.extraction_id, publishedVersion, error);
+  }
   return {
     extraction: { id: published.extraction_id, created_at: published.created_at, data: params.candidateData },
     authorityVersion: publishedVersion,
     preferredExtractionId: published.preferred_extraction_id,
+    normalization,
   };
 }
+
+export type BlobPublicationResult = {
+  extraction: BlobRow;
+  authorityVersion: string;
+  preferredExtractionId: string | null;
+  normalization: SourceBoundNormalizationPublication | null;
+};
 
 export async function publishNewBlobExtraction(
   admin: SupabaseClient,
   params: { documentId: string; organizationId: string; data: Record<string, unknown> },
-): Promise<{ extraction: BlobRow; authorityVersion: string; preferredExtractionId: string | null }> {
+): Promise<BlobPublicationResult> {
   return publishBlobExtraction(admin, {
     operation: 'insert',
     documentId: params.documentId,

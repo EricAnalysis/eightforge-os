@@ -17,7 +17,6 @@ import {
   hasConfirmedRecoverySelections,
   loadConfirmedRecoverySelections,
 } from '@/lib/server/effectiveRecoveryConfirmations';
-import { normalizeExtraction } from '@/lib/server/extractionNormalizer';
 import { runAiEnrichment } from '@/lib/server/documentAiEnrichment';
 import { persistAiEnrichmentDecisions } from '@/lib/server/aiDecisionPersistence';
 import { generateAndPersistDecisions } from '@/lib/pipeline/decisionEngine';
@@ -509,7 +508,16 @@ export async function processDocument(params: {
           'document_extractions publication',
         );
         inserted = published.extraction as ProcessDocumentResult['extraction'];
+        console.log('[documents/process] normalized facts bound to published authority', {
+          documentId: params.documentId,
+          jobId: job.id,
+          authorityVersion: published.authorityVersion,
+          preferredExtractionId: published.preferredExtractionId,
+          normalizationGenerationId: published.normalization?.generationId ?? null,
+        });
       } catch (insertError) {
+        // Includes NormalizationBindingFailure: the blob committed but its facts
+        // did not bind, so the job must not report extraction as complete.
         const message = insertError instanceof Error ? insertError.message : 'Extraction publication failed';
         if (extractionDebug) {
           console.error('[processDocument][extraction-persist-failed]', {
@@ -529,12 +537,18 @@ export async function processDocument(params: {
       });
     }
 
-    // ── 6. Normalize into document_extractions field rows ────────────────────
-    await normalizeExtraction({
-      documentId: params.documentId,
-      organizationId: params.organizationId,
-      payload: payload as unknown as Parameters<typeof normalizeExtraction>[0]['payload'],
-    });
+    // ── 6. Normalized fact rows ───────────────────────────────────────────────
+    // Bound inside step 5's A1 publication (A2): facts are derived from the
+    // A1-preferred blob and promoted atomically at the published authority
+    // version, or the job failed above. A spreadsheet transaction-data document
+    // publishes no blob, so it has no A1 source to bind facts to; its
+    // transaction rows are persisted by canonical intelligence below.
+    if (isSpreadsheetTransactionDataDocument) {
+      console.log('[documents/process] normalized facts not applicable without a blob source', {
+        documentId: params.documentId,
+        jobId: job.id,
+      });
+    }
 
     // ── 7. Mark extracted — extraction is complete, decisioning starts next ──
     await setDocumentStatus({ documentId: params.documentId, status: 'extracted' });

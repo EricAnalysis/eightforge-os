@@ -2,11 +2,11 @@
 // Bridge between blob-style document extractions (ExtractionPayload) and
 // normalized field_key rows used by the deterministic rule engine.
 //
-// Called after processDocument inserts a blob extraction to populate
-// the field_key-based rows that loadFactsFromExtractions() depends on.
+// Pure derivation only. The derived set is published solely through A1/A2
+// source-bound promotion (bindNormalizationToPublishedAuthority), from the
+// A1-preferred blob's stored data, at the exact published authority version.
 
 import type { ExtractionFactInput } from '@/lib/server/documentExtractions';
-import { upsertManyExtractionFacts } from '@/lib/server/documentExtractions';
 
 type TypedFields = Record<string, unknown>;
 
@@ -202,14 +202,4 @@ export function deriveExtractionFacts(params: {
   }
 
   return facts;
-}
-
-export async function normalizeExtraction(params: {
-  documentId: string;
-  organizationId: string;
-  payload: ExtractionBlob;
-}): Promise<{ inserted: number; errors: number }> {
-  const facts = deriveExtractionFacts(params);
-  if (facts.length === 0) return { inserted: 0, errors: 0 };
-  return upsertManyExtractionFacts(params.documentId, facts);
 }

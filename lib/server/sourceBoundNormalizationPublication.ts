@@ -5,6 +5,7 @@ import {
   type ExtractionFactInput,
   type ExtractionRow,
 } from '@/lib/server/documentExtractions';
+import { deriveExtractionFacts } from '@/lib/server/extractionNormalizer';
 
 export type SourceBoundNormalizationPublication = Readonly<{
   generationId: string;
@@ -117,4 +118,36 @@ export async function publishSourceBoundNormalization(
     authorityVersion: resultVersion,
     outputDigestSha256: result.output_digest_sha256,
   };
+}
+
+/**
+ * Binds the normalized fact set to the blob A1 just made preferred, at exactly
+ * the authority version that publication committed. Every A1 publication
+ * (insert or update) advances that version, so every one rebinds here; the
+ * facts are always derived from the preferred blob's own stored data, never
+ * from a newer candidate that A1 did not select. No preferred blob means no
+ * source to bind to: existing facts are left as recorded evidence.
+ */
+export async function bindNormalizationToPublishedAuthority(
+  admin: SupabaseClient,
+  params: Readonly<{
+    organizationId: string;
+    documentId: string;
+    authorityVersion: string | number;
+    preferred: Readonly<{ id: string; data: Record<string, unknown> | null }> | null;
+  }>,
+): Promise<SourceBoundNormalizationPublication | null> {
+  if (!params.preferred) return null;
+  const facts = deriveExtractionFacts({
+    documentId: params.documentId,
+    organizationId: params.organizationId,
+    payload: (params.preferred.data ?? {}) as Parameters<typeof deriveExtractionFacts>[0]['payload'],
+  });
+  return publishSourceBoundNormalization(admin, {
+    organizationId: params.organizationId,
+    documentId: params.documentId,
+    sourceExtractionId: params.preferred.id,
+    authorityVersion: params.authorityVersion,
+    facts,
+  });
 }

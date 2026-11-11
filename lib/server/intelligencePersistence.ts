@@ -21,7 +21,7 @@ import {
 import {
   pickPreferredExtractionBlob,
 } from '@/lib/blobExtractionSelection';
-import { publishUpdatedBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { NormalizationBindingFailure, publishUpdatedBlobExtraction } from '@/lib/server/blobExtractionPublication';
 import {
   scheduleEligiblePricingReasoningShadow,
 } from '@/lib/extraction/persistence/complianceShadow';
@@ -368,7 +368,12 @@ async function persistExtractionDiagnostics(
       data: nextData,
     });
   } catch (error) {
-    console.error(`[generateAndPersistCanonicalIntelligence] failed to persist ${params.logLabel}`, {
+    // A NormalizationBindingFailure means the diagnostics committed (authority
+    // advanced) but normalized facts kept the previous generation; the A2 read
+    // boundary reports them stale until the next successful publication.
+    console.error(error instanceof NormalizationBindingFailure
+      ? `[generateAndPersistCanonicalIntelligence] ${params.logLabel} published; normalized facts left stale`
+      : `[generateAndPersistCanonicalIntelligence] failed to persist ${params.logLabel}`, {
       extractionSnapshotId: params.extractionSnapshotId,
       message: error instanceof Error ? error.message : 'Extraction diagnostics publication failed',
     });

@@ -2982,6 +2982,7 @@ run_fixture scripts/sql/verify-improvement-lifecycle.sql
 run_fixture scripts/sql/verify-improvement-measurement.sql
 run_fixture scripts/sql/verify-improvement-recurrence.sql
 run_fixture scripts/sql/verify-rpc-refusals-not-retryable.sql
+run_fixture scripts/sql/verify-rpc-refusals-final-behavior.sql
 run_fixture scripts/sql/verify-c1b-proposal-region-integrity.sql
 run_fixture scripts/sql/verify-a2-normalization-promotion.sql
 run_fixture scripts/sql/verify-a2-current-generation-read.sql

@@ -1,3 +1,10 @@
+-- Bounded lock wait. This migration locks documents and document_extractions (SHARE locks for two index builds and the guard trigger). A wait longer than
+-- this means another transaction holds a conflicting lock: fail the deploy
+-- and retry after drain instead of queueing all traffic behind the request.
+-- SET/RESET (not SET LOCAL) works whether or not the runner wraps the file
+-- in one transaction. Measured lock hold: under 2 s at ~170x prod volume.
+SET lock_timeout = '10s';
+
 -- A1 source authority only. This does not publish or reconcile canonical facts.
 -- The application remains the sole evaluator of blob usability. The database
 -- verifies the complete ordered candidate identity and serializes publication.
@@ -433,3 +440,5 @@ REVOKE ALL ON FUNCTION public.backfill_blob_extraction_authority(uuid,uuid,uuid[
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.backfill_blob_extraction_authority(uuid,uuid,uuid[],uuid)
   TO service_role;
+
+RESET lock_timeout;

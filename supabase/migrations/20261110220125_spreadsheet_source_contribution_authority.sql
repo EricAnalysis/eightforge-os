@@ -1,3 +1,10 @@
+-- Bounded lock wait. This migration locks projects, extraction_source_artifacts and documents (index builds and a trigger). A wait longer than
+-- this means another transaction holds a conflicting lock: fail the deploy
+-- and retry after drain instead of queueing all traffic behind the request.
+-- SET/RESET (not SET LOCAL) works whether or not the runner wraps the file
+-- in one transaction. Measured lock hold: under 2 s at ~170x prod volume.
+SET lock_timeout = '10s';
+
 -- A2-S1 additive authority foundation. Legacy transaction writers/readers are
 -- intentionally unchanged; no new transaction generation can be completed by
 -- an application role until the separately qualified A2-S2 publisher exists.
@@ -478,3 +485,5 @@ REVOKE ALL ON FUNCTION public.read_spreadsheet_contribution_authority(uuid,uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.read_spreadsheet_contribution_authority(uuid,uuid)
   TO service_role;
+
+RESET lock_timeout;

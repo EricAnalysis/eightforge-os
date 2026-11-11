@@ -1,3 +1,10 @@
+-- Bounded lock wait. This migration locks document_extractions (ACCESS EXCLUSIVE for ADD COLUMN/ADD CONSTRAINT). A wait longer than
+-- this means another transaction holds a conflicting lock: fail the deploy
+-- and retry after drain instead of queueing all traffic behind the request.
+-- SET/RESET (not SET LOCAL) works whether or not the runner wraps the file
+-- in one transaction. Measured lock hold: under 2 s at ~170x prod volume.
+SET lock_timeout = '10s';
+
 -- A2: source-bound normalization publication. No serving reader is activated here.
 -- This migration follows the corrected 20261109120000 RPC lineage in cumulative replay.
 
@@ -221,3 +228,5 @@ REVOKE ALL ON FUNCTION public.promote_source_bound_normalized_facts(uuid,uuid,uu
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.promote_source_bound_normalized_facts(uuid,uuid,uuid,bigint,text,jsonb)
   TO service_role;
+
+RESET lock_timeout;

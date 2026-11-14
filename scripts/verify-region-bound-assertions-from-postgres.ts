@@ -74,7 +74,7 @@ const client: RegionAssertionClient = {
     } catch (error) {
       const text = String((error as { stderr?: unknown }).stderr ?? error);
       const code = /ERROR:\s+([0-9A-Z]{5}):/.exec(text)?.[1]
-        ?? (text.includes('must supersede the current chain head') ? '40001'
+        ?? (text.includes('must supersede the current chain head') ? '55000'
           : text.includes('request digest collision') ? '23505' : 'P0001');
       return Promise.resolve({ data: null, error: { code, message: text } });
     }

@@ -130,7 +130,7 @@ DO $$ BEGIN PERFORM pg_temp.rec('{"rate_amount":99}', 'active', NULL, repeat('1'
 EXCEPTION WHEN unique_violation THEN NULL; END $$;
 DO $$ BEGIN PERFORM pg_temp.rec('{"rate_amount":15}', 'active', NULL, repeat('2', 64));
   RAISE EXCEPTION 'B3 FAIL: competing active root accepted';
-EXCEPTION WHEN serialization_failure THEN NULL; END $$;
+EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END $$;
 DO $$ BEGIN PERFORM pg_temp.rec('{"rate_amount":15}', 'active', NULL, repeat('3', 64), p_origin => 'ai_proposed_operator_approved');
   RAISE EXCEPTION 'B3 FAIL: AI origin accepted before B4';
 EXCEPTION WHEN invalid_parameter_value THEN NULL; END $$;
@@ -149,7 +149,7 @@ DO $$ DECLARE r record; BEGIN
 END $$;
 DO $$ BEGIN PERFORM pg_temp.rec('{"rate_amount":16}', 'active', pg_temp.req('1'), repeat('7', 64));
   RAISE EXCEPTION 'B3 FAIL: superseding a non-head accepted';
-EXCEPTION WHEN serialization_failure THEN NULL; END $$;
+EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END $$;
 DO $$ DECLARE r record; BEGIN
   SELECT * INTO r FROM pg_temp.rec(NULL, 'withdrawn', pg_temp.req('6'), repeat('8', 64));
   IF NOT r.inserted THEN RAISE EXCEPTION 'B3 FAIL: withdrawal'; END IF;

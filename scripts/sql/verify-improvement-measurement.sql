@@ -192,7 +192,7 @@ BEGIN
     PERFORM public.record_improvement_measurement_decision((SELECT value::uuid FROM b84m_state WHERE name = 'completed_snapshot'),
       0, 'deferred', 'Stale view', 'b84e0000-0000-4000-8000-0000000000a1');
     RAISE EXCEPTION 'B8.4c FAIL: stale decision version accepted';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   SELECT * INTO v_receipt FROM public.record_improvement_measurement_decision(
     (SELECT value::uuid FROM b84m_state WHERE name = 'completed_snapshot'), 1, 'deferred', 'Reopened for review',

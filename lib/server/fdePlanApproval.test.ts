@@ -201,9 +201,9 @@ describe('FDE plan server authorization',()=>{
     expect(db.rpc).not.toHaveBeenCalled();
   });
 
-  it('binds a decision to the history its reviewer saw and reports a changed history',async()=>{
+  it.each(['55000','40001'])('binds a decision to the history its reviewer saw and reports a changed history (%s)',async(code)=>{
     const db=admin();mocks.admin.mockReturnValue(db);
-    db.rpc.mockResolvedValueOnce({data:null,error:{code:'40001',message:'FDE decision history changed'}} as never);
+    db.rpc.mockResolvedValueOnce({data:null,error:{code,message:'FDE decision history changed'}} as never);
     const response=await recordFdePlanReview(new Request('http://localhost'),ASSESSMENT,{
       baseDigest:hashCanonical(plan),expectedReviewVersion:0,disposition:'approved',rationale:'Reviewed',resolutions:[],waivers:[]});
     expect(response.status).toBe(409);

@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Workflow Assessment claim lifecycle integrity (20261108120000).
+-- Workflow Assessment claim lifecycle integrity (20261108120000, enforced by 20261108130000).
 -- Disposable fixtures only; the replay job drops the database. Elapsed time is
 -- simulated by backdating a fixture's lease with the lifecycle trigger briefly
 -- disabled, as the table owner; nothing in the product can do that.
@@ -332,9 +332,19 @@ DO $$ BEGIN
       assessment, assessment_digest_sha256, model, prompt_template_id, prompt_template_version)
     VALUES (gen_random_uuid(), '9a110000-0000-4000-8000-000000000002', 1, 'workflow_assessment_v1',
       pg_temp.wa_payload('9a110000-0000-4000-8000-000000000002'), repeat('d', 64), 'm', 'p', 'v');
-    RAISE EXCEPTION 'a direct insert without a live claim was accepted';
-  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
+    RAISE EXCEPTION 'a direct application insert was accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- Workflow Assessment telemetry is written only by the fenced call ledger.
+  BEGIN
+    INSERT INTO public.forgewing_provider_call_observations (workflow, model, outcome, latency_ms)
+    VALUES ('workflow_assessment', 'claude-sonnet-4-6', 'succeeded', 1);
+    RAISE EXCEPTION 'a direct workflow assessment observation was accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  -- Other workflows keep their direct, best-effort telemetry.
+  INSERT INTO public.forgewing_provider_call_observations (workflow, model, outcome, latency_ms)
+  VALUES ('project_ask', 'claude-sonnet-4-6', 'succeeded', 1);
   BEGIN
     INSERT INTO public.workflow_assessment_provider_calls (attempt_id, organization_id, source_submission_id,
       reservation_id, claim_token_sha256, stage, stage_batch, provider, model, request_digest_sha256, timeout_ms,
@@ -587,95 +597,39 @@ BEGIN
   END LOOP;
 END $$;
 
--- 10. Legacy compatibility (previous application revision): same claim shape,
---     lease-fenced finalize, legacy assessment linked to its attempt.
-DO $$
-DECLARE
-  c record;
-BEGIN
-  SELECT * INTO c FROM public.claim_workflow_assessment_attempt(2,
-    '9a110000-0000-4000-8000-000000000005', NULL, ARRAY['9a110000-0000-4000-8000-0000000000a1'::uuid], 10);
-  IF c.attempt_id IS NULL OR c.reservation_id IS NULL THEN RAISE EXCEPTION 'legacy claim failed: %', c; END IF;
-  IF (SELECT claim_protocol FROM public.workflow_assessment_attempts WHERE id = c.attempt_id) <> 'legacy' THEN
-    RAISE EXCEPTION 'legacy claim not marked legacy';
+-- 10. Enforcement: the unfenced entry points are gone, and no legacy claim can
+--     exist afterwards, not even one written by the table owner. (A legacy
+--     claim in flight while enforcement applies makes the migration refuse; it
+--     is recovered as claim_abandoned_legacy_unaccounted before a re-run. That
+--     staged race is proven against PostgREST outside this replay.)
+DO $$ BEGIN
+  IF to_regprocedure('public.claim_workflow_assessment_attempt(integer, uuid, uuid[], uuid[], integer)') IS NOT NULL
+     OR to_regprocedure('public.finalize_workflow_assessment_attempt(uuid, text, text)') IS NOT NULL
+     OR has_table_privilege('service_role', 'public.workflow_assessments', 'INSERT') THEN
+    RAISE EXCEPTION 'an unfenced write path survived enforcement';
   END IF;
-  -- A fenced RPC refuses a legacy claim (no token exists for it).
-  BEGIN
-    PERFORM * FROM public.begin_workflow_assessment_provider_call(c.attempt_id, gen_random_uuid(), 'A', 0,
-      'claude-sonnet-4-6', repeat('a', 64), 1000);
-    RAISE EXCEPTION 'a legacy claim began a fenced call';
-  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
-  END;
-  -- Legacy success still requires its assessment.
-  BEGIN
-    PERFORM public.finalize_workflow_assessment_attempt(c.attempt_id, 'succeeded', NULL);
-    RAISE EXCEPTION 'legacy success without an assessment committed';
-  EXCEPTION WHEN integrity_constraint_violation THEN NULL;
-  END;
-  INSERT INTO public.workflow_assessments (id, source_submission_id, assessment_version, schema_version,
-    assessment, assessment_digest_sha256, model, prompt_template_id, prompt_template_version)
-  VALUES (gen_random_uuid(), '9a110000-0000-4000-8000-000000000005', 1, 'workflow_assessment_v1',
-    pg_temp.wa_payload('9a110000-0000-4000-8000-000000000005'), repeat('d', 64), 'm', 'p', 'v');
-  IF (SELECT source_attempt_id FROM public.workflow_assessments
-      WHERE source_submission_id = '9a110000-0000-4000-8000-000000000005') IS DISTINCT FROM c.attempt_id THEN
-    RAISE EXCEPTION 'a legacy assessment was not linked to its claim';
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'public.workflow_assessment_attempts'::regclass
+        AND conname = 'workflow_assessment_attempts_claimed_is_fenced' AND convalidated) THEN
+    RAISE EXCEPTION 'enforcement did not make legacy claims structurally impossible';
   END IF;
-  BEGIN
-    PERFORM public.finalize_workflow_assessment_attempt(c.attempt_id, 'failed', 'proof');
-    RAISE EXCEPTION 'an attempt that produced an assessment was failed';
-  EXCEPTION WHEN integrity_constraint_violation THEN NULL;
-  END;
-  PERFORM public.finalize_workflow_assessment_attempt(c.attempt_id, 'succeeded', NULL);
-  -- The legacy finalize can never touch a fenced attempt.
-  BEGIN
-    PERFORM public.finalize_workflow_assessment_attempt((SELECT attempt_id FROM wa_claims WHERE label = 'pre_dispatch'), 'failed', 'x');
-    RAISE EXCEPTION 'legacy finalize reached a fenced attempt';
-  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
-  END;
-
-  SELECT * INTO c FROM public.claim_workflow_assessment_attempt(2,
-    '9a110000-0000-4000-8000-000000000007', NULL, ARRAY['9a110000-0000-4000-8000-0000000000a1'::uuid], 10);
-  INSERT INTO wa_claims(label, attempt_id) VALUES ('legacy_abandoned', c.attempt_id);
-END $$;
-
-RESET ROLE;
-SELECT count(pg_temp.wa_expire(attempt_id, interval '1 second')) AS expired FROM wa_claims WHERE label = 'legacy_abandoned';
-SET ROLE service_role;
-
-DO $$
-DECLARE
-  s wa_claims;
-  rec record;
-BEGIN
-  SELECT * INTO s FROM wa_claims WHERE label = 'legacy_abandoned';
-  -- An expired legacy claim can neither persist nor finalize.
-  BEGIN
-    INSERT INTO public.workflow_assessments (id, source_submission_id, assessment_version, schema_version,
-      assessment, assessment_digest_sha256, model, prompt_template_id, prompt_template_version)
-    VALUES (gen_random_uuid(), '9a110000-0000-4000-8000-000000000007', 1, 'workflow_assessment_v1',
-      pg_temp.wa_payload('9a110000-0000-4000-8000-000000000007'), repeat('d', 64), 'm', 'p', 'v');
-    RAISE EXCEPTION 'an expired legacy claim persisted';
-  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
-  END;
-  BEGIN
-    PERFORM public.finalize_workflow_assessment_attempt(s.attempt_id, 'failed', 'late');
-    RAISE EXCEPTION 'an expired legacy claim finalized';
-  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
-  END;
 END $$;
 RESET ROLE;
-SELECT count(pg_temp.wa_expire(attempt_id, interval '300 seconds')) AS expired FROM wa_claims WHERE label = 'legacy_abandoned';
-SET ROLE service_role;
-DO $$
-DECLARE
-  rec record;
-BEGIN
-  SELECT * INTO rec FROM public.recover_abandoned_workflow_assessment_attempts(10, 'proof')
-  WHERE source_submission_id = '9a110000-0000-4000-8000-000000000007';
-  IF rec.failure_class IS DISTINCT FROM 'claim_abandoned_legacy_unaccounted' THEN
-    RAISE EXCEPTION 'legacy abandonment misclassified: %', rec;
-  END IF;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO public.workflow_assessment_attempts (source_submission_id, attempt_number, status, claimed_at, claim_protocol)
+    VALUES ('9a110000-0000-4000-8000-000000000007', 1, 'claimed', clock_timestamp() - interval '30 minutes', 'legacy');
+    RAISE EXCEPTION 'a legacy claim was accepted after enforcement';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.workflow_assessment_attempts (source_submission_id, attempt_number, status, claimed_at)
+    VALUES ('9a110000-0000-4000-8000-000000000007', 1, 'claimed', clock_timestamp() - interval '30 minutes');
+    RAISE EXCEPTION 'a protocol-less claim was accepted after enforcement';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 END $$;
+SET ROLE service_role;
 
 -- 11. Organization isolation and budget: another organization's submission is
 --     never claimed under this one, and the per-organization cap still binds.
@@ -734,5 +688,22 @@ DO $$ BEGIN
     RAISE EXCEPTION 'a succeeded attempt is not linked to exactly one assessment';
   END IF;
 END $$;
+
+BEGIN;
+SET LOCAL request.jwt.claim.role = 'service_role';
+CREATE TEMP TABLE wa_owner_link ON COMMIT DROP AS
+  SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2,
+    '9a110000-0000-4000-8000-000000000006', NULL, ARRAY['9a110000-0000-4000-8000-0000000000a2'::uuid], 10);
+INSERT INTO public.workflow_assessments (id, source_submission_id, assessment_version, schema_version, assessment,
+  assessment_digest_sha256, model, prompt_template_id, prompt_template_version, source_attempt_id)
+SELECT gen_random_uuid(), '9a110000-0000-4000-8000-000000000006', 1, 'workflow_assessment_v1',
+  pg_temp.wa_payload('9a110000-0000-4000-8000-000000000006'), repeat('d', 64), 'm', 'p', 'v', attempt_id
+FROM wa_owner_link;
+DO $$ BEGIN
+  SET CONSTRAINTS public.workflow_assessments_attempt_succeeded IMMEDIATE;
+  RAISE EXCEPTION 'an assessment linked to an unsucceeded attempt committed';
+EXCEPTION WHEN integrity_constraint_violation THEN NULL;
+END $$;
+ROLLBACK;
 
 \echo 'WORKFLOW ASSESSMENT CLAIM FENCING: PASS'

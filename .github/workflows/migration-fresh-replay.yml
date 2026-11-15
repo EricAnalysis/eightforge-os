@@ -5,6 +5,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'scripts/verify-step0-migration-replay.sh'
+      - 'scripts/verify-workflow-assessment-claim-fencing-concurrency.sh'
       - 'scripts/sql/**'
       - 'scripts/verify-approved-engineering-request-from-postgres.ts'
       - 'scripts/verify-phase12-effective-recovery-from-postgres.ts'
@@ -57,6 +58,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'scripts/verify-step0-migration-replay.sh'
+      - 'scripts/verify-workflow-assessment-claim-fencing-concurrency.sh'
       - 'scripts/sql/**'
       - 'scripts/verify-approved-engineering-request-from-postgres.ts'
       - 'scripts/verify-phase12-effective-recovery-from-postgres.ts'

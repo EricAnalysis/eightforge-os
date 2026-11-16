@@ -61,8 +61,8 @@ function coerceValue(value: unknown, type: string): string | number | boolean | 
 function flattenTypedFields(
   obj: TypedFields,
   prefix = '',
-): Array<{ key: string; value: unknown }> {
-  const out: Array<{ key: string; value: unknown }> = [];
+): Array<{ key: string; value: unknown; path: string[] }> {
+  const out: Array<{ key: string; value: unknown; path: string[] }> = [];
 
   for (const [rawKey, value] of Object.entries(obj)) {
     if (rawKey === 'schema_type') continue;
@@ -73,7 +73,7 @@ function flattenTypedFields(
     if (Array.isArray(value)) {
       if (value.length === 0) continue;
       if (typeof value[0] === 'string' || typeof value[0] === 'number') {
-        out.push({ key, value: value.join(', ') });
+        out.push({ key, value: value.join(', '), path: [rawKey] });
       }
       continue;
     }
@@ -82,7 +82,7 @@ function flattenTypedFields(
       continue;
     }
 
-    out.push({ key, value });
+    out.push({ key, value, path: [rawKey] });
   }
 
   return out;
@@ -93,20 +93,22 @@ function flattenTypedFields(
  * Extracts typed_fields from the payload and creates fact rows
  * that the deterministic rule engine can query.
  */
-export function deriveExtractionFacts(params: {
+export function deriveExtractionFactCandidates(params: {
   documentId: string;
   organizationId: string;
   payload: ExtractionBlob;
-}): ExtractionFactInput[] {
+}): Array<{ fact: ExtractionFactInput; sourcePath: string[] }> {
   const { documentId, organizationId, payload } = params;
-  const facts: ExtractionFactInput[] = [];
+  const candidates: Array<{ fact: ExtractionFactInput; sourcePath: string[] }> = [];
+  const push = (fact: ExtractionFactInput, sourcePath: string[]) =>
+    candidates.push({ fact, sourcePath });
 
   const typedFields = payload.fields?.typed_fields;
   if (typedFields && typeof typedFields === 'object') {
     const flat = flattenTypedFields(typedFields as TypedFields);
-    for (const { key, value } of flat) {
+    for (const { key, value, path } of flat) {
       const type = inferType(value);
-      facts.push({
+      push({
         document_id: documentId,
         organization_id: organizationId,
         field_key: key,
@@ -114,25 +116,25 @@ export function deriveExtractionFacts(params: {
         value: coerceValue(value, type),
         source: 'heuristic_extraction',
         confidence: 0.7,
-      });
+      }, ['fields', 'typed_fields', ...path]);
     }
   }
 
   // Evidence v1: deterministic structured fields + section signals.
   const evidence = payload.extraction?.evidence_v1 ?? null;
-  const evidenceFields: Array<[string, unknown]> = [];
+  const evidenceFields: Array<[string, unknown, string]> = [];
   if (evidence?.structured_fields && typeof evidence.structured_fields === 'object') {
     for (const [k, v] of Object.entries(evidence.structured_fields)) {
-      evidenceFields.push([k, v]);
+      evidenceFields.push([k, v, 'structured_fields']);
     }
   }
   if (evidence?.section_signals && typeof evidence.section_signals === 'object') {
     for (const [k, v] of Object.entries(evidence.section_signals)) {
-      evidenceFields.push([k, v]);
+      evidenceFields.push([k, v, 'section_signals']);
     }
   }
 
-  for (const [key, value] of evidenceFields) {
+  for (const [key, value, family] of evidenceFields) {
     if (value === null || value === undefined) continue;
     if (Array.isArray(value)) {
       if (value.length === 0) continue;
@@ -141,7 +143,7 @@ export function deriveExtractionFacts(params: {
         .filter(Boolean)
         .join(', ');
       if (!joined) continue;
-      facts.push({
+      push({
         document_id: documentId,
         organization_id: organizationId,
         field_key: key,
@@ -149,12 +151,12 @@ export function deriveExtractionFacts(params: {
         value: joined,
         source: 'evidence_v1',
         confidence: 0.85,
-      });
+      }, ['extraction', 'evidence_v1', family, key]);
       continue;
     }
     if (typeof value === 'object') continue;
     const type = inferType(value);
-    facts.push({
+    push({
       document_id: documentId,
       organization_id: organizationId,
       field_key: key,
@@ -162,13 +164,13 @@ export function deriveExtractionFacts(params: {
       value: coerceValue(value, type),
       source: 'evidence_v1',
       confidence: 0.85,
-    });
+    }, ['extraction', 'evidence_v1', family, key]);
   }
 
   const detectedType = payload.fields?.detected_document_type
     ?? payload.extraction?.detected_document_type;
   if (detectedType) {
-    facts.push({
+    push({
       document_id: documentId,
       organization_id: organizationId,
       field_key: 'document_type',
@@ -176,30 +178,35 @@ export function deriveExtractionFacts(params: {
       value: detectedType,
       source: 'heuristic_extraction',
       confidence: 0.8,
-    });
+    }, payload.fields?.detected_document_type
+      ? ['fields', 'detected_document_type'] : ['extraction', 'detected_document_type']);
   }
 
   if (payload.fields?.rate_mentions && payload.fields.rate_mentions.length > 0) {
-    facts.push({
+    push({
       document_id: documentId,
       organization_id: organizationId,
       field_key: 'has_rate_mentions',
       field_type: 'boolean',
       value: true,
       source: 'heuristic_extraction',
-    });
+    }, ['fields', 'rate_mentions']);
   }
 
   if (payload.fields?.compliance_mentions && payload.fields.compliance_mentions.length > 0) {
-    facts.push({
+    push({
       document_id: documentId,
       organization_id: organizationId,
       field_key: 'has_compliance_mentions',
       field_type: 'boolean',
       value: true,
       source: 'heuristic_extraction',
-    });
+    }, ['fields', 'compliance_mentions']);
   }
 
-  return facts;
+  return candidates;
+}
+
+export function deriveExtractionFacts(params: Parameters<typeof deriveExtractionFactCandidates>[0]): ExtractionFactInput[] {
+  return deriveExtractionFactCandidates(params).map(({ fact }) => fact);
 }

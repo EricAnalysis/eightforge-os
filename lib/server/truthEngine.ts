@@ -8,6 +8,7 @@
  */
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactRow } from '@/lib/extraction/activeFactConflicts';
 import { resolveCanonicalProjectFacts } from '@/lib/projectFacts';
 import {
@@ -347,12 +348,15 @@ async function loadContractFactHints(projectId: string): Promise<{
     return { contractCeilingType: null };
   }
 
-  const { data: factRows } = await admin
-    .from('document_extractions')
-    .select('document_id, field_key, field_value_text')
-    .in('document_id', documentIds)
-    .eq('status', 'active')
-    .in('field_key', ['contract_ceiling_type']);
+  const factRows = guardedA2ServingEnabled()
+    ? (await Promise.all(documentIds.map(readGuardedA2DocumentFacts))).flat()
+      .filter((row) => row.field_key === 'contract_ceiling_type')
+    : (await admin
+      .from('document_extractions')
+      .select('document_id, field_key, field_value_text')
+      .in('document_id', documentIds)
+      .eq('status', 'active')
+      .in('field_key', ['contract_ceiling_type'])).data;
 
   const rows = (factRows ?? []) as ActiveExtractionFactRow[];
   const resolution = resolveActiveExtractionFacts(rows);

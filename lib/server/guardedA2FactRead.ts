@@ -1,0 +1,95 @@
+import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+
+type GuardedFactRow = {
+  publication_status: string;
+  publication_id: string | null;
+  generation_id: string | null;
+  fact_id: string | null;
+  fact_created_at: string | null;
+  field_key: string | null;
+  field_type: string | null;
+  field_value_text: string | null;
+  field_value_number: number | null;
+  field_value_date: string | null;
+  field_value_boolean: boolean | null;
+  source: string | null;
+  confidence: number | null;
+  data: Record<string, unknown> | null;
+  created_by: string | null;
+};
+
+export class A2AuthorityUnavailable extends Error {
+  constructor(readonly documentId: string, readonly status: string) {
+    super(`A2 authority for document ${documentId} is ${status}`);
+    this.name = 'A2AuthorityUnavailable';
+  }
+}
+
+/** The release owner enables this only after independent A1/A2 qualification. */
+export function guardedA2ServingEnabled(): boolean {
+  return process.env.EIGHTFORGE_A2_GUARDED_SERVING_ENABLED === 'true';
+}
+
+/**
+ * One RPC pins the current A1 publication, complete A2 generation, and facts
+ * in a single database snapshot. A nonserving state is an error, never an
+ * apparently clean empty fact set.
+ */
+export async function readGuardedA2DocumentFacts(documentId: string): Promise<Array<{
+  id: string;
+  created_at: string;
+  document_id: string;
+  status: 'active';
+  field_key: string;
+  field_type: string;
+  field_value_text: string | null;
+  field_value_number: number | null;
+  field_value_date: string | null;
+  field_value_boolean: boolean | null;
+  source: string | null;
+  confidence: number | null;
+  data: Record<string, unknown> | null;
+  created_by: string | null;
+}>> {
+  const admin = getSupabaseAdmin();
+  if (!admin) throw new A2AuthorityUnavailable(documentId, 'not_configured');
+  const { data: document, error: documentError } = await admin.from('documents')
+    .select('id, organization_id').eq('id', documentId).single();
+  if (documentError || !document?.organization_id) {
+    throw new A2AuthorityUnavailable(documentId, 'document_unavailable');
+  }
+  const { data, error } = await admin.rpc('read_a2_current_document_facts', {
+    p_organization_id: document.organization_id,
+    p_document_id: documentId,
+  });
+  if (error || !Array.isArray(data) || data.length === 0) {
+    throw new A2AuthorityUnavailable(documentId, 'read_failed');
+  }
+  const rows = data as GuardedFactRow[];
+  if (rows.some((row) => row.publication_status !== 'complete'
+    || row.publication_id !== rows[0].publication_id
+    || row.generation_id !== rows[0].generation_id)) {
+    throw new A2AuthorityUnavailable(documentId, rows[0]?.publication_status ?? 'inconsistent');
+  }
+  return rows.filter((row) => row.fact_id !== null).map((row) => {
+    if (!row.fact_id || !row.field_key || !row.field_type || !row.fact_created_at) {
+      throw new A2AuthorityUnavailable(documentId, 'invalid_fact');
+    }
+    return {
+      id: row.fact_id,
+      created_at: row.fact_created_at,
+      document_id: documentId,
+      status: 'active' as const,
+      field_key: row.field_key,
+      field_type: row.field_type,
+      field_value_text: row.field_value_text,
+      field_value_number: row.field_value_number,
+      field_value_date: row.field_value_date,
+      field_value_boolean: row.field_value_boolean,
+      source: row.source,
+      confidence: row.confidence,
+      data: row.data,
+      created_by: row.created_by,
+    };
+  });
+}

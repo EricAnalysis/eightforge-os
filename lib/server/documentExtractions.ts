@@ -11,6 +11,7 @@
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import type { Facts } from '@/lib/types/rules';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -146,6 +147,9 @@ export async function loadExtractionFactResolution(documentId: string): Promise<
 export async function loadExtractionRows(
   documentId: string,
 ): Promise<ExtractionRowForFacts[]> {
+  if (guardedA2ServingEnabled()) {
+    return await readGuardedA2DocumentFacts(documentId);
+  }
   const admin = getSupabaseAdmin();
   if (!admin) return [];
 

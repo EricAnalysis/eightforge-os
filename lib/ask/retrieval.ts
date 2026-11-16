@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
 import { isMissingProjectIdColumnError } from '@/lib/isMissingProjectIdColumnError';
@@ -56,6 +57,28 @@ type ExtractionFactRow = {
     name: string;
   }> | null;
 };
+
+async function guardedProjectExtractionRows(params: {
+  admin: SupabaseClient;
+  orgId: string;
+  projectId: string;
+  fieldKeys?: readonly string[];
+}): Promise<ExtractionFactRow[]> {
+  const { data: documents, error } = await params.admin.from('documents')
+    .select('id, project_id, organization_id, title, name')
+    .eq('organization_id', params.orgId)
+    .eq('project_id', params.projectId)
+    .limit(1001);
+  if (error || !documents || documents.length >= 1001) {
+    throw new Error(`Failed to load complete project documents for A2 authority: ${error?.message ?? 'row bound'}`);
+  }
+  const results = await Promise.all(documents.map(async (document) => {
+    const facts = await readGuardedA2DocumentFacts(document.id);
+    return facts.filter((fact) => !params.fieldKeys || params.fieldKeys.includes(fact.field_key))
+      .map((fact) => ({ ...fact, documents: document }));
+  }));
+  return results.flat() as ExtractionFactRow[];
+}
 
 type ProjectValidationFindingRow = {
   id: string;
@@ -655,7 +678,9 @@ async function loadStructuredFacts(params: {
     ? []
     : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[]);
 
-  const extractionResult = await params.admin
+  const extractionResult = guardedA2ServingEnabled()
+    ? { data: await guardedProjectExtractionRows(params), error: null }
+    : await params.admin
     .from('document_extractions')
     .select(
       'id, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, status, confidence, created_at, documents!inner(id, project_id, organization_id, title, name)',
@@ -760,7 +785,9 @@ export async function loadFactsByFieldKeys(params: {
     ? []
     : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[]);
 
-  const extractionResult = await params.admin
+  const extractionResult = guardedA2ServingEnabled()
+    ? { data: await guardedProjectExtractionRows(params), error: null }
+    : await params.admin
     .from('document_extractions')
     .select(
       'id, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, status, confidence, created_at, documents!inner(id, project_id, organization_id, title, name)',

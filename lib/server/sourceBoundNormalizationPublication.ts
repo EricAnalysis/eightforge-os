@@ -5,13 +5,14 @@ import {
   type ExtractionFactInput,
   type ExtractionRow,
 } from '@/lib/server/documentExtractions';
-import { deriveExtractionFacts } from '@/lib/server/extractionNormalizer';
+import { deriveExtractionFactCandidates } from '@/lib/server/extractionNormalizer';
 
 export type SourceBoundNormalizationPublication = Readonly<{
   generationId: string;
   inserted: boolean;
   authorityVersion: string;
   outputDigestSha256: string;
+  status: 'complete' | 'evidence_qualified_partial' | 'pending_evidence_review' | 'failed';
 }>;
 
 /** A deliberate A1 version/source refusal. Do not retry the same stale payload. */
@@ -82,21 +83,31 @@ export async function publishSourceBoundNormalization(
     documentId: string;
     sourceExtractionId: string;
     authorityVersion: string | number;
-    facts: readonly ExtractionFactInput[];
+    publicationId: string;
+    candidates: readonly Readonly<{
+      fact: ExtractionFactInput;
+      sourcePath: readonly string[];
+      evidenceRef: string | null;
+    }>[];
   }>,
 ): Promise<SourceBoundNormalizationPublication> {
   const version = decimalVersion(params.authorityVersion);
-  const facts = serializeFacts(params.facts, params.organizationId, params.documentId);
+  const facts = serializeFacts(params.candidates.map((candidate) => candidate.fact),
+    params.organizationId, params.documentId);
+  const candidates = params.candidates.map((candidate, index) => ({
+    fact: facts[index], source_path: candidate.sourcePath,
+    evidence_ref: candidate.evidenceRef,
+  }));
   const requestKey = `normalization:${createHash('sha256').update(JSON.stringify([
     params.organizationId, params.documentId, params.sourceExtractionId, version,
+    params.publicationId,
   ])).digest('hex')}`;
-  const { data, error } = await admin.rpc('promote_source_bound_normalized_facts', {
+  const { data, error } = await admin.rpc('promote_evidence_qualified_normalization', {
     p_organization_id: params.organizationId,
     p_document_id: params.documentId,
-    p_source_extraction_id: params.sourceExtractionId,
-    p_authority_version: version,
+    p_publication_id: params.publicationId,
     p_request_key: requestKey,
-    p_facts: facts,
+    p_candidates: candidates,
   }).single();
   if (error) {
     if (error.code === '55000') throw new NormalizationAuthorityConflict(error.message);
@@ -105,7 +116,9 @@ export async function publishSourceBoundNormalization(
   const result = data as Record<string, unknown> | null;
   if (!result || typeof result.generation_id !== 'string'
     || typeof result.inserted !== 'boolean'
-    || typeof result.output_digest_sha256 !== 'string') {
+    || typeof result.output_digest_sha256 !== 'string'
+    || !['complete', 'evidence_qualified_partial', 'pending_evidence_review', 'failed']
+      .includes(String(result.generation_status))) {
     throw new Error('Normalized fact publication returned an invalid acknowledgement');
   }
   const resultVersion = decimalVersion(result.authority_version as string | number);
@@ -117,7 +130,33 @@ export async function publishSourceBoundNormalization(
     inserted: result.inserted,
     authorityVersion: resultVersion,
     outputDigestSha256: result.output_digest_sha256,
+    status: result.generation_status as SourceBoundNormalizationPublication['status'],
   };
+}
+
+function exactFormEvidenceRef(
+  payload: Record<string, unknown>,
+  fact: ExtractionFactInput,
+  sourceArtifactId: string | null,
+): string | null {
+  if (!sourceArtifactId) return null;
+  const extraction = payload.extraction as Record<string, unknown> | undefined;
+  const layers = extraction?.content_layers_v1 as Record<string, unknown> | undefined;
+  const pdf = layers?.pdf as Record<string, unknown> | undefined;
+  const evidence = Array.isArray(pdf?.evidence) ? pdf.evidence : [];
+  const value = fact.value instanceof Date ? fact.value.toISOString().slice(0, 10) : String(fact.value);
+  const matching = evidence.filter((entry): entry is Record<string, unknown> => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const row = entry as Record<string, unknown>;
+    const location = row.location as Record<string, unknown> | undefined;
+    const label = typeof location?.label === 'string'
+      ? location.label.replace(/[^a-zA-Z0-9]+/g, '_').toLowerCase() : '';
+    return row.kind === 'form_field' && row.source_artifact_id === sourceArtifactId
+      && row.source_document_id === fact.document_id && row.weak === false
+      && typeof location?.page === 'number' && Number.isInteger(location.page) && location.page > 0
+      && label === fact.field_key.toLowerCase() && String(row.value) === value;
+  });
+  return matching.length === 1 && typeof matching[0].id === 'string' ? matching[0].id : null;
 }
 
 /**
@@ -134,20 +173,27 @@ export async function bindNormalizationToPublishedAuthority(
     organizationId: string;
     documentId: string;
     authorityVersion: string | number;
+    publicationId: string;
+    sourceArtifactId: string | null;
     preferred: Readonly<{ id: string; data: Record<string, unknown> | null }> | null;
   }>,
 ): Promise<SourceBoundNormalizationPublication | null> {
   if (!params.preferred) return null;
-  const facts = deriveExtractionFacts({
+  const payload = params.preferred.data ?? {};
+  const candidates = deriveExtractionFactCandidates({
     documentId: params.documentId,
     organizationId: params.organizationId,
-    payload: (params.preferred.data ?? {}) as Parameters<typeof deriveExtractionFacts>[0]['payload'],
+    payload: payload as Parameters<typeof deriveExtractionFactCandidates>[0]['payload'],
   });
   return publishSourceBoundNormalization(admin, {
     organizationId: params.organizationId,
     documentId: params.documentId,
     sourceExtractionId: params.preferred.id,
     authorityVersion: params.authorityVersion,
-    facts,
+    publicationId: params.publicationId,
+    candidates: candidates.map(({ fact, sourcePath }) => ({
+      fact, sourcePath,
+      evidenceRef: exactFormEvidenceRef(payload, fact, params.sourceArtifactId),
+    })),
   });
 }

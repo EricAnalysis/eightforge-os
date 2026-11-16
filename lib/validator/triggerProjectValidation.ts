@@ -17,6 +17,7 @@ import {
 } from '@/lib/server/documentPrecedence';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { persistValidationRun } from '@/lib/validator/persistValidationRun';
 import {
   runProjectValidation,
@@ -329,6 +330,10 @@ async function countProjectScopedRows(
 
 async function countNormalizedFacts(documentIds: readonly string[]): Promise<number> {
   if (documentIds.length === 0) return 0;
+  if (guardedA2ServingEnabled()) {
+    const rows = await Promise.all(documentIds.map(readGuardedA2DocumentFacts));
+    return rows.reduce((count, documentRows) => count + documentRows.length, 0);
+  }
 
   const admin = requireAdminClient();
   const { count, error } = await admin

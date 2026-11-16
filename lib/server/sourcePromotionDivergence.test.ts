@@ -10,17 +10,17 @@ import { bindNormalizationToPublishedAuthority } from '@/lib/server/sourceBoundN
 function promotingAdmin() {
   const calls: Array<Record<string, unknown>> = [];
   const admin = { rpc: vi.fn((name: string, args: Record<string, unknown>) => {
-    if (name !== 'promote_source_bound_normalized_facts') throw new Error(`unexpected rpc ${name}`);
+    if (name !== 'promote_evidence_qualified_normalization') throw new Error(`unexpected rpc ${name}`);
     calls.push(args);
-    return { single: async () => ({ data: { generation_id: `g-${String(args.p_authority_version)}`,
-      inserted: true, authority_version: args.p_authority_version,
-      output_digest_sha256: 'e'.repeat(64) }, error: null }) };
+    return { single: async () => ({ data: { generation_id: `g-${calls.length}`,
+      inserted: true, authority_version: calls.length,
+      output_digest_sha256: 'e'.repeat(64), generation_status: 'pending_evidence_review' }, error: null }) };
   }) } as unknown as SupabaseClient;
   return { admin, calls };
 }
 
 describe('existing extraction source promotion', () => {
-  it('keeps A facts current when unusable B is published, because A remains preferred', async () => {
+  it('retains A candidates when unusable B is published, because A remains preferred', async () => {
     const a = {
       id: '00000000-0000-4000-8000-000000000001',
       created_at: '2026-11-08T12:00:00Z',
@@ -37,19 +37,21 @@ describe('existing extraction source promotion', () => {
 
     // A published (version 1): facts bound to A.
     await bindNormalizationToPublishedAuthority(admin, { organizationId: 'org-1', documentId: 'doc-1',
-      authorityVersion: '1', preferred: pickPreferredExtractionBlob([a]) });
+      authorityVersion: '1', publicationId: 'publication-1', sourceArtifactId: null,
+      preferred: pickPreferredExtractionBlob([a]) });
     // B published (version 2): A1 keeps A preferred, so A's facts are rebound, not B's.
     const preferred = pickPreferredExtractionBlob([b, a]);
     expect(preferred?.id).toBe(a.id);
     await bindNormalizationToPublishedAuthority(admin, { organizationId: 'org-1', documentId: 'doc-1',
-      authorityVersion: '2', preferred });
+      authorityVersion: '2', publicationId: 'publication-2', sourceArtifactId: null, preferred });
 
-    expect(calls.map((call) => [call.p_source_extraction_id, call.p_authority_version]))
-      .toEqual([[a.id, '1'], [a.id, '2']]);
+    expect(calls.map((call) => call.p_publication_id))
+      .toEqual(['publication-1', 'publication-2']);
     const keys = (call: Record<string, unknown>) =>
-      (call.p_facts as Array<{ field_key: string }>).map((fact) => fact.field_key);
+      (call.p_candidates as Array<{ fact: { field_key: string } }>).map((row) => row.fact.field_key);
     expect(keys(calls[1])).toContain('contract_ceiling');
     expect(keys(calls[1])).not.toContain('document_type');
-    expect(calls[1].p_facts).toEqual(calls[0].p_facts);
+    expect((calls[1].p_candidates as Array<{ fact: unknown }>).map(row => row.fact))
+      .toEqual((calls[0].p_candidates as Array<{ fact: unknown }>).map(row => row.fact));
   });
 });

@@ -51,6 +51,7 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { sanitizeSourceIdentityReadFailure, type SourceIdentityReadFailure } from '@/lib/sourceIdentityReadFailure';
 import {
   getCanonicalTransactionDataForProject,
@@ -1223,6 +1224,11 @@ async function loadExtractionFactRows(
   documentIds: readonly string[],
 ): Promise<ValidatorExtractionFactRow[]> {
   if (documentIds.length === 0) return [];
+
+  if (guardedA2ServingEnabled()) {
+    const rows = await Promise.all(documentIds.map(readGuardedA2DocumentFacts));
+    return rows.flat() as ValidatorExtractionFactRow[];
+  }
 
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error('Server validation client is not configured.');

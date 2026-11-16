@@ -1547,7 +1547,13 @@ function applyPdfContentLayers(
   const evidence = dedupeEvidence([
     ...params.pdfEvidenceLayer.evidence,
     ...parsedElementEvidence,
-  ]);
+  ]).map((item) => ({
+    ...item,
+    // These observations were produced from the same verified input bytes as
+    // the layout layer. Preserve its source identity for A2 claim checks.
+    ...(params.layoutObservations.source_artifact_id
+      ? { source_artifact_id: params.layoutObservations.source_artifact_id } : {}),
+  }));
   const gaps = dedupeGaps([
     ...params.pdfEvidenceLayer.gaps,
     ...(params.parsedElementsLayer?.gaps ?? []),

@@ -504,6 +504,54 @@ RESET ROLE;
 SELECT count(pg_temp.wa_expire(attempt_id, interval '300 seconds')) AS expired FROM wa_claims WHERE label IN ('abandoned', 'pre_dispatch');
 SET ROLE service_role;
 
+-- 8b. The ledger marker is a session setting anyone can set: it is never proof.
+--     The open call of the abandoned claim is the strongest forgery target: a
+--     forged row may name it and copy its identity, and still cannot commit.
+DO $$
+DECLARE
+  s wa_claims;
+  v_call public.workflow_assessment_provider_calls;
+  v_before integer;
+BEGIN
+  SELECT * INTO s FROM wa_claims WHERE label = 'abandoned';
+  SELECT * INTO v_call FROM public.workflow_assessment_provider_calls WHERE id = s.call_a;
+  IF v_call.status IS DISTINCT FROM 'intent' THEN
+    RAISE EXCEPTION 'fixture: the abandoned claim must still have an open call';
+  END IF;
+  SELECT count(*) INTO v_before FROM public.forgewing_provider_call_observations WHERE workflow = 'workflow_assessment';
+  BEGIN
+    PERFORM pg_catalog.set_config('eightforge.workflow_assessment_call_ledger', 'spoofed', true);
+    INSERT INTO public.forgewing_provider_call_observations (workflow, model, outcome, latency_ms)
+    VALUES ('workflow_assessment', 'claude-sonnet-4-6', 'succeeded', 1);
+    RAISE EXCEPTION 'a spoofed ledger marker admitted workflow assessment telemetry';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM pg_catalog.set_config('eightforge.workflow_assessment_call_ledger', gen_random_uuid()::text, true);
+    INSERT INTO public.forgewing_provider_call_observations (workflow, model, outcome, latency_ms)
+    VALUES ('workflow_assessment', 'claude-sonnet-4-6', 'succeeded', 1);
+    RAISE EXCEPTION 'a marker naming no call admitted workflow assessment telemetry';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM pg_catalog.set_config('eightforge.workflow_assessment_call_ledger', v_call.id::text, true);
+    INSERT INTO public.forgewing_provider_call_observations (workflow, organization_id, reservation_id,
+      request_digest_sha256, model, outcome, latency_ms)
+    VALUES ('workflow_assessment', v_call.organization_id, v_call.reservation_id, v_call.request_digest_sha256,
+      v_call.model, 'succeeded', 1);
+    -- Run the commit-time binding now; nothing can link this row to the call.
+    SET CONSTRAINTS public.forgewing_provider_call_observations_workflow_assessment_bound IMMEDIATE;
+    RAISE EXCEPTION 'an unbound workflow assessment observation passed its commit-time binding';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  SET CONSTRAINTS public.forgewing_provider_call_observations_workflow_assessment_bound DEFERRED;
+  PERFORM pg_catalog.set_config('eightforge.workflow_assessment_call_ledger', '', true);
+  IF (SELECT count(*) FROM public.forgewing_provider_call_observations WHERE workflow = 'workflow_assessment') <> v_before
+     OR (SELECT status FROM public.workflow_assessment_provider_calls WHERE id = v_call.id) <> 'intent' THEN
+    RAISE EXCEPTION 'a refused forgery left a trace';
+  END IF;
+END $$;
+
 -- 9. Recovery: terminal, distinct, idempotent, evidence preserved, no retry.
 DO $$
 DECLARE

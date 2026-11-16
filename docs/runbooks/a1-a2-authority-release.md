@@ -11,15 +11,17 @@
 > revisions are known and the exact combined chain is replayed in a disposable
 > database. Never activate consumers during shadow comparison.
 
-**Proposed restamping plan for unapplied Gate 3 files:** after the final Gate 2
-production migration version is recorded, assign strictly increasing versions
-above that head to `20261109033515`, `20261110120000`, `20261110123000`,
-`20261110220125`, `20261111032314`, `20261115153229`, and `20261115163300`
-in that dependency order. Preserve SQL content only after checking migration
-checksums and all filename references; update those references in the same
-reviewed release candidate. Do not restamp a version already applied in
-production. Replay the exact combined Gate 1 → Gate 2 → Gate 3 chain before
-release approval. This is a plan, not a migration edit or replay result.
+**Restamping (done on `claude/gate3-gate2-integration`, 2026-11-16):** Gate 2's
+final migration head is `20261109120000` (RPC refusals, release candidate
+`35e3454`). The only unapplied Gate 3 file that sorted below it, A1
+(`20261109033515`), is restamped to `20261109130000` with its SQL content
+unchanged; every later Gate 3 file (`20261110120000` onward) already sorts
+above the head. No function is defined by both the RPC migration and any Gate 3
+migration, so the order change does not alter any final definition. Filename
+references were updated in the same commit. Do not restamp a version already
+applied in production: check the live migration ledger first, and if Gate 2's
+recorded production head differs from `20261109120000`, restamp again. Replay
+the exact combined Gate 1 → Gate 2 → Gate 3 chain before release approval.
 
 ## Gate 3 cutover controls
 
@@ -75,7 +77,7 @@ and prints deterministic differences; it makes no production calls or writes.
 Unexplained or review-classified differences are not automatic approvals.
 Frozen cohort captures and independent parity qualification remain pending.
 
-Scope: migrations `20261109033515` (A1 blob authority), `20261110120000` and `20261110123000` (A2 normalization), `20261110220125` (A2-S1), `20261111032314` (A2-S2), `20261115153229` (verified A1 publication), and `20261115163300` (evidence-qualified A2 generations and guarded read). The last two migrations close the earlier authority gaps and must be applied in that order after the final Gate 2 head. This runbook is preparation only.
+Scope: migrations `20261109130000` (A1 blob authority), `20261110120000` and `20261110123000` (A2 normalization), `20261110220125` (A2-S1), `20261111032314` (A2-S2), `20261115153229` (verified A1 publication), and `20261115163300` (evidence-qualified A2 generations and guarded read). The last two migrations close the earlier authority gaps and must be applied in that order after the final Gate 2 head. This runbook is preparation only.
 
 **Status: not authorized.** Merging a migration to `main` applies it to production.
 

@@ -74,7 +74,7 @@ if [[ "${#migrations[@]}" -eq 0 ]]; then
   echo "FRESH REPLAY: FAILED AT no migration files found"
   exit 1
 fi
-a1_migration='supabase/migrations/20261109033515_document_extraction_authority_publication.sql'
+a1_migration='supabase/migrations/20261109130000_document_extraction_authority_publication.sql'
 if [[ ! -f "${a1_migration}" ]]; then
   echo "FRESH REPLAY: FAILED AT A1 authority migration missing" >&2
   exit 1
@@ -165,6 +165,7 @@ SQL
 run_fixture scripts/sql/verify-workflow-database-authority.sql
 run_fixture scripts/sql/verify-workflow-intake-v2.sql
 run_fixture scripts/sql/verify-workflow-assessment-evidence.sql
+run_fixture scripts/sql/verify-fde-plan-approval.sql
 run_fixture scripts/sql/verify-workflow-assessment-gates.sql
 run_fixture scripts/sql/verify-workflow-assessment-claim-fencing.sql
 LC_ALL=C perl -0777 -pe 's/\r\n/\n/g' -- \

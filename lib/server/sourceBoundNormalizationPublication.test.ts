@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   NormalizationAuthorityConflict,
+  NormalizationFailedGeneration,
   publishSourceBoundNormalization,
   bindNormalizationToPublishedAuthority,
 } from '@/lib/server/sourceBoundNormalizationPublication';
@@ -58,13 +59,71 @@ describe('evidence-qualified normalization publication adapter', () => {
   });
 
   it('maps stale A1 refusal and rejects a false complete acknowledgement', async () => {
-    const { admin } = client({ error: { code: '55000', message: 'source changed' } });
+    const { admin, rpc } = client({ error: { code: '55000', message: 'source changed' } });
     await expect(publishSourceBoundNormalization(admin, params))
       .rejects.toBeInstanceOf(NormalizationAuthorityConflict);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'promote_evidence_qualified_normalization',
+      'record_failed_evidence_qualified_normalization',
+    ]);
     const bad = client({ data: { generation_id: 'g', inserted: true,
       authority_version: 2, output_digest_sha256: 'a'.repeat(64), generation_status: 'unknown' } });
     await expect(publishSourceBoundNormalization(bad.admin, params))
       .rejects.toThrow(/invalid acknowledgement/);
+  });
+
+  it('does not turn a changed replay conflict into a new failed attempt', async () => {
+    const { admin, rpc } = client({ error: { code: '23505', message: 'changed A2 replay' } });
+    await expect(publishSourceBoundNormalization(admin, params))
+      .rejects.toThrow(/changed A2 replay/);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'promote_evidence_qualified_normalization',
+    ]);
+  });
+
+  it('uses a distinct, stable request for corrected candidates and an explicit retry', async () => {
+    const { admin, rpc } = client({ data: {
+      generation_id: 'a2000000-0000-4000-8000-000000000007', inserted: true,
+      authority_version: 2, output_digest_sha256: 'a'.repeat(64),
+      generation_status: 'complete',
+    } });
+    await publishSourceBoundNormalization(admin, params);
+    await publishSourceBoundNormalization(admin, { ...params,
+      candidates: [{ ...params.candidates[0], fact: { ...params.candidates[0].fact, value: 15 } }],
+      retryOfGenerationId: 'a2000000-0000-4000-8000-000000000005',
+    });
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'promote_evidence_qualified_normalization', 'retry_evidence_qualified_normalization',
+    ]);
+    const first = rpc.mock.calls[0][1] as Record<string, unknown>;
+    const retry = rpc.mock.calls[1][1] as Record<string, unknown>;
+    expect(retry.p_request_key).not.toBe(first.p_request_key);
+    expect(retry.p_previous_generation_id).toBe('a2000000-0000-4000-8000-000000000005');
+  });
+
+  it('records a failed attempt without replacing the original promotion error', async () => {
+    const rpc = vi.fn((name: string) => ({ single: async () => name === 'promote_evidence_qualified_normalization'
+      ? { data: null, error: { code: '22023', message: 'invalid candidate' } }
+      : { data: null, error: { code: '55000', message: 'diagnostic refused' } },
+    }));
+    const admin = { rpc } as unknown as SupabaseClient;
+    await expect(publishSourceBoundNormalization(admin, params))
+      .rejects.toThrow('Normalized fact publication failed (22023): invalid candidate');
+    expect(rpc).toHaveBeenCalledWith('record_failed_evidence_qualified_normalization',
+      expect.objectContaining({ p_publication_id: PUBLICATION,
+        p_failure_code: '22023', p_failure_reason: 'invalid candidate' }));
+  });
+
+  it('does not report a retained failed generation as publication success', async () => {
+    const { admin } = client({ data: {
+      generation_id: 'a2000000-0000-4000-8000-000000000005', inserted: false,
+      authority_version: 2, output_digest_sha256: 'a'.repeat(64),
+      generation_status: 'failed',
+    } });
+    await expect(publishSourceBoundNormalization(admin, params))
+      .rejects.toMatchObject({ name: 'NormalizationFailedGeneration',
+        generationId: 'a2000000-0000-4000-8000-000000000005',
+      } satisfies Partial<NormalizationFailedGeneration>);
   });
 
   it('links an exact located form observation from the bound source artifact', async () => {

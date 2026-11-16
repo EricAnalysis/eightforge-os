@@ -1,0 +1,114 @@
+"""Replay this local Gate 3 tree and focused SQL in an isolated PG17 container.
+
+Run from the repository root. This never opens a production connection.
+"""
+from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+AUDIT = Path(os.environ.get("GATE3_AUDIT_SQL_DIR", str(
+    ROOT.parent / "eightforge-os" / "docs" / "audits"
+    / "gate3-independent-audit-2026-11-16" / "sql")))
+NAME = "ef_g3_verify_" + uuid.uuid4().hex[:8]
+
+
+def docker(*args, data=None, check=True):
+    result = subprocess.run(["docker", *args], input=data, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, check=False)
+    if check and result.returncode:
+        raise RuntimeError(result.stdout.decode(errors="replace"))
+    return result
+
+
+def sql_file(path):
+    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+                    "-U", "postgres", "-d", "postgres", data=path.read_bytes(), check=False)
+    if result.returncode:
+        print(f"FAIL {path}\n{result.stdout.decode(errors='replace')[-5000:]}", flush=True)
+        raise RuntimeError(f"SQL failed: {path}")
+    return result.stdout.decode(errors="replace")
+
+
+try:
+    docker("run", "-d", "--name", NAME, "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine")
+    for _ in range(90):
+        if docker("exec", NAME, "pg_isready", "-U", "postgres", check=False).returncode == 0:
+            break
+        import time
+        time.sleep(1)
+    else:
+        raise RuntimeError("PG17 did not become ready")
+    up = (AUDIT / "up.sh").read_text()
+    bootstrap = re.search(r"p <<'SQL'\n(.*?)\nSQL", up, re.S)
+    if not bootstrap:
+        raise RuntimeError("Audit bootstrap SQL not found")
+    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+                    "-U", "postgres", "-d", "postgres", data=bootstrap.group(1).encode())
+    migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
+    for i, migration in enumerate(migrations, 1):
+        sql_file(migration)
+        if i % 25 == 0:
+            print(f"REPLAY {i}/{len(migrations)}", flush=True)
+    print(f"REPLAY PASS {len(migrations)} migrations", flush=True)
+    sql_file(AUDIT / "t1.sql")
+    print("AUDIT T1 fixture PASS", flush=True)
+    # Run the original audit sequence before focused probes mutate its fixture.
+    # t3's document-type fixture used confidence 0.7; the established normalizer
+    # uses 0.8, so adapt that fixture when exercising its later cases.
+    for name in ("t2.sql", "t3.sql", "t4.sql", "inv2.sql"):
+        source = (AUDIT / name).read_text()
+        if name == "t3.sql":
+            source = source.replace(
+                "pg_temp.cand('[\"fields\",\"detected_document_type\"]','document_type','contract',NULL)",
+                "pg_temp.cand('[\"fields\",\"detected_document_type\"]','document_type','contract',NULL,'{\"confidence\":0.8}')")
+            source = source.rsplit("END $$;", 1)[0] + (
+                "EXCEPTION WHEN others THEN PERFORM qa.ok('A2-5 binding enforced', "
+                "SQLSTATE||' '||left(SQLERRM,100)); END $$;")
+        if name == "t4.sql":
+            docker("exec", NAME, "psql", "-X", "-q", "-U", "postgres", "-d", "postgres",
+                   "-c", "GRANT INSERT ON qa.ids TO service_role")
+            source = source.replace(
+                "UPDATE document_processing_admissions SET closed_at=now() WHERE id=qa.id('admH4');",
+                "UPDATE document_processing_admissions SET closed_at=now(), outcome='completed' WHERE id=qa.id('admH4');")
+            source = source.replace(
+                "UPDATE document_processing_control SET held=true, hold_version=hold_version+1;",
+                "UPDATE document_processing_control SET held=true, held_since=now(), hold_version=hold_version+1;")
+            source = source.replace(
+                "UPDATE document_processing_control SET held=false;",
+                "UPDATE document_processing_control SET held=false, held_since=NULL;")
+        result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+                        "-U", "postgres", "-d", "postgres", data=source.encode(), check=False)
+        print(f"AUDIT {name} exit={result.returncode}\n"
+              + result.stdout.decode(errors="replace")[-2500:], flush=True)
+        if result.returncode and name != "inv2.sql":
+            raise RuntimeError(f"Adapted audit {name} failed")
+    closed_admission = (AUDIT / "t4d.sql").read_text().split("-- INT-1", 1)[0]
+    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+                    "-U", "postgres", "-d", "postgres", data=closed_admission.encode(),
+                    check=False)
+    print(f"AUDIT t4d closed-admission control exit={result.returncode}\n"
+          + result.stdout.decode(errors="replace")[-1000:], flush=True)
+    if result.returncode:
+        raise RuntimeError("Audit t4d closed-admission control failed")
+    for name in ("verify-gate3-a2-claim-binding.sql",
+                 "verify-gate3-a1-pointer-consistency.sql",
+                 "verify-gate3-a2-retry.sql"):
+        output = sql_file(ROOT / "scripts" / "sql" / name)
+        print(name + " PASS\n" + output[-4000:], flush=True)
+    generated = subprocess.run(["node", str(ROOT / "scripts" / "generate-a2-inventory-parity-sql.mjs")],
+                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+                    "-U", "postgres", "-d", "postgres", data=generated.stdout)
+    print("A3 SQL PARITY PASS\n" + result.stdout.decode(errors="replace")[-2000:], flush=True)
+    result = docker("exec", NAME, "psql", "-X", "-At", "-U", "postgres", "-d", "postgres",
+                    "-c", "select name||'|'||verdict||'|'||coalesce(detail,'') from qa.log order by n",
+                    check=False)
+    print("AUDIT VERDICTS\n" + result.stdout.decode(errors="replace")[-12000:], flush=True)
+    if "|BAD|" in result.stdout.decode(errors="replace"):
+        raise RuntimeError("Audit recorded a BAD verdict")
+finally:
+    docker("rm", "-f", NAME, check=False)

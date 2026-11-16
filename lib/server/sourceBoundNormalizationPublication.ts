@@ -24,6 +24,14 @@ export class NormalizationAuthorityConflict extends Error {
   }
 }
 
+/** A retained failed generation needs a deliberate retry tied to its ID. */
+export class NormalizationFailedGeneration extends Error {
+  constructor(readonly generationId: string) {
+    super(`Normalized facts failed in generation ${generationId}; explicit retry required`);
+    this.name = 'NormalizationFailedGeneration';
+  }
+}
+
 type SerializedFact = Pick<ExtractionRow,
   | 'field_key' | 'field_type' | 'field_value_text' | 'field_value_number'
   | 'field_value_date' | 'field_value_boolean' | 'source' | 'confidence'
@@ -84,6 +92,8 @@ export async function publishSourceBoundNormalization(
     sourceExtractionId: string;
     authorityVersion: string | number;
     publicationId: string;
+    /** Explicit, reviewed retry of a non-complete generation on this publication. */
+    retryOfGenerationId?: string;
     candidates: readonly Readonly<{
       fact: ExtractionFactInput;
       sourcePath: readonly string[];
@@ -100,16 +110,36 @@ export async function publishSourceBoundNormalization(
   }));
   const requestKey = `normalization:${createHash('sha256').update(JSON.stringify([
     params.organizationId, params.documentId, params.sourceExtractionId, version,
-    params.publicationId,
+    params.publicationId, params.retryOfGenerationId ?? null, candidates,
   ])).digest('hex')}`;
-  const { data, error } = await admin.rpc('promote_evidence_qualified_normalization', {
+  const { data, error } = await admin.rpc(params.retryOfGenerationId
+    ? 'retry_evidence_qualified_normalization' : 'promote_evidence_qualified_normalization', {
     p_organization_id: params.organizationId,
     p_document_id: params.documentId,
     p_publication_id: params.publicationId,
+    ...(params.retryOfGenerationId ? { p_previous_generation_id: params.retryOfGenerationId } : {}),
     p_request_key: requestKey,
     p_candidates: candidates,
   }).single();
   if (error) {
+    // Recording is best effort: a hold, stale publication, or concurrent winner
+    // may refuse the diagnostic. Never replace the original failure with it.
+    // A claim-binding failure can use 55000 while A1 remains current, so let
+    // the recorder verify that boundary rather than discarding its evidence.
+    if (error.code !== '23505') {
+      try {
+        await admin.rpc('record_failed_evidence_qualified_normalization', {
+          p_organization_id: params.organizationId,
+          p_document_id: params.documentId,
+          p_publication_id: params.publicationId,
+          p_request_key: requestKey,
+          p_candidates: candidates,
+          p_failure_code: (error.code || 'unknown').slice(0, 16),
+          p_failure_reason: (error.message || 'normalization failed').slice(0, 500),
+          p_previous_generation_id: params.retryOfGenerationId ?? null,
+        }).single();
+      } catch { /* preserve the original promotion error */ }
+    }
     if (error.code === '55000') throw new NormalizationAuthorityConflict(error.message);
     throw new Error(`Normalized fact publication failed (${error.code ?? 'unknown'}): ${error.message}`);
   }
@@ -124,6 +154,9 @@ export async function publishSourceBoundNormalization(
   const resultVersion = decimalVersion(result.authority_version as string | number);
   if (resultVersion !== version || !/^[0-9a-f]{64}$/.test(result.output_digest_sha256)) {
     throw new Error('Normalized fact publication acknowledgement differs from request');
+  }
+  if (result.generation_status === 'failed') {
+    throw new NormalizationFailedGeneration(result.generation_id);
   }
   return {
     generationId: result.generation_id,

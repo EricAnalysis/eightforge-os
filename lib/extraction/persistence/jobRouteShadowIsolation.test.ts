@@ -7,7 +7,7 @@ describe('job processing compliance shadow isolation', () => {
     vi.restoreAllMocks();
   });
 
-  it('does not wait for pending storage identity or Step 1 shadow publication', async () => {
+  it('publishes verified source without waiting for Step 1 shadow publication', async () => {
     const documentChain = {
       eq: vi.fn(),
       single: vi.fn(async () => ({
@@ -136,6 +136,25 @@ describe('job processing compliance shadow isolation', () => {
       captureStorageObjectVersion: vi.fn(async () => 'version-1:object-1'),
       scheduleExtractionComplianceShadow,
     }));
+    vi.doMock('@/lib/extraction/persistence/sourceArtifactIdentity', () => ({
+      persistUploadedSourceArtifactIdentity: vi.fn(async () => ({
+        status: 'persisted', sourceArtifactId: 'artifact-1', sourceSha256: 'a'.repeat(64),
+        storageObjectVersion: 'version-1:object-1',
+      })),
+    }));
+    vi.doMock('@/lib/server/effectiveRecoveryConfirmations', () => ({
+      loadConfirmedRecoverySelections: vi.fn(async () => []),
+    }));
+    vi.doMock('@/lib/server/customerHeaderMappingLifecycle', () => ({
+      loadActiveCustomerHeaderMappings: vi.fn(async () => []),
+    }));
+    vi.doMock('@/lib/server/blobExtractionPublication', () => ({
+      publishNewBlobExtraction: vi.fn(async () => ({
+        extraction: { id: 'extraction-1', data: {}, created_at: '2026-07-23T00:00:00Z' },
+        authorityVersion: '1', publicationId: 'publication-1',
+        preferredExtractionId: 'extraction-1', normalization: null,
+      })),
+    }));
 
     const { POST } = await import('@/app/api/jobs/process/[jobId]/route');
     const response = await POST(
@@ -143,7 +162,7 @@ describe('job processing compliance shadow isolation', () => {
       { params: Promise.resolve({ jobId: 'job-1' }) },
     );
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       success: true,
       jobId: 'job-1',

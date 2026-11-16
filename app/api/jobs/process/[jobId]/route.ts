@@ -31,7 +31,7 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
-import { publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { preserveUnboundExtractionCandidate, publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
 import {
   admitDocumentProcessing,
   closeDocumentProcessingAdmission,
@@ -269,11 +269,31 @@ export async function POST(
     }
 
     let inserted: { id: string; data: Record<string, unknown> | null; created_at: string | null };
+    if (!job || !jobId) throw new Error('Claimed job identity unavailable');
+    const publicationJob = job;
+    const publicationJobId = jobId;
     try {
+      if (processingIdentity.status !== 'persisted') {
+        await runWithDocumentProcessingAdmission(admission.admissionId, async () =>
+          preserveUnboundExtractionCandidate(admin, {
+            organizationId: publicationJob.organization_id,
+            documentId: publicationJob.document_id,
+            requestId: publicationJobId,
+            data: payload as unknown as Record<string, unknown>,
+            reason: processingIdentity.failure.code,
+          }));
+        throw new Error(`Extraction source identity is unavailable: ${processingIdentity.failure.safeMessage}`);
+      }
       const published = await runWithDocumentProcessingAdmission(admission.admissionId, async () => publishNewBlobExtraction(admin, {
-        documentId: job.document_id,
-        organizationId: job.organization_id,
+        documentId: publicationJob.document_id,
+        organizationId: publicationJob.organization_id,
         data: payload as unknown as Record<string, unknown>,
+        verifiedSource: {
+          sourceArtifactId: processingIdentity.sourceArtifactId,
+          sourceSha256: processingIdentity.sourceSha256,
+          storageObjectVersion: processingIdentity.storageObjectVersion,
+        },
+        requestId: publicationJobId,
       }));
       inserted = published.extraction;
     } catch (insertError) {

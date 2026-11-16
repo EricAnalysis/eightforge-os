@@ -355,7 +355,7 @@ describe('processDocument canonical persistence gating', () => {
     const { processDocument, spies } = await setupProcessDocumentTest({ documentType: 'contract' });
     spies.extractDocument.mockResolvedValueOnce(b.data);
     await expect(processDocument({ organizationId: 'org-1', documentId: 'doc-1',
-      analysisMode: 'deterministic', triggeredBy: 'manual' })).resolves.toMatchObject({ success: true });
+      analysisMode: 'deterministic', triggeredBy: 'manual', admissionId: 'admission-1' })).resolves.toMatchObject({ success: true });
     expect(spies.publishNewBlobExtraction).toHaveBeenCalledWith(expect.anything(),
       expect.objectContaining({ documentId: 'doc-1', organizationId: 'org-1', data: b.data }));
     // Facts are no longer written from this payload: the A1 publication binds
@@ -684,7 +684,7 @@ describe('processDocument canonical persistence gating', () => {
       canonicalResult: { family: 'spreadsheet' },
     });
     const result = await processDocument({ documentId: 'spreadsheet-doc',
-      organizationId: 'org-1', analysisMode: 'deterministic', triggeredBy: 'manual' });
+      organizationId: 'org-1', analysisMode: 'deterministic', triggeredBy: 'manual', admissionId: 'admission-1' });
     expect(result).toMatchObject({ success: true });
     expect(spies.publishSpreadsheetGenerationFromProcessing).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -705,7 +705,7 @@ describe('processDocument canonical persistence gating', () => {
       + 'Normalized fact source authority changed: stale normalized fact source authority'),
     { name: 'NormalizationBindingFailure', code: '55000' }));
     const result = await processDocument({ organizationId: 'org-1', documentId: 'doc-1',
-      analysisMode: 'deterministic', triggeredBy: 'manual' });
+      analysisMode: 'deterministic', triggeredBy: 'manual', admissionId: 'admission-1' });
     expect(result).toMatchObject({ success: false, error: 'Failed to persist extraction', jobId: 'job-1' });
     expect(spies.setDocumentStatus.mock.calls.map(([call]) => call.status)).not.toContain('extracted');
     expect(spies.updateJobStatus).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-1',
@@ -734,7 +734,7 @@ describe('processDocument canonical persistence gating', () => {
       });
       spies.publishSpreadsheetGenerationFromProcessing.mockImplementationOnce(publish as never);
       const result = await processDocument({ documentId: 'spreadsheet-doc',
-        organizationId: 'org-1', analysisMode: 'deterministic', triggeredBy: 'manual' });
+        organizationId: 'org-1', analysisMode: 'deterministic', triggeredBy: 'manual', admissionId: 'admission-1' });
       expect(spies.publishSpreadsheetGenerationFromProcessing).toHaveBeenCalledTimes(1);
       observed.push({ label, observation: {
         result,

@@ -44,12 +44,21 @@ async function main(): Promise<void> {
   const org = randomUUID();
   const doc = randomUUID();
   const empty = randomUUID();
+  const sourceId = randomUUID();
+  const emptySourceId = randomUUID();
   let seeded = false;
   try {
     sql(`INSERT INTO public.organizations(id,name) VALUES ('${org}','A1 REST fixture');
       INSERT INTO public.documents(id,organization_id,name,storage_path) VALUES
       ('${doc}','${org}','A1 REST document','a1/rest'),
       ('${empty}','${org}','A1 REST empty','a1/empty');
+      INSERT INTO public.extraction_source_artifacts(
+        id,organization_id,source_document_id,source_sha256,storage_object_version,
+        media_type_sniffed,byte_length,storage_bucket,storage_path) VALUES
+      ('${sourceId}','${org}','${doc}','${'a'.repeat(64)}','fixture-version-1',
+       'application/pdf',1,'documents','a1/rest'),
+      ('${emptySourceId}','${org}','${empty}','${'a'.repeat(64)}','fixture-version-1',
+       'application/pdf',1,'documents','a1/empty');
       NOTIFY pgrst, 'reload schema';`);
     seeded = true;
     const admin = createClient(restUrl!, token('service_role'), {
@@ -59,20 +68,19 @@ async function main(): Promise<void> {
       auth: { persistSession: false }, global: { fetch: restFetch },
     });
     const readAdmin = admin as unknown as PublishedExtractionAuthorityReadClient;
+    const publishFixture = (documentId: string, data: Record<string, unknown>) =>
+      publishNewBlobExtraction(admin, { documentId, organizationId: org, data,
+        verifiedSource: { sourceArtifactId: documentId === empty ? emptySourceId : sourceId,
+          sourceSha256: 'a'.repeat(64), storageObjectVersion: 'fixture-version-1' },
+        requestId: randomUUID() });
 
     const before = await readPublishedExtractionAuthority({ organizationId: org, documentId: doc }, readAdmin);
     if (before.status !== 'uninitialized') {
       throw new Error(`Reservation-free document status: ${before.status}.`);
     }
 
-    const a = await publishNewBlobExtraction(admin, {
-      documentId: doc, organizationId: org,
-      data: { extraction: { text_preview: 'usable source A' } },
-    });
-    const b = await publishNewBlobExtraction(admin, {
-      documentId: doc, organizationId: org,
-      data: { fields: { detected_document_type: 'contract' } },
-    });
+    const a = await publishFixture(doc, { extraction: { text_preview: 'usable source A' } });
+    const b = await publishFixture(doc, { fields: { detected_document_type: 'contract' } });
     if (a.preferredExtractionId !== a.extraction.id || b.preferredExtractionId !== a.extraction.id
       || b.authorityVersion !== '2') {
       throw new Error('PostgREST adapter did not preserve preferred A after unusable B.');
@@ -100,10 +108,7 @@ async function main(): Promise<void> {
       || emptyRead.authorityVersion !== '0') {
       throw new Error('PostgREST repeated no-blob backfill changed authority.');
     }
-    const onlyUnusable = await publishNewBlobExtraction(admin, {
-      documentId: empty, organizationId: org,
-      data: { fields: { detected_document_type: 'contract' } },
-    });
+    const onlyUnusable = await publishFixture(empty, { fields: { detected_document_type: 'contract' } });
     if (onlyUnusable.preferredExtractionId !== onlyUnusable.extraction.id
       || onlyUnusable.authorityVersion !== '1') {
       throw new Error('Only-unusable extraction was not the preferred fallback.');
@@ -125,10 +130,7 @@ async function main(): Promise<void> {
     if (staleReservation.error || !pinned?.reservation_id || !pinned?.candidate_id) {
       throw new Error('Could not reserve the stale-publication probe.');
     }
-    await publishNewBlobExtraction(admin, {
-      documentId: doc, organizationId: org,
-      data: { extraction: { text_preview: 'winning candidate' } },
-    });
+    await publishFixture(doc, { extraction: { text_preview: 'winning candidate' } });
     const refusal = async (name: string, payload: Record<string, unknown>, expectedMessage: string) => {
       const started = Date.now();
       const response = await fetch(`${restUrl}/rpc/${name}`, {

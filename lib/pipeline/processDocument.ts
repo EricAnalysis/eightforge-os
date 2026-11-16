@@ -49,7 +49,7 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
-import { publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { preserveUnboundExtractionCandidate, publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
 import { publishSpreadsheetGenerationFromProcessing } from '@/lib/server/spreadsheetGenerationProcessing';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
@@ -502,6 +502,16 @@ export async function processDocument(params: {
         extractionMode: payload.extraction?.mode ?? null,
       });
     } else {
+      if (processingIdentity.status !== 'persisted') {
+        await preserveUnboundExtractionCandidate(admin, {
+          organizationId: params.organizationId,
+          documentId: params.documentId,
+          requestId: job.id,
+          data: compactSpreadsheetExtractionPayloadForInsert(payload),
+          reason: processingIdentity.failure.code,
+        });
+        throw new Error(`Extraction source identity is unavailable: ${processingIdentity.failure.safeMessage}`);
+      }
       const payloadForInsert = compactSpreadsheetExtractionPayloadForInsert(payload);
       console.log('[documents/process] document_extractions publication start', {
         documentId: params.documentId,
@@ -516,6 +526,12 @@ export async function processDocument(params: {
             documentId: params.documentId,
             organizationId: params.organizationId,
             data: payloadForInsert,
+            verifiedSource: {
+              sourceArtifactId: processingIdentity.sourceArtifactId,
+              sourceSha256: processingIdentity.sourceSha256,
+              storageObjectVersion: processingIdentity.storageObjectVersion,
+            },
+            requestId: job.id,
           }),
           'document_extractions publication',
         );

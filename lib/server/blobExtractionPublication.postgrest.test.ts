@@ -5,7 +5,7 @@
  * A2_FACT_BINDING_URL and A2_FACT_BINDING_JWT_SECRET point at that stack,
  * seeded with scripts/sql/seed-a2-fact-binding-regression.sql.
  */
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -23,6 +23,14 @@ const ORG = 'a2fb0000-0000-4000-8000-000000000101';
 const PROJECT = 'a2fb0000-0000-4000-8000-000000000201';
 const FRESH = 'a2fb0000-0000-4000-8000-000000000301';
 const LEGACY = 'a2fb0000-0000-4000-8000-000000000302';
+const SOURCE_ARTIFACT = 'a2fb0000-0000-4000-8000-000000000501';
+const LEGACY_SOURCE_ARTIFACT = 'a2fb0000-0000-4000-8000-000000000502';
+const publishVerified = (admin: SupabaseClient, params: {
+  documentId: string; organizationId: string; data: Record<string, unknown>;
+}) => publishNewBlobExtraction(admin, { ...params,
+  verifiedSource: { sourceArtifactId: params.documentId === LEGACY ? LEGACY_SOURCE_ARTIFACT : SOURCE_ARTIFACT,
+    sourceSha256: 'a'.repeat(64), storageObjectVersion: 'synthetic-version-1' },
+  requestId: randomUUID() });
 
 function jwt(claims: Record<string, unknown>): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -74,7 +82,7 @@ describe.skipIf(!url || !secret)('R1 A1 publication binds A2 normalized facts (d
   });
 
   it('source A: blob, authority v1 and its generation-bound facts publish together', async () => {
-    const published = await publishNewBlobExtraction(service, { documentId: FRESH, organizationId: ORG,
+    const published = await publishVerified(service, { documentId: FRESH, organizationId: ORG,
       data: blob('100') });
     a = published.extraction.id;
     expect(published).toMatchObject({ authorityVersion: '1', preferredExtractionId: a });
@@ -86,7 +94,7 @@ describe.skipIf(!url || !secret)('R1 A1 publication binds A2 normalized facts (d
   });
 
   it('usable B supersedes A facts only by committing its own generation; A history stays', async () => {
-    const published = await publishNewBlobExtraction(service, { documentId: FRESH, organizationId: ORG,
+    const published = await publishVerified(service, { documentId: FRESH, organizationId: ORG,
       data: blob('250') });
     b = published.extraction.id;
     const all = await facts(FRESH);
@@ -97,7 +105,7 @@ describe.skipIf(!url || !secret)('R1 A1 publication binds A2 normalized facts (d
   });
 
   it('unusable C keeps B preferred: B facts rebind at v3, C-derived facts never become active', async () => {
-    const published = await publishNewBlobExtraction(service, { documentId: FRESH, organizationId: ORG,
+    const published = await publishVerified(service, { documentId: FRESH, organizationId: ORG,
       data: blob(null) });
     expect(published).toMatchObject({ authorityVersion: '3', preferredExtractionId: b });
     expect(await active(FRESH)).toEqual([expect.objectContaining({ field_key: 'contract_ceiling',
@@ -124,14 +132,14 @@ describe.skipIf(!url || !secret)('R1 A1 publication binds A2 normalized facts (d
         if (name === 'promote_source_bound_normalized_facts' && !raced) {
           raced = true;
           return { single: async () => {
-            await publishNewBlobExtraction(service, { documentId: FRESH, organizationId: ORG, data: blob('999') });
+            await publishVerified(service, { documentId: FRESH, organizationId: ORG, data: blob('999') });
             return service.rpc(name, args).single();
           } };
         }
         return service.rpc(name, args);
       },
     } as unknown as SupabaseClient;
-    const failure = await publishNewBlobExtraction(racing, { documentId: FRESH, organizationId: ORG,
+    const failure = await publishVerified(racing, { documentId: FRESH, organizationId: ORG,
       data: blob('500') }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(NormalizationBindingFailure);
     expect(failure).toMatchObject({ code: '55000', authorityVersion: '5' });
@@ -154,7 +162,7 @@ describe.skipIf(!url || !secret)('R1 A1 publication binds A2 normalized facts (d
   it('legacy document: refused before backfill, then legacy facts superseded but preserved', async () => {
     const legacyBefore = await facts(LEGACY);
     expect(await boundary(LEGACY)).toMatchObject({ publication_status: 'uninitialized' });
-    await expect(publishNewBlobExtraction(service, { documentId: LEGACY, organizationId: ORG,
+    await expect(publishVerified(service, { documentId: LEGACY, organizationId: ORG,
       data: blob('80') })).rejects.toBeInstanceOf(BlobExtractionAuthorityConflict);
     expect(await facts(LEGACY)).toEqual(legacyBefore);
 
@@ -183,7 +191,7 @@ describe.skipIf(!url || !secret)('R1 A1 publication binds A2 normalized facts (d
     expect(await facts(LEGACY)).toEqual(legacyBefore);
     expect(await boundary(LEGACY)).toMatchObject({ publication_status: 'legacy_unverified' });
 
-    await publishNewBlobExtraction(service, { documentId: LEGACY, organizationId: ORG, data: blob('80') });
+    await publishVerified(service, { documentId: LEGACY, organizationId: ORG, data: blob('80') });
     const after = await facts(LEGACY);
     for (const legacy of legacyBefore) {
       expect(after.find((f) => f.id === legacy.id)).toEqual({ ...legacy, status: 'superseded' });

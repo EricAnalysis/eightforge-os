@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { sha256Hex } from '@/lib/extraction/domain/hash';
 import {
   materializeReservedBlobCandidates,
   pickPreferredExtractionBlob,
@@ -27,7 +28,37 @@ type PublishedCandidate = {
   preferred_extraction_id: string | null;
   authority_version: number | string;
   created_at: string | null;
+  publication_id: string;
+  source_artifact_id: string;
+  replayed: boolean;
+  preferred_payload_snapshot: Record<string, unknown>;
+  extraction_payload_snapshot: Record<string, unknown>;
 };
+
+export type VerifiedExtractionSource = Readonly<{
+  sourceArtifactId: string;
+  sourceSha256: string;
+  storageObjectVersion: string;
+}>;
+
+/** Keep unverifiable extraction output inspectable without advancing authority. */
+export async function preserveUnboundExtractionCandidate(
+  admin: SupabaseClient,
+  params: { organizationId: string; documentId: string; requestId: string;
+    data: Record<string, unknown>; reason: string },
+): Promise<string> {
+  const { data, error } = await admin.rpc('preserve_unbound_extraction_candidate', {
+    p_organization_id: params.organizationId,
+    p_document_id: params.documentId,
+    p_request_id: params.requestId,
+    p_payload: params.data,
+    p_reason: params.reason,
+  });
+  if (error || typeof data !== 'string') {
+    throw new Error(`Failed to preserve unbound extraction: ${error?.message ?? 'invalid response'}`);
+  }
+  return data;
+}
 
 const CANDIDATE_PAGE_SIZE = 500;
 
@@ -111,8 +142,60 @@ async function publishBlobExtraction(
     candidateData: Record<string, unknown>;
     targetExtractionId?: string;
     expectedTargetData?: Record<string, unknown>;
+    verifiedSource?: VerifiedExtractionSource;
+    requestId: string;
+    reason: string;
   },
 ): Promise<BlobPublicationResult> {
+  if (params.operation === 'update') {
+    const { data: replayData, error: replayError } = await admin.rpc(
+      'read_verified_blob_publication_replay', {
+        p_organization_id: params.organizationId,
+        p_document_id: params.documentId,
+        p_operation: params.operation,
+        p_target_extraction_id: params.targetExtractionId ?? null,
+        p_candidate_data: params.candidateData,
+        p_source_artifact_id: params.verifiedSource?.sourceArtifactId ?? null,
+        p_source_sha256: params.verifiedSource?.sourceSha256 ?? null,
+        p_storage_object_version: params.verifiedSource?.storageObjectVersion ?? null,
+        p_request_id: params.requestId,
+        p_reason: params.reason,
+      },
+    ).maybeSingle();
+    if (replayError) throw publicationFailure('publish', replayError);
+    if (replayData) {
+      const replay = replayData as PublishedCandidate & {
+        publication_id: string;
+        source_artifact_id: string;
+        preferred_payload_snapshot: Record<string, unknown>;
+        extraction_payload_snapshot: Record<string, unknown>;
+      };
+      const authorityVersion = canonicalAuthorityVersion(replay.authority_version);
+      if (!replay.publication_id || !replay.source_artifact_id || !replay.preferred_extraction_id
+        || !replay.extraction_payload_snapshot || !replay.preferred_payload_snapshot) {
+        throw new Error('Invalid extraction publication replay response');
+      }
+      let normalization: SourceBoundNormalizationPublication | null;
+      try {
+        normalization = await bindNormalizationToPublishedAuthority(admin, {
+          organizationId: params.organizationId,
+          documentId: params.documentId,
+          authorityVersion,
+          publicationId: replay.publication_id,
+          sourceArtifactId: replay.source_artifact_id,
+          preferred: { id: replay.preferred_extraction_id, data: replay.preferred_payload_snapshot },
+        });
+      } catch (error) {
+        throw new NormalizationBindingFailure(replay.extraction_id, authorityVersion, error);
+      }
+      return {
+        extraction: { id: replay.extraction_id, created_at: replay.created_at,
+          data: replay.extraction_payload_snapshot },
+        authorityVersion, publicationId: replay.publication_id,
+        preferredExtractionId: replay.preferred_extraction_id, normalization,
+      };
+    }
+  }
   const { data: reservedData, error: reserveError } = await admin.rpc(
     'reserve_blob_extraction_publication',
     {
@@ -152,25 +235,32 @@ async function publishBlobExtraction(
   );
   const preferred = pickPreferredExtractionBlob(candidates);
   const { data: publishedData, error: publishError } = await admin.rpc(
-    'publish_blob_extraction_reservation',
+    'publish_verified_blob_extraction_reservation',
     {
       p_reservation_id: reserved.reservation_id,
       p_expected_version: reservedVersion,
       p_candidate_ids: candidates.map((row) => row.id),
       p_preferred_extraction_id: preferred?.id ?? null,
+      p_source_artifact_id: params.verifiedSource?.sourceArtifactId ?? null,
+      p_source_sha256: params.verifiedSource?.sourceSha256 ?? null,
+      p_storage_object_version: params.verifiedSource?.storageObjectVersion ?? null,
+      p_request_id: params.requestId,
+      p_reason: params.reason,
     },
   ).single();
   if (publishError || !publishedData) {
     throw publicationFailure('publish', publishError);
   }
   const published = publishedData as PublishedCandidate;
-  if (published.extraction_id !== reserved.candidate_id
+  if (!published.publication_id || !published.source_artifact_id || typeof published.replayed !== 'boolean'
+    || !published.preferred_payload_snapshot || !published.extraction_payload_snapshot
+    || (!published.replayed && (published.extraction_id !== reserved.candidate_id
     || published.preferred_extraction_id !== (preferred?.id ?? null)
-    || published.created_at !== reserved.candidate_created_at) {
+    || published.created_at !== reserved.candidate_created_at))) {
     throw new Error('Extraction publication response does not match the reserved candidate');
   }
   const publishedVersion = canonicalAuthorityVersion(published.authority_version);
-  if (BigInt(publishedVersion) !== BigInt(reservedVersion) + BigInt(1)) {
+  if (!published.replayed && BigInt(publishedVersion) !== BigInt(reservedVersion) + BigInt(1)) {
     throw new Error('Extraction publication did not advance authority version exactly once');
   }
   // Every committed authority advance rebinds normalization to the preferred
@@ -182,14 +272,20 @@ async function publishBlobExtraction(
       organizationId: params.organizationId,
       documentId: params.documentId,
       authorityVersion: publishedVersion,
-      preferred: preferred ? { id: preferred.id, data: preferred.data } : null,
+      publicationId: published.publication_id,
+      sourceArtifactId: published.source_artifact_id,
+      preferred: published.preferred_extraction_id
+        ? { id: published.preferred_extraction_id, data: published.preferred_payload_snapshot }
+        : null,
     });
   } catch (error) {
     throw new NormalizationBindingFailure(published.extraction_id, publishedVersion, error);
   }
   return {
-    extraction: { id: published.extraction_id, created_at: published.created_at, data: params.candidateData },
+    extraction: { id: published.extraction_id, created_at: published.created_at,
+      data: published.extraction_payload_snapshot },
     authorityVersion: publishedVersion,
+    publicationId: published.publication_id,
     preferredExtractionId: published.preferred_extraction_id,
     normalization,
   };
@@ -198,19 +294,28 @@ async function publishBlobExtraction(
 export type BlobPublicationResult = {
   extraction: BlobRow;
   authorityVersion: string;
+  publicationId: string;
   preferredExtractionId: string | null;
   normalization: SourceBoundNormalizationPublication | null;
 };
 
 export async function publishNewBlobExtraction(
   admin: SupabaseClient,
-  params: { documentId: string; organizationId: string; data: Record<string, unknown> },
+  params: { documentId: string; organizationId: string; data: Record<string, unknown>;
+    verifiedSource: VerifiedExtractionSource; requestId: string },
 ): Promise<BlobPublicationResult> {
+  if (!params.verifiedSource?.sourceArtifactId || !params.verifiedSource.sourceSha256
+    || !params.verifiedSource.storageObjectVersion || !params.requestId) {
+    throw new Error('Verified source and stable request identity are required for extraction authority');
+  }
   return publishBlobExtraction(admin, {
     operation: 'insert',
     documentId: params.documentId,
     organizationId: params.organizationId,
     candidateData: params.data,
+    verifiedSource: params.verifiedSource,
+    requestId: params.requestId,
+    reason: 'extraction_processing',
   });
 }
 
@@ -222,6 +327,8 @@ export async function publishUpdatedBlobExtraction(
     extractionId: string;
     expectedData: Record<string, unknown>;
     data: Record<string, unknown>;
+    requestId?: string;
+    verifiedSource?: VerifiedExtractionSource;
   },
 ): Promise<void> {
   await publishBlobExtraction(admin, {
@@ -231,5 +338,11 @@ export async function publishUpdatedBlobExtraction(
     targetExtractionId: params.extractionId,
     expectedTargetData: params.expectedData,
     candidateData: params.data,
+    verifiedSource: params.verifiedSource,
+    requestId: params.requestId ?? `diagnostics:${sha256Hex(JSON.stringify({
+      documentId: params.documentId, extractionId: params.extractionId,
+      expectedData: params.expectedData, data: params.data,
+    }))}`,
+    reason: 'diagnostics_update',
   });
 }

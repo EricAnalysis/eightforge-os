@@ -1,0 +1,190 @@
+import { createHash } from 'node:crypto';
+
+/**
+ * Located-span claim proofs (Gate 3 ADR-CLAIM-PROOF).
+ *
+ * A proof records exactly where in the extracted page text an extractor read a
+ * value: the page, character offsets into that page's `evidence_v1.page_text`
+ * entry, the exact quote, the captured sub-range and a closed, replayable
+ * transform from the captured text to the typed value. The database replays the
+ * same check (`extraction_authority_private.a2_claim_span_proves`); the proof
+ * proves provenance, while the named extractor rule carries the semantics.
+ */
+
+export type ClaimSpanTransform = 'decimal' | 'verbatim';
+
+export type ClaimSpan = Readonly<{
+  id: string;
+  source_path: readonly string[];
+  rule: string;
+  transform: ClaimSpanTransform;
+  layer: 'evidence_v1.page_text';
+  page: number;
+  start: number;
+  end: number;
+  quote: string;
+  capture_start: number;
+  capture_end: number;
+}>;
+
+export type ClaimSpanPage = Readonly<{
+  page_number: number;
+  text: string;
+  physical_page_mapping_origin?: string | null;
+}>;
+
+type Origin = readonly [pageNumber: number, offset: number] | null;
+
+/** The whitespace normalization the evidence_v1 parsers apply (kept in lockstep). */
+export function normalizeEvidenceWhitespace(s: string): string {
+  return s.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * Rebuilds `normalizeEvidenceWhitespace(pages.join('\n\n'))` while keeping, for
+ * every output character, the page and raw offset it came from (null for the
+ * page separator). Returns null if the rebuilt text differs from the real
+ * normalization, so a mapping is never guessed.
+ */
+export function buildNormalizedIndex(pages: readonly ClaimSpanPage[]): { text: string; origins: Origin[] } | null {
+  let chars: string[] = [];
+  let origins: Origin[] = [];
+  pages.forEach((page, index) => {
+    if (index > 0) { chars.push('\n', '\n'); origins.push(null, null); }
+    for (let i = 0; i < page.text.length; i += 1) { chars.push(page.text[i]); origins.push([page.page_number, i]); }
+  });
+  const pass = (keep: (i: number) => boolean) => {
+    const c: string[] = []; const o: Origin[] = [];
+    for (let i = 0; i < chars.length; i += 1) if (keep(i)) { c.push(chars[i]); o.push(origins[i]); }
+    chars = c; origins = o;
+  };
+  pass((i) => !(chars[i] === '\r' && chars[i + 1] === '\n'));
+  // [ \t]+ -> ' ' (first character of the run keeps its origin)
+  {
+    const c: string[] = []; const o: Origin[] = [];
+    for (let i = 0; i < chars.length; i += 1) {
+      if (chars[i] === ' ' || chars[i] === '\t') {
+        if (i > 0 && (chars[i - 1] === ' ' || chars[i - 1] === '\t')) continue;
+        c.push(' '); o.push(origins[i]);
+      } else { c.push(chars[i]); o.push(origins[i]); }
+    }
+    chars = c; origins = o;
+  }
+  // \n{3,} -> \n\n
+  {
+    const c: string[] = []; const o: Origin[] = [];
+    for (let i = 0; i < chars.length;) {
+      if (chars[i] !== '\n') { c.push(chars[i]); o.push(origins[i]); i += 1; continue; }
+      let j = i;
+      while (j < chars.length && chars[j] === '\n') j += 1;
+      const keep = j - i >= 3 ? 2 : j - i;
+      for (let k = 0; k < keep; k += 1) { c.push('\n'); o.push(origins[i + k]); }
+      i = j;
+    }
+    chars = c; origins = o;
+  }
+  const joined = chars.join('');
+  const lead = joined.length - joined.trimStart().length;
+  const text = joined.trim();
+  const mapped = origins.slice(lead, lead + text.length);
+  const expected = normalizeEvidenceWhitespace(pages.map((p) => p.text).join('\n\n'));
+  return text === expected && mapped.length === text.length ? { text, origins: mapped } : null;
+}
+
+export function claimSpanId(span: Omit<ClaimSpan, 'id'>): string {
+  return createHash('sha256').update(JSON.stringify([
+    span.source_path, span.rule, span.transform, span.layer, span.page, span.start, span.end,
+    span.quote, span.capture_start, span.capture_end,
+  ])).digest('hex').slice(0, 32);
+}
+
+/**
+ * Runs `re` (first match, group 1 trimmed, exactly as the parsers' firstGroup)
+ * over `normalizeEvidenceWhitespace(pages joined)` and, when it matches, locates
+ * the full match and the trimmed capture on one located page.
+ * `value` mirrors firstGroup's result; `span` is null whenever the location
+ * cannot be proven (unlocated page, cross-page match, mapping mismatch).
+ */
+export function firstGroupWithClaimSpan(params: Readonly<{
+  pages: readonly ClaimSpanPage[];
+  re: RegExp;
+  sourcePath: readonly string[];
+  rule: string;
+  transform: ClaimSpanTransform;
+}>): { value: string | null; span: ClaimSpan | null } {
+  const index = buildNormalizedIndex(params.pages);
+  const text = index?.text ?? normalizeEvidenceWhitespace(params.pages.map((p) => p.text).join('\n\n'));
+  const flags = params.re.flags.replace('g', '').replace('y', '');
+  const m = new RegExp(params.re.source, flags.includes('d') ? flags : `${flags}d`).exec(text) as
+    (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+  const value = m?.[1]?.trim() ?? null;
+  if (!m || value === null || value === '' || !index || !m.indices?.[1]) return { value, span: null };
+  const [groupStart, groupEnd] = m.indices[1];
+  const raw = m[1];
+  const capStart = groupStart + (raw.length - raw.trimStart().length);
+  const capEnd = groupEnd - (raw.length - raw.trimEnd().length);
+  const matchStart = m.index;
+  const matchEnd = m.index + m[0].length;
+  const first = index.origins[matchStart];
+  const last = index.origins[matchEnd - 1];
+  const capFirst = index.origins[capStart];
+  const capLast = index.origins[capEnd - 1];
+  if (!first || !last || !capFirst || !capLast) return { value, span: null };
+  if (new Set([first[0], last[0], capFirst[0], capLast[0]]).size !== 1) return { value, span: null };
+  for (let i = matchStart; i < matchEnd; i += 1) if (!index.origins[i] || index.origins[i]![0] !== first[0]) return { value, span: null };
+  const page = params.pages.find((p) => p.page_number === first[0]);
+  if (!page || page.physical_page_mapping_origin === 'synthetic_unlocated') return { value, span: null };
+  const start = first[1];
+  const end = last[1] + 1;
+  const base = {
+    source_path: params.sourcePath, rule: params.rule, transform: params.transform,
+    layer: 'evidence_v1.page_text' as const, page: page.page_number, start, end,
+    quote: page.text.slice(start, end),
+    capture_start: capFirst[1] - start, capture_end: capLast[1] + 1 - start,
+  };
+  return { value, span: { id: claimSpanId(base), ...base } };
+}
+
+function transformedValue(span: ClaimSpan): string | number | null {
+  const capture = span.quote.slice(span.capture_start, span.capture_end);
+  if (span.transform === 'decimal') {
+    if (!/^\$?\s*[0-9][0-9,]*(\.[0-9]{1,2})?$/.test(capture)) return null;
+    const n = Number(capture.replace(/[$,\s]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  return capture.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The evidence reference for one candidate: the single claim span whose path
+ * equals the candidate's, whose quote is exactly the stored page text at its
+ * offsets on a located page, and whose transform reproduces the typed value.
+ * Mirrors `extraction_authority_private.a2_claim_span_proves`.
+ */
+export function claimSpanEvidenceRef(params: Readonly<{
+  payload: Record<string, unknown>;
+  sourcePath: readonly string[];
+  fieldType: string;
+  value: unknown;
+}>): string | null {
+  const extraction = params.payload.extraction as Record<string, unknown> | undefined;
+  const evidence = extraction?.evidence_v1 as Record<string, unknown> | undefined;
+  const spans = Array.isArray(evidence?.claim_spans) ? evidence.claim_spans as ClaimSpan[] : [];
+  const pages = Array.isArray(evidence?.page_text) ? evidence.page_text as ClaimSpanPage[] : [];
+  const path = JSON.stringify(params.sourcePath);
+  const matching = spans.filter((span) => {
+    if (!span || typeof span !== 'object' || JSON.stringify(span.source_path) !== path
+      || span.layer !== 'evidence_v1.page_text') return false;
+    const nums = [span.page, span.start, span.end, span.capture_start, span.capture_end];
+    if (!nums.every((n) => Number.isInteger(n) && n >= 0) || span.start >= span.end
+      || span.capture_start >= span.capture_end || span.capture_end > span.end - span.start) return false;
+    const located = pages.filter((p) => p.page_number === span.page);
+    if (located.length !== 1 || located[0].physical_page_mapping_origin === 'synthetic_unlocated'
+      || typeof located[0].text !== 'string' || span.end > located[0].text.length
+      || located[0].text.slice(span.start, span.end) !== span.quote) return false;
+    const replayed = transformedValue(span);
+    if (span.transform === 'decimal') return params.fieldType === 'number' && replayed !== null && Number(params.value) === replayed;
+    return params.fieldType === 'text' && replayed === params.value;
+  });
+  return matching.length === 1 && typeof matching[0].id === 'string' ? matching[0].id : null;
+}

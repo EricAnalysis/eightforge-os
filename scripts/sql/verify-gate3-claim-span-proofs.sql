@@ -1,0 +1,150 @@
+-- Gate 3 checkpoint 1: located-span claim proofs, through the real A1
+-- publication and A2 promotion. Self-contained; authoritative mode is
+-- disposable and rolls back with everything else.
+\set ON_ERROR_STOP 1
+BEGIN;
+UPDATE extraction_authority_private.canonical_authority_mode
+  SET mode = 'authoritative', reason = 'disposable claim-span proof test';
+CREATE TEMP TABLE ids (k text PRIMARY KEY, id uuid NOT NULL DEFAULT gen_random_uuid());
+INSERT INTO ids(k) VALUES ('org'),('artifact');
+INSERT INTO public.organizations(id, name) SELECT id, 'claim span org' FROM ids WHERE k = 'org';
+CREATE FUNCTION pg_temp.id(p text) RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT id FROM ids WHERE k = p $$;
+CREATE TEMP TABLE docs (k text PRIMARY KEY, id uuid NOT NULL DEFAULT gen_random_uuid());
+GRANT SELECT ON ids, docs TO service_role;
+
+-- Page 2 holds the proven text. Offsets: 'not to exceed $5,000,000.00' starts at 4.
+CREATE FUNCTION pg_temp.page2() RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT 'The not to exceed $5,000,000.00 for all work.' $$;
+CREATE FUNCTION pg_temp.span(p_quote text, p_start int, p_end int, p_cs int, p_ce int, p_page int,
+  p_transform text, p_path jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('id', 'span-1', 'source_path', p_path, 'rule', 'evidence_v1.nte_amount@1',
+    'transform', p_transform, 'layer', 'evidence_v1.page_text', 'page', p_page, 'start', p_start, 'end', p_end,
+    'quote', p_quote, 'capture_start', p_cs, 'capture_end', p_ce) $$;
+CREATE FUNCTION pg_temp.payload(p_span jsonb, p_value jsonb, p_origin text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('extraction', jsonb_build_object('evidence_v1', jsonb_build_object(
+    'parser_version', 'evidence_v1',
+    'page_text', jsonb_build_array(
+      jsonb_build_object('page_number', 1, 'text', 'AGREEMENT', 'source_method', 'pdf_text'),
+      jsonb_build_object('page_number', 2, 'text', pg_temp.page2(), 'source_method', 'pdf_text',
+        'physical_page_mapping_origin', p_origin)),
+    'structured_fields', jsonb_build_object('nte_amount', p_value),
+    'section_signals', '{}'::jsonb,
+    'claim_spans', jsonb_build_array(p_span)))) $$;
+CREATE FUNCTION pg_temp.cand(p_value numeric, p_ref text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_array(jsonb_build_object(
+    'source_path', jsonb_build_array('extraction','evidence_v1','structured_fields','nte_amount'),
+    'evidence_ref', p_ref,
+    'fact', jsonb_build_object('field_key','nte_amount','field_type','number','field_value_text',NULL,
+      'field_value_number',p_value,'field_value_date',NULL,'field_value_boolean',NULL,
+      'source','evidence_v1','confidence',0.85,'data',NULL,'created_by',NULL))) $$;
+-- Publish one document with the payload through verified A1, then promote.
+CREATE FUNCTION pg_temp.run(p_key text, p_payload jsonb, p_cands jsonb) RETURNS record LANGUAGE plpgsql AS $$
+DECLARE v_doc uuid := gen_random_uuid(); v_art uuid := gen_random_uuid(); v_r record; v_p record; v_g record;
+BEGIN
+  INSERT INTO docs(k, id) VALUES (p_key, v_doc);
+  INSERT INTO public.documents(id, organization_id, name, storage_path) VALUES (v_doc, pg_temp.id('org'), p_key, 'cs/' || p_key);
+  INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
+      storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
+    VALUES (v_art, pg_temp.id('org'), v_doc, repeat('a', 64), 'v1', 'application/pdf', 1, 'documents', 'cs/' || p_key);
+  SELECT * INTO v_r FROM public.reserve_blob_extraction_publication(v_doc, pg_temp.id('org'), 'insert', p_payload, NULL, NULL);
+  SELECT * INTO v_p FROM public.publish_verified_blob_extraction_reservation(v_r.reservation_id, 0,
+    ARRAY[v_r.candidate_id], v_r.candidate_id, v_art, repeat('a', 64), 'v1', 'cs:' || p_key, 'ci');
+  SELECT * INTO v_g FROM public.promote_evidence_qualified_normalization(pg_temp.id('org'), v_doc, v_p.publication_id,
+    'cs:promote:' || p_key, p_cands);
+  RETURN v_g;
+END $$;
+
+SELECT set_config('request.jwt.claim.role', 'service_role', false);
+DO $$
+DECLARE
+  v_path jsonb := '["extraction","evidence_v1","structured_fields","nte_amount"]';
+  v_quote text := 'not to exceed $5,000,000.00';
+  v_good jsonb;
+  v_g record;
+  v_case record;
+  v_reason text;
+BEGIN
+  IF substr(pg_temp.page2(), 5, length(v_quote)) <> v_quote THEN RAISE EXCEPTION 'fixture offsets wrong'; END IF;
+  v_good := pg_temp.span(v_quote, 4, 4 + length(v_quote), 15, 27, 2, 'decimal', v_path);
+
+  -- A valid located proof verifies and the generation completes and serves.
+  v_g := pg_temp.run('good', pg_temp.payload(v_good, '5000000', NULL), pg_temp.cand(5000000, 'span-1'));
+  IF v_g.generation_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'CS1 valid proof did not complete: %', v_g; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.document_extractions e JOIN docs d ON d.id = e.document_id AND d.k = 'good'
+       WHERE e.field_key = 'nte_amount' AND e.field_value_number = 5000000 AND e.status = 'active'
+         AND e.source = 'evidence_v1' AND e.source_generation_id = v_g.generation_id)
+     OR (SELECT count(*) FROM public.read_a2_current_document_facts(pg_temp.id('org'), (SELECT id FROM docs WHERE k = 'good'))
+          WHERE publication_status = 'complete' AND field_key = 'nte_amount') <> 1 THEN
+    RAISE EXCEPTION 'CS1 verified evidence_v1 fact not served';
+  END IF;
+  RAISE NOTICE 'CS1_LOCATED_SPAN_PROOF_COMPLETES_AND_SERVES=PASS';
+
+  -- Every forgery or mismatch is withheld (claim_span_invalid) and nothing completes.
+  FOR v_case IN SELECT * FROM (VALUES
+    ('quote',   pg_temp.payload(pg_temp.span(v_quote || 'x', 4, 4 + length(v_quote), 15, 27, 2, 'decimal', v_path), '5000000', NULL), 5000000::numeric),
+    ('offset',  pg_temp.payload(pg_temp.span(v_quote, 3, 3 + length(v_quote), 15, 27, 2, 'decimal', v_path), '5000000', NULL), 5000000::numeric),
+    ('page',    pg_temp.payload(pg_temp.span(v_quote, 4, 4 + length(v_quote), 15, 27, 1, 'decimal', v_path), '5000000', NULL), 5000000::numeric),
+    ('bounds',  pg_temp.payload(pg_temp.span(v_quote, 4, 400, 15, 27, 2, 'decimal', v_path), '5000000', NULL), 5000000::numeric),
+    ('path',    pg_temp.payload(pg_temp.span(v_quote, 4, 4 + length(v_quote), 15, 27, 2, 'decimal',
+                  '["extraction","evidence_v1","structured_fields","other"]'), '5000000', NULL), 5000000::numeric),
+    ('unlocated', pg_temp.payload(v_good, '5000000', 'synthetic_unlocated'), 5000000::numeric),
+    ('value',   pg_temp.payload(v_good, '5000001', NULL), 5000001::numeric),
+    ('snapshot', pg_temp.payload(v_good, '6000000', NULL), 5000000::numeric),
+    ('capture', pg_temp.payload(pg_temp.span(v_quote, 4, 4 + length(v_quote), 0, 3, 2, 'decimal', v_path), '5000000', NULL), 5000000::numeric),
+    ('transform', pg_temp.payload(pg_temp.span(v_quote, 4, 4 + length(v_quote), 15, 27, 2, 'iso_date', v_path), '5000000', NULL), 5000000::numeric)
+  ) AS t(k, payload, value) LOOP
+    BEGIN
+      v_g := pg_temp.run('bad-' || v_case.k, v_case.payload, pg_temp.cand(v_case.value, 'span-1'));
+    EXCEPTION WHEN others THEN
+      RAISE EXCEPTION 'CS2 % raised instead of withholding: % %', v_case.k, SQLSTATE, SQLERRM;
+    END;
+    SELECT c.withholding_reason INTO v_reason FROM public.source_output_generation_candidates c
+      WHERE c.generation_id = v_g.generation_id;
+    IF v_g.generation_status = 'complete' OR v_reason IS DISTINCT FROM 'claim_span_invalid'
+       OR EXISTS (SELECT 1 FROM public.document_extractions e JOIN docs d ON d.id = e.document_id
+         WHERE d.k = 'bad-' || v_case.k AND e.field_key IS NOT NULL AND e.status = 'active') THEN
+      RAISE EXCEPTION 'CS2 % accepted: % %', v_case.k, v_g.generation_status, v_reason;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'CS2_FORGED_OR_MISMATCHED_PROOFS_WITHHELD=PASS';
+
+  -- No reference: pending, never verified.
+  v_g := pg_temp.run('noref', pg_temp.payload(v_good, '5000000', NULL), pg_temp.cand(5000000, NULL));
+  IF v_g.generation_status = 'complete' THEN RAISE EXCEPTION 'CS3 unreferenced candidate completed'; END IF;
+  RAISE NOTICE 'CS3_UNREFERENCED_CANDIDATE_NOT_VERIFIED=PASS';
+END $$;
+
+-- The claim-binding trigger independently refuses a forged 'verified' row.
+RESET ROLE;
+DO $$
+DECLARE v_gen uuid; v_refused boolean := false;
+BEGIN
+  SELECT g.id INTO v_gen FROM public.source_output_generations g JOIN docs d ON d.id = g.document_id
+    WHERE d.k = 'bad-quote' AND g.owner = 'normalization';
+  BEGIN
+    INSERT INTO public.source_output_generation_candidates(generation_id, candidate_ordinal, candidate_id,
+      source_path, fact, evidence_ref, evidence_verdict, withholding_reason)
+    SELECT v_gen, 99, repeat('f', 64), c.source_path, c.fact, c.evidence_ref, 'verified', NULL
+      FROM public.source_output_generation_candidates c WHERE c.generation_id = v_gen;
+  EXCEPTION WHEN others THEN v_refused := SQLSTATE = '55000' AND SQLERRM = 'A2 verified claim span does not prove the candidate';
+  END;
+  IF NOT v_refused THEN RAISE EXCEPTION 'CS4 trigger accepted a forged verified claim span'; END IF;
+  RAISE NOTICE 'CS4_TRIGGER_REFUSES_FORGED_VERIFIED_SPAN=PASS';
+END $$;
+
+-- Shadow mode: the same proof shows as a verified shadow diagnostic; no authority.
+UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'shadow', reason = 'disposable';
+INSERT INTO public.documents(id, organization_id, name, storage_path)
+  SELECT id, pg_temp.id('org'), 'shadow', 'cs/shadow' FROM ids WHERE k = 'artifact';
+SET ROLE service_role;
+DO $$
+DECLARE v_r record; v_path jsonb := '["extraction","evidence_v1","structured_fields","nte_amount"]';
+BEGIN
+  SELECT * INTO v_r FROM public.publish_shadow_blob_extraction(pg_temp.id('org'), pg_temp.id('artifact'), 'cs-shadow',
+    pg_temp.payload(pg_temp.span('not to exceed $5,000,000.00', 4, 31, 15, 27, 2, 'decimal', v_path), '5000000', NULL),
+    NULL, false, '[]', pg_temp.cand(5000000, 'span-1'));
+  IF v_r.shadow_status <> 'complete' THEN RAISE EXCEPTION 'CS5 shadow diagnostics: %', row_to_json(v_r); END IF;
+  RAISE NOTICE 'CS5_SHADOW_DIAGNOSTICS_RECORD_VERIFIED_SPAN=PASS';
+END $$;
+RESET ROLE;
+ROLLBACK;

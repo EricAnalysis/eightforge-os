@@ -2,6 +2,7 @@
 // Deterministic, inspectable evidence layer for contracts (v1).
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
+import { firstGroupWithClaimSpan, normalizeEvidenceWhitespace, type ClaimSpan } from '@/lib/extraction/claimEvidence/claimSpans';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
@@ -53,10 +54,12 @@ export type DocumentEvidenceV1 = {
   page_text: PageTextEvidence[];
   structured_fields: Record<string, unknown>;
   section_signals: Record<string, unknown>;
+  claim_spans?: ClaimSpan[];
 };
 
 function normalizeWhitespace(s: string): string {
-  return s.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  // Lockstep with the claim-span index (lib/extraction/claimEvidence/claimSpans.ts).
+  return normalizeEvidenceWhitespace(s);
 }
 
 function safeLower(s: string): string {
@@ -707,6 +710,7 @@ export function buildEvidenceV1(params: {
 
   const structured_fields: Record<string, unknown> = {};
   const section_signals: Record<string, unknown> = {};
+  const claim_spans: ClaimSpan[] = [];
 
   if (isContractLike) {
     const contract = parseContractEvidenceV1({
@@ -715,6 +719,7 @@ export function buildEvidenceV1(params: {
     });
     Object.assign(structured_fields, contract.structured_fields);
     Object.assign(section_signals, contract.section_signals);
+    claim_spans.push(...contract.claim_spans);
   }
 
   return {
@@ -722,6 +727,8 @@ export function buildEvidenceV1(params: {
     page_text: [...params.pageText],
     structured_fields,
     section_signals,
+    // Located-span claim proofs: additive, present only when one was proven.
+    ...(claim_spans.length > 0 ? { claim_spans } : {}),
   };
 }
 
@@ -731,6 +738,7 @@ export function parseContractEvidenceV1(params: {
 }): {
   structured_fields: ContractStructuredFieldsV1;
   section_signals: ContractSectionSignalsV1;
+  claim_spans: ClaimSpan[];
 } {
   const pages = [...(params.pages ?? [])].sort((a, b) => a.page_number - b.page_number);
   const combined = normalizeWhitespace(pages.map((p) => p.text).join('\n\n'));
@@ -847,10 +855,18 @@ export function parseContractEvidenceV1(params: {
     ? (anyDateToIso(expirationRaw) ?? expirationRaw.replace(/\s+/g, ' ').trim())
     : null;
 
-  const nteRaw =
-    firstGroup(firstNormalized, NTE_RE) ??
-    firstGroup(combined, NTE_RE);
+  // Same two searches as before (first pages, then all pages); the located
+  // span of the winning match is recorded as the value's claim proof.
+  const nteProofArgs = {
+    re: NTE_RE, sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'nte_amount'],
+    rule: 'evidence_v1.nte_amount@1', transform: 'decimal' as const,
+  };
+  const nteFirst = firstGroupWithClaimSpan({ ...nteProofArgs, pages: pages.filter((p) => p.page_number <= 2) });
+  const nteHit = nteFirst.value !== null ? nteFirst : firstGroupWithClaimSpan({ ...nteProofArgs, pages });
+  const nteRaw = nteHit.value;
   const nte_amount = nteRaw ? parseMoney(nteRaw) : null;
+  const claim_spans: ClaimSpan[] = [];
+  if (nte_amount !== null && nteHit.span) claim_spans.push(nteHit.span);
 
   // Pricing / rate-bearing section detection (operational meaning, not literal label).
   const ratePages: Array<{ page: number; score: number; label: string | null; rateRows: number; units: string[] }> = [];
@@ -932,6 +948,6 @@ export function parseContractEvidenceV1(params: {
     permit_or_tdec_reference_present,
   };
 
-  return { structured_fields, section_signals };
+  return { structured_fields, section_signals, claim_spans };
 }
 

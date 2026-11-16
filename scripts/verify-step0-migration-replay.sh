@@ -2996,6 +2996,7 @@ run_fixture scripts/sql/verify-gate3-legacy-backfill.sql
 run_fixture scripts/sql/verify-gate3-a2-claim-binding.sql
 run_fixture scripts/sql/verify-gate3-a1-pointer-consistency.sql
 run_fixture scripts/sql/verify-gate3-a2-p1-p3.sql
+run_fixture scripts/sql/verify-gate3-claim-span-proofs.sql
 echo "A1 VERIFIED PUBLICATION / SHADOW MODE / ACL / DIRECT-WRITE GUARD / RETIRED BACKFILL: PASS"
 echo "GATE 3 SHADOW ISOLATION / LEGACY ASSESSMENT + BOOTSTRAP / A2 CLAIM BINDING / A1 POINTER / P-1..P-3: PASS"
 echo "B8.2 CUSTOMER MAPPING LIFECYCLE / ACL / HISTORY / HISTORICAL PINS: PASS"

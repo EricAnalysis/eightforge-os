@@ -6,6 +6,7 @@ import {
   type ExtractionRow,
 } from '@/lib/server/documentExtractions';
 import { deriveExtractionFactCandidates } from '@/lib/server/extractionNormalizer';
+import { claimSpanEvidenceRef } from '@/lib/extraction/claimEvidence/claimSpans';
 
 export type SourceBoundNormalizationPublication = Readonly<{
   generationId: string;
@@ -227,7 +228,10 @@ export function buildNormalizationCandidates(params: Readonly<{
   return derived.map(({ fact, sourcePath }, index) => ({
     fact: facts[index],
     source_path: sourcePath,
-    evidence_ref: exactFormEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId),
+    evidence_ref: sourcePath[0] === 'extraction' && sourcePath[1] === 'evidence_v1'
+      // Located-span claim proof (ADR-CLAIM-PROOF); the database replays it.
+      ? claimSpanEvidenceRef({ payload: params.payload, sourcePath, fieldType: fact.field_type, value: fact.value })
+      : exactFormEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId),
   }));
 }
 

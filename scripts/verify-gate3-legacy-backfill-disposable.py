@@ -58,7 +58,8 @@ try:
     for migration in migrations:
         sql_file(migration)
     print(f"REPLAY PASS {len(migrations)} migrations (last {migrations[-1].name})", flush=True)
-    for name in ("verify-gate3-shadow-isolation.sql", "verify-gate3-legacy-backfill.sql"):
+    names = sys.argv[1:] or ["verify-gate3-shadow-isolation.sql", "verify-gate3-legacy-backfill.sql"]
+    for name in names:
         out = sql_file(ROOT / "scripts" / "sql" / name)
         notices = [line for line in out.splitlines() if "NOTICE" in line]
         print(f"{name} PASS ({sum('=PASS' in n for n in notices)} PASS lines)", flush=True)

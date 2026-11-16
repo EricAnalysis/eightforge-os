@@ -148,4 +148,39 @@ describe('evidence-qualified normalization publication adapter', () => {
     expect(candidates).toHaveLength(1);
     expect(candidates[0].evidence_ref).toBe('observation-1');
   });
+
+  it('binds a form observation only to the typed-field claim it names (P-2)', async () => {
+    const { admin, rpc } = client({ data: {
+      generation_id: 'a2000000-0000-4000-8000-000000000005', inserted: true,
+      authority_version: 2, output_digest_sha256: 'a'.repeat(64),
+      generation_status: 'pending_evidence_review',
+    } });
+    const observation = (id: string, label: string, value: string) => ({
+      id, kind: 'form_field', source_artifact_id: 'artifact-1', source_document_id: DOC,
+      weak: false, value, location: { page: 1, label } });
+    await bindNormalizationToPublishedAuthority(admin, {
+      organizationId: ORG, documentId: DOC, authorityVersion: '2',
+      publicationId: PUBLICATION, sourceArtifactId: 'artifact-1',
+      preferred: { id: SOURCE, data: {
+        fields: { typed_fields: { expiration_date: '2025-12-31' }, detected_document_type: 'contract' },
+        extraction: {
+          evidence_v1: { structured_fields: { expiration_date: '2025-12-31', contractor_name: 'Acme' } },
+          content_layers_v1: { pdf: { evidence: [
+            observation('ob-exp', 'Expiration Date', '2025-12-31'),
+            observation('ob-con', 'Contractor Name', 'Acme'),
+            observation('ob-type', 'Document Type', 'contract'),
+          ] } },
+        },
+      } },
+    });
+    const candidates = (rpc.mock.calls[0][1] as { p_candidates: Array<{
+      source_path: string[]; evidence_ref: string | null }> }).p_candidates;
+    const refs = Object.fromEntries(candidates.map((c) => [c.source_path.join('.'), c.evidence_ref]));
+    expect(refs).toEqual({
+      'fields.typed_fields.expiration_date': 'ob-exp',
+      'extraction.evidence_v1.structured_fields.expiration_date': null,
+      'extraction.evidence_v1.structured_fields.contractor_name': null,
+      'fields.detected_document_type': null,
+    });
+  });
 });

@@ -23,5 +23,15 @@
     "name": "valid mention arrays",
     "payload": {"fields": {"rate_mentions": ["r"], "compliance_mentions": ["c"]}},
     "paths": [["fields", "rate_mentions"], ["fields", "compliance_mentions"]]
+  },
+  {
+    "name": "duplicate field_key across families keeps every source path",
+    "payload": {"fields": {"typed_fields": {"expiration_date": "2025-12-31", "document_type": "x"}, "detected_document_type": "contract"}, "extraction": {"evidence_v1": {"structured_fields": {"expiration_date": "2025-12-31"}, "section_signals": {"expiration_date": true}}}},
+    "paths": [["fields", "typed_fields", "expiration_date"], ["fields", "typed_fields", "document_type"], ["fields", "detected_document_type"], ["extraction", "evidence_v1", "structured_fields", "expiration_date"], ["extraction", "evidence_v1", "section_signals", "expiration_date"]]
+  },
+  {
+    "name": "date-like text values remain one candidate each",
+    "payload": {"fields": {"typed_fields": {"period": "2024-01-15 to 2024-02-15", "start_date": "2024-01-15", "bad_date": "2024-02-30"}}},
+    "paths": [["fields", "typed_fields", "period"], ["fields", "typed_fields", "start_date"], ["fields", "typed_fields", "bad_date"]]
   }
 ]

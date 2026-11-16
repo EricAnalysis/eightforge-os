@@ -30,14 +30,24 @@ type ExtractionBlob = {
   };
 };
 
+/**
+ * An exact, real ISO calendar date (YYYY-MM-DD, year >= 1). Anything else that
+ * merely starts with a date pattern, such as a range or a timestamp, stays text
+ * so its source wording is preserved. Mirrored in SQL by
+ * extraction_authority_private.a2_is_iso_calendar_date.
+ */
+export function isIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number(value.slice(0, 4)) < 1) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function inferType(value: unknown): 'text' | 'number' | 'boolean' | 'date' {
   if (typeof value === 'number') return 'number';
   if (typeof value === 'boolean') return 'boolean';
   if (value instanceof Date) return 'date';
   if (typeof value === 'string') {
-    if (/^\d{4}-\d{2}-\d{2}/.test(value) && !isNaN(Date.parse(value))) {
-      return 'date';
-    }
+    if (isIsoCalendarDate(value)) return 'date';
     const n = Number(value);
     if (!isNaN(n) && value.trim() !== '') return 'number';
   }

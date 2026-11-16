@@ -144,16 +144,24 @@ BEGIN
   IF NOT v_rejected THEN RAISE EXCEPTION 'wrong path accepted'; END IF;
   RAISE NOTICE 'A2_CLAIM_WRONG_PATH_REFUSED=PASS';
 
-  v_rejected := false;
-  BEGIN
-    PERFORM public.promote_evidence_qualified_normalization(gate3_claim_test.id('org'),
+  -- P-1: a key claimed by two source paths is recorded, every observation kept,
+  -- and neither becomes authoritative (no family precedence).
+  SELECT * INTO v_result FROM public.promote_evidence_qualified_normalization(gate3_claim_test.id('org'),
       gate3_claim_test.id('duplicate_doc'),v_dup,'duplicate-key',jsonb_build_array(
         gate3_claim_test.candidate('["fields","typed_fields","a"]','a','text','C-1','ev-a'),
         gate3_claim_test.candidate('["extraction","evidence_v1","structured_fields","a"]',
           'a','text','C-1',NULL)));
-  EXCEPTION WHEN others THEN v_rejected := true; END;
-  IF NOT v_rejected THEN RAISE EXCEPTION 'duplicate key accepted'; END IF;
-  RAISE NOTICE 'A2_CLAIM_DUPLICATE_KEY_REFUSED=PASS';
+  IF v_result.generation_status IS DISTINCT FROM 'pending_evidence_review'
+     OR (SELECT count(*) FROM public.source_output_generation_candidates c
+         WHERE c.generation_id=v_result.generation_id AND c.evidence_verdict='unsupported'
+           AND c.withholding_reason='duplicate_field_key_unresolved') <> 2
+     OR (SELECT evidence_ref FROM public.source_output_generation_candidates c
+         WHERE c.generation_id=v_result.generation_id AND c.candidate_ordinal=0) IS DISTINCT FROM 'ev-a'
+     OR EXISTS (SELECT 1 FROM public.document_extractions e WHERE e.document_id=gate3_claim_test.id('duplicate_doc')
+         AND e.status='active' AND e.field_key IS NOT NULL) THEN
+    RAISE EXCEPTION 'duplicate key was not retained as a nonserving generation';
+  END IF;
+  RAISE NOTICE 'A2_CLAIM_DUPLICATE_KEY_RETAINED_NONSERVING=PASS';
 
   -- The reference exists in the payload, but names a different tenant's source.
   v_rows := jsonb_build_array(

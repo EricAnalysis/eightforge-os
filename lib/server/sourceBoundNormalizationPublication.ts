@@ -167,12 +167,20 @@ export async function publishSourceBoundNormalization(
   };
 }
 
+/**
+ * A PDF form observation can prove only the typed-field claim it names. Other
+ * candidate families never borrow it, however similar their key (P-2); they
+ * stay in the inventory without a reference and are withheld in SQL.
+ */
 function exactFormEvidenceRef(
   payload: Record<string, unknown>,
   fact: ExtractionFactInput,
+  sourcePath: readonly string[],
   sourceArtifactId: string | null,
 ): string | null {
   if (!sourceArtifactId) return null;
+  if (sourcePath.length !== 3 || sourcePath[0] !== 'fields' || sourcePath[1] !== 'typed_fields'
+    || sourcePath[2] !== fact.field_key) return null;
   const extraction = payload.extraction as Record<string, unknown> | undefined;
   const layers = extraction?.content_layers_v1 as Record<string, unknown> | undefined;
   const pdf = layers?.pdf as Record<string, unknown> | undefined;
@@ -226,7 +234,7 @@ export async function bindNormalizationToPublishedAuthority(
     publicationId: params.publicationId,
     candidates: candidates.map(({ fact, sourcePath }) => ({
       fact, sourcePath,
-      evidenceRef: exactFormEvidenceRef(payload, fact, params.sourceArtifactId),
+      evidenceRef: exactFormEvidenceRef(payload, fact, sourcePath, params.sourceArtifactId),
     })),
   });
 }

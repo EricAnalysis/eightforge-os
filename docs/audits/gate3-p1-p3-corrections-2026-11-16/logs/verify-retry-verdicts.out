@@ -1,0 +1,9 @@
+PASS|A4 failed attempt retained and reader reports failed, no facts
+PASS|A4 exact failed-attempt replay idempotent
+PASS|A4 changed failure replay refused
+PASS|A4 direct base promotion cannot bypass retry lineage
+PASS|A4 corrected retry complete with one active generation
+PASS|A4 late failure cannot supersede complete
+PASS|A4 cross-tenant diagnostic refused
+PASS|A4 stale publication diagnostic refused
+PASS|A4 Processing Hold rejects unadmitted failure record

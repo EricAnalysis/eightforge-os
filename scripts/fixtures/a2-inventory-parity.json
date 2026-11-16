@@ -1,0 +1,27 @@
+[
+  {
+    "name": "baseline",
+    "payload": {"fields": {"typed_fields": {"a": "x", "n": 5, "b": true}, "detected_document_type": "contract", "rate_mentions": ["r"]}, "extraction": {"evidence_v1": {"structured_fields": {"s": "v"}, "section_signals": {"g": true}}}},
+    "paths": [["fields", "typed_fields", "a"], ["fields", "typed_fields", "n"], ["fields", "typed_fields", "b"], ["extraction", "evidence_v1", "structured_fields", "s"], ["extraction", "evidence_v1", "section_signals", "g"], ["fields", "detected_document_type"], ["fields", "rate_mentions"]]
+  },
+  {
+    "name": "empty primary type uses extraction type",
+    "payload": {"fields": {"detected_document_type": ""}, "extraction": {"detected_document_type": "invoice"}},
+    "paths": [["extraction", "detected_document_type"]]
+  },
+  {
+    "name": "non-array mentions are unsupported",
+    "payload": {"fields": {"rate_mentions": "abc", "compliance_mentions": "yes"}},
+    "paths": []
+  },
+  {
+    "name": "typed and evidence non-claim values",
+    "payload": {"fields": {"typed_fields": {"nil": null, "nested": {"x": 1}, "list": [true], "schema_type": "skip"}}, "extraction": {"evidence_v1": {"structured_fields": {"empty": [], "nested": {"x": 1}}}}},
+    "paths": []
+  },
+  {
+    "name": "valid mention arrays",
+    "payload": {"fields": {"rate_mentions": ["r"], "compliance_mentions": ["c"]}},
+    "paths": [["fields", "rate_mentions"], ["fields", "compliance_mentions"]]
+  }
+]

@@ -168,7 +168,7 @@ export function deriveExtractionFactCandidates(params: {
   }
 
   const detectedType = payload.fields?.detected_document_type
-    ?? payload.extraction?.detected_document_type;
+    || payload.extraction?.detected_document_type;
   if (detectedType) {
     push({
       document_id: documentId,
@@ -182,7 +182,7 @@ export function deriveExtractionFactCandidates(params: {
       ? ['fields', 'detected_document_type'] : ['extraction', 'detected_document_type']);
   }
 
-  if (payload.fields?.rate_mentions && payload.fields.rate_mentions.length > 0) {
+  if (Array.isArray(payload.fields?.rate_mentions) && payload.fields.rate_mentions.length > 0) {
     push({
       document_id: documentId,
       organization_id: organizationId,
@@ -193,7 +193,7 @@ export function deriveExtractionFactCandidates(params: {
     }, ['fields', 'rate_mentions']);
   }
 
-  if (payload.fields?.compliance_mentions && payload.fields.compliance_mentions.length > 0) {
+  if (Array.isArray(payload.fields?.compliance_mentions) && payload.fields.compliance_mentions.length > 0) {
     push({
       document_id: documentId,
       organization_id: organizationId,

@@ -1,36 +1,28 @@
 import { createHash } from 'node:crypto';
 import { after } from 'next/server';
+import { canonicalJson, hashCanonicalJson } from '@/lib/canonical/publication/projectTruthPublicationIdentity';
 import { buildProjectTruthAuthorityMetadata } from '@/lib/canonical/authority/canonicalExecutionContext';
 import { readCanonicalAuthorityComparisonEnabled } from '@/lib/canonical/comparison/authorityComparisonFlag';
 import { persistAuthorityComparison } from '@/lib/canonical/comparison/authorityComparisonPersistence';
 import { runProjectTruthAuthorityComparison } from '@/lib/canonical/comparison/runProjectTruthAuthorityComparison';
 import { scheduleCanonicalProjectTruthShadowPublication } from '@/lib/canonical/publication/publishProjectTruthShadow';
 import {
-  isDocumentFactOverridesTableUnavailableError,
-} from '@/lib/documentFactOverrides';
-import {
-  isDocumentFactReviewsTableUnavailableError,
-} from '@/lib/documentFactReviews';
-import {
-  loadProjectDocumentPrecedenceSnapshot,
   type ProjectDocumentPrecedenceSnapshot,
 } from '@/lib/server/documentPrecedence';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { persistValidationRun } from '@/lib/validator/persistValidationRun';
 import {
+  buildValidatorInputFromSourceSnapshot,
+  executeProjectValidation,
+  loadValidatorSourceSnapshot,
   runProjectValidation,
   type ValidatorSourceSnapshot,
 } from '@/lib/validator/projectValidator';
+import type { ProjectValidatorInput } from '@/lib/validator/shared';
 import type { ValidationTriggerSource } from '@/types/validator';
 import type { ValidationTriggerEntity } from '@/lib/validator/validationTriggerAttribution';
 import { reportValidatorFreshnessShadow } from '@/lib/validator/validatorFreshnessAudit';
-
-type TableError = {
-  code?: string | null;
-  message?: string | null;
-} | null | undefined;
 
 const DEBOUNCE_WINDOW_MS = 30_000;
 const LARGE_PROJECT_RECORD_THRESHOLD = 500;
@@ -42,29 +34,6 @@ function requireAdminClient() {
   }
 
   return admin;
-}
-
-function isMissingProjectTable(
-  error: TableError,
-  tableName: string,
-): boolean {
-  if (!error) return false;
-
-  const code = error.code ?? '';
-  const message = (error.message ?? '').toLowerCase();
-
-  if (code === 'PGRST205' || code === '42P01') {
-    return true;
-  }
-
-  return (
-    message.includes(tableName) &&
-    (
-      message.includes('schema cache') ||
-      message.includes('does not exist') ||
-      message.includes('could not find the table')
-    )
-  );
 }
 
 async function hasRecentInFlightRun(projectId: string): Promise<boolean> {
@@ -143,7 +112,6 @@ function contractTraceFingerprint(document: ProjectDocumentInputSnapshot): unkno
   if (!contractAnalysis) {
     return {
       id: document.id,
-      processed_at: document.processed_at ?? null,
       contract_analysis: null,
     };
   }
@@ -174,12 +142,45 @@ function contractTraceFingerprint(document: ProjectDocumentInputSnapshot): unkno
 
   return {
     id: document.id,
-    processed_at: document.processed_at ?? null,
     contract_analysis: {
       rate_schedule_present: asRecord(pricingModel?.rate_schedule_present)?.value ?? null,
       rate_schedule_rows: rows,
     },
   };
+}
+
+/** Hash only resolved validation inputs and stable authority identity, not write timestamps. */
+export function buildEffectiveValidationInputDigest(input: ProjectValidatorInput): string {
+  const stableRows = (rows: readonly Record<string, unknown>[]) => rows
+    .map(({ created_at: _createdAt, updated_at: _updatedAt, processed_at: _processedAt, ...row }) =>
+      canonicalJson(row))
+    .sort((left, right) => left.localeCompare(right, 'en-US'));
+  const authority = input.projectTruthAuthority;
+  return hashCanonicalJson({
+    authority: authority ? {
+      mode: authority.authorityMode,
+      status: authority.assemblyStatus,
+      registryDigest: authority.registryDigest,
+      sourceArtifactSnapshotDigest: authority.sourceArtifactSnapshotDigest,
+      coverage: authority.validatorProjection?.coverage ?? null,
+    } : null,
+    facts: stableRows(input.allFacts.map((fact) => ({
+      id: fact.id, document_id: fact.document_id, key: fact.key,
+      value: fact.value, source: fact.source, field_type: fact.field_type,
+      evidence: fact.evidence,
+    }))),
+    transactions: stableRows(input.transactionData?.rows ?? []),
+    datasets: stableRows(input.transactionData?.datasets ?? []),
+    mobileTickets: stableRows(input.mobileTickets),
+    loadTickets: stableRows(input.loadTickets),
+    invoices: stableRows(input.invoices),
+    invoiceLines: stableRows(input.invoiceLines),
+    rates: stableRows(input.factLookups.rateScheduleItems),
+    rules: stableRows([...input.ruleStateByRuleId.values()].map((rule) => ({
+      rule_id: rule.rule_id, enabled: rule.enabled,
+      tolerance_override: rule.tolerance_override, muted_until: rule.muted_until,
+    }))),
+  });
 }
 
 export function buildValidationInputsSnapshotHash(params: {
@@ -188,6 +189,7 @@ export function buildValidationInputsSnapshotHash(params: {
   documentSnapshots: readonly ProjectDocumentInputSnapshot[];
   precedenceFingerprint: string;
   validationPhase: string | null;
+  effectiveInputsDigest?: string | null;
 }): string {
   return createHash('sha1')
     .update(JSON.stringify({
@@ -203,41 +205,9 @@ export function buildValidationInputsSnapshotHash(params: {
         }),
       precedenceFingerprint: params.precedenceFingerprint,
       validationPhase: params.validationPhase ?? 'contract_setup',
+      effectiveInputsDigest: params.effectiveInputsDigest ?? null,
     }))
     .digest('hex');
-}
-
-async function loadProjectDocumentInputSnapshots(projectId: string): Promise<ProjectDocumentInputSnapshot[]> {
-  const admin = requireAdminClient();
-  const { data, error } = await admin
-    .from('documents')
-    .select('id, processed_at, intelligence_trace')
-    .eq('project_id', projectId);
-
-  if (error) {
-    throw new Error(`Failed to load project documents: ${error.message}`);
-  }
-
-  return ((data ?? []) as ProjectDocumentInputSnapshot[]).map((row) => ({
-    id: row.id,
-    processed_at: row.processed_at ?? null,
-    intelligence_trace: row.intelligence_trace ?? null,
-  }));
-}
-
-async function loadProjectOrganizationId(projectId: string): Promise<string | null> {
-  const admin = requireAdminClient();
-  const { data, error } = await admin
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Failed to load project organization: ${error.message}`);
-  }
-
-  return typeof data?.organization_id === 'string' ? data.organization_id : null;
 }
 
 export async function loadProjectValidationPhase(projectId: string): Promise<string | null> {
@@ -295,102 +265,11 @@ export function buildDocumentPrecedenceSnapshotFingerprint(
     .digest('hex');
 }
 
-async function loadDocumentPrecedenceFingerprint(projectId: string): Promise<string> {
-  const admin = requireAdminClient();
-  const organizationId = await loadProjectOrganizationId(projectId);
-  if (!organizationId) return 'none';
-
-  const snapshot = await loadProjectDocumentPrecedenceSnapshot(admin, {
-    organizationId,
-    projectId,
-  });
-
-  return buildDocumentPrecedenceSnapshotFingerprint(snapshot);
-}
-
-async function countProjectScopedRows(
-  table: 'mobile_tickets' | 'load_tickets' | 'document_relationships',
-  projectId: string,
-): Promise<number> {
-  const admin = requireAdminClient();
-  const { count, error } = await admin
-    .from(table)
-    .select('id', { count: 'exact', head: true })
-    .eq('project_id', projectId);
-
-  if (error && isMissingProjectTable(error, table)) {
-    return 0;
-  }
-  if (error) {
-    throw new Error(`Failed to count ${table}: ${error.message}`);
-  }
-
-  return count ?? 0;
-}
-
-async function countNormalizedFacts(documentIds: readonly string[]): Promise<number> {
-  if (documentIds.length === 0) return 0;
-  if (guardedA2ServingEnabled()) {
-    const rows = await Promise.all(documentIds.map(readGuardedA2DocumentFacts));
-    return rows.reduce((count, documentRows) => count + documentRows.length, 0);
-  }
-
-  const admin = requireAdminClient();
-  const { count, error } = await admin
-    .from('document_extractions')
-    .select('id', { count: 'exact', head: true })
-    .in('document_id', [...documentIds])
-    .eq('status', 'active')
-    .not('field_key', 'is', null);
-
-  if (error) {
-    throw new Error(`Failed to count document extraction facts: ${error.message}`);
-  }
-
-  return count ?? 0;
-}
-
-async function countDocumentFactOverrides(documentIds: readonly string[]): Promise<number> {
-  if (documentIds.length === 0) return 0;
-
-  const admin = requireAdminClient();
-  const { count, error } = await admin
-    .from('document_fact_overrides')
-    .select('id', { count: 'exact', head: true })
-    .in('document_id', [...documentIds]);
-
-  if (error && isDocumentFactOverridesTableUnavailableError(error)) {
-    return 0;
-  }
-  if (error) {
-    throw new Error(`Failed to count document fact overrides: ${error.message}`);
-  }
-
-  return count ?? 0;
-}
-
-async function countDocumentFactReviews(documentIds: readonly string[]): Promise<number> {
-  if (documentIds.length === 0) return 0;
-
-  const admin = requireAdminClient();
-  const { count, error } = await admin
-    .from('document_fact_reviews')
-    .select('id', { count: 'exact', head: true })
-    .in('document_id', [...documentIds]);
-
-  if (error && isDocumentFactReviewsTableUnavailableError(error)) {
-    return 0;
-  }
-  if (error) {
-    throw new Error(`Failed to count document fact reviews: ${error.message}`);
-  }
-
-  return count ?? 0;
-}
-
 type ValidationTriggerMetrics = {
   inputsSnapshotHash: string;
   relevantRecordCount: number;
+  sourceSnapshot: ValidatorSourceSnapshot;
+  validatorInput: ProjectValidatorInput;
 };
 
 export type TriggerProjectValidationResult =
@@ -428,45 +307,27 @@ export function shouldSkipUnchangedValidationInputs(params: {
 async function loadValidationTriggerMetrics(
   projectId: string,
 ): Promise<ValidationTriggerMetrics> {
-  const documentSnapshots = await loadProjectDocumentInputSnapshots(projectId);
-  const documentIds = documentSnapshots.map((document) => document.id);
-
-  const [
-    mobileTicketCount,
-    loadTicketCount,
-    normalizedFactCount,
-    overrideCount,
-    reviewCount,
-    relationshipCount,
-    precedenceFingerprint,
-    validationPhase,
-  ] = await Promise.all([
-    countProjectScopedRows('mobile_tickets', projectId),
-    countProjectScopedRows('load_tickets', projectId),
-    countNormalizedFacts(documentIds),
-    countDocumentFactOverrides(documentIds),
-    countDocumentFactReviews(documentIds),
-    countProjectScopedRows('document_relationships', projectId),
-    loadDocumentPrecedenceFingerprint(projectId),
-    loadProjectValidationPhase(projectId),
-  ]);
-
-  const ticketCount = mobileTicketCount + loadTicketCount;
-  const factCount =
-    normalizedFactCount +
-    overrideCount +
-    reviewCount +
-    relationshipCount;
+  const sourceSnapshot = await loadValidatorSourceSnapshot(projectId);
+  const effectiveInput = buildValidatorInputFromSourceSnapshot(sourceSnapshot);
+  const ticketCount = sourceSnapshot.mobileTickets.length + sourceSnapshot.loadTickets.length;
+  const factCount = effectiveInput.allFacts.length + sourceSnapshot.documentRelationships.length;
 
   return {
     inputsSnapshotHash: buildValidationInputsSnapshotHash({
       ticketCount,
       factCount,
-      documentSnapshots,
-      precedenceFingerprint,
-      validationPhase,
+      documentSnapshots: sourceSnapshot.documents,
+      precedenceFingerprint: buildDocumentPrecedenceSnapshotFingerprint({
+        documents: [],
+        relationships: sourceSnapshot.documentRelationships,
+        families: sourceSnapshot.precedenceFamilies,
+      }),
+      validationPhase: sourceSnapshot.validationPhase,
+      effectiveInputsDigest: buildEffectiveValidationInputDigest(effectiveInput),
     }),
     relevantRecordCount: ticketCount,
+    sourceSnapshot,
+    validatorInput: effectiveInput,
   };
 }
 
@@ -476,6 +337,8 @@ export async function runValidationFlow(params: {
   userId?: string;
   inputsSnapshotHash: string;
   triggerEntity?: ValidationTriggerEntity;
+  sourceSnapshot?: ValidatorSourceSnapshot;
+  validatorInput?: ProjectValidatorInput;
 }): Promise<void> {
   const freshnessAuditTask = reportValidatorFreshnessShadow(params.projectId).catch((error) => {
     console.error('[validatorFreshnessAudit] non-fatal audit failure', {
@@ -495,7 +358,15 @@ export async function runValidationFlow(params: {
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  const { result, input, sourceSnapshot } = await runProjectValidation(params.projectId);
+  if (Boolean(params.sourceSnapshot) !== Boolean(params.validatorInput)) {
+    throw new Error('Prepared validation input and source snapshot must travel together');
+  }
+  const { result, input, sourceSnapshot } = params.sourceSnapshot && params.validatorInput
+    ? {
+      ...executeProjectValidation(params.validatorInput),
+      sourceSnapshot: params.sourceSnapshot,
+    }
+    : await runProjectValidation(params.projectId);
   // The execution context assembled during validation carries the authority
   // identity. It is threaded here rather than recomputed, so the persisted
   // metadata describes the exact registry that governed this run.
@@ -577,17 +448,15 @@ async function runNonServingAuthorityComparison(params: {
 
 async function logValidationRunRequested(params: {
   projectId: string;
+  organizationId: string;
   source: ValidationTriggerSource;
   userId?: string;
   inputsSnapshotHash: string;
   mode: 'sync' | 'background';
   triggerEntity?: ValidationTriggerEntity;
 }): Promise<void> {
-  const organizationId = await loadProjectOrganizationId(params.projectId);
-  if (!organizationId) return;
-
   const activityResult = await logActivityEvent({
-    organization_id: organizationId,
+    organization_id: params.organizationId,
     project_id: params.projectId,
     entity_type: 'project',
     entity_id: params.projectId,
@@ -617,6 +486,8 @@ function startBackgroundValidation(params: {
   userId?: string;
   inputsSnapshotHash: string;
   triggerEntity?: ValidationTriggerEntity;
+  sourceSnapshot?: ValidatorSourceSnapshot;
+  validatorInput?: ProjectValidatorInput;
 }) {
   // Start immediately on the current tick instead of deferring with a timer.
   // Most trigger points are request-scoped handlers, so this keeps the work
@@ -667,6 +538,7 @@ export async function triggerProjectValidation(
     if (triggerMetrics.relevantRecordCount > LARGE_PROJECT_RECORD_THRESHOLD) {
       await logValidationRunRequested({
         projectId,
+        organizationId: triggerMetrics.sourceSnapshot.project.organization_id,
         source,
         userId,
         inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
@@ -679,6 +551,8 @@ export async function triggerProjectValidation(
         userId,
         inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
         triggerEntity: options.triggerEntity,
+        sourceSnapshot: triggerMetrics.sourceSnapshot,
+        validatorInput: triggerMetrics.validatorInput,
       });
       return {
         status: 'triggered',
@@ -689,6 +563,7 @@ export async function triggerProjectValidation(
 
     await logValidationRunRequested({
       projectId,
+      organizationId: triggerMetrics.sourceSnapshot.project.organization_id,
       source,
       userId,
       inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
@@ -701,6 +576,8 @@ export async function triggerProjectValidation(
       userId,
       inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
       triggerEntity: options.triggerEntity,
+      sourceSnapshot: triggerMetrics.sourceSnapshot,
+      validatorInput: triggerMetrics.validatorInput,
     });
     return {
       status: 'triggered',

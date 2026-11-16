@@ -35,7 +35,7 @@ Logs are in `logs/`. All database runs used disposable containers.
 | Run | Tree | Result |
 |---|---|---|
 | `verify-shadow-and-legacy.out` | merge | 165-migration replay (A1 at its new position); shadow isolation 15/15; LEG 20/20 |
-| `codex-disposable-verifier.out` | merge | 165-migration replay; audit t1–t4, t4d, inv2; claim binding; pointer consistency; A4 retry; A3 parity. Exit 0, 47 PASS, 0 BAD. The three FINDING probes are unchanged (authoritative-mode probes, as before). |
+| `codex-disposable-verifier.out` | merge | 165-migration replay; audit t1-t4, t4d, inv2; claim binding; pointer consistency; A4 retry; A3 parity. Exit 0, 47 PASS, 0 BAD. The three FINDING probes are unchanged (authoritative-mode probes, as before). |
 | `step0-ci-replay.out` | `c4df8f87` | The CI job "Phase 1B Postgres regression" reproduced locally: `postgres:17-alpine` service, `node:24-bookworm` runner, `npm ci`, the workflow's own stub SQL, then `scripts/verify-step0-migration-replay.sh`. All 165 migrations apply; 25 fixtures pass; it stops at the first post-A1 fixture (see below). |
 
 **Defect found and fixed (`f6df96c`).**

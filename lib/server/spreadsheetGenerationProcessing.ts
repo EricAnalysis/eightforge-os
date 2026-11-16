@@ -117,7 +117,10 @@ export async function publishSpreadsheetGenerationFromProcessing(
   const spreadsheet = record(layers?.spreadsheet);
   const workbook = record(spreadsheet?.workbook);
   const normalized = record(spreadsheet?.normalized_transaction_data);
+  const sheetCoverageIncomplete = Array.isArray(workbook?.gaps)
+    && workbook.gaps.some((gap) => record(gap)?.category === 'sheet_limit_applied');
   if (extraction?.mode !== 'spreadsheet' || workbook?.row_limit_reached === true
+    || sheetCoverageIncomplete
     || normalized?.source_type !== 'transaction_data'
     || !Array.isArray(normalized.records)
     || normalized.records.length > MAX_SHADOW_PUBLICATION_ROWS) {

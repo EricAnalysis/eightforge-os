@@ -55,16 +55,16 @@ DO $b84m_extraction_identity$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.document_extractions e
-    JOIN public.document_extraction_authority a ON a.document_id = e.document_id
     WHERE e.id = 'b84e0000-0000-4000-8000-000000000071'
       AND e.document_id = 'b84e0000-0000-4000-8000-0000000000d1'
       AND e.organization_id = (SELECT value::uuid FROM b84m_state WHERE name = 'organization')
       AND e.created_at = '2026-09-15T00:00:00Z'::timestamptz
-      AND a.preferred_extraction_id = e.id AND a.authority_version = 2
+      -- Historical source predates A1 and stays legacy (no verified bootstrap).
+      AND NOT EXISTS (SELECT 1 FROM public.document_extraction_authority a WHERE a.document_id = e.document_id)
       AND e.data #>> '{extraction,runtime_identity_v1,identity,deployment_revision}' = repeat('e',40)
       AND e.data #>> '{extraction,runtime_identity_v1,identity,deployment_environment}' = 'production'
       AND jsonb_array_length(e.data #> '{extraction,content_layers_v1,pdf,priced_schedule_reconstruction_v1,pages,0,customer_header_mapping_pins}') = 2
-  ) THEN RAISE EXCEPTION 'B8.4c historical extraction publication changed'; END IF;
+  ) THEN RAISE EXCEPTION 'B8.4c historical extraction changed'; END IF;
 END
 $b84m_extraction_identity$;
 

@@ -2988,7 +2988,16 @@ run_fixture scripts/sql/verify-c1b-proposal-region-integrity.sql
 run_fixture scripts/sql/verify-a2-normalization-promotion.sql
 run_fixture scripts/sql/verify-a2-current-generation-read.sql
 run_fixture scripts/sql/verify-a2-s2-spreadsheet-publication.sql
-echo "A1 BLOB AUTHORITY PUBLICATION / ACL / DIRECT-WRITE GUARD / BACKFILL: PASS"
+# Gate 3 final-contract suites. Each is self-contained and rolls back; the
+# authority suites switch to authoritative mode only inside their own
+# transaction, so the deployed shadow mode is what the next one sees.
+run_fixture scripts/sql/verify-gate3-shadow-isolation.sql
+run_fixture scripts/sql/verify-gate3-legacy-backfill.sql
+run_fixture scripts/sql/verify-gate3-a2-claim-binding.sql
+run_fixture scripts/sql/verify-gate3-a1-pointer-consistency.sql
+run_fixture scripts/sql/verify-gate3-a2-p1-p3.sql
+echo "A1 VERIFIED PUBLICATION / SHADOW MODE / ACL / DIRECT-WRITE GUARD / RETIRED BACKFILL: PASS"
+echo "GATE 3 SHADOW ISOLATION / LEGACY ASSESSMENT + BOOTSTRAP / A2 CLAIM BINDING / A1 POINTER / P-1..P-3: PASS"
 echo "B8.2 CUSTOMER MAPPING LIFECYCLE / ACL / HISTORY / HISTORICAL PINS: PASS"
 echo "FRESH REPLAY: PASS (${#migrations[@]} migrations)"
 echo "PHASE 1B MIGRATION LEDGER / OBJECT REPLAY: PASS"

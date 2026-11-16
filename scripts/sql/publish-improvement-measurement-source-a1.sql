@@ -1,17 +1,16 @@
 \set ON_ERROR_STOP on
 
--- Continue the fixed historical B8.4c source through A1's backfill and
--- authorized update publication. Its ID, timestamp, and evidence stay exact.
+-- The fixed historical B8.4c source predates A1 and has no verified source
+-- binding, so it stays legacy: A1 refuses it (only the verified LEG-2
+-- bootstrap could initialize it, and an unbound blob never qualifies), the
+-- retired backfill refuses it, and the direct-write guard still protects it.
+-- Its ID, timestamp and evidence stay exact. Every probe rolls back.
 BEGIN;
 SET LOCAL request.jwt.claim.role = 'service_role';
-DO $b84m_a1_publication$
+DO $b84m_a1_legacy$
 DECLARE
   v_before public.document_extractions%ROWTYPE;
-  v_after public.document_extractions%ROWTYPE;
-  v_backfill record;
-  v_reservation record;
-  v_published record;
-  v_refused boolean := false;
+  v_refused boolean;
 BEGIN
   SELECT * INTO STRICT v_before FROM public.document_extractions
   WHERE id = 'b84e0000-0000-4000-8000-000000000071';
@@ -21,40 +20,44 @@ BEGIN
     RAISE EXCEPTION 'B8.4c historical extraction identity changed';
   END IF;
 
-  SELECT * INTO v_backfill FROM public.backfill_blob_extraction_authority(
-    v_before.document_id, v_before.organization_id, ARRAY[v_before.id], v_before.id);
-  IF NOT v_backfill.changed OR v_backfill.authority_version <> 1
-     OR v_backfill.preferred_extraction_id IS DISTINCT FROM v_before.id THEN
-    RAISE EXCEPTION 'B8.4c A1 backfill did not preserve preferred source';
-  END IF;
+  v_refused := false;
+  BEGIN
+    PERFORM * FROM public.backfill_blob_extraction_authority(
+      v_before.document_id, v_before.organization_id, ARRAY[v_before.id], v_before.id);
+  EXCEPTION WHEN sqlstate '55000' THEN v_refused := true;
+  END;
+  IF NOT v_refused THEN RAISE EXCEPTION 'B8.4c retired backfill accepted'; END IF;
 
-  SELECT * INTO v_reservation FROM public.reserve_blob_extraction_publication(
-    v_before.document_id, v_before.organization_id, 'update', v_before.data,
-    v_before.id, v_before.data);
-  SELECT * INTO v_published FROM public.publish_blob_extraction_reservation(
-    v_reservation.reservation_id, v_reservation.authority_version,
-    ARRAY[v_before.id], v_before.id);
-  SELECT * INTO STRICT v_after FROM public.document_extractions WHERE id = v_before.id;
-  IF v_published.extraction_id IS DISTINCT FROM v_before.id
-     OR v_published.preferred_extraction_id IS DISTINCT FROM v_before.id
-     OR v_published.authority_version <> 2
-     OR v_after.data IS DISTINCT FROM v_before.data
-     OR v_after.created_at IS DISTINCT FROM v_before.created_at THEN
-    RAISE EXCEPTION 'B8.4c A1 publication changed historical evidence';
-  END IF;
+  -- Refused in the deployed shadow mode, and in authoritative mode as well.
+  FOR i IN 1..2 LOOP
+    IF i = 2 THEN
+      UPDATE extraction_authority_private.canonical_authority_mode
+        SET mode = 'authoritative', reason = 'disposable B8.4c CI probe';
+    END IF;
+    v_refused := false;
+    BEGIN
+      PERFORM * FROM public.reserve_blob_extraction_publication(
+        v_before.document_id, v_before.organization_id, 'update', v_before.data,
+        v_before.id, v_before.data);
+    EXCEPTION WHEN sqlstate '55000' THEN v_refused := true;
+    END;
+    IF NOT v_refused THEN RAISE EXCEPTION 'B8.4c legacy source entered A1 (pass %)', i; END IF;
+  END LOOP;
 
+  v_refused := false;
   BEGIN
     INSERT INTO public.document_extractions(id, organization_id, document_id, data)
     VALUES ('b84e0000-0000-4000-8000-000000000072',
             v_before.organization_id, v_before.document_id, '{}'::jsonb);
   EXCEPTION WHEN insufficient_privilege THEN v_refused := true;
   END;
-  IF NOT v_refused OR EXISTS (
-    SELECT 1 FROM public.document_extractions
-    WHERE id = 'b84e0000-0000-4000-8000-000000000072') THEN
-    RAISE EXCEPTION 'A1 direct blob insert guard was not active';
+  IF NOT v_refused
+     OR EXISTS (SELECT 1 FROM public.document_extractions WHERE id = 'b84e0000-0000-4000-8000-000000000072')
+     OR EXISTS (SELECT 1 FROM public.document_extraction_authority WHERE document_id = v_before.document_id)
+     OR (SELECT data FROM public.document_extractions WHERE id = v_before.id) IS DISTINCT FROM v_before.data THEN
+    RAISE EXCEPTION 'B8.4c legacy source changed or the A1 direct-write guard was not active';
   END IF;
 END
-$b84m_a1_publication$;
-COMMIT;
-\echo 'B8.4c A1 HISTORICAL SOURCE PUBLICATION: PASS'
+$b84m_a1_legacy$;
+ROLLBACK;
+\echo 'B8.4c HISTORICAL SOURCE STAYS LEGACY UNDER A1: PASS'

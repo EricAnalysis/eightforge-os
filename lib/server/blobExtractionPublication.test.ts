@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BlobExtractionAuthorityConflict, NormalizationBindingFailure, publishNewBlobExtraction, publishUpdatedBlobExtraction } from './blobExtractionPublication';
+import { BlobExtractionAuthorityConflict, NormalizationBindingFailure, publishNewBlobExtraction, publishProcessedBlobExtraction, publishUpdatedBlobExtraction, replaceShadowLegacyFacts } from './blobExtractionPublication';
 
 type Row = { id: string; created_at: string | null; data: Record<string, unknown> };
 
@@ -15,7 +15,10 @@ function setup(rows: Row[], reservation: Record<string, unknown>, publication?: 
   query.eq.mockReturnValue(query);
   query.is.mockReturnValue(query);
   query.order.mockReturnValue(query);
-  const rpc = vi.fn((name: string, args?: Record<string, unknown>) => ({
+  // These adapter tests exercise the authoritative path under its explicit mode.
+  const rpc = vi.fn((name: string, args?: Record<string, unknown>) => name === 'read_canonical_authority_mode'
+    ? Object.assign(Promise.resolve({ data: 'authoritative', error: null }), { single: undefined, maybeSingle: undefined })
+    : ({
     maybeSingle: async () => ({ data: null as Record<string, unknown> | null, error: null }),
     single: async () => name === 'promote_evidence_qualified_normalization'
       ? { data: { generation_id: `generation-${BigInt(String(reservation.authority_version)) + BigInt(1)}`, inserted: true,
@@ -133,7 +136,7 @@ describe('blob extraction publication adapter', () => {
     })).rejects.toThrow('stale extraction JSON');
     expect(rpc).toHaveBeenCalledWith('reserve_blob_extraction_publication',
       expect.objectContaining({ p_target_extraction_id: 'a', p_expected_target_data: a.data }));
-    expect(rpc).toHaveBeenCalledTimes(3);
+    expect(rpc.mock.calls.filter(([name]) => name !== 'read_canonical_authority_mode')).toHaveLength(3);
   });
 
   it('replays a committed diagnostic update without reserving against stale base JSON', async () => {
@@ -154,6 +157,7 @@ describe('blob extraction publication adapter', () => {
       expectedData: a.data, data: a.data, requestId: 'same-request',
     })).resolves.toBeUndefined();
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'read_canonical_authority_mode',
       'read_verified_blob_publication_replay', 'promote_evidence_qualified_normalization',
     ]);
   });
@@ -283,5 +287,90 @@ describe('A2 normalization binding at every A1 publication', () => {
     expect(failure).toBeInstanceOf(NormalizationBindingFailure);
     expect(failure).toMatchObject({ code: '55000', extractionId: 'a', authorityVersion: '3' });
     expect(rpc.mock.calls.filter(([name]) => name === 'promote_evidence_qualified_normalization')).toHaveLength(1);
+  });
+});
+
+describe('FLAG-OFF shadow routing', () => {
+  function shadowAdmin(mode: unknown, ack: Record<string, unknown> = {}) {
+    const rpc = vi.fn((name: string, _args?: Record<string, unknown>) => {
+      if (name === 'read_canonical_authority_mode') return Promise.resolve({ data: mode, error: null });
+      if (name === 'replace_shadow_legacy_facts') return Promise.resolve({ data: 3, error: null });
+      if (name === 'update_shadow_blob_extraction') return Promise.resolve({ data: null, error: null });
+      return { single: async () => ({ data: { extraction_id: 'blob-1', created_at: '2026-11-16T00:00:00Z',
+        replayed: false, facts_replaced: 2, shadow_generation_id: 'shadow-gen',
+        shadow_status: 'pending_evidence_review', ...ack }, error: null }) };
+    });
+    const from = vi.fn();
+    return { admin: { rpc, from } as unknown as SupabaseClient, rpc, from };
+  }
+  const stored = { fields: { typed_fields: { vendor_name: 'Acme' } } };
+  const full = { fields: { typed_fields: { vendor_name: 'Acme', contract_number: 'C-1' } } };
+
+  it('writes the existing production blob and facts and never reaches A1 in shadow mode', async () => {
+    const { admin, rpc, from } = shadowAdmin('shadow');
+    const result = await publishProcessedBlobExtraction(admin, {
+      documentId: 'doc', organizationId: 'org', requestId: 'job-1', data: stored,
+      legacyFactPayload: full, verifiedSource: null,
+      unverifiedSource: { code: 'storage_version_unavailable', safeMessage: 'no version' },
+    });
+    expect(result).toMatchObject({ mode: 'shadow', extraction: { id: 'blob-1' }, factsReplaced: 2 });
+    expect(rpc.mock.calls.map(([name]) => name))
+      .toEqual(['read_canonical_authority_mode', 'publish_shadow_blob_extraction']);
+    expect(from).not.toHaveBeenCalled();
+    const args = rpc.mock.calls[1][1] as Record<string, unknown>;
+    // Legacy facts come from the payload the existing writer normalized; the
+    // diagnostic candidates come from the stored payload.
+    expect((args.p_legacy_facts as Array<{ field_key: string }>).map((f) => f.field_key).sort())
+      .toEqual(['contract_number', 'vendor_name']);
+    expect((args.p_candidates as Array<{ source_path: string[] }>).map((c) => c.source_path.join('.')))
+      .toEqual(['fields.typed_fields.vendor_name']);
+    expect(args).toMatchObject({ p_replace_facts: true, p_source_artifact_id: null, p_request_id: 'job-1' });
+  });
+
+  it('writes a blob only for the job route shape', async () => {
+    const { admin, rpc } = shadowAdmin('shadow', { facts_replaced: 0 });
+    await publishProcessedBlobExtraction(admin, {
+      documentId: 'doc', organizationId: 'org', requestId: 'job-2', data: stored,
+      legacyFactPayload: null, verifiedSource,
+    });
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_replace_facts: false, p_legacy_facts: [],
+      p_source_artifact_id: 'artifact-1' });
+  });
+
+  it('fails closed when the database mode is missing or unknown', async () => {
+    for (const mode of [null, 'active', undefined]) {
+      const { admin, rpc } = shadowAdmin(mode);
+      await expect(publishProcessedBlobExtraction(admin, {
+        documentId: 'doc', organizationId: 'org', requestId: 'job-3', data: stored,
+        legacyFactPayload: full, verifiedSource,
+      })).rejects.toThrow(/mode is unavailable/);
+      expect(rpc).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('keeps the authoritative refusal of an unverified source', async () => {
+    const { admin, rpc } = shadowAdmin('authoritative');
+    rpc.mockImplementation(((name: string) => name === 'read_canonical_authority_mode'
+      ? Promise.resolve({ data: 'authoritative', error: null })
+      : Promise.resolve({ data: 'candidate-1', error: null })) as never);
+    await expect(publishProcessedBlobExtraction(admin, {
+      documentId: 'doc', organizationId: 'org', requestId: 'job-4', data: stored,
+      legacyFactPayload: full, verifiedSource: null,
+      unverifiedSource: { code: 'storage_version_unavailable', safeMessage: 'no version' },
+    })).rejects.toThrow(/source identity is unavailable/);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['read_canonical_authority_mode',
+      'preserve_unbound_extraction_candidate']);
+  });
+
+  it('routes diagnostics updates and facts-only replacement to the shadow writers', async () => {
+    const { admin, rpc } = shadowAdmin('shadow');
+    await publishUpdatedBlobExtraction(admin, { documentId: 'doc', organizationId: 'org',
+      extractionId: 'blob-1', expectedData: stored, data: full });
+    expect(rpc.mock.calls[1][0]).toBe('update_shadow_blob_extraction');
+    await expect(replaceShadowLegacyFacts(admin, { documentId: 'doc', organizationId: 'org',
+      legacyFactPayload: full })).resolves.toBe(3);
+    const { admin: authoritative } = shadowAdmin('authoritative');
+    await expect(replaceShadowLegacyFacts(authoritative, { documentId: 'doc', organizationId: 'org',
+      legacyFactPayload: full })).resolves.toBeNull();
   });
 });

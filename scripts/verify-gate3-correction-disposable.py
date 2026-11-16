@@ -54,6 +54,9 @@ try:
         if i % 25 == 0:
             print(f"REPLAY {i}/{len(migrations)}", flush=True)
     print(f"REPLAY PASS {len(migrations)} migrations", flush=True)
+    # The qualified authority tests run under their explicit activation mode.
+    sql_file(ROOT / "scripts" / "sql" / "gate3-disposable-authoritative-mode.sql")
+    print("AUTHORITATIVE MODE SET (disposable)", flush=True)
     sql_file(AUDIT / "t1.sql")
     print("AUDIT T1 fixture PASS", flush=True)
     # Run the original audit sequence before focused probes mutate its fixture.

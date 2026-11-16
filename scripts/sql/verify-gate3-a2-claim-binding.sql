@@ -1,6 +1,9 @@
 -- Focused Gate 3 A2 claim-binding regression on a disposable, fully migrated DB.
 \set ON_ERROR_STOP 1
 BEGIN;
+-- Disposable test only: exercise the authoritative path under its explicit mode.
+UPDATE extraction_authority_private.canonical_authority_mode
+  SET mode = 'authoritative', reason = 'disposable authoritative-path test';
 CREATE SCHEMA gate3_claim_test;
 GRANT USAGE ON SCHEMA gate3_claim_test TO service_role;
 CREATE TABLE gate3_claim_test.ids (k text PRIMARY KEY, id uuid NOT NULL DEFAULT gen_random_uuid());

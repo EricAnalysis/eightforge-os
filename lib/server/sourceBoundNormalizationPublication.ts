@@ -53,8 +53,9 @@ function serializeFacts(
   facts: readonly ExtractionFactInput[],
   organizationId: string,
   documentId: string,
+  bound = 900,
 ): SerializedFact[] {
-  if (facts.length > 900) throw new Error('Normalized fact set exceeds publication bound');
+  if (facts.length > bound) throw new Error('Normalized fact set exceeds publication bound');
   return facts.map((fact) => {
     if (fact.document_id !== documentId
       || (fact.organization_id != null && fact.organization_id !== organizationId)) {
@@ -198,6 +199,53 @@ function exactFormEvidenceRef(
       && label === fact.field_key.toLowerCase() && String(row.value) === value;
   });
   return matching.length === 1 && typeof matching[0].id === 'string' ? matching[0].id : null;
+}
+
+export type SerializedNormalizationCandidate = Readonly<{
+  fact: SerializedFact;
+  source_path: readonly string[];
+  evidence_ref: string | null;
+}>;
+
+/**
+ * The existing normalizer's candidate set for a stored payload, serialized
+ * exactly as A2 promotion receives it. Shadow diagnostics use this same set,
+ * so there is one derivation and one evidence-reference rule.
+ */
+export function buildNormalizationCandidates(params: Readonly<{
+  organizationId: string;
+  documentId: string;
+  sourceArtifactId: string | null;
+  payload: Record<string, unknown>;
+}>): SerializedNormalizationCandidate[] {
+  const derived = deriveExtractionFactCandidates({
+    documentId: params.documentId,
+    organizationId: params.organizationId,
+    payload: params.payload as Parameters<typeof deriveExtractionFactCandidates>[0]['payload'],
+  });
+  const facts = serializeFacts(derived.map(({ fact }) => fact), params.organizationId, params.documentId);
+  return derived.map(({ fact, sourcePath }, index) => ({
+    fact: facts[index],
+    source_path: sourcePath,
+    evidence_ref: exactFormEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId),
+  }));
+}
+
+/**
+ * The existing production fact rows (pre-Gate-3 normalizeExtraction ->
+ * upsertManyExtractionFacts) for a payload, serialized for the shadow writer.
+ */
+export function buildLegacyFactRows(params: Readonly<{
+  organizationId: string;
+  documentId: string;
+  payload: Record<string, unknown>;
+}>): SerializedFact[] {
+  const derived = deriveExtractionFactCandidates({
+    documentId: params.documentId,
+    organizationId: params.organizationId,
+    payload: params.payload as Parameters<typeof deriveExtractionFactCandidates>[0]['payload'],
+  });
+  return serializeFacts(derived.map(({ fact }) => fact), params.organizationId, params.documentId, 5000);
 }
 
 /**

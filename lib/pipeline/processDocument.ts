@@ -49,7 +49,7 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
-import { preserveUnboundExtractionCandidate, publishNewBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { publishProcessedBlobExtraction, replaceShadowLegacyFacts } from '@/lib/server/blobExtractionPublication';
 import { publishSpreadsheetGenerationFromProcessing } from '@/lib/server/spreadsheetGenerationProcessing';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
@@ -502,16 +502,6 @@ export async function processDocument(params: {
         extractionMode: payload.extraction?.mode ?? null,
       });
     } else {
-      if (processingIdentity.status !== 'persisted') {
-        await preserveUnboundExtractionCandidate(admin, {
-          organizationId: params.organizationId,
-          documentId: params.documentId,
-          requestId: job.id,
-          data: compactSpreadsheetExtractionPayloadForInsert(payload),
-          reason: processingIdentity.failure.code,
-        });
-        throw new Error(`Extraction source identity is unavailable: ${processingIdentity.failure.safeMessage}`);
-      }
       const payloadForInsert = compactSpreadsheetExtractionPayloadForInsert(payload);
       console.log('[documents/process] document_extractions publication start', {
         documentId: params.documentId,
@@ -522,27 +512,43 @@ export async function processDocument(params: {
       });
       try {
         const published = await withStageTimeout(
-          publishNewBlobExtraction(admin, {
+          publishProcessedBlobExtraction(admin, {
             documentId: params.documentId,
             organizationId: params.organizationId,
             data: payloadForInsert,
-            verifiedSource: {
+            // The existing writer normalized the full payload (step 6).
+            legacyFactPayload: payload as unknown as Record<string, unknown>,
+            verifiedSource: processingIdentity.status === 'persisted' ? {
               sourceArtifactId: processingIdentity.sourceArtifactId,
               sourceSha256: processingIdentity.sourceSha256,
               storageObjectVersion: processingIdentity.storageObjectVersion,
+            } : null,
+            unverifiedSource: processingIdentity.status === 'persisted' ? undefined : {
+              code: processingIdentity.failure.code,
+              safeMessage: processingIdentity.failure.safeMessage,
             },
             requestId: job.id,
           }),
           'document_extractions publication',
         );
         inserted = published.extraction as ProcessDocumentResult['extraction'];
-        console.log('[documents/process] normalized facts bound to published authority', {
-          documentId: params.documentId,
-          jobId: job.id,
-          authorityVersion: published.authorityVersion,
-          preferredExtractionId: published.preferredExtractionId,
-          normalizationGenerationId: published.normalization?.generationId ?? null,
-        });
+        if (published.mode === 'shadow') {
+          console.log('[documents/process] shadow-only: existing extraction write, A2 diagnostics recorded', {
+            documentId: params.documentId,
+            jobId: job.id,
+            factsReplaced: published.factsReplaced,
+            shadowGenerationId: published.shadowGenerationId,
+            shadowStatus: published.shadowStatus,
+          });
+        } else {
+          console.log('[documents/process] normalized facts bound to published authority', {
+            documentId: params.documentId,
+            jobId: job.id,
+            authorityVersion: published.authorityVersion,
+            preferredExtractionId: published.preferredExtractionId,
+            normalizationGenerationId: published.normalization?.generationId ?? null,
+          });
+        }
       } catch (insertError) {
         // Includes NormalizationBindingFailure: the blob committed but its facts
         // did not bind, so the job must not report extraction as complete.
@@ -571,11 +577,31 @@ export async function processDocument(params: {
     // version, or the job failed above. A spreadsheet transaction-data document
     // publishes no blob, so it has no A1 source to bind facts to; its
     // transaction rows are persisted by canonical intelligence below.
+    // While shadow-only, the existing production behavior is kept: the full
+    // payload is still normalized into the document's facts even though no
+    // blob is written for it.
+    // As before Gate 3, a failed fact write here is logged, not fatal.
     if (isSpreadsheetTransactionDataDocument) {
-      console.log('[documents/process] normalized facts not applicable without a blob source', {
-        documentId: params.documentId,
-        jobId: job.id,
-      });
+      try {
+        const shadowFacts = await replaceShadowLegacyFacts(admin, {
+          documentId: params.documentId,
+          organizationId: params.organizationId,
+          legacyFactPayload: payload as unknown as Record<string, unknown>,
+        });
+        console.log(shadowFacts === null
+          ? '[documents/process] normalized facts not applicable without a blob source'
+          : '[documents/process] shadow-only: existing fact replacement for spreadsheet', {
+          documentId: params.documentId,
+          jobId: job.id,
+          factsReplaced: shadowFacts,
+        });
+      } catch (factError) {
+        console.error('[documents/process] shadow-only fact replacement failed', {
+          documentId: params.documentId,
+          jobId: job.id,
+          message: factError instanceof Error ? factError.message : String(factError),
+        });
+      }
     }
 
     // ── 7. Mark extracted — extraction is complete, decisioning starts next ──

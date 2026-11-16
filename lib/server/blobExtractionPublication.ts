@@ -6,6 +6,8 @@ import {
 } from '@/lib/blobExtractionSelection';
 import {
   bindNormalizationToPublishedAuthority,
+  buildLegacyFactRows,
+  buildNormalizationCandidates,
   type SourceBoundNormalizationPublication,
 } from '@/lib/server/sourceBoundNormalizationPublication';
 
@@ -61,6 +63,162 @@ export async function preserveUnboundExtractionCandidate(
 }
 
 const CANDIDATE_PAGE_SIZE = 500;
+
+/**
+ * The database-held canonical authority mode. 'shadow' keeps the existing
+ * production writes as the only authority; the database requires
+ * 'authoritative' for any A1/A2 authority. Anything else fails closed.
+ */
+export type CanonicalAuthorityMode = 'shadow' | 'authoritative';
+
+export class CanonicalAuthorityModeUnavailable extends Error {
+  constructor(detail: string) {
+    super(`Canonical extraction authority mode is unavailable: ${detail}`);
+    this.name = 'CanonicalAuthorityModeUnavailable';
+  }
+}
+
+export async function readCanonicalAuthorityMode(admin: SupabaseClient): Promise<CanonicalAuthorityMode> {
+  const { data, error } = await admin.rpc('read_canonical_authority_mode');
+  if (error) throw new CanonicalAuthorityModeUnavailable(error.message);
+  if (data !== 'shadow' && data !== 'authoritative') {
+    throw new CanonicalAuthorityModeUnavailable(`unexpected mode ${JSON.stringify(data)}`);
+  }
+  return data;
+}
+
+export type ShadowBlobPublicationResult = Readonly<{
+  mode: 'shadow';
+  extraction: BlobRow;
+  replayed: boolean;
+  factsReplaced: number;
+  shadowGenerationId: string | null;
+  shadowStatus: string | null;
+}>;
+
+export type ProcessedBlobPublicationResult =
+  | (BlobPublicationResult & { mode: 'authoritative' })
+  | ShadowBlobPublicationResult;
+
+/**
+ * Shadow-only write: the existing production blob insert (and, for document
+ * processing, its fact replacement), with non-authoritative A2 diagnostics
+ * recorded beside it. Never touches A1/A2 authority.
+ */
+async function publishShadowBlobExtraction(
+  admin: SupabaseClient,
+  params: {
+    documentId: string; organizationId: string; requestId: string;
+    data: Record<string, unknown>; legacyFactPayload: Record<string, unknown> | null;
+    sourceArtifactId: string | null;
+  },
+): Promise<ShadowBlobPublicationResult> {
+  const candidates = buildNormalizationCandidates({
+    organizationId: params.organizationId, documentId: params.documentId,
+    sourceArtifactId: params.sourceArtifactId, payload: params.data,
+  });
+  const legacyFacts = params.legacyFactPayload
+    ? buildLegacyFactRows({ organizationId: params.organizationId, documentId: params.documentId,
+      payload: params.legacyFactPayload })
+    : [];
+  const { data, error } = await admin.rpc('publish_shadow_blob_extraction', {
+    p_organization_id: params.organizationId,
+    p_document_id: params.documentId,
+    p_request_id: params.requestId,
+    p_data: params.data,
+    p_source_artifact_id: params.sourceArtifactId,
+    p_replace_facts: params.legacyFactPayload !== null,
+    p_legacy_facts: legacyFacts,
+    p_candidates: candidates,
+  }).single();
+  if (error || !data) {
+    throw new Error(`Failed to write shadow extraction: ${error?.message ?? 'empty response'}`);
+  }
+  const row = data as Record<string, unknown>;
+  if (typeof row.extraction_id !== 'string' || typeof row.replayed !== 'boolean'
+    || typeof row.facts_replaced !== 'number') {
+    throw new Error('Invalid shadow extraction acknowledgement');
+  }
+  return {
+    mode: 'shadow',
+    extraction: { id: row.extraction_id, created_at: (row.created_at as string | null) ?? null,
+      data: params.data },
+    replayed: row.replayed,
+    factsReplaced: row.facts_replaced,
+    shadowGenerationId: typeof row.shadow_generation_id === 'string' ? row.shadow_generation_id : null,
+    shadowStatus: typeof row.shadow_status === 'string' ? row.shadow_status : null,
+  };
+}
+
+/**
+ * The existing production fact replacement for a document that writes no blob
+ * (spreadsheet transaction data). Shadow-only; returns null in authoritative
+ * mode, where such a document has no A1 source to bind facts to.
+ */
+export async function replaceShadowLegacyFacts(
+  admin: SupabaseClient,
+  params: { documentId: string; organizationId: string; legacyFactPayload: Record<string, unknown> },
+): Promise<number | null> {
+  if (await readCanonicalAuthorityMode(admin) !== 'shadow') return null;
+  const facts = buildLegacyFactRows({ organizationId: params.organizationId,
+    documentId: params.documentId, payload: params.legacyFactPayload });
+  const { data, error } = await admin.rpc('replace_shadow_legacy_facts', {
+    p_organization_id: params.organizationId,
+    p_document_id: params.documentId,
+    p_legacy_facts: facts,
+  });
+  if (error || typeof data !== 'number') {
+    throw new Error(`Failed to replace shadow facts: ${error?.message ?? 'invalid response'}`);
+  }
+  return data;
+}
+
+/**
+ * The single entry point for a newly processed extraction. The database mode
+ * selects the path and every write re-checks it, so a stale read only refuses.
+ *
+ * shadow:        the existing production write; a verified source is optional,
+ *                as it was before Gate 3.
+ * authoritative: A1 publication and A2 binding; an unverifiable source is
+ *                preserved as a diagnostic candidate and the job fails.
+ */
+export async function publishProcessedBlobExtraction(
+  admin: SupabaseClient,
+  params: {
+    documentId: string; organizationId: string; requestId: string;
+    data: Record<string, unknown>;
+    /** The payload the existing writer normalized into facts, or null if it wrote none. */
+    legacyFactPayload: Record<string, unknown> | null;
+    verifiedSource: VerifiedExtractionSource | null;
+    unverifiedSource?: { code: string; safeMessage: string };
+  },
+): Promise<ProcessedBlobPublicationResult> {
+  const mode = await readCanonicalAuthorityMode(admin);
+  if (mode === 'shadow') {
+    return publishShadowBlobExtraction(admin, {
+      documentId: params.documentId, organizationId: params.organizationId,
+      requestId: params.requestId, data: params.data,
+      legacyFactPayload: params.legacyFactPayload,
+      sourceArtifactId: params.verifiedSource?.sourceArtifactId ?? null,
+    });
+  }
+  if (!params.verifiedSource) {
+    await preserveUnboundExtractionCandidate(admin, {
+      organizationId: params.organizationId, documentId: params.documentId,
+      requestId: params.requestId, data: params.data,
+      reason: params.unverifiedSource?.code ?? 'source_identity_unavailable',
+    });
+    throw new Error(`Extraction source identity is unavailable: ${
+      params.unverifiedSource?.safeMessage ?? 'no verified source'}`);
+  }
+  return {
+    mode: 'authoritative',
+    ...await publishNewBlobExtraction(admin, {
+      documentId: params.documentId, organizationId: params.organizationId,
+      data: params.data, verifiedSource: params.verifiedSource, requestId: params.requestId,
+    }),
+  };
+}
 
 /** A deliberate authority refusal. Callers must reread before recomputing; never replay stale inputs. */
 export class BlobExtractionAuthorityConflict extends Error {
@@ -331,6 +489,22 @@ export async function publishUpdatedBlobExtraction(
     verifiedSource?: VerifiedExtractionSource;
   },
 ): Promise<void> {
+  const requestId = params.requestId ?? `diagnostics:${sha256Hex(JSON.stringify({
+    documentId: params.documentId, extractionId: params.extractionId,
+    expectedData: params.expectedData, data: params.data,
+  }))}`;
+  if (await readCanonicalAuthorityMode(admin) === 'shadow') {
+    // The existing production diagnostics write: this blob's data only.
+    const { error } = await admin.rpc('update_shadow_blob_extraction', {
+      p_organization_id: params.organizationId,
+      p_document_id: params.documentId,
+      p_extraction_id: params.extractionId,
+      p_request_id: requestId,
+      p_data: params.data,
+    });
+    if (error) throw new Error(`Failed to update shadow extraction: ${error.message}`);
+    return;
+  }
   await publishBlobExtraction(admin, {
     operation: 'update',
     documentId: params.documentId,
@@ -339,10 +513,7 @@ export async function publishUpdatedBlobExtraction(
     expectedTargetData: params.expectedData,
     candidateData: params.data,
     verifiedSource: params.verifiedSource,
-    requestId: params.requestId ?? `diagnostics:${sha256Hex(JSON.stringify({
-      documentId: params.documentId, extractionId: params.extractionId,
-      expectedData: params.expectedData, data: params.data,
-    }))}`,
+    requestId,
     reason: 'diagnostics_update',
   });
 }

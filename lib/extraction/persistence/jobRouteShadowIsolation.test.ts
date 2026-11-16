@@ -149,7 +149,9 @@ describe('job processing compliance shadow isolation', () => {
       loadActiveCustomerHeaderMappings: vi.fn(async () => []),
     }));
     vi.doMock('@/lib/server/blobExtractionPublication', () => ({
-      publishNewBlobExtraction: vi.fn(async () => ({
+      // Authoritative mode through the mode-aware entry point.
+      publishProcessedBlobExtraction: vi.fn(async () => ({
+        mode: 'authoritative',
         extraction: { id: 'extraction-1', data: {}, created_at: '2026-07-23T00:00:00Z' },
         authorityVersion: '1', publicationId: 'publication-1',
         preferredExtractionId: 'extraction-1', normalization: null,

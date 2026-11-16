@@ -2,6 +2,9 @@
 -- Run on a disposable database after Gate 3 migrations through 20261116121000.
 -- No fixture survives the outer rollback.
 BEGIN;
+-- Disposable test only: exercise the authoritative path under its explicit mode.
+UPDATE extraction_authority_private.canonical_authority_mode
+  SET mode = 'authoritative', reason = 'disposable authoritative-path test';
 SET LOCAL request.jwt.claim.role = 'service_role';
 CREATE TEMP TABLE gate3_a1_pointer_test (
   org_id uuid NOT NULL, doc_id uuid NOT NULL, empty_doc_id uuid NOT NULL,

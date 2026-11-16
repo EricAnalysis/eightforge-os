@@ -1,0 +1,32 @@
+ ✓ lib/server/extractionNormalizer.inventory.test.ts (16 tests) 42ms
+ ✓ lib/server/guardedA2FactRead.test.ts (6 tests) 59ms
+ ✓ lib/server/sourceBoundNormalizationPublication.test.ts (9 tests) 161ms
+ ✓ lib/server/blobExtractionPublication.test.ts (19 tests) 312ms
+ ✓ lib/extraction/persistence/jobRouteShadowIsolation.test.ts (1 test) 4586ms
+   ✓ job processing compliance shadow isolation > publishes verified source without waiting for Step 1 shadow publication  4579ms
+ ✓ lib/server/intelligencePersistence.invoice.test.ts (3 tests) 24955ms
+   ✓ generateAndPersistCanonicalIntelligence invoice intelligence > completes the invoice path without a persisted invoice projection  2391ms
+   ✓ generateAndPersistCanonicalIntelligence invoice intelligence > persists shadow rate diff after invoice and contract assembly snapshots exist  1708ms
+   ✓ generateAndPersistCanonicalIntelligence invoice intelligence > persists a shadow rate diff warning when contract assembly snapshot is missing  1770ms
+ ✓ lib/pipeline/processDocument.test.ts (19 tests) 48697ms
+   ✓ processDocument canonical persistence gating > passes a newer nonpreferred extraction payload to both current-output writers  1417ms
+   ✓ processDocument canonical persistence gating > resolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot  1505ms
+   ✓ processDocument canonical persistence gating > fails processing before extraction when the mapping snapshot cannot be proven  1433ms
+   ✓ processDocument canonical persistence gating > runs confirmed recovery reprocessing through extraction with zero provider-capable work  1075ms
+   ✓ processDocument canonical persistence gating > fails an unbound recovery reprocess before extraction or provider-capable work  1415ms
+   ✓ processDocument canonical persistence gating > keeps normal AI enrichment and provider-capable scheduling unchanged without confirmations  1349ms
+   ✓ processDocument canonical persistence gating > keeps provider work on an ordinary reprocess of a document that has confirmations  1240ms
+   ✓ processDocument canonical persistence gating > captures one storage generation and completes the non-fatal compliance write  1220ms
+   ✓ processDocument canonical persistence gating > refuses to bind downloaded bytes to a changed storage generation  1201ms
+   ✓ processDocument canonical persistence gating > continues when bounded storage identity capture yields no identity  1089ms
+   ✓ processDocument canonical persistence gating > does not wait for pending Step 1 shadow publication  1200ms
+   ✓ processDocument canonical persistence gating > keeps Williamson-style contract failures at extracted and blocks all downstream decisioning  1152ms
+   ✓ processDocument canonical persistence gating > blocks invoice decisioning when canonical work returns without persisting the execution trace  1247ms
+   ✓ processDocument canonical persistence gating > offers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence  1256ms
+   ✓ processDocument canonical persistence gating > fails the job before extracted or canonical work when normalized facts do not bind  1286ms
+   ✓ processDocument canonical persistence gating > keeps legacy document and job statuses identical whatever the A2-S2 publication outcome  4699ms
+   ✓ processDocument canonical persistence gating > fails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure  1464ms
+   ✓ processDocument canonical persistence gating > preserves the old decisioned path for non-contract primary documents  1185ms
+   ✓ processDocument canonical persistence gating > logs canonical document processing as document/project activity, not decision activity  1346ms
+ Test Files  7 passed (7)
+      Tests  73 passed (73)

@@ -129,6 +129,22 @@ async function setupProcessDocumentTest(params: SetupParams) {
   }));
   const publishSpreadsheetGenerationFromProcessing = vi.fn(async () => null);
 
+  // Authoritative mode: the mode-aware entry point delegates to A1 publication.
+  const publishProcessedBlobExtraction = vi.fn(async (client: unknown, params: {
+    documentId: string; organizationId: string; data: Record<string, unknown>; requestId: string;
+    verifiedSource: Record<string, unknown> | null; unverifiedSource?: { safeMessage: string };
+  }) => {
+    if (!params.verifiedSource) {
+      throw new Error(`Extraction source identity is unavailable: ${params.unverifiedSource?.safeMessage ?? ''}`);
+    }
+    return { mode: 'authoritative' as const, ...(await (publishNewBlobExtraction as unknown as (
+      c: unknown, p: Record<string, unknown>) => Promise<Record<string, unknown>>)(client, {
+      documentId: params.documentId, organizationId: params.organizationId, data: params.data,
+      verifiedSource: params.verifiedSource, requestId: params.requestId,
+    })) };
+  });
+  const replaceShadowLegacyFacts = vi.fn(async () => null);
+
   const admin = {
     from: vi.fn((table: string) => {
       if (table === 'documents') {
@@ -300,7 +316,8 @@ async function setupProcessDocumentTest(params: SetupParams) {
   vi.doMock('@/lib/extraction/persistence/sourceArtifactIdentity', () => ({
     persistUploadedSourceArtifactIdentity,
   }));
-  vi.doMock('@/lib/server/blobExtractionPublication', () => ({ publishNewBlobExtraction }));
+  vi.doMock('@/lib/server/blobExtractionPublication', () => ({
+    publishNewBlobExtraction, publishProcessedBlobExtraction, replaceShadowLegacyFacts }));
   vi.doMock('@/lib/server/spreadsheetGenerationProcessing', () => ({ publishSpreadsheetGenerationFromProcessing }));
 
   const processDocument = await loadProcessDocument();

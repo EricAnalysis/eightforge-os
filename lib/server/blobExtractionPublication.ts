@@ -268,7 +268,7 @@ function canonicalAuthorityVersion(value: number | string): string {
   return version;
 }
 
-async function readCompleteBlobCandidateSet(
+export async function readCompleteBlobCandidateSet(
   admin: SupabaseClient,
   documentId: string,
 ): Promise<BlobRow[]> {

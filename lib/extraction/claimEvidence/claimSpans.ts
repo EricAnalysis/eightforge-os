@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { anyDateToIso, ordinalDayMonthYearToIso } from './dateTransforms';
 
 /**
  * Located-span claim proofs (Gate 3 ADR-CLAIM-PROOF).
@@ -11,7 +12,12 @@ import { createHash } from 'node:crypto';
  * proves provenance, while the named extractor rule carries the semantics.
  */
 
-export type ClaimSpanTransform = 'decimal' | 'verbatim';
+/**
+ * Closed transform set. `executed_date` and `any_date` are the evidence_v1
+ * parser's own conversions (lib/extraction/claimEvidence/dateTransforms.ts):
+ * the converted ISO date when it applies, otherwise the whitespace-collapsed text.
+ */
+export type ClaimSpanTransform = 'decimal' | 'verbatim' | 'executed_date' | 'any_date';
 
 export type ClaimSpan = Readonly<{
   id: string;
@@ -145,14 +151,43 @@ export function firstGroupWithClaimSpan(params: Readonly<{
   return { value, span: { id: claimSpanId(base), ...base } };
 }
 
-function transformedValue(span: ClaimSpan): string | number | null {
-  const capture = span.quote.slice(span.capture_start, span.capture_end);
-  if (span.transform === 'decimal') {
+export function applyClaimSpanTransform(transform: ClaimSpanTransform, capture: string): string | number | null {
+  const collapsed = capture.replace(/\s+/g, ' ').trim();
+  if (transform === 'executed_date') return ordinalDayMonthYearToIso(capture) ?? collapsed;
+  if (transform === 'any_date') return anyDateToIso(capture) ?? collapsed;
+  if (transform === 'decimal') {
     if (!/^\$?\s*[0-9][0-9,]*(\.[0-9]{1,2})?$/.test(capture)) return null;
     const n = Number(capture.replace(/[$,\s]/g, ''));
     return Number.isFinite(n) ? n : null;
   }
-  return capture.replace(/\s+/g, ' ').trim();
+  return collapsed;
+}
+
+function transformedValue(span: ClaimSpan): string | number | null {
+  return applyClaimSpanTransform(span.transform, span.quote.slice(span.capture_start, span.capture_end));
+}
+
+/**
+ * The parsers' `firstGroup(a) ?? firstGroup(b) ?? ...` chain, in the same
+ * order, with a proof for the winning attempt when it searched the normalized
+ * page text itself (`pages`). Attempts over a rewritten text (`text`) keep
+ * their value but carry no proof.
+ */
+export function firstOfWithClaimSpan(
+  proof: Readonly<{ sourcePath: readonly string[]; rule: string; transform: ClaimSpanTransform }>,
+  attempts: ReadonlyArray<Readonly<{ re: RegExp; pages?: readonly ClaimSpanPage[]; text?: string }>>,
+): { value: string | null; span: ClaimSpan | null } {
+  for (const attempt of attempts) {
+    if (attempt.pages) {
+      const hit = firstGroupWithClaimSpan({ ...proof, pages: attempt.pages, re: attempt.re });
+      if (hit.value !== null) return hit;
+      continue;
+    }
+    const m = new RegExp(attempt.re.source, attempt.re.flags).exec(attempt.text ?? '');
+    const value = m?.[1]?.trim() ?? null;
+    if (value !== null) return { value, span: null };
+  }
+  return { value: null, span: null };
 }
 
 /**
@@ -184,6 +219,10 @@ export function claimSpanEvidenceRef(params: Readonly<{
       || located[0].text.slice(span.start, span.end) !== span.quote) return false;
     const replayed = transformedValue(span);
     if (span.transform === 'decimal') return params.fieldType === 'number' && replayed !== null && Number(params.value) === replayed;
+    if (typeof replayed === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(replayed) && span.transform !== 'verbatim') {
+      const value = params.value instanceof Date ? params.value.toISOString().slice(0, 10) : String(params.value);
+      return params.fieldType === 'date' && value === replayed;
+    }
     return params.fieldType === 'text' && replayed === params.value;
   });
   return matching.length === 1 && typeof matching[0].id === 'string' ? matching[0].id : null;

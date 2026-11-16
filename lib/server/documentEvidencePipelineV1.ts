@@ -2,7 +2,8 @@
 // Deterministic, inspectable evidence layer for contracts (v1).
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
-import { firstGroupWithClaimSpan, normalizeEvidenceWhitespace, type ClaimSpan } from '@/lib/extraction/claimEvidence/claimSpans';
+import { firstGroupWithClaimSpan, firstOfWithClaimSpan, normalizeEvidenceWhitespace, type ClaimSpan } from '@/lib/extraction/claimEvidence/claimSpans';
+import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
@@ -188,9 +189,6 @@ const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ] as const;
-const MONTH_MAP: Record<string, number> = Object.fromEntries(
-  MONTHS.map((name, idx) => [name.toLowerCase(), idx + 1]),
-) as Record<string, number>;
 
 const DATE_CAPTURE = `(` +
   `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
@@ -223,42 +221,6 @@ const SMALL_NUMBER_WORDS: Record<string, number> = {
   eleven: 11,
   twelve: 12,
 };
-
-function monthDayYearToIso(value: string): string | null {
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  const m = /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})$/i.exec(normalized);
-  if (!m) return null;
-  const month = MONTH_MAP[m[1].toLowerCase()] ?? 0;
-  const day = Number(m[2]);
-  const year = Number(m[3]);
-  if (!month || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function numericDateToIso(value: string): string | null {
-  const normalized = value.trim();
-  const m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(normalized);
-  if (!m) return null;
-  const month = Number(m[1]);
-  const day = Number(m[2]);
-  const yearRaw = Number(m[3]);
-  const year = yearRaw < 100 ? 2000 + yearRaw : yearRaw;
-  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function anyDateToIso(value: string): string | null {
-  const cleaned = value
-    .replace(/\b(?:the\s+date\s+of|date\s+of)\b/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return (
-    ordinalDayMonthYearToIso(cleaned) ??
-    monthDayYearToIso(cleaned) ??
-    numericDateToIso(cleaned) ??
-    null
-  );
-}
 
 function extractOpeningPartyPair(text: string): { owner: string | null; contractor: string | null } | null {
   const match = OPENING_PARTY_PAIR_RE.exec(text);
@@ -351,28 +313,6 @@ function termClauseDebugWindow(sourceText: string, rawMatch: string | null | und
     sourceText.match(/\bfrom the date of\b[\s\S]{0,160}/i)?.[0] ??
     sourceText.slice(0, 320)
   );
-}
-
-function ordinalDayMonthYearToIso(value: string): string | null {
-  // Input shape (from ORDINAL_EXECUTED_DATE_RE capture):
-  // "28th day of August, 2025"
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  const m = /^(\d{1,2})(?:st|nd|rd|th)\s+day\s+of\s+(January|February|March|April|May|June|July|August|September|October|November|December),?\s+(\d{4})$/i.exec(normalized);
-  if (!m) return null;
-  const day = Number(m[1]);
-  const year = Number(m[3]);
-  if (!Number.isFinite(day) || day < 1 || day > 31) return null;
-  if (!Number.isFinite(year) || year < 1900 || year > 2100) return null;
-  const monthName = m[2].toLowerCase();
-  const monthMap: Record<string, number> = {
-    january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
-    july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
-  };
-  const month = monthMap[monthName];
-  if (!month) return null;
-  const mm = String(month).padStart(2, '0');
-  const dd = String(day).padStart(2, '0');
-  return `${year}-${mm}-${dd}`;
 }
 
 const RATE_HEADING_KEYWORDS = [
@@ -809,22 +749,34 @@ export function parseContractEvidenceV1(params: {
   }
 
   // Normalize captured date value to collapse any mid-value newlines (e.g. "28th day of\nAugust").
-  const rawExecutedDate =
-    firstGroup(firstPartySearch, AGREEMENT_DATE_RE) ??
-    firstGroup(firstPartySearch, MADE_ENTERED_DATE_RE) ??
-    firstGroup(firstNormalized, EXECUTED_DATE_RE) ??
-    firstGroup(firstNormalized, ORDINAL_EXECUTED_DATE_RE) ??
-    firstGroup(firstNormalized, AGREEMENT_DATE_RE) ??
-    firstGroup(firstNormalized, MADE_ENTERED_DATE_RE) ??
-    firstGroup(combined, EXECUTED_DATE_RE) ??
-    firstGroup(combined, ORDINAL_EXECUTED_DATE_RE);
+  // Same chain and order as before. Attempts over the page text itself carry a
+  // located-span proof; the party-search text is rewritten, so its hits do not.
+  const firstProofPages = pages.filter((p) => p.page_number <= 2);
+  const executedHit = firstOfWithClaimSpan(
+    { sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'executed_date'],
+      rule: 'evidence_v1.executed_date@1', transform: 'executed_date' },
+    [
+      { text: firstPartySearch, re: AGREEMENT_DATE_RE },
+      { text: firstPartySearch, re: MADE_ENTERED_DATE_RE },
+      { pages: firstProofPages, re: EXECUTED_DATE_RE },
+      { pages: firstProofPages, re: ORDINAL_EXECUTED_DATE_RE },
+      { pages: firstProofPages, re: AGREEMENT_DATE_RE },
+      { pages: firstProofPages, re: MADE_ENTERED_DATE_RE },
+      { pages, re: EXECUTED_DATE_RE },
+      { pages, re: ORDINAL_EXECUTED_DATE_RE },
+    ],
+  );
+  const rawExecutedDate = executedHit.value;
   const executed_date = rawExecutedDate
     ? (ordinalDayMonthYearToIso(rawExecutedDate) ?? rawExecutedDate.replace(/\s+/g, ' ').trim())
     : null;
 
-  const effectiveDateRaw =
-    firstGroup(firstNormalized, EFFECTIVE_DATE_ONLY_RE) ??
-    firstGroup(combined, EFFECTIVE_DATE_ONLY_RE);
+  const effectiveHit = firstOfWithClaimSpan(
+    { sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'term_start_date'],
+      rule: 'evidence_v1.term_start_date.effective@1', transform: 'any_date' },
+    [{ pages: firstProofPages, re: EFFECTIVE_DATE_ONLY_RE }, { pages, re: EFFECTIVE_DATE_ONLY_RE }],
+  );
+  const effectiveDateRaw = effectiveHit.value;
   const effective_date = effectiveDateRaw
     ? (anyDateToIso(effectiveDateRaw) ?? effectiveDateRaw.replace(/\s+/g, ' ').trim())
     : null;
@@ -846,11 +798,17 @@ export function parseContractEvidenceV1(params: {
   const term_end_date = explicitTermEndDate ?? derivedTermEndDate;
 
   // Expiration: prefer explicit term end when present; otherwise fall back to explicit expiry language.
-  const expirationRaw =
-    term_end_date ??
-    firstGroup(combined, EXPIRATION_DATE_RE) ??
-    (termRange == null ? firstGroup(firstNormalized, THROUGH_UNTIL_RE) : null) ??
-    null;
+  const expirationHit = term_end_date === null
+    ? firstOfWithClaimSpan(
+      { sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'expiration_date'],
+        rule: 'evidence_v1.expiration_date@1', transform: 'any_date' },
+      [
+        { pages, re: EXPIRATION_DATE_RE },
+        ...(termRange == null ? [{ pages: firstProofPages, re: THROUGH_UNTIL_RE }] : []),
+      ],
+    )
+    : { value: null, span: null };
+  const expirationRaw = term_end_date ?? expirationHit.value ?? null;
   const expiration_date = expirationRaw
     ? (anyDateToIso(expirationRaw) ?? expirationRaw.replace(/\s+/g, ' ').trim())
     : null;
@@ -867,6 +825,14 @@ export function parseContractEvidenceV1(params: {
   const nte_amount = nteRaw ? parseMoney(nteRaw) : null;
   const claim_spans: ClaimSpan[] = [];
   if (nte_amount !== null && nteHit.span) claim_spans.push(nteHit.span);
+  // Each proof is recorded only when its hit is the value actually stored.
+  if (executed_date !== null && executedHit.span) claim_spans.push(executedHit.span);
+  if (explicitTermStartDate === null && effective_date !== null && effectiveHit.span) {
+    claim_spans.push(effectiveHit.span);
+  }
+  if (term_end_date === null && expiration_date !== null && expirationHit.span) {
+    claim_spans.push(expirationHit.span);
+  }
 
   // Pricing / rate-bearing section detection (operational meaning, not literal label).
   const ratePages: Array<{ page: number; score: number; label: string | null; rateRows: number; units: string[] }> = [];

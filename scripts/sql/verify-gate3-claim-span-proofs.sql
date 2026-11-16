@@ -147,4 +147,76 @@ BEGIN
   RAISE NOTICE 'CS5_SHADOW_DIAGNOSTICS_RECORD_VERIFIED_SPAN=PASS';
 END $$;
 RESET ROLE;
+
+-- Contract-date proofs (executed_date / any_date transforms), authoritative.
+UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable';
+-- Same caller shape as CS1 (owner session, service_role claim) so the fixture helper can write.
+DO $$
+DECLARE
+  v_text text := 'executed this 28th day of August, 2025. This contract expires on December 31, 2026.';
+  v_exec_q text := '28th day of August, 2025';
+  v_exp_q text := 'December 31, 2026';
+  v_payload jsonb;
+  v_cands jsonb;
+  v_g record;
+  v_bad jsonb;
+BEGIN
+  v_payload := jsonb_build_object('extraction', jsonb_build_object('evidence_v1', jsonb_build_object(
+    'parser_version', 'evidence_v1',
+    'page_text', jsonb_build_array(jsonb_build_object('page_number', 1, 'text', v_text, 'source_method', 'pdf_text')),
+    'structured_fields', jsonb_build_object('executed_date', '2025-08-28', 'expiration_date', '2026-12-31'),
+    'section_signals', '{}'::jsonb,
+    'claim_spans', jsonb_build_array(
+      jsonb_build_object('id', 'span-exec', 'source_path', '["extraction","evidence_v1","structured_fields","executed_date"]'::jsonb,
+        'rule', 'evidence_v1.executed_date@1', 'transform', 'executed_date', 'layer', 'evidence_v1.page_text', 'page', 1,
+        'start', strpos(v_text, v_exec_q) - 1, 'end', strpos(v_text, v_exec_q) - 1 + length(v_exec_q), 'quote', v_exec_q,
+        'capture_start', 0, 'capture_end', length(v_exec_q)),
+      jsonb_build_object('id', 'span-exp', 'source_path', '["extraction","evidence_v1","structured_fields","expiration_date"]'::jsonb,
+        'rule', 'evidence_v1.expiration_date@1', 'transform', 'any_date', 'layer', 'evidence_v1.page_text', 'page', 1,
+        'start', strpos(v_text, v_exp_q) - 1, 'end', strpos(v_text, v_exp_q) - 1 + length(v_exp_q), 'quote', v_exp_q,
+        'capture_start', 0, 'capture_end', length(v_exp_q))))));
+  v_cands := jsonb_build_array(
+    jsonb_build_object('source_path', '["extraction","evidence_v1","structured_fields","executed_date"]'::jsonb, 'evidence_ref', 'span-exec',
+      'fact', jsonb_build_object('field_key','executed_date','field_type','date','field_value_text',NULL,'field_value_number',NULL,
+        'field_value_date','2025-08-28','field_value_boolean',NULL,'source','evidence_v1','confidence',0.85,'data',NULL,'created_by',NULL)),
+    jsonb_build_object('source_path', '["extraction","evidence_v1","structured_fields","expiration_date"]'::jsonb, 'evidence_ref', 'span-exp',
+      'fact', jsonb_build_object('field_key','expiration_date','field_type','date','field_value_text',NULL,'field_value_number',NULL,
+        'field_value_date','2026-12-31','field_value_boolean',NULL,'source','evidence_v1','confidence',0.85,'data',NULL,'created_by',NULL)));
+  v_g := pg_temp.run('dates', v_payload, v_cands);
+  IF v_g.generation_status IS DISTINCT FROM 'complete'
+     OR (SELECT count(*) FROM public.document_extractions e JOIN docs d ON d.id = e.document_id AND d.k = 'dates'
+          WHERE e.status = 'active' AND e.field_type = 'date' AND e.source_generation_id = v_g.generation_id) <> 2 THEN
+    RAISE EXCEPTION 'CS6 date proofs did not complete: %', row_to_json(v_g);
+  END IF;
+  -- A converted date that differs from the candidate is withheld.
+  v_bad := jsonb_set(v_cands, '{1,fact,field_value_date}', '"2026-12-30"');
+  v_g := pg_temp.run('dates-bad', jsonb_set(v_payload, '{extraction,evidence_v1,structured_fields,expiration_date}', '"2026-12-30"'), v_bad);
+  IF v_g.generation_status = 'complete' THEN RAISE EXCEPTION 'CS6 mismatched date verified'; END IF;
+  RAISE NOTICE 'CS6_CONTRACT_DATE_PROOFS_COMPLETE_MISMATCH_WITHHELD=PASS';
+END $$;
+
+-- SQL date mirrors equal the parser's conversions (table shared with
+-- lib/extraction/claimEvidence/dateClaimSpans.test.ts DATE_PARITY).
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('28th day of August, 2025', '2025-08-28', '2025-08-28'),
+    (E'1st  day of\nMarch 2024', '2024-03-01', '2024-03-01'),
+    ('August 28, 2025', NULL, '2025-08-28'),
+    ('december 31 2026', NULL, '2026-12-31'),
+    ('8/28/25', NULL, '2025-08-28'),
+    ('08-28-2025', NULL, '2025-08-28'),
+    ('the date of May 5, 2025', NULL, '2025-05-05'),
+    ('13/01/2025', NULL, NULL),
+    ('32nd day of May, 2025', NULL, NULL),
+    ('May 5, 1899', NULL, NULL)) t(input, ordinal, anydate) LOOP
+    IF extraction_authority_private.a2_ordinal_date_iso(r.input) IS DISTINCT FROM r.ordinal
+       OR extraction_authority_private.a2_any_date_iso(r.input) IS DISTINCT FROM r.anydate THEN
+      RAISE EXCEPTION 'CS7 parity % -> % / %', r.input,
+        extraction_authority_private.a2_ordinal_date_iso(r.input), extraction_authority_private.a2_any_date_iso(r.input);
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'CS7_SQL_DATE_MIRRORS_MATCH_PARSER=PASS';
+END $$;
 ROLLBACK;

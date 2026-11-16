@@ -62,8 +62,10 @@ describe('region-bound assertion server adapter (B3)', () => {
   });
 
   it('maps a stale chain head, an undeployed schema and other refusals', async () => {
-    await expect(recordRegionBoundAssertion(rpcClient({ data: null, error: { code: '40001' } }).client, INPUT))
-      .resolves.toEqual({ status: 'stale_chain_head' });
+    for (const code of ['55000', '40001']) {
+      await expect(recordRegionBoundAssertion(rpcClient({ data: null, error: { code } }).client, INPUT))
+        .resolves.toEqual({ status: 'stale_chain_head' });
+    }
     await expect(recordRegionBoundAssertion(rpcClient({ data: null, error: { code: '42883' } }).client, INPUT))
       .resolves.toEqual({ status: 'unavailable' });
     await expect(recordRegionBoundAssertion(rpcClient({ data: null, error: { code: '42501', message: 'nope' } }).client, INPUT))

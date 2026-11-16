@@ -105,7 +105,7 @@ BEGIN
     PERFORM * FROM public.record_fde_plan_review('f5000000-0000-4000-8000-000000000001',v_base,v_body,v_digest,
       'rejected','History probe one.',repeat('a',64),'f2000000-0000-4000-8000-000000000001','[]'::jsonb,'[]'::jsonb,1);
     RAISE EXCEPTION 'expected history ahead of the record accepted';
-  EXCEPTION WHEN SQLSTATE '40001' THEN NULL;
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
   SELECT r.review_version INTO STRICT v_version FROM public.record_fde_plan_review('f5000000-0000-4000-8000-000000000001',v_base,v_body,v_digest,
     'rejected','History probe two.',repeat('9',64),'f2000000-0000-4000-8000-000000000001','[]'::jsonb,'[]'::jsonb,0) r;
@@ -114,7 +114,7 @@ BEGIN
     PERFORM * FROM public.record_fde_plan_review('f5000000-0000-4000-8000-000000000001',v_base,v_body,v_digest,
       'rejected','Unseen decision probe.',repeat('8',64),'f2000000-0000-4000-8000-000000000001','[]'::jsonb,'[]'::jsonb,0);
     RAISE EXCEPTION 'unseen decision history accepted';
-  EXCEPTION WHEN SQLSTATE '40001' THEN NULL;
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 END $$;
 RESET request.jwt.claim.role;
@@ -151,7 +151,7 @@ BEGIN
       'f5000000-0000-4000-8000-000000000001',
       'f7000000-0000-4000-8000-000000000002',repeat('f',64));
     RAISE EXCEPTION 'stale FDE upload base accepted';
-  EXCEPTION WHEN SQLSTATE '40001' THEN NULL;
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
   BEGIN
     PERFORM * FROM public.record_fde_plan_review(

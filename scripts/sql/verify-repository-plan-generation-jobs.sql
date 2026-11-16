@@ -221,7 +221,7 @@ BEGIN
       (SELECT job_id FROM repository_plan_job_verifier_state WHERE name='failure'),
       (SELECT claim_token FROM repository_plan_job_verifier_state WHERE name='failure'));
     RAISE EXCEPTION 'provider call marker unexpectedly advanced twice';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 END
 $provider_once$;
@@ -237,7 +237,7 @@ BEGIN
       (SELECT claim_token FROM repository_plan_job_verifier_state WHERE name='failure'),
       'worker_failed');
     RAISE EXCEPTION 'failed job unexpectedly transitioned twice';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 END
 $terminal_denials$;
@@ -273,7 +273,7 @@ BEGIN
   BEGIN
     PERFORM public.fail_workflow_repository_plan_generation_job(v_recovered.job_id,v_old,'stale_worker');
     RAISE EXCEPTION 'stale pre-provider token unexpectedly mutated recovered job';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   PERFORM public.fail_workflow_repository_plan_generation_job(
     v_recovered.job_id,v_recovered.claim_token,'worker_failed');

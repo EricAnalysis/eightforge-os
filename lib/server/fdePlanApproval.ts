@@ -197,7 +197,8 @@ export async function recordFdePlanReview(req:Request,assessmentId:string,input:
       p_request_digest_sha256:requestDigest,p_actor_id:access.actor.actorId,
       p_resolutions:parsed.data.resolutions,p_waivers:parsed.data.waivers,
       p_expected_review_version:parsed.data.expectedReviewVersion});
-    if(written.error) return error(written.error.code==='40001'?'decision_history_changed':'review_write_failed',409);
+    // 55000 since 20261109120000; 40001 kept for direct (non-PostgREST) callers of older schemas.
+    if(written.error) return error(['55000','40001'].includes(written.error.code ?? '')?'decision_history_changed':'review_write_failed',409);
     const row=Array.isArray(written.data)?written.data[0]:written.data;
     if(!row || !UUID.safeParse(row.review_id).success) return error('review_write_failed',500);
     return Response.json({ok:true,reviewId:row.review_id,reviewVersion:row.review_version,inserted:row.inserted,

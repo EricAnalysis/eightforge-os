@@ -135,7 +135,7 @@ describe('a person decides (B8.4c)', () => {
       p_expected_decision_version: 0, p_decision: 'resolved', p_rationale: 'Verified on production',
       p_reviewer_actor_id: REVIEWER.actorId });
     for (const [code, status] of [['B8408', 'decision_not_allowed'], ['B8407', 'not_completed_measurement'],
-      ['40001', 'version_conflict'], ['P0002', 'snapshot_not_found']] as const) {
+      ['55000', 'version_conflict'], ['40001', 'version_conflict'], ['P0002', 'snapshot_not_found']] as const) {
       expect(await recordMeasurementDecision(input, REVIEWER,
         { admin: fakeAdmin({}, () => ({ data: null, error: { code } })).admin })).toEqual({ status });
     }

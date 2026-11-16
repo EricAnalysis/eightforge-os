@@ -2893,6 +2893,7 @@ WSLENV="${WSLENV:+${WSLENV}:}B3_DATABASE_URL" \
 # B4.1 gates: default-deny data policy and the durable provider-call budget.
 "${psql[@]}" --file scripts/sql/verify-forgewing-gates.sql
 "${psql[@]}" --file scripts/sql/verify-forgewing-provider-telemetry.sql
+"${psql[@]}" --file scripts/sql/verify-rpc-refusals-not-retryable.sql
 "${psql[@]}" --file scripts/sql/verify-forgewing-relationship-proposals.sql
 "${psql[@]}" --file scripts/sql/verify-forgewing-case-investigations.sql
 "${psql[@]}" --file scripts/sql/verify-forgewing-shadow-recovery-budgets.sql

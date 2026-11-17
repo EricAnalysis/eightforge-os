@@ -164,3 +164,21 @@ Disposable `postgres:17-alpine`, 166-migration replay. Logs are in `logs/`.
 **Decisions needed (founder):**
 1. Exhibit A interpreted descriptions over an exactly proven rate (ADR-RATE-ROWS).
 2. Derived invoice fields: `current_amount_due` falls back to `total_amount` when no due line is found; may that inference be served when the total is proven, or must it stay withheld?
+
+### Rate-scope integrity remediation (Codex audit of `ebd7159`, 2026-11-17)
+
+Audit disposition `BLOCKED_ON_RATE_SCOPE_INTEGRITY`. Baseline at reconciliation: `7cb25e1` (tree `6c9c2034`); Codex's excluded PostgREST work was already committed (`7519f91`).
+
+| Finding | Status at baseline | Correction |
+|---|---|---|
+| F1 empty inventory + verified candidate completes | confirmed open | `f1305ab`: record v2 carries each consumer row's identity, family, page, description, unit, rate; `a2_rate_inventory_failure` reconciles exactly (count, kind, path, placeholders, order, values, unique identities, family consistency). Empty inventory never completes. |
+| F2 Hold fences normalization only | confirmed open | `f1305ab`: immediate + deferred fences cover `contract_rate_rows` (existing fence function and admission contract). |
+| F3 subset cell coverage; unverified served metadata | confirmed open | `f1305ab`: exact ordered coverage of the projected reconstruction cell; every value-bearing role cited; rate ids = structured amount ref or whole cell. `canonical_category` (categorizer output: derivation not replayed), `category_resolution_status` (same), `inherited_header` (continuation not verified), `table_segment` (diagnostic): moved under `diagnostic`, refused at top level, stripped by the reader. Served fields are only observed text (description, unit, origin/destination, category cell, rate text) or closed derivations (decimal rate). |
+| F4 partial generations served | confirmed open | `f1305ab`: reader serves row facts only from `complete`; Validator gate treats only `complete` as authority. |
+| F5 guidance change keeps old authority | confirmed open | `f1305ab` + `d7fe8f4`: record guidance ranges and document type must equal `contract_upload_guidance` / `documents`; promotion fails `scope_record_stale` (checked first), reader reports `scope_stale`. Source replacement, re-extraction and amendments advance A1 (generation on the old publication is no longer current); exact replay returns the same generation; changed replay is refused (23505). |
+| F6 no committed caller | partially corrected after baseline (`db9bd70`, `567f589`) | Non-complete generations are logged explicitly; Validator gate and canonical truth (from Validator assembled rows) are governed; rate facts cannot price around the gate (`eb8abb3`). Remaining reader-step item: `lib/projectFacts.ts` reports a rate-row count/presence from the persisted analysis (display, not pricing). |
+| F7 synthetic hash in real qualification | confirmed open | `d7fe8f4`: Goodlettsville with actual SHA-256 `a9a0e653…`, 825,904 bytes, guidance row, two uploads, asserted against `qualification/documents/goodlettsville.expect.json`. |
+
+**Qualification:** RR/RS/IC SQL suite 13/13 (IC1 empty inventory, IC2 missing row, IC3 extra candidate, IC4 family and order, IC5 value, IC6 duplicate identity, Hold immediate / direct insert / deferred / admitted, IC8 truncated cells, missing role, forged metadata ×2, IC10 partial read, IC11 guidance and document-type change plus stale promotion, IC12 failed generation, IC15 non-current publication, RR5 shadow); PostgREST e2e 8 authoritative + hold + shadow through the production client and admission wrapper; claim spans 13, legacy backfill 20, shadow isolation 15, P1-P3 13, claim binding 7; correction verifier 77 PASS lines; TS 4155/4155 (two load-only suites rerun individually), `tsc` clean.
+
+**Guided census** (`logs/rate-row-family-census.json`, 27 corpus documents, pages the system proposes): `page_priced_schedule` 9 documents (verifiable; OCR rows stay review-required); `fallback_source_entries` 6; `structural_table` 4 (2 native, 2 OCR); Exhibit A mixed 1 (Williamson/Golden: 94 OCR table rows review-required + 11 text recovery); MDOT spec constant 1; typed rate table 2; no proposal 3. Unguided, every document prices nothing.

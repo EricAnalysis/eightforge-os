@@ -99,3 +99,17 @@
    - Rate rows bind to that final publication.
 4. Rows from families other than the priced schedule become candidates under `["extraction","rate_rows_unbound",row_id]`. Each is always `unsupported` (`rate_source_unbound`, or `rate_review_required` for scans), so the generation can't complete.
 5. The SQL inventory then needs one extension: unbound candidates are allowed, never verify, and block `complete`.
+
+## Slice 2b and consumer integration: implemented (2026-11-16)
+
+| Commit | Content |
+|---|---|
+| `ebd7159` | Pricing scope record (`contract_pricing_scope_v1`) bound into the A1 publication; candidates are exactly the consumer's rows; migration `20261116132000` (scope-bound inventory, unbound families withheld, completes only for `page_priced_schedule` with every required row verified). |
+| `db9bd70` | `generateAndPersistCanonicalIntelligence` binds rate rows after the inspection snapshots (authoritative mode only; failure logged, never fails persistence). |
+| `7519f91` | End to end through the real path (disposable PG17 + PostgREST 14.7, `scripts/qualify-gate3-contract-rate-rows.sh`): priced complete + exact replay, scope change (new A1 version, history kept), source-precedence change, scanned review-required row, incomplete inventory, forged cell text, shadow refusal. Found and fixed: (1) re-bind compared the jsonb-round-tripped record with raw `JSON.stringify` and re-published A1 every run (now canonical JSON); (2) the reader hid every row of a `pending_evidence_review` generation (now lists them with `withheld_fact`, rate forced null). |
+| `567f589` | Validator consumer gate: under guarded serving every pricing source's machine rows price only as far as the current generation verified them (same id, description, unit, rate, page); the finalized contract context's rows are governed too (a compatibility path read them). Withheld rows surface as `FINANCIAL_AUTHORED_RATE_ROW_UNVERIFIED` (critical); byte-identical re-uploads (same source SHA) collapse to one entry with alias documents; a row any upload of the same source verified is not flagged. Logical-source dedup and human-review supersession run after the gate unchanged. |
+| `eb8abb3` | Rate facts (`rate_table`, `hauling_rates`, `tipping_fees`) never price around the gate under guarded serving. |
+
+Goodlettsville through the guarded reader: listed 5, served 0, candidate rates 27 / 5 / 9.24 / 1 / 135 withheld `rate_review_required`.
+
+**Native table families (structural, professional services, Exhibit A table): not yet bindable.** Native `pdf.tables` cells drop their tokens' observation ids, and `layout_observations_v1` materializes only reconstruction-referenced tokens. The fail-closed adapter is (a) cells keep `source_observation_ids` (single-cell text splits lose the mapping and stay unbindable), (b) a separate table-observation sidecar (the existing layer's `materialization_scope` is checked by three readers and its counts feed compliance shadow and E3), (c) facts whose description/unit/rate are a whitespace or decimal transform of their own cells. **Decision needed (founder):** Exhibit A descriptions are interpretive (inherited categories, context hints, OCR word repair); may an interpreted label ride on an exactly proven rate and unit, or must such rows stay withheld? Census (`logs/rate-row-family-census*.json`): with no operator guidance every corpus document prices nothing; the guided pass measures which families occur.

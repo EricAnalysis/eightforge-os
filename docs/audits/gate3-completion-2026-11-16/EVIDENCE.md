@@ -144,3 +144,23 @@ Disposable `postgres:17-alpine`, 166-migration replay. Logs are in `logs/`.
 | Golden canonical (`lib/canonical`) and `processDocument` | pass |
 | **Total** | **98 files, 1164/1164, 0 failures** |
 | `tsc --noEmit` | 0 errors |
+
+### Rate-row slice 2b, consumer gate, P-D, typed lists (2026-11-16, continued)
+
+| Commit | Content |
+|---|---|
+| `ebd7159` `db9bd70` `7519f91` | Slice 2b, persistence wiring, end-to-end PostgREST qualification (see ADR-RATE-ROWS). |
+| `567f589` `eb8abb3` | Validator rate-row gate under guarded serving; rate facts cannot price around it. |
+| `2452da9` | P-D: classified document type, mention flags and keyword-mention typed fields are not A2 fact candidates (TS `deriveA2FactCandidates`, SQL `a2_is_diagnostic_path`, migration `20261116133000`). Legacy normalization unchanged. |
+| `13f1a3e` | Claim proofs for `vendor_name` (`contract_party_name`, mirror vectors CS13) and joined lists `hauling_rates` / `tipping_fees` (`verbatim_list`, CS12); migration `20261116134000` (scalar replay renamed, body unchanged). |
+| `a1d1a85` | Document qualification generator and rate-row family census. |
+
+**Gates:** `tsc` 0 errors; Validator/contracts/pipeline/server/canonical/extraction suites pass (load-only timeouts rerun individually: documentReferences, persistValidationRun, normalizeNode, projectTruthPublicationDomain, analysisJobClaim, gitAncestry, intelligencePersistence.*). Disposable: replay 173; claim spans 13/13; rate rows 7/7; legacy backfill 20; shadow isolation 15; correction verifier 77 PASS lines with A3 parity 8/8 (adapted t3 A2-3 keeps its intent under P-D; the auditor's informational `inv2` probe still lists pre-P-D paths and diverges by design); rate-row e2e 5 authoritative + 1 shadow; Goodlettsville rate-row and document qualifications.
+
+**Findings for the reader / P-C step:**
+- A normalization generation with zero candidates is `pending_evidence_review`, never `complete` (P-A). Goodlettsville (only a diagnostic document type) therefore never completes, and `readGuardedA2DocumentFacts` throws unless every project document is `complete`, so one such document fails a project's guarded validation outright. P-C (scoped results) needs a reader that serves verified facts per document with an explicit incompleteness scope.
+- `heuristicDecisionEngine` drives decisions from blob typed fields (`fema_reference`, `compliance_status`), not fact rows; under P-D these are decision-driving blob reads that the governed-reader step must cover.
+
+**Decisions needed (founder):**
+1. Exhibit A interpreted descriptions over an exactly proven rate (ADR-RATE-ROWS).
+2. Derived invoice fields: `current_amount_due` falls back to `total_amount` when no due line is found; may that inference be served when the total is proven, or must it stay withheld?

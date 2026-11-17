@@ -68,6 +68,15 @@ try:
             source = source.replace(
                 "pg_temp.cand('[\"fields\",\"detected_document_type\"]','document_type','contract',NULL)",
                 "pg_temp.cand('[\"fields\",\"detected_document_type\"]','document_type','contract',NULL,'{\"confidence\":0.8}')")
+            # P-D (20261116133000): the classified document type is diagnostic,
+            # not an A2 candidate. A2-3's mixed generation keeps its intent
+            # (one verified + one unproven candidate) with an unproven typed field.
+            source = source.replace(
+                """'{"contract_number":"C-7"}',jsonb_build_array(qa.ev('e7'""",
+                """'{"contract_number":"C-7","project_code":"P-9"}',jsonb_build_array(qa.ev('e7'""")
+            source = source.replace(
+                "pg_temp.cand('[\"fields\",\"detected_document_type\"]','document_type','contract',NULL,'{\"confidence\":0.8}')",
+                "pg_temp.cand('[\"fields\",\"typed_fields\",\"project_code\"]','project_code','P-9',NULL)")
             source = source.rsplit("END $$;", 1)[0] + (
                 "EXCEPTION WHEN others THEN PERFORM qa.ok('A2-5 binding enforced', "
                 "SQLSTATE||' '||left(SQLERRM,100)); END $$;")

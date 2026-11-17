@@ -180,7 +180,8 @@ describe('evidence-qualified normalization publication adapter', () => {
       'fields.typed_fields.expiration_date': 'ob-exp',
       'extraction.evidence_v1.structured_fields.expiration_date': null,
       'extraction.evidence_v1.structured_fields.contractor_name': null,
-      'fields.detected_document_type': null,
     });
+    // P-D: the classified document type is diagnostic, never an A2 candidate.
+    expect(candidates.some((c) => c.source_path.join('.') === 'fields.detected_document_type')).toBe(false);
   });
 });

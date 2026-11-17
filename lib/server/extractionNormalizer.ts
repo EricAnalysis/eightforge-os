@@ -99,6 +99,37 @@ function flattenTypedFields(
 }
 
 /**
+ * P-D (founder policy, 2026-11-16): document type and mention signals are
+ * diagnostic unless they drive decisions. No reader consumes these fact rows
+ * (the classified document type, the has_*_mentions flags, and the
+ * keyword-mention typed fields), so they are not canonical A2 fact
+ * candidates: they stay in the published blob and in the legacy rows, are
+ * never served from A2, and never block a complete generation. Mirrored by
+ * extraction_authority_private.a2_is_diagnostic_path in SQL.
+ */
+const A2_DIAGNOSTIC_SOURCE_PATHS: ReadonlySet<string> = new Set([
+  ['fields', 'detected_document_type'],
+  ['extraction', 'detected_document_type'],
+  ['fields', 'rate_mentions'],
+  ['fields', 'compliance_mentions'],
+  ['fields', 'typed_fields', 'material_types'],
+  ['fields', 'typed_fields', 'fema_reference'],
+  ['fields', 'typed_fields', 'report_type'],
+  ['fields', 'typed_fields', 'compliance_status'],
+].map((path) => JSON.stringify(path)));
+
+export function isA2DiagnosticSourcePath(path: readonly string[]): boolean {
+  return A2_DIAGNOSTIC_SOURCE_PATHS.has(JSON.stringify(path));
+}
+
+/** The A2 canonical candidate set: the shared derivation minus P-D diagnostics. */
+export function deriveA2FactCandidates(
+  params: Parameters<typeof deriveExtractionFactCandidates>[0],
+): ReturnType<typeof deriveExtractionFactCandidates> {
+  return deriveExtractionFactCandidates(params).filter((candidate) => !isA2DiagnosticSourcePath(candidate.sourcePath));
+}
+
+/**
  * Normalize a blob extraction payload into field_key rows.
  * Extracts typed_fields from the payload and creates fact rows
  * that the deterministic rule engine can query.

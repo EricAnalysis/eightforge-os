@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { deriveExtractionFactCandidates, isIsoCalendarDate } from './extractionNormalizer';
+import { deriveA2FactCandidates, deriveExtractionFactCandidates, isIsoCalendarDate } from './extractionNormalizer';
 
-type Case = { name: string; payload: unknown; paths: string[][] };
+type Case = { name: string; payload: unknown; paths: string[][]; a2_paths?: string[][] };
 const cases = JSON.parse(readFileSync(fileURLToPath(new URL('../../scripts/fixtures/a2-inventory-parity.json', import.meta.url)), 'utf8')) as Case[];
 const sorted = (paths: string[][]) => paths.map((path) => JSON.stringify(path)).sort();
 
@@ -15,6 +15,16 @@ describe('A2 candidate inventory parity fixture', () => {
       payload: payload as Parameters<typeof deriveExtractionFactCandidates>[0]['payload'],
     }).map((candidate) => candidate.sourcePath);
     expect(sorted(actual)).toEqual(sorted(paths));
+  });
+
+  // The SQL a2_expected_paths parity script asserts a2_paths ?? paths.
+  it.each(cases)('A2 inventory (P-D diagnostics excluded): $name', ({ payload, paths, a2_paths: a2Paths }) => {
+    const actual = deriveA2FactCandidates({
+      documentId: 'document',
+      organizationId: 'organization',
+      payload: payload as Parameters<typeof deriveA2FactCandidates>[0]['payload'],
+    }).map((candidate) => candidate.sourcePath);
+    expect(sorted(actual)).toEqual(sorted(a2Paths ?? paths));
   });
 });
 

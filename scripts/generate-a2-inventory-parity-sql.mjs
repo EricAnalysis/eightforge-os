@@ -6,8 +6,9 @@ const cases = JSON.parse(readFileSync(new URL('./fixtures/a2-inventory-parity.js
 const literal = (value) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
 
 process.stdout.write('\\set ON_ERROR_STOP 1\n');
-for (const { name, payload, paths } of cases) {
-  const expected = literal(paths);
+for (const { name, payload, paths, a2_paths: a2Paths } of cases) {
+  // The A2 inventory: the shared derivation minus P-D diagnostic paths.
+  const expected = literal(a2Paths ?? paths);
   const source = literal(payload);
   process.stdout.write(`DO $a2_parity$ DECLARE actual jsonb; expected jsonb; BEGIN
     SELECT coalesce(jsonb_agg(path ORDER BY path::text), '[]'::jsonb) INTO actual

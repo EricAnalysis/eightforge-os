@@ -5,7 +5,7 @@ import {
   type ExtractionFactInput,
   type ExtractionRow,
 } from '@/lib/server/documentExtractions';
-import { deriveExtractionFactCandidates } from '@/lib/server/extractionNormalizer';
+import { deriveA2FactCandidates, deriveExtractionFactCandidates } from '@/lib/server/extractionNormalizer';
 import { claimSpanEvidenceRef } from '@/lib/extraction/claimEvidence/claimSpans';
 
 export type SourceBoundNormalizationPublication = Readonly<{
@@ -236,7 +236,7 @@ export function buildNormalizationCandidates(params: Readonly<{
   sourceArtifactId: string | null;
   payload: Record<string, unknown>;
 }>): SerializedNormalizationCandidate[] {
-  const derived = deriveExtractionFactCandidates({
+  const derived = deriveA2FactCandidates({
     documentId: params.documentId,
     organizationId: params.organizationId,
     payload: params.payload as Parameters<typeof deriveExtractionFactCandidates>[0]['payload'],
@@ -287,7 +287,7 @@ export async function bindNormalizationToPublishedAuthority(
 ): Promise<SourceBoundNormalizationPublication | null> {
   if (!params.preferred) return null;
   const payload = params.preferred.data ?? {};
-  const candidates = deriveExtractionFactCandidates({
+  const candidates = deriveA2FactCandidates({
     documentId: params.documentId,
     organizationId: params.organizationId,
     payload: payload as Parameters<typeof deriveExtractionFactCandidates>[0]['payload'],

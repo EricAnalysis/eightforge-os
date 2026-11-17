@@ -65,7 +65,9 @@ import {
 } from '@/lib/extraction/recovery/recoveryOperationalPolicy';
 import {
   buildPdfLayoutObservationsLayer,
+  buildPdfTableObservationsLayer,
   type PdfLayoutObservationsLayer,
+  type PdfTableObservationsLayer,
 } from '@/lib/extraction/pdf/layoutObservationEvidence';
 import type { PdfLayoutObservationIdentityContext } from '@/lib/extraction/pdf/layoutObservationIdentity';
 import {
@@ -1647,6 +1649,7 @@ function applyPdfContentLayers(
     tables: ReturnType<typeof buildPdfTableExtraction>;
     pricedScheduleReconstruction: ReturnType<typeof buildPagePricedScheduleReconstruction>;
     layoutObservations: PdfLayoutObservationsLayer;
+    tableObservations?: PdfTableObservationsLayer | null;
     forms: ReturnType<typeof buildPdfFormExtraction>;
     pdfEvidenceLayer: ReturnType<typeof buildPdfEvidenceMap>;
     parsedElementsLayer?: ParsedElementsV1 | null;
@@ -1689,6 +1692,7 @@ function applyPdfContentLayers(
       tables: params.tables,
       priced_schedule_reconstruction_v1: params.pricedScheduleReconstruction,
       layout_observations_v1: params.layoutObservations,
+      ...(params.tableObservations ? { table_observations_v1: params.tableObservations } : {}),
       forms: params.forms,
       evidence,
       confidence: params.pdfEvidenceLayer.confidence,
@@ -2370,6 +2374,10 @@ export async function extractDocument(
     const pdfTableLayer = buildPdfTableExtraction({
       layout: structuredLayout,
     });
+    // Native-table provenance (Gate 3): the tokens table cells were built from.
+    const pdfTableObservationsLayer = buildPdfTableObservationsLayer({
+      layout: structuredLayout, tables: pdfTableLayer.tables, context: pdfLayoutObservationIdentityContext,
+    });
     // Qualification-capped, not raw gates: env alone cannot admit a
     // synthetic-only recovery type to candidate generation.
     const admittedRecoveryTypes = admittedRecoveryV2GenerationTypes(
@@ -2613,6 +2621,7 @@ export async function extractDocument(
         tables: pdfTableLayer,
         pricedScheduleReconstruction: pricedScheduleReconstructionLayer,
         layoutObservations: pdfLayoutObservationsLayer,
+        tableObservations: pdfTableObservationsLayer,
         forms: pdfFormLayer,
         pdfEvidenceLayer,
         parsedElementsLayer,
@@ -2737,6 +2746,7 @@ export async function extractDocument(
       tables: pdfTableLayer,
       pricedScheduleReconstruction: pricedScheduleReconstructionLayer,
       layoutObservations: pdfLayoutObservationsLayer,
+      tableObservations: pdfTableObservationsLayer,
       forms: pdfFormLayer,
       pdfEvidenceLayer,
       parsedElementsLayer,

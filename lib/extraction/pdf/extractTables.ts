@@ -12,6 +12,29 @@ export interface PdfTableCell {
   // tokens; null/undefined when the cell has no ocr_fallback tokens (native
   // pdfjs text) or none carried a confidence value. See PdfToken.confidence.
   confidence?: number | null;
+  // Gate 3 table provenance: the content-hashed observation ids of exactly the
+  // layout tokens this cell's text was built from, in text order. Present only
+  // when every contributing token carried one; a cell rebuilt from text (no
+  // token mapping) has none and cannot be source-bound.
+  source_observation_ids?: string[];
+}
+
+/** Spread helper: adds the field only when ids exist, so unmapped cells stay byte-identical. */
+function withObservationIds(ids: string[] | undefined): { source_observation_ids?: string[] } {
+  return ids ? { source_observation_ids: ids } : {};
+}
+
+/** Observation ids of `tokens`, or undefined unless every token carries one. */
+function tokenObservationIds(tokens: readonly PdfToken[]): string[] | undefined {
+  const ids = tokens.map((token) => token.observation_id as string | undefined);
+  return tokens.length > 0 && ids.every((id) => typeof id === 'string' && id.length > 0)
+    ? ids as string[] : undefined;
+}
+
+/** Concatenated ids of `cells`, or undefined unless every cell carries them. */
+function joinedCellObservationIds(cells: readonly PdfTableCell[]): string[] | undefined {
+  return cells.length > 0 && cells.every((cell) => cell.source_observation_ids && cell.source_observation_ids.length > 0)
+    ? cells.flatMap((cell) => cell.source_observation_ids!) : undefined;
 }
 
 export interface PdfTableRow {
@@ -107,6 +130,7 @@ function splitIntoCells(line: PdfLayoutLine): PdfTableCell[] {
         ? 'ocr_fallback'
         : 'pdfjs',
       confidence: averageTokenConfidence(tokens),
+      ...withObservationIds(tokenObservationIds(tokens)),
     };
   };
 
@@ -141,6 +165,7 @@ function tokenCells(line: PdfLayoutLine): PdfTableCell[] {
       x_max: token.x + token.width,
       source: token.source === 'ocr_fallback' || line.source === 'ocr_fallback' ? 'ocr_fallback' as const : 'pdfjs' as const,
       confidence: averageTokenConfidence([token]),
+      ...withObservationIds(tokenObservationIds([token])),
     }))
     .filter((cell) => cell.text.length > 0);
 }
@@ -603,6 +628,7 @@ function buildGeometryCells(tokens: readonly PdfToken[], bands: readonly ColumnB
         x_min: Math.min(...sorted.map((token) => token.x)),
         x_max: Math.max(...sorted.map((token) => token.x + token.width)),
         source: sorted.some((token) => token.source === 'ocr_fallback') ? 'ocr_fallback' as const : 'pdfjs' as const,
+        ...withObservationIds(tokenObservationIds(sorted)),
       };
     })
     .filter((cell) => cell.text.length > 0);
@@ -780,6 +806,7 @@ function alignCellsToColumnBands(
       x_min: Math.min(...columnCells.map((cell) => cell.x_min ?? Number.POSITIVE_INFINITY).filter(Number.isFinite)),
       x_max: Math.max(...columnCells.map((cell) => cell.x_max ?? Number.NEGATIVE_INFINITY).filter(Number.isFinite)),
       source: columnCells.some(isOcrCell) ? 'ocr_fallback' as const : 'pdfjs' as const,
+      ...withObservationIds(joinedCellObservationIds(columnCells)),
     }))
     .map((cell) => ({
       ...cell,
@@ -1207,6 +1234,12 @@ export function buildPdfTableExtraction(params: {
         descriptionCell.text = `${descriptionCell.text} ${sanitizedLineText}`.trim();
         if (line.source === 'ocr_fallback') {
           descriptionCell.source = 'ocr_fallback';
+        }
+        const appended = tokenObservationIds(line.tokens);
+        if (descriptionCell.source_observation_ids && appended) {
+          descriptionCell.source_observation_ids = [...descriptionCell.source_observation_ids, ...appended];
+        } else {
+          delete descriptionCell.source_observation_ids;
         }
       } else {
         row.cells.push({

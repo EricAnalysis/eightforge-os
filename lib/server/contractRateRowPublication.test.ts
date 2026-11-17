@@ -78,6 +78,38 @@ describe('contract rate-row candidates from the bound pricing scope record', () 
     }]);
   });
 
+  it('binds a native structural row to its published table row; other money rows are placeholders', () => {
+    const tableRow = (id: string, texts: string[], ids: string[][]) => ({ id, page_number: 2,
+      cells: texts.map((text, i) => ({ column_index: i, text, source_observation_ids: ids[i] })) });
+    const withTables = (rec: Record<string, unknown>) => {
+      const p = payload(rec) as { extraction: { content_layers_v1: { pdf: Record<string, unknown> } } };
+      p.extraction.content_layers_v1.pdf.tables = { tables: [{ id: 'pdf:table:p2:t1', page_number: 2,
+        headers: ['Description', 'Unit', 'Destination', 'Rate'], rows: [
+          tableRow('pdf:table:p2:t1:r1', ['Hauling', 'CY', 'N/A', '$12.50'], [['a'], ['b'], ['c'], ['d']]),
+          tableRow('pdf:table:p2:t1:r2', ['Hangers $90.00'], [['e']])] }] };
+      return p as unknown as Record<string, unknown>;
+    };
+    const native = { row_id: 'structural_table:pdf:table:p2:t1:r1', source_kind: 'structural_table', page: 2,
+      description: 'Hauling N/A', unit: 'CY', origin_destination: 'N/A', rate: 12.5, category: null,
+      source_anchor_ids: [], rate_raw: '$12.50', rate_authority: { status: 'read', basis: 'native_text' },
+      table_cell_evidence: { table_id: 'pdf:table:p2:t1', table_row_id: 'pdf:table:p2:t1:r1',
+        description_rule: 'structural_table.description@1/clean_text@1/column_roles@1',
+        cells: (['description', 'unit', 'origin_destination', 'rate'] as const).map((role, i) => ({ role, column_index: i,
+          authored_raw_text: ['Hauling', 'CY', 'N/A', '$12.50'][i], source_observation_ids: [['a'], ['b'], ['c'], ['d']][i] })) },
+    } as unknown as ContractRateScheduleRow;
+    const candidates = buildContractRateRowCandidates({
+      payload: withTables(record([native], 'structural_table', [])), consumerRows: [native] });
+    expect(candidates.map((c) => [c.source_path.slice(3).join('/'), c.fact.status])).toEqual([
+      ['tables/tables/0/rows/0', 'table_priced'], ['tables/tables/0/rows/1', 'not_priced']]);
+    expect(candidates[0].fact).toMatchObject({ description_basis: 'derived', rate: 12.5, rate_text: '$12.50',
+      cells: expect.arrayContaining([expect.objectContaining({ role: 'unit', observation_ids: ['b'] })]) });
+
+    // A scanned row stays on the review path, candidate rate visible.
+    const scanned = { ...native, rate: null, rate_authority: { status: 'review_required', basis: 'scanned_source', candidate_rate: 12.5 } } as unknown as ContractRateScheduleRow;
+    const review = buildContractRateRowCandidates({ payload: withTables(record([scanned], 'structural_table', [])), consumerRows: [scanned] });
+    expect(review.map((c) => [c.fact.status, c.fact.candidate_rate])).toEqual([['unbound', 12.5]]);
+  });
+
   it('refuses consumer rows that differ from the bound record, or no record', () => {
     expect(() => buildContractRateRowCandidates({ payload: payload(record([priced], 'page_priced_schedule', [3])),
       consumerRows: [ocrStructural] })).toThrow('differ from the bound pricing scope record');

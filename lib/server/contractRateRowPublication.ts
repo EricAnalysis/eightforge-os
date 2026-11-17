@@ -134,14 +134,81 @@ export function buildContractRateRowCandidates(params: Readonly<{
       });
     });
   }
+  // Native tables (Gate 3): a structural row whose four positioned cells all
+  // name their source observations is bound to its published pdf.tables row;
+  // every other money row of the same table is represented (placeholder or
+  // its own candidate) so no table rate escapes the inventory.
+  const tables = asRecord(pdfLayer(params.payload)?.tables)?.tables;
+  const tableIndex = new Map<string, { tableIndex: number; rowIndex: number; page: number; tableId: string }>();
+  if (Array.isArray(tables)) {
+    (tables as PdfTableLike[]).forEach((table, ti) => table.rows?.forEach((row, ri) =>
+      tableIndex.set(row.id, { tableIndex: ti, rowIndex: ri, page: row.page_number ?? table.page_number, tableId: table.id })));
+  }
+  const boundTables = new Set<string>();
+  const representedTableRows = new Set<string>();
   params.consumerRows.forEach((row, index) => {
     if (pricedHandled.has(row.row_id)) return;
+    const location = tableBindable(row) ? tableIndex.get(row.table_cell_evidence!.table_row_id) : undefined;
+    if (location) {
+      boundTables.add(location.tableId);
+      representedTableRows.add(row.table_cell_evidence!.table_row_id);
+      candidates.push({ source_path: tablePath(location), fact: tableFact(row) });
+      return;
+    }
+    if (row.table_cell_evidence) representedTableRows.add(row.table_cell_evidence.table_row_id);
     candidates.push({
       source_path: ['extraction', 'diagnostics', 'contract_pricing_scope_v1', 'rows', String(index)],
       fact: unboundFact(row),
     });
   });
+  if (Array.isArray(tables)) {
+    for (const table of tables as PdfTableLike[]) {
+      if (!boundTables.has(table.id)) continue;
+      for (const row of table.rows ?? []) {
+        if (representedTableRows.has(row.id) || !row.cells?.some((cell) => TABLE_MONEY_TEXT.test(cell.text ?? ''))) continue;
+        candidates.push({ source_path: tablePath(tableIndex.get(row.id)!), fact: {
+          status: 'not_priced', row_id: `structural_table:${row.id}`, page: row.page_number ?? table.page_number,
+          withholding_reason: 'rate_row_not_priced_by_extractor' } });
+      }
+    }
+  }
   return candidates;
+}
+
+type PdfTableLike = { id: string; page_number: number;
+  rows?: Array<{ id: string; page_number?: number; cells?: Array<{ text?: string }> }> };
+
+/** Mirrors extraction_authority_private.a2_table_money_text: a table row that can carry a rate. */
+const TABLE_MONEY_TEXT = /[$#§]\s*[\d,]+(?:\.\d{1,2})?/;
+
+function tablePath(location: { tableIndex: number; rowIndex: number }): string[] {
+  return ['extraction', 'content_layers_v1', 'pdf', 'tables', 'tables', String(location.tableIndex), 'rows', String(location.rowIndex)];
+}
+
+function tableBindable(row: ContractRateScheduleRow): boolean {
+  const evidence = row.table_cell_evidence;
+  // A scanned (review-required) rate can never verify: it stays on the
+  // review path with its candidate rate visible, not table-bound.
+  return contractRateRowFamily(row) === 'structural_table' && evidence != null && rateStatus(row) === 'read'
+    && evidence.cells.length === 4 && evidence.cells.every((cell) => (cell.source_observation_ids?.length ?? 0) > 0);
+}
+
+/** A table-bound structural row: positioned cells, verbatim, plus the derived values. */
+function tableFact(row: ContractRateScheduleRow): Record<string, unknown> {
+  const evidence = row.table_cell_evidence!;
+  const rateCell = evidence.cells.find((cell) => cell.role === 'rate')!;
+  return {
+    status: 'table_priced', row_id: row.row_id, source_kind: 'structural_table', page: row.page,
+    table_id: evidence.table_id, table_row_id: evidence.table_row_id,
+    description: row.description, unit: row.unit, origin_destination: row.origin_destination ?? null,
+    rate: row.rate, rate_status: rateStatus(row), rate_text: rateCell.authored_raw_text,
+    // The description is derived from observed cells by a named, versioned rule.
+    description_basis: 'derived', description_rule: evidence.description_rule,
+    cells: evidence.cells.map((cell) => ({ role: cell.role, column_index: cell.column_index,
+      raw_text: cell.authored_raw_text, observation_ids: cell.source_observation_ids })),
+    diagnostic: { canonical_category: row.canonical_category ?? null, category: row.category ?? null,
+      candidate_rate: row.rate_authority?.status === 'review_required' ? row.rate_authority.candidate_rate : null },
+  };
 }
 
 /**

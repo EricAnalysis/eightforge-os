@@ -248,6 +248,23 @@ export interface ContractRateScheduleRow {
     source_observation_ids: string[];
     authored_raw_text: string;
   }>;
+  /**
+   * Gate 3 native-table provenance: the published pdf.tables row this row was
+   * read from, and each value-bearing cell by its verified adjacent position
+   * (with the observation ids it was built from, when every token carried
+   * one). The served description is derived by a named, versioned rule.
+   */
+  table_cell_evidence?: {
+    table_id: string;
+    table_row_id: string;
+    description_rule: string;
+    cells: Array<{
+      role: 'description' | 'unit' | 'origin_destination' | 'rate';
+      column_index: number;
+      authored_raw_text: string;
+      source_observation_ids: string[] | null;
+    }>;
+  };
   geometry_refs?: GeometryCellRef[];
   // OCR engine recognition confidence (0-1) for the rate cell specifically,
   // when the rate was extracted from an ocr_fallback (Tesseract) table cell.

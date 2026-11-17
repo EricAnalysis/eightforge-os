@@ -773,9 +773,33 @@ export function extractCleanStructuralRateRows(tables: readonly PdfTable[] | nul
         raw_text: row.raw_text,
         geometry_refs: geometryRefsForRow(table, row),
         rate_ocr_confidence: rateCellConfidence,
+        // The four sorted positions this row's values were read from (Gate 3).
+        table_cell_evidence: {
+          table_id: table.id,
+          table_row_id: row.id,
+          description_rule: STRUCTURAL_DESCRIPTION_RULE,
+          cells: (['description', 'unit', 'origin_destination', 'rate'] as const).map((role, index) => ({
+            role,
+            column_index: cells[index]!.column_index,
+            authored_raw_text: cells[index]!.text,
+            source_observation_ids: cells[index]!.source_observation_ids ?? null,
+          })),
+        },
       });
     }
   }
 
   return dedupeRows(rows);
 }
+
+/**
+ * The structural-table description rule, versioned for the A2 replay
+ * (extraction_authority_private.a2_structural_description): cleanText of the
+ * description cell, then of the origin/destination cell, joined by a space,
+ * then cleanText again. cleanText is clean_text@1.
+ */
+export const STRUCTURAL_DESCRIPTION_RULE = 'structural_table.description@1/clean_text@1/column_roles@1' as const;
+
+/** clean_text@1 and parse_number@1, exported for the SQL mirror parity tests. */
+export const structuralCleanTextV1 = cleanText;
+export const structuralParseNumberV1 = parseNumber;

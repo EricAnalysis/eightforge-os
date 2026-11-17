@@ -1,4 +1,4 @@
-REPLAY PASS 174 migrations (last 20261116135000_gate3_rate_scope_integrity.sql)
+REPLAY PASS 175 migrations (last 20261116136000_gate3_native_table_rate_rows.sql)
 C:/Dev/eightforge-os-gate3-complete/docs/audits/gate3-completion-2026-11-16/qualification/documents/goodlettsville.sql PASS (3 PASS lines)
 NOTICE:  QUALIFY copy=1 owner=normalization status=pending_evidence_review candidates=0 verified=0 reasons={}
 NOTICE:  QUALIFY copy=1 owner=contract_rate_rows status=pending_evidence_review candidates=5 verified=0 reasons={"rate_review_required": 5}

@@ -837,3 +837,68 @@ export function buildPdfLayoutObservationsLayer(params: {
     closure,
   });
 }
+
+/**
+ * Gate 3 native-table provenance sidecar. The table extractor records, per
+ * cell, the observation ids of the tokens it was built from
+ * (PdfTableCell.source_observation_ids); this layer materializes exactly those
+ * tokens, with the same identity and shape as layout_observations_v1, for the
+ * cells of money-bearing table rows (the only rows a table rate can come
+ * from). It is a separate layer so the priced-schedule layer, its closure and
+ * its materialization scope are unchanged. Never a pricing anchor by itself:
+ * the database verifies table-row facts against it.
+ */
+export const PDF_TABLE_OBSERVATIONS_LAYER_VERSION = 'pdf_table_observations_v1' as const;
+
+export type PdfTableObservationsLayer = Readonly<{
+  parser_version: typeof PDF_TABLE_OBSERVATIONS_LAYER_VERSION;
+  observation_version: typeof PDF_LAYOUT_OBSERVATION_VERSION;
+  source_kind: 'pdf';
+  materialization_scope: 'pdf_table_money_row_cells';
+  source_document_id: string;
+  source_artifact_id: string;
+  total_physical_pages: number;
+  observations: readonly PdfLayoutTokenObservation[];
+}>;
+
+const TABLE_MONEY_TEXT = /\$\s?\d|\b\d[\d,]*\.\d{2}\b/;
+
+export function buildPdfTableObservationsLayer(params: {
+  layout: PdfLayout;
+  tables: ReadonlyArray<{ rows: ReadonlyArray<{ cells: ReadonlyArray<{ text: string; source_observation_ids?: readonly string[] }> }> }>;
+  context: PdfLayoutObservationIdentityContext | null;
+}): PdfTableObservationsLayer | null {
+  if (!params.context) return null;
+  const wanted = new Set(params.tables.flatMap((table) => table.rows
+    .filter((row) => row.cells.some((cell) => TABLE_MONEY_TEXT.test(cell.text)))
+    .flatMap((row) => row.cells.flatMap((cell) => cell.source_observation_ids ?? []))));
+  if (wanted.size === 0) return null;
+  const observations: PdfLayoutTokenObservation[] = [];
+  for (const page of params.layout.pages) {
+    for (const line of page.lines) {
+      for (const token of line.tokens) {
+        if (!token.observation_id || !wanted.has(token.observation_id)) continue;
+        const observation = tokenObservation({
+          token, page: page.page_number, context: params.context, totalPhysicalPages: params.layout.page_count,
+        });
+        if (observation) observations.push(observation);
+      }
+    }
+  }
+  if (observations.length === 0) return null;
+  // Duplicate definitions are kept, not resolved: verification requires an id
+  // to resolve to exactly one observation.
+  observations.sort((left, right) => (left.id === right.id
+    ? (observationIntegrityKey(left) < observationIntegrityKey(right) ? -1 : 1)
+    : (left.id < right.id ? -1 : 1)));
+  return Object.freeze({
+    parser_version: PDF_TABLE_OBSERVATIONS_LAYER_VERSION,
+    observation_version: PDF_LAYOUT_OBSERVATION_VERSION,
+    source_kind: 'pdf',
+    materialization_scope: 'pdf_table_money_row_cells',
+    source_document_id: params.context.sourceDocumentId,
+    source_artifact_id: params.context.sourceArtifactId,
+    total_physical_pages: params.layout.page_count,
+    observations: Object.freeze(observations),
+  });
+}

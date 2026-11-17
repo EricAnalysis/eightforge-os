@@ -113,3 +113,19 @@
 Goodlettsville through the guarded reader: listed 5, served 0, candidate rates 27 / 5 / 9.24 / 1 / 135 withheld `rate_review_required`.
 
 **Native table families (structural, professional services, Exhibit A table): not yet bindable.** Native `pdf.tables` cells drop their tokens' observation ids, and `layout_observations_v1` materializes only reconstruction-referenced tokens. The fail-closed adapter is (a) cells keep `source_observation_ids` (single-cell text splits lose the mapping and stay unbindable), (b) a separate table-observation sidecar (the existing layer's `materialization_scope` is checked by three readers and its counts feed compliance shadow and E3), (c) facts whose description/unit/rate are a whitespace or decimal transform of their own cells. **Decision needed (founder):** Exhibit A descriptions are interpretive (inherited categories, context hints, OCR word repair); may an interpreted label ride on an exactly proven rate and unit, or must such rows stay withheld? Census (`logs/rate-row-family-census*.json`): with no operator guidance every corpus document prices nothing; the guided pass measures which families occur.
+
+## Native-table rate rows (founder decision 2026-11-17: evidence-bound interpreted descriptions)
+
+**Provenance (extraction, additive):** table cells carry `source_observation_ids`, the content-hashed ids of exactly the tokens their text was built from, only when every token has one. Continuation merges extend them only when every appended token is identified; text-rebuilt cells (single-cell splits) carry none. A separate sidecar `pdf.table_observations_v1` materializes those tokens (same identity and shape as `layout_observations_v1`) for money-bearing rows; the priced layer, its closure and its `materialization_scope` are unchanged. Real documents: Goodlettsville 42/42 cells identified (OCR), Post Disaster 65/65, MVSU Exhibit A 14/14 (native).
+
+**Authority (migration `20261116136000`):** a structural consumer row with complete cell provenance and a natively read rate is a `table_priced` candidate bound to its published `pdf.tables` row; the database verifies:
+- `column_roles@1`: an aligned header row (one header per cell) whose header at positions 0..3 names description / unit (exact unit header) / origin-destination / rate, unambiguously. **Position alone is not a verified relationship.**
+- each cell cites exactly its table cell's observation ids; its text equals both the observation join and the table cell text;
+- description, unit and origin/destination are replays of `structural_table.description@1/clean_text@1` (the extractor's `cleanText`, including its fixed OCR repairs); the fact marks `description_basis: derived` and names the rule;
+- the rate is `parse_number@1` of the cleaned rate cell, from native observations only;
+- every money row of a bound table is represented (its own candidate or a `not_priced` placeholder): `table_inventory_mismatch` otherwise.
+Scanned rows stay on the review path (`rate_review_required`, candidate rate visible). Family `structural_table` completes only when every row verifies.
+
+**Finding (existing business logic, unchanged):** `extractCleanStructuralRateRows` assigns roles by position. On the corpus's native structural tables (Post Disaster, MVSU: staffing tables, position / rate+staff / hours / days / total) this yields units like "13" and descriptions containing amounts. These rows are now refused (`rate_row_column_roles_unverified`); under legacy serving they still reach consumers as before.
+
+**Not bindable by design:** `fallback_source_entries` (roles assigned by text-column heuristics, e.g. category = first column: no source relationship to verify); Exhibit A table rows (row variants, inherited category/context: the only corpus instance, Golden, is OCR and review-required regardless); MDOT and text recovery (spec constants).

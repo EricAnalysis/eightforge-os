@@ -13,6 +13,63 @@
  "observations": 2
 }
 {
- "candidates": 0,
- "facts": []
+ "scope": {
+  "family": "structural_table",
+  "scope_kind": "authoritative",
+  "capture_state": "captured",
+  "priced_pages": [
+   2
+  ],
+  "guidance_digest": "0f50b53a0ed490d8882d9baef3694b346771cf3163e52a094903681fc6a671da"
+ }
+}
+{
+ "candidates": 5,
+ "facts": [
+  {
+   "row": "structural_table:pdf:table:p2:t3:r1",
+   "status": "unbound",
+   "rate_status": "review_required",
+   "description": "Loading and Hauling Vegetative Debris From Right of Way (ROW) to DMS",
+   "rate": null,
+   "candidate_rate": 27,
+   "kind": "structural_table"
+  },
+  {
+   "row": "structural_table:pdf:table:p2:t3:r2",
+   "status": "unbound",
+   "rate_status": "review_required",
+   "description": "Debris Mgmt. Site Management N/A",
+   "rate": null,
+   "candidate_rate": 5,
+   "kind": "structural_table"
+  },
+  {
+   "row": "structural_table:pdf:table:p2:t3:r3",
+   "status": "unbound",
+   "rate_status": "review_required",
+   "description": "Reduction of Vegetative Debris N/A",
+   "rate": null,
+   "candidate_rate": 9.24,
+   "kind": "structural_table"
+  },
+  {
+   "row": "structural_table:pdf:table:p2:t3:r4",
+   "status": "unbound",
+   "rate_status": "review_required",
+   "description": "Loading & Hauling to Final Disposal of Reduced Vegetative Debris From DMS to Final Disposal",
+   "rate": null,
+   "candidate_rate": 1,
+   "kind": "structural_table"
+  },
+  {
+   "row": "structural_table:pdf:table:p2:t3:r5",
+   "status": "unbound",
+   "rate_status": "review_required",
+   "description": "Hazardous Limb (Hangers) Cutting (greater than 2\" diameter) N/A",
+   "rate": null,
+   "candidate_rate": 135,
+   "kind": "structural_table"
+  }
+ ]
 }

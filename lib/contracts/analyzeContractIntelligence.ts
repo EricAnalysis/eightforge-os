@@ -1,3 +1,4 @@
+import { buildContractPricingScopeRecord, type ContractPricingScopeRecordV1 } from '@/lib/contracts/contractPricingScopeRecord';
 import { CLAUSE_PATTERN_LIBRARY_V1_BY_ID } from '@/lib/contracts/clausePatternLibrary.v1';
 import { resolveRateScheduleRowCategory } from '@/lib/contracts/rateScheduleRowCategory';
 import { isSupportedPricedScheduleVersion, LEGACY_PRICED_SCHEDULE_RECONSTRUCTION_VERSION } from '@/lib/extraction/pdf/pricedScheduleVersion';
@@ -71,11 +72,14 @@ export type ContractIntelligencePricingAssemblyContext = {
   >;
   readonly pricingSourceEligibility?: PricingSourceEligibilityDiagnostics;
   readonly pricingAuthorityDiagnostics?: readonly PricingAuthorityDiagnostic[];
+  readonly pricingScopeRecord?: ContractPricingScopeRecordV1;
 };
 
 export type ContractIntelligencePricingSourcePreparation = Readonly<{
   rows: readonly ContractRateScheduleRow[];
   eligibility: PricingSourceEligibilityDiagnostics;
+  /** The scope and ordered row inventory this preparation selected (Gate 3). */
+  scopeRecord: ContractPricingScopeRecordV1;
   pricingAuthorityDiagnostics?: readonly PricingAuthorityDiagnostic[];
 }>;
 
@@ -1407,7 +1411,18 @@ export function buildContractIntelligencePricingSourcePreparation(
     legacyCompatibilityCount: observations.filter((entry) => entry.reason === 'legacy_compatibility').length,
     observations: Object.freeze(observations),
   });
-  return Object.freeze({ rows: Object.freeze(rows), eligibility,
+  const scopeRecord = buildContractPricingScopeRecord({
+    documentType: input.primaryDocument.document_type ?? null,
+    operatorPageRanges: input.operatorRateSchedulePageRanges ?? null,
+    operatorPageHints: operatorRateSchedulePageHints,
+    captureState,
+    pageScopeApplicable: scopeApplies,
+    unscopedCompatibility,
+    scope,
+    pricedPages: scopedPricedScheduleReconstruction.pages.map((page) => page.physical_page_number),
+    rows,
+  });
+  return Object.freeze({ rows: Object.freeze(rows), eligibility, scopeRecord,
     ...(pricingResult.diagnostics.length ? { pricingAuthorityDiagnostics: pricingResult.diagnostics } : {}) });
 }
 
@@ -1465,6 +1480,9 @@ export function analyzeContractIntelligence(
     ...(authorityDiagnostics?.length ? { pricing_authority_diagnostics: authorityDiagnostics } : {}),
     ...(input.pricingAssembly?.pricingSourceEligibility
       ? { pricing_source_eligibility: input.pricingAssembly.pricingSourceEligibility }
+      : {}),
+    ...((input.pricingAssembly?.pricingScopeRecord ?? ownPreparation?.scopeRecord)
+      ? { pricing_scope_record: (input.pricingAssembly?.pricingScopeRecord ?? ownPreparation?.scopeRecord)! }
       : {}),
     clause_patterns_detected: patterns,
   };

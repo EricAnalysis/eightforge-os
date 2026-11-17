@@ -343,6 +343,8 @@ export interface ContractAnalysisResult {
   pricing_authority_diagnostics?: readonly import('@/lib/extraction/pdf/pricedScheduleAuthority').PricingAuthorityDiagnostic[];
   /** Deterministic Phase 3A pricing-source scope and observation classifications. */
   pricing_source_eligibility?: PricingSourceEligibilityDiagnostics;
+  /** Immutable pricing-scope record bound into A1 for contract_rate_rows (Gate 3). */
+  pricing_scope_record?: import('@/lib/contracts/contractPricingScopeRecord').ContractPricingScopeRecordV1;
   /** Non-blocking comparison when persisted and independently reconstructed modern rows coexist. */
   pricing_reconstruction_parity?: {
     status: 'match' | 'mismatch';

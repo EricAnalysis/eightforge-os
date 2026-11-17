@@ -53,16 +53,27 @@ CREATE FUNCTION pg_temp.fact() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
 CREATE FUNCTION pg_temp.path() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT '["extraction","content_layers_v1","pdf","priced_schedule_reconstruction_v1","pages","0","rows","0"]'::jsonb $$;
 -- Publish a document with this payload through verified A1 and promote rate rows.
-CREATE FUNCTION pg_temp.run(p_key text, p_rate_method text, p_cands jsonb) RETURNS record LANGUAGE plpgsql AS $$
-DECLARE v_doc uuid := gen_random_uuid(); v_art uuid := gen_random_uuid(); v_r record; v_p record; v_g record;
+CREATE FUNCTION pg_temp.record(p_family text, p_pages jsonb, p_rows jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('version', 1, 'builder', 'buildContractIntelligencePricingSourcePreparation@1',
+    'source_family', p_family, 'priced_pages', p_pages, 'rows', p_rows) $$;
+CREATE FUNCTION pg_temp.priced_record() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT pg_temp.record('page_priced_schedule', '[3]',
+    '[{"row_id":"page_priced_schedule:p3:r0","source_kind":"page_priced_schedule"}]') $$;
+CREATE FUNCTION pg_temp.run(p_key text, p_rate_method text, p_cands jsonb, p_record jsonb DEFAULT NULL) RETURNS record LANGUAGE plpgsql AS $$
+DECLARE v_doc uuid := gen_random_uuid(); v_art uuid := gen_random_uuid(); v_r record; v_p record; v_g record; v_payload jsonb;
 BEGIN
   INSERT INTO rr(k, id) VALUES (p_key, v_doc);
   INSERT INTO public.documents(id, organization_id, name, storage_path) VALUES (v_doc, pg_temp.id('org'), p_key, 'rr/' || p_key);
   INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
       storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
     VALUES (v_art, pg_temp.id('org'), v_doc, repeat('a', 64), 'v1', 'application/pdf', 1, 'documents', 'rr/' || p_key);
+  v_payload := pg_temp.payload(v_doc, v_art, p_rate_method);
+  IF p_record IS DISTINCT FROM 'null'::jsonb THEN
+    v_payload := jsonb_set(v_payload, '{extraction,diagnostics}',
+      jsonb_build_object('contract_pricing_scope_v1', coalesce(p_record, pg_temp.priced_record())));
+  END IF;
   SELECT * INTO v_r FROM public.reserve_blob_extraction_publication(v_doc, pg_temp.id('org'), 'insert',
-    pg_temp.payload(v_doc, v_art, p_rate_method), NULL, NULL);
+    v_payload, NULL, NULL);
   SELECT * INTO v_p FROM public.publish_verified_blob_extraction_reservation(v_r.reservation_id, 0,
     ARRAY[v_r.candidate_id], v_r.candidate_id, v_art, repeat('a', 64), 'v1', 'rr:' || p_key, 'ci');
   SELECT * INTO v_g FROM public.promote_contract_rate_rows(pg_temp.id('org'), v_doc, v_p.publication_id,
@@ -94,7 +105,6 @@ BEGIN
     ('celltext', 'pdfjs', jsonb_set(pg_temp.fact(), '{cells,0,raw_text}', '"Vegetative  debris"'), 'rate_row_observation_mismatch'),
     ('descr', 'pdfjs', jsonb_set(pg_temp.fact(), '{description}', '"Woody debris"'), 'rate_row_text_mismatch'),
     ('review', 'pdfjs', jsonb_set(pg_temp.fact(), '{rate_status}', '"review_required"'), 'rate_review_required'),
-    ('identity', 'pdfjs', jsonb_set(pg_temp.fact(), '{row_id}', '"page_priced_schedule:p3:r9"'), 'rate_row_identity_mismatch'),
     ('category', 'pdfjs', jsonb_set(pg_temp.fact(), '{category}', '"Disposal"'), 'rate_row_category_mismatch'),
     ('foreignobs', 'pdfjs', jsonb_set(pg_temp.fact(), '{cells,1,observation_ids}', '["o5"]'), 'rate_row_observation_mismatch'),
     ('notpriced', 'pdfjs', jsonb_build_object('status', 'not_priced', 'row_id', 'page_priced_schedule:p3:r0',
@@ -113,6 +123,46 @@ BEGIN
     'fact', pg_temp.fact())));
   IF v_g.generation_status IS DISTINCT FROM 'failed' THEN RAISE EXCEPTION 'RR3 inventory: %', row_to_json(v_g); END IF;
   RAISE NOTICE 'RR3_INVENTORY_MISMATCH_FAILS_GENERATION=PASS';
+
+  -- A fabricated row identity is not the recorded consumer row: inventory fails.
+  v_g := pg_temp.run('identity', 'pdfjs', pg_temp.one(jsonb_set(pg_temp.fact(), '{row_id}', '"page_priced_schedule:p3:r9"')));
+  IF v_g.generation_status IS DISTINCT FROM 'failed' THEN RAISE EXCEPTION 'RR2 identity: %', row_to_json(v_g); END IF;
+
+  -- RS1: a structural (OCR) consumer row is visible, withheld review-required, never complete.
+  v_g := pg_temp.run('structural', 'pdfjs', jsonb_build_array(jsonb_build_object(
+      'source_path', '["extraction","diagnostics","contract_pricing_scope_v1","rows","0"]'::jsonb,
+      'fact', jsonb_build_object('status', 'unbound', 'row_id', 'structural_table:pdf:table:p2:t0:r0', 'source_kind', 'structural_table',
+        'description', 'Loading and Hauling Vegetative Debris', 'rate_status', 'review_required', 'candidate_rate', 27))),
+    pg_temp.record('structural_table', '[]', '[{"row_id":"structural_table:pdf:table:p2:t0:r0","source_kind":"structural_table"}]'));
+  SELECT c.withholding_reason INTO v_reason FROM public.source_output_generation_candidates c WHERE c.generation_id = v_g.generation_id;
+  IF v_g.generation_status = 'complete' OR v_reason IS DISTINCT FROM 'rate_review_required' THEN
+    RAISE EXCEPTION 'RS1 structural row: % %', v_g.generation_status, v_reason;
+  END IF;
+  -- RS2: a spec-constant family is never source evidence, whatever the fact claims.
+  v_g := pg_temp.run('mdot', 'pdfjs', jsonb_build_array(jsonb_build_object(
+      'source_path', '["extraction","diagnostics","contract_pricing_scope_v1","rows","0"]'::jsonb,
+      'fact', jsonb_build_object('status', 'unbound', 'row_id', 'mdot:1', 'source_kind', 'mdot_section_905_bid_schedule', 'rate_status', 'read'))),
+    pg_temp.record('mdot_section_905_bid_schedule', '[]', '[{"row_id":"mdot:1","source_kind":"mdot_section_905_bid_schedule"}]'));
+  SELECT c.withholding_reason INTO v_reason FROM public.source_output_generation_candidates c WHERE c.generation_id = v_g.generation_id;
+  IF v_g.generation_status = 'complete' OR v_reason IS DISTINCT FROM 'rate_spec_constant_not_source_evidence' THEN
+    RAISE EXCEPTION 'RS2 spec constant: % %', v_g.generation_status, v_reason;
+  END IF;
+  -- RS3: a recorded consumer row with no candidate fails the generation.
+  v_g := pg_temp.run('missing', 'pdfjs', pg_temp.one(pg_temp.fact()),
+    pg_temp.record('page_priced_schedule', '[3]', '[{"row_id":"page_priced_schedule:p3:r0","source_kind":"page_priced_schedule"},{"row_id":"structural_table:x","source_kind":"structural_table"}]'));
+  IF v_g.generation_status IS DISTINCT FROM 'failed' THEN RAISE EXCEPTION 'RS3 missing consumer row: %', row_to_json(v_g); END IF;
+  -- RS4: scope change (page 3 no longer priced) makes the old candidate an inventory mismatch.
+  v_g := pg_temp.run('scope', 'pdfjs', pg_temp.one(pg_temp.fact()), pg_temp.record('page_priced_schedule', '[5]', '[]'));
+  IF v_g.generation_status IS DISTINCT FROM 'failed' THEN RAISE EXCEPTION 'RS4 scope change: %', row_to_json(v_g); END IF;
+  -- RS5: a required row the builder declined is a placeholder: never complete.
+  v_g := pg_temp.run('declined', 'pdfjs', jsonb_build_array(jsonb_build_object('source_path', pg_temp.path(),
+      'fact', jsonb_build_object('status', 'not_priced', 'row_id', 'page_priced_schedule:p3:r0', 'withholding_reason', 'rate_row_not_priced_by_extractor'))),
+    pg_temp.record('page_priced_schedule', '[3]', '[]'));
+  IF v_g.generation_status = 'complete' THEN RAISE EXCEPTION 'RS5 declined row completed'; END IF;
+  -- RS6: no bound scope record at all fails.
+  v_g := pg_temp.run('norecord', 'pdfjs', pg_temp.one(pg_temp.fact()), 'null'::jsonb);
+  IF v_g.generation_status IS DISTINCT FROM 'failed' THEN RAISE EXCEPTION 'RS6 missing record: %', row_to_json(v_g); END IF;
+  RAISE NOTICE 'RS_SCOPE_BINDING_FAMILIES_INVENTORY_SCOPE_CHANGE=PASS';
 END $$;
 
 -- The claim-binding trigger refuses a forged 'verified' rate row directly.

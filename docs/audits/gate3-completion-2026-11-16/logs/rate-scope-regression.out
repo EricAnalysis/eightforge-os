@@ -1,0 +1,1965 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+ [32m✓[39m lib/contracts/contractPricingDuplicateAuthority.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractPricingAssembly.test.ts [2m([22m[2m101 tests[22m[2m)[22m[33m 2819[2mms[22m[39m
+   [33m[2m✓[22m[39m assembleContractPricingRows[2m > [22mretains every row of an Exhibit A category larger than Williamson's historical count, flagging the overflow for review instead of dropping it [33m 534[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.rateSchedule.test.ts[2m > [22m[2mnormalizeNode contract rate schedule qualification[2m > [22m[2maccepts EMERG03-style wide rate tables with inline unit labels and deterministic debug reasons
+[22m[39m[contract-debug] {
+  document_id: [32m'contract-rate-test'[39m,
+  document_name: [32m'contract-rate-test.pdf'[39m,
+  debug_contract: {
+    source_mode: [1mnull[22m,
+    pdf_text_length: [33m34[39m,
+    parsed_elements_present: [33mfalse[39m,
+    fallback_path_used: [33mfalse[39m,
+    fallback_reason: [1mnull[22m,
+    table_candidates: [ [36m[Object][39m ],
+    best_rate_table_candidate: {
+      id: [32m'emerg03-rate-table'[39m,
+      index: [33m0[39m,
+      page: [33m32[39m,
+      score: [33m15[39m,
+      row_count: [33m3[39m,
+      estimated_rate_row_count: [33m3[39m,
+      accepted: [33mtrue[39m,
+      rejected_reasons: []
+    },
+    selected_rate_table: {
+      id: [32m'emerg03-rate-table'[39m,
+      index: [33m0[39m,
+      page: [33m32[39m,
+      score: [33m15[39m,
+      row_count: [33m3[39m,
+      estimated_rate_row_count: [33m3[39m
+    },
+    rate_schedule_qualification: {
+      rate_schedule_present: [33mtrue[39m,
+      rate_schedule_present_reason: [32m'accepted_rate_tables_present'[39m,
+      rate_row_count: [33m0[39m,
+      estimated_rate_row_count: [33m3[39m,
+      confirmed_rate_row_count: [33m0[39m,
+      rate_schedule_state: [32m'needs_review'[39m,
+      rate_row_count_reason: [32m'sum_estimated_rows_of_qualified_rate_tables'[39m,
+      rate_schedule_pages: [36m[Array][39m,
+      inferred_weak_continuation_pages: [],
+      candidate_rate_table_count: [33m1[39m,
+      accepted_rate_table_count: [33m1[39m,
+      schedule_aliases_matched: [36m[Array][39m,
+      header_aliases_matched: [36m[Object][39m,
+      row_shape_consistency: [33mtrue[39m,
+      inline_unit_signal_detected: [33mtrue[39m,
+      price_column_count: [33m2[39m,
+      price_unit_description_signals: [36m[Object][39m,
+      clin_detected: [33mfalse[39m,
+      money_column_detected: [33mtrue[39m,
+      structural_rules_passed: [],
+      title_alias_matches: [36m[Array][39m,
+      header_signal_matches: [36m[Array][39m,
+      unit_pattern_matches: [],
+      term_signal_matches: [],
+      decision_explanation: [32m'table detected because contract price schedule title matched, money column was present'[39m,
+      final_qualification_score: [33m15[39m,
+      best_candidate_rejected_reasons: []
+    },
+    detected_failure_modes: [
+      [32m'rateSchedules.titleAliases.unitRatePrice'[39m,
+      [32m'rateSchedules.titleAliases.unitRatePriceForm'[39m,
+      [32m'rateSchedules.titleAliases.itemAndPlacePricing'[39m,
+      [32m'rateSchedules.headerSignals.unitRate'[39m
+    ],
+    key_field_sources: {
+      contractor_name: [36m[Object][39m,
+      owner_name: [36m[Object][39m,
+      executed_date: [36m[Object][39m,
+      term: [36m[Object][39m,
+      nte_amount: [36m[Object][39m
+    }
+  }
+}
+
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.rateSchedule.test.ts[2m > [22m[2mnormalizeNode contract rate schedule qualification[2m > [22m[2maccepts schedule of values tables through the shared registry aliases
+[22m[39m[contract-debug] {
+  document_id: [32m'contract-rate-test'[39m,
+  document_name: [32m'contract-rate-test.pdf'[39m,
+  debug_contract: {
+    source_mode: [1mnull[22m,
+    pdf_text_length: [33m29[39m,
+    parsed_elements_present: [33mfalse[39m,
+    fallback_path_used: [33mfalse[39m,
+    fallback_reason: [1mnull[22m,
+    table_candidates: [ [36m[Object][39m ],
+    best_rate_table_candidate: {
+      id: [32m'sov-rate-table'[39m,
+      index: [33m0[39m,
+      page: [33m14[39m,
+      score: [33m15[39m,
+      row_count: [33m3[39m,
+      estimated_rate_row_count: [33m3[39m,
+      accepted: [33mtrue[39m,
+      rejected_reasons: []
+    },
+    selected_rate_table: {
+      id: [32m'sov-rate-table'[39m,
+      index: [33m0[39m,
+      page: [33m14[39m,
+      score: [33m15[39m,
+      row_count: [33m3[39m,
+      estimated_rate_row_count: [33m3[39m
+    },
+    rate_schedule_qualification: {
+      rate_schedule_present: [33mtrue[39m,
+      rate_schedule_present_reason: [32m'accepted_rate_tables_present'[39m,
+      rate_row_count: [33m0[39m,
+      estimated_rate_row_count: [33m3[39m,
+      confirmed_rate_row_count: [33m0[39m,
+      rate_schedule_state: [32m'needs_review'[39m,
+      rate_row_count_reason: [32m'sum_estimated_rows_of_qualified_rate_tables'[39m,
+      rate_schedule_pages: [36m[Array][39m,
+      inferred_weak_continuation_pages: [],
+      candidate_rate_table_count: [33m1[39m,
+      accepted_rate_table_count: [33m1[39m,
+      schedule_aliases_matched: [36m[Array][39m,
+      header_aliases_matched: [36m[Object][39m,
+      row_shape_consistency: [33mtrue[39m,
+      inline_unit_signal_detected: [33mfalse[39m,
+      price_column_count: [33m2[39m,
+      price_unit_description_signals: [36m[Object][39m,
+      clin_detected: [33mfalse[39m,
+      money_column_detected: [33mtrue[39m,
+      structural_rules_passed: [],
+      title_alias_matches: [36m[Array][39m,
+      header_signal_matches: [36m[Array][39m,
+      unit_pattern_matches: [],
+      term_signal_matches: [],
+      decision_explanation: [32m'table detected because contract price schedule title matched, money column was present'[39m,
+      final_qualification_score: [33m15[39m,
+      best_candidate_rejected_reasons: []
+    },
+    detected_failure_modes: [
+      [32m'rateSchedules.titleAliases.scheduleOfValues'[39m,
+      [32m'rateSchedules.headerSignals.scheduledValue'[39m
+    ],
+    key_field_sources: {
+      contractor_name: [36m[Object][39m,
+      owner_name: [36m[Object][39m,
+      executed_date: [36m[Object][39m,
+      term: [36m[Object][39m,
+      nte_amount: [36m[Object][39m
+    }
+  }
+}
+
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.rateSchedule.test.ts[2m > [22m[2mnormalizeNode contract rate schedule qualification[2m > [22m[2maccepts CLIN-style contract price schedules even when the word rate is absent
+[22m[39m[contract-debug] {
+  document_id: [32m'contract-rate-test'[39m,
+  document_name: [32m'contract-rate-test.pdf'[39m,
+  debug_contract: {
+    source_mode: [1mnull[22m,
+    pdf_text_length: [33m37[39m,
+    parsed_elements_present: [33mfalse[39m,
+    fallback_path_used: [33mfalse[39m,
+    fallback_reason: [1mnull[22m,
+    table_candidates: [ [36m[Object][39m ],
+    best_rate_table_candidate: {
+      id: [32m'clin-price-schedule'[39m,
+      index: [33m0[39m,
+      page: [33m21[39m,
+      score: [33m20[39m,
+      row_count: [33m3[39m,
+      estimated_rate_row_count: [33m3[39m,
+      accepted: [33mtrue[39m,
+      rejected_reasons: []
+    },
+    selected_rate_table: {
+      id: [32m'clin-price-schedule'[39m,
+      index: [33m0[39m,
+      page: [33m21[39m,
+      score: [33m20[39m,
+      row_count: [33m3[39m,
+      estimated_rate_row_count: [33m3[39m
+    },
+    rate_schedule_qualification: {
+      rate_schedule_present: [33mtrue[39m,
+      rate_schedule_present_reason: [32m'accepted_rate_tables_present'[39m,
+      rate_row_count: [33m2[39m,
+      estimated_rate_row_count: [33m3[39m,
+      confirmed_rate_row_count: [33m0[39m,
+      rate_schedule_state: [32m'needs_review'[39m,
+      rate_row_count_reason: [32m'sum_estimated_rows_of_qualified_rate_tables'[39m,
+      rate_schedule_pages: [36m[Array][39m,
+      inferred_weak_continuation_pages: [],
+      candidate_rate_table_count: [33m1[39m,
+      accepted_rate_table_count: [33m1[39m,
+      schedule_aliases_matched: [36m[Array][39m,
+      header_aliases_matched: [36m[Object][39m,
+      row_shape_consistency: [33mtrue[39m,
+      inline_unit_signal_detected: [33mfalse[39m,
+      price_column_count: [33m4[39m,
+      price_unit_description_signals: [36m[Object][39m,
+      clin_detected: [33mtrue[39m,
+      money_column_detected: [33mtrue[39m,
+      structural_rules_passed: [36m[Array][39m,
+      title_alias_matches: [36m[Array][39m,
+      header_signal_matches: [36m[Array][39m,
+      unit_pattern_matches: [],
+      term_signal_matches: [],
+      decision_explanation: [32m'table detected because contract price schedule title matched, CLIN header matched, money column was present, structural rules passed (clin_with_money_column)'[39m,
+      final_qualification_score: [33m20[39m,
+      best_candidate_rejected_reasons: []
+    },
+    detected_failure_modes: [
+      [32m'rateSchedules.titleAliases.contractPriceSchedule'[39m,
+      [32m'rateSchedules.titleAliases.priceSchedule'[39m,
+      [32m'rateSchedules.headerSignals.unitPrice'[39m,
+      [32m'rateSchedules.headerSignals.CLIN'[39m,
+      [32m'rateSchedules.headerSignals.QTY'[39m,
+      [32m'rateSchedules.structuralRules.clin_with_money_column'[39m
+    ],
+    key_field_sources: {
+      contractor_name: [36m[Object][39m,
+      owner_name: [36m[Object][39m,
+      executed_date: [36m[Object][39m,
+      term: [36m[Object][39m,
+      nte_amount: [36m[Object][39m
+    }
+  }
+}
+
+ [32m✓[39m lib/pipeline/nodes/normalizeNode.rateSchedule.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 843[2mms[22m[39m
+ [32m✓[39m lib/pipeline/nodes/normalizeNode.anchor.test.ts [2m([22m[2m29 tests[22m[2m)[22m[33m 1950[2mms[22m[39m
+   [33m[2m✓[22m[39m normalizeNode anchor resolution[2m > [22mgrounds billed amount from the invoice totals section when Williamson cover totals and line groups are visible [33m 314[2mms[22m[39m
+   [33m[2m✓[22m[39m normalizeNode anchor resolution[2m > [22mnormalizes EMERG03 front-matter facts from pages 1 and 2 without later-page fallback noise [33m 625[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractIntelligence.femaMockCorpus.test.ts [2m([22m[2m96 tests[22m[2m)[22m[33m 4104[2mms[22m[39m
+   [33m[2m✓[22m[39m fema disaster mock corpus automation[2m > [22mgenerated execution_vs_effective mock validates cleanly [33m 379[2mms[22m[39m
+   [33m[2m✓[22m[39m fema disaster mock corpus automation[2m > [22mexisting debris mock families still generate cleanly and remain in the debris domain [33m 684[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractIntelligence.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 2175[2mms[22m[39m
+   [33m[2m✓[22m[39m contract intelligence analysis[2m > [22mpersists MVSU attached price-sheet professional services rows through the live pipeline path [33m 435[2mms[22m[39m
+   [33m[2m✓[22m[39m contract intelligence analysis[2m > [22mparses MDOT Section 905 bid schedule rows through the live pipeline path without OCR fallback rows [33m 663[2mms[22m[39m
+[90mstdout[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mclassifies a forced publication failure instead of throwing
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstderr[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mclassifies a forced publication failure instead of throwing
+[22m[39m[canonicalProjectTruthShadow] publication failed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m,
+  stage: [32m'adaptation'[39m,
+  errorCategory: [32m'adaptation_error'[39m
+}
+
+[90mstdout[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mleaves findings, exposure, and clearance untouched across a publication failure
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-2'[39m
+}
+
+[90mstderr[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mleaves findings, exposure, and clearance untouched across a publication failure
+[22m[39m[canonicalProjectTruthShadow] publication failed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-2'[39m,
+  stage: [32m'source_run'[39m,
+  errorCategory: [32m'source_unavailable'[39m
+}
+
+ [32m✓[39m lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 2982[2mms[22m[39m
+   [33m[2m✓[22m[39m acceptance gate 4 — simulated publication failure[2m > [22mclassifies a forced publication failure instead of throwing [33m 2553[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityRunNormalization.test.ts [2m([22m[2m37 tests[22m[2m)[22m[33m 1251[2mms[22m[39m
+ [32m✓[39m lib/canonical/project/goldenShadowChain.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5273[2mms[22m[39m
+   [33m[2m✓[22m[39m Golden full-chain fixture boundary[2m > [22mkeeps real Golden full-chain proof in the evaluation boundary [33m 5267[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonReport.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 1522[2mms[22m[39m
+   [33m[2m✓[22m[39m operator comparison report header and summary[2m > [22midentifies the project, version, input digest, timestamp, and every status [33m 302[2mms[22m[39m
+ [32m✓[39m lib/canonical/project/canonicalProjectTruth.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 548[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical architecture guards[2m > [22mcontains no fixture-family branching, Golden vendor literal, or duplicate TruthState definition [33m 335[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractRateScheduleRows.anchorBinding.test.ts [2m([22m[2m41 tests[22m[2m)[22m[33m 704[2mms[22m[39m
+[90mstdout[2m | lib/canonical/authority/canonicalFullChainAuthorityGate.test.ts[2m > [22m[2mgate 6 — publication failure[2m > [22m[2mleaves findings, exposure, coverage, and digests untouched
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstderr[2m | lib/canonical/authority/canonicalFullChainAuthorityGate.test.ts[2m > [22m[2mgate 6 — publication failure[2m > [22m[2mleaves findings, exposure, coverage, and digests untouched
+[22m[39m[canonicalProjectTruthShadow] publication failed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m,
+  stage: [32m'adaptation'[39m,
+  errorCategory: [32m'adaptation_error'[39m
+}
+
+ [32m✓[39m lib/canonical/authority/resolveProjectTruthAuthority.test.ts [2m([22m[2m33 tests[22m[2m)[22m[33m 759[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalFullChainAuthorityGate.test.ts [2m([22m[2m34 tests[22m[2m)[22m[33m 4348[2mms[22m[39m
+   [33m[2m✓[22m[39m gate 6 — publication failure[2m > [22mleaves findings, exposure, coverage, and digests untouched [33m 2892[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonPersistence.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 1636[2mms[22m[39m
+   [33m[2m✓[22m[39m audit-only persistence[2m > [22mwrites one immutable object keyed by input and content digest [33m 405[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityShadowComparisonGate.test.ts [2m([22m[2m39 tests[22m[2m)[22m[33m 7758[2mms[22m[39m
+   [33m[2m✓[22m[39m gate 1 — exact parity[2m > [22mreports equivalent with no material deltas when both authorities agree [33m 346[2mms[22m[39m
+   [33m[2m✓[22m[39m determinism[2m > [22mproduces byte-identical comparisons across repeated runs of every profile [33m 691[2mms[22m[39m
+   [33m[2m✓[22m[39m full-chain production safety[2m > [22mdoes not reach any serving side effect [33m 4334[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonRepairGate.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 785[2mms[22m[39m
+[90mstdout[2m | lib/canonical/contract/pricingAdapter.parity.test.ts[2m > [22m[2mGolden parity — assembler → canonical candidates[2m > [22m[2mmeasures the rows discarded upstream, which the adapter cannot recover
+[22m[39m[parity:golden] {"inputCount":6,"assembledCount":3,"candidateCount":3,"droppedUpstream":3,"emittedRowIds":["compatibility-wrapper:golden:rate-row:1","compatibility-wrapper:golden:rate-row:2","compatibility-wrapper:golden:rate-row:no-category"],"coverage":{"candidateCount":3,"resolvedCount":3,"needsReviewCount":0,"excludedCount":0}}
+
+[90mstdout[2m | lib/canonical/contract/pricingAdapter.parity.test.ts[2m > [22m[2mAlternate pricing layout parity[2m > [22m[2mnever places an uncategorized row in the authoritative pricing group
+[22m[39m[parity:alternate-layout] {"assembledCount":2,"coverage":{"candidateCount":2,"resolvedCount":0,"needsReviewCount":2,"excludedCount":0},"categories":["unresolved_mapping","unresolved_mapping"]}
+
+ [32m✓[39m lib/canonical/contract/pricingAdapter.parity.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 464[2mms[22m[39m
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses the admin client only for the persisted validation run, never mutable source identity
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses the admin client only for the persisted validation run, never mutable source identity
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m98[39m,
+  compressedByteCount: [33m1441[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1183[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m99999[39m,
+  compressedByteCount: [33m1441[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1183[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m31[39m,
+  compressedByteCount: [33m1441[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1183[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses run_at when completed_at is absent
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses run_at when completed_at is absent
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m4[39m,
+  compressedByteCount: [33m1419[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1161[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mfails freshness closed for incomplete status with one normalized error and zero writes
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mfails freshness closed for mismatched input snapshot with one normalized error and zero writes
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mcontains a adaptation failure with no manifest and exactly one categorized error
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mcontains a destination failure with no manifest and exactly one categorized error
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mcontains a stream failure with no manifest and exactly one categorized error
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mkeeps the manifest absent and logs once for an integrated upload failure
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mkeeps the manifest absent and logs once for an integrated stream failure
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+ [32m✓[39m lib/canonical/comparison/comparisonInputDigest.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 177[2mms[22m[39m
+ [32m✓[39m lib/canonical/publication/publishProjectTruthShadow.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 517[2mms[22m[39m
+ [32m✓[39m lib/canonical/contract/pricingAdapter.test.ts [2m([22m[2m33 tests[22m[2m)[22m[32m 240[2mms[22m[39m
+ [32m✓[39m lib/contracts/pricingSourceScope.test.ts [2m([22m[2m39 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractDecisions.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractTaskGeneration.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 172[2mms[22m[39m
+ [32m✓[39m lib/pipeline/nodes/extractNode.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalDomainCoverage.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 597[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractIntelligence.disposalOverride.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 176[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractPricingAssemblyGrain.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 370[2mms[22m[39m
+Estimating resolution as 183
+Estimating resolution as 183
+ [32m✓[39m lib/contracts/contractorIdentity.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 133[2mms[22m[39m
+ [32m✓[39m lib/contracts/categoryReview.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 743[2mms[22m[39m
+   [33m[2m✓[22m[39m category review[2m > [22m1: keeps a native priced row with no category visible through a case, instead of a silent drop from pricing [33m 375[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractPricingAssembly.authoredCorrection.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 427[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.transactionData.test.ts[2m > [22m[2mnormalizeNode transaction_data[2m > [22m[2memits canonical transaction facts, row records, and rollups for spreadsheet transaction data
+[22m[39m[documents/process][spreadsheet] workbook parse start {
+  documentId: [32m'doc-transaction-normalize'[39m,
+  fileName: [32m'ticket_query.xlsx'[39m,
+  mimeType: [32m'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.transactionData.test.ts[2m > [22m[2mnormalizeNode transaction_data[2m > [22m[2memits canonical transaction facts, row records, and rollups for spreadsheet transaction data
+[22m[39m[documents/process][spreadsheet] workbook parse complete {
+  documentId: [32m'doc-transaction-normalize'[39m,
+  sheetCount: [33m1[39m,
+  parsedSheets: [33m1[39m,
+  rowLimitReached: [33mfalse[39m
+}
+[documents/process][spreadsheet] normalizeTransactionData start { documentId: [32m'doc-transaction-normalize'[39m, detectedSheets: [33m1[39m }
+[documents/process][spreadsheet] normalizeTransactionData complete {
+  documentId: [32m'doc-transaction-normalize'[39m,
+  rowCount: [33m2[39m,
+  processedSheets: [33m1[39m
+}
+
+ [32m✓[39m lib/pipeline/nodes/normalizeNode.transactionData.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3998[2mms[22m[39m
+   [33m[2m✓[22m[39m normalizeNode transaction_data[2m > [22memits canonical transaction facts, row records, and rollups for spreadsheet transaction data [33m 3991[2mms[22m[39m
+ [32m✓[39m lib/canonical/parity/shadowComparison.duplicateAuthority.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+ [32m✓[39m lib/canonical/publication/projectTruthAuthoritativeReuse.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 326[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonDelta.test.ts [2m([22m[2m33 tests[22m[2m)[22m[33m 394[2mms[22m[39m
+ [32m✓[39m lib/contracts/rateAuthority.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 318[2mms[22m[39m
+Estimating resolution as 215
+Estimating resolution as 215
+ [32m✓[39m lib/contracts/contractRateScheduleRows.pricingEligibility.test.ts [2m([22m[2m30 tests[22m[2m)[22m[33m 1034[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalInvoiceAuthority.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 341[2mms[22m[39m
+ [32m✓[39m lib/canonical/truth/envelope.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 84[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalRelationshipAuthority.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 215[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'pdf_fallback'[39m,
+  payloadBytesBefore: [33m103[39m,
+  payloadBytesAfter: [33m103[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'pdf_fallback'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'pdf_fallback'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpasses a newer nonpreferred extraction payload to both current-output writers
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:374:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/canonical/comparison/authorityComparisonFlag.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 196[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:388:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/canonical/authority/canonicalTransactionAuthority.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 208[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails processing before extraction when the mapping snapshot cannot be proven
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails processing before extraction when the mapping snapshot cannot be proven
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails processing before extraction when the mapping snapshot cannot be proven
+[22m[39m[documents/process] failure path start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  error: [32m'mapping_snapshot_unproven'[39m
+}
+[documents/process] failure path start {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'doc-1'[39m,
+  errorMessage: [32m'mapping_snapshot_unproven'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails processing before extraction when the mapping snapshot cannot be proven
+[22m[39m[documents/process] failure path persisted {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'doc-1'[39m,
+  errorMessage: [32m'mapping_snapshot_unproven'[39m
+}
+
+ [32m✓[39m lib/contracts/contractRateScheduleRows.authoredAmount.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 338[2mms[22m[39m
+ [32m✓[39m lib/server/contractRateRowPublication.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m lib/contracts/pricingDimensions.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 70[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractIntelligence.realFixtures.audit.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 636[2mms[22m[39m
+   [33m[2m✓[22m[39m contract intelligence real fixture calibration[2m > [22mkeeps Lee County focused on a single activation issue with traceable anchors [33m 336[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mruns confirmed recovery reprocessing through extraction with zero provider-capable work
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:413:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/contracts/authoredRowQuarantine.step3Compatibility.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 125[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractIntelligence.golden.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 240[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails an unbound recovery reprocess before extraction or provider-capable work
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails an unbound recovery reprocess before extraction or provider-capable work
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails an unbound recovery reprocess before extraction or provider-capable work
+[22m[39m[documents/process] failure path start {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'doc-1'[39m,
+  errorMessage: [32m'No effective recovery confirmation was available'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails an unbound recovery reprocess before extraction or provider-capable work
+[22m[39m[documents/process] failure path persisted {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'doc-1'[39m,
+  errorMessage: [32m'No effective recovery confirmation was available'[39m
+}
+
+ [32m✓[39m lib/pipeline/decisionEngine.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 116[2mms[22m[39m
+Estimating resolution as 187
+ [32m✓[39m lib/contracts/extractionPageGuidance.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+Estimating resolution as 187
+ [32m✓[39m lib/canonical/authority/projectTruthAuthorityMode.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m136[39m,
+  payloadBytesAfter: [33m136[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:467:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/canonical/contract/pricingResolution.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m lib/contracts/parseRatePageRanges.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m136[39m,
+  payloadBytesAfter: [33m136[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps provider work on an ordinary reprocess of a document that has confirmations
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:499:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/contracts/authoredRowQuarantine.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcaptures one storage generation and completes the non-fatal compliance write
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:522:20
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/pipeline/decisionTrace.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m lib/canonical/publication/publishProjectTruthShadow.blockedAuthority.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mrefuses to bind downloaded bytes to a changed storage generation
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:549:20
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/pipeline/nodes/normalizeNode.labelMatch.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 79[2mms[22m[39m
+ [32m✓[39m lib/contracts/textCleanupPrimitives.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mcontinues when bounded storage identity capture yields no identity
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at Object.processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:568:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/contracts/dedupeKeyNormalization.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m lib/contracts/contractRateTableColumns.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 18[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'doc-1'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'contract'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[documents/process] final status update start { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[documents/process] final status update complete { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mdoes not wait for pending Step 1 shadow publication
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at Object.processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:583:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps Williamson-style contract failures at extracted and blocks all downstream decisioning
+[22m[39m[documents/process] document status set to processing { documentId: [32m'williamson-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps Williamson-style contract failures at extracted and blocks all downstream decisioning
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'williamson-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps Williamson-style contract failures at extracted and blocks all downstream decisioning
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'williamson-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps Williamson-style contract failures at extracted and blocks all downstream decisioning
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'williamson-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'williamson-doc'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps Williamson-style contract failures at extracted and blocks all downstream decisioning
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'williamson-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'williamson_contract'[39m,
+  extractionMode: [32m'ocr_recovery'[39m
+}
+
+Estimating resolution as 156
+Estimating resolution as 156
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[documents/process] document status set to processing { documentId: [32m'invoice-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'invoice-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'invoice-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  payloadBytesBefore: [33m91[39m,
+  payloadBytesAfter: [33m91[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'invoice-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'invoice-doc'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'invoice-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'invoice'[39m,
+  extractionMode: [32m'pdf_text'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'invoice-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'invoice'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'invoice'[39m,
+  executionTracePersisted: [33mfalse[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[processDocument] blocking decisioned status after canonical persistence failure {
+  documentId: [32m'invoice-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'invoice'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'invoice'[39m,
+  executionTracePersisted: [33mfalse[39m
+}
+[documents/process] failure path start {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'invoice-doc'[39m,
+  errorMessage: [32m'Canonical intelligence trace did not persist for invoice invoice-doc.'[39m,
+  resultExtractionId: [32m'ext-1'[39m,
+  terminalStatus: [32m'extracted'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mblocks invoice decisioning when canonical work returns without persisting the execution trace
+[22m[39m[documents/process] failure path persisted {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'invoice-doc'[39m,
+  errorMessage: [32m'Canonical intelligence trace did not persist for invoice invoice-doc.'[39m,
+  resultExtractionId: [32m'ext-1'[39m,
+  terminalStatus: [32m'extracted'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[documents/process] document status set to processing { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'spreadsheet-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[documents/process] skipped document_extractions insert for spreadsheet {
+  documentId: [32m'spreadsheet-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[documents/process] normalized facts not applicable without a blob source { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, factsReplaced: [1mnull[22m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'spreadsheet'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[documents/process] final status update start { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[documents/process] final status update complete { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:703:20
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails the job before extracted or canonical work when normalized facts do not bind
+[22m[39m[documents/process] document status set to processing { documentId: [32m'doc-1'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails the job before extracted or canonical work when normalized facts do not bind
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'doc-1'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails the job before extracted or canonical work when normalized facts do not bind
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'doc-1'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'ocr_recovery'[39m,
+  payloadBytesBefore: [33m95[39m,
+  payloadBytesAfter: [33m95[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails the job before extracted or canonical work when normalized facts do not bind
+[22m[39m[documents/process] failure path start {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'doc-1'[39m,
+  errorMessage: [32m'Extraction ext-1 published at authority version 3, but its normalized facts were not bound: Normalized fact source authority changed: stale normalized fact source authority'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails the job before extracted or canonical work when normalized facts do not bind
+[22m[39m[documents/process] failure path persisted {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'doc-1'[39m,
+  errorMessage: [32m'Extraction ext-1 published at authority version 3, but its normalized facts were not bound: Normalized fact source authority changed: stale normalized fact source authority'[39m
+}
+
+[90mstderr[2m | lib/contracts/exhibitARateTableRows.test.ts[2m > [22m[2mextractExhibitARateTableRows[2m > [22m[2mbuilds canonical rows from a clean structural page table in the Goodlettsville price sheet
+[22m[39m[pdf-extract] selected ocr_recovery {
+  fileName: [32m'goodlettsville_price_sheet.pdf'[39m,
+  extraction_mode: [32m'ocr_recovery'[39m,
+  fallback_reason: [32m'ocr_recovery_used_required_pages'[39m,
+  extracted_text_length: [33m3743[39m,
+  page_count: [33m4[39m,
+  ocr_trigger_reason: [32m'page_visual_coverage_incomplete'[39m,
+  ocr_pages_attempted: [33m4[39m,
+  ocr_confidence_avg: [33m90[39m,
+  native_page_text_lengths: [],
+  native_page_text_count: [33m0[39m,
+  layout_pages_parsed: [33m4[39m,
+  pdf_text_combined_length: [33m2504[39m,
+  pdf_evidence_object_count: [33m58[39m,
+  evidence_v1_page_text_count: [33m4[39m,
+  parsed_elements_v1_present: [33mfalse[39m,
+  content_layers_v1_present: [33mtrue[39m
+}
+
+[90mstderr[2m | lib/extraction/pdf/goodlettsvillePriceSheet.test.ts[2m > [22m[2mGoodlettsville scanned price sheet extraction[2m > [22m[2mreconstructs the five page 2 rate rows from real OCR geometry
+[22m[39m[pdf-extract] selected ocr_recovery {
+  fileName: [32m'goodlettsville_price_sheet.pdf'[39m,
+  extraction_mode: [32m'ocr_recovery'[39m,
+  fallback_reason: [32m'ocr_recovery_used_required_pages'[39m,
+  extracted_text_length: [33m3743[39m,
+  page_count: [33m4[39m,
+  ocr_trigger_reason: [32m'page_visual_coverage_incomplete'[39m,
+  ocr_pages_attempted: [33m4[39m,
+  ocr_confidence_avg: [33m90[39m,
+  native_page_text_lengths: [],
+  native_page_text_count: [33m0[39m,
+  layout_pages_parsed: [33m4[39m,
+  pdf_text_combined_length: [33m2504[39m,
+  pdf_evidence_object_count: [33m58[39m,
+  evidence_v1_page_text_count: [33m4[39m,
+  parsed_elements_v1_present: [33mfalse[39m,
+  content_layers_v1_present: [33mtrue[39m
+}
+
+ [32m✓[39m lib/contracts/exhibitARateTableRows.test.ts [2m([22m[2m46 tests[22m[2m)[22m[33m 42951[2mms[22m[39m
+   [33m[2m✓[22m[39m extractExhibitARateTableRows[2m > [22mbuilds canonical rows from a clean structural page table in the Goodlettsville price sheet [33m 42263[2mms[22m[39m
+ [32m✓[39m lib/extraction/pdf/goodlettsvillePriceSheet.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 43509[2mms[22m[39m
+   [33m[2m✓[22m[39m Goodlettsville scanned price sheet extraction[2m > [22mreconstructs the five page 2 rate rows from real OCR geometry [33m 43505[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] document status set to processing { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'spreadsheet-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] skipped document_extractions insert for spreadsheet {
+  documentId: [32m'spreadsheet-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] normalized facts not applicable without a blob source { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, factsReplaced: [1mnull[22m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'spreadsheet'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] final status update start { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] final status update complete { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:753:22
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] document status set to processing { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'spreadsheet-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] skipped document_extractions insert for spreadsheet {
+  documentId: [32m'spreadsheet-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] normalized facts not applicable without a blob source { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, factsReplaced: [1mnull[22m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'spreadsheet'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] final status update start { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] final status update complete { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:753:22
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] document status set to processing { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'spreadsheet-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] skipped document_extractions insert for spreadsheet {
+  documentId: [32m'spreadsheet-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] normalized facts not applicable without a blob source { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, factsReplaced: [1mnull[22m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'spreadsheet'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[processDocument] source-bound spreadsheet generation unavailable {
+  documentId: [32m'spreadsheet-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  error: [32m'selected spreadsheet source changed'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] final status update start { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[documents/process] final status update complete { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:753:22
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/canonical/publication/projectTruthPublicationDomain.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 54769[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical Project Truth publication domain[2m > [22mhashes and streams all 5,063 transactions in identical bounded passes [33m 54600[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[documents/process] document status set to processing { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'spreadsheet-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[documents/process] skipped document_extractions insert for spreadsheet {
+  documentId: [32m'spreadsheet-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[documents/process] normalized facts not applicable without a blob source { documentId: [32m'spreadsheet-doc'[39m, jobId: [32m'job-1'[39m, factsReplaced: [1mnull[22m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'spreadsheet'[39m,
+  executionTracePersisted: [33mfalse[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[processDocument] blocking decisioned status after spreadsheet canonical persistence failure {
+  documentId: [32m'spreadsheet-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'transaction_data'[39m,
+  extractionMode: [32m'spreadsheet'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'spreadsheet'[39m,
+  executionTracePersisted: [33mfalse[39m,
+  transactionDataPersisted: [33mtrue[39m
+}
+[documents/process] failure path start {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'spreadsheet-doc'[39m,
+  errorMessage: [32m'Execution trace persistence failed for spreadsheet-doc: documents.intelligence_trace update timed out'[39m,
+  resultExtractionId: [1mnull[22m,
+  terminalStatus: [32m'failed'[39m
+}
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure
+[22m[39m[documents/process] failure path persisted {
+  jobId: [32m'job-1'[39m,
+  documentId: [32m'spreadsheet-doc'[39m,
+  errorMessage: [32m'Execution trace persistence failed for spreadsheet-doc: documents.intelligence_trace update timed out'[39m,
+  resultExtractionId: [1mnull[22m,
+  terminalStatus: [32m'failed'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[documents/process] document status set to processing { documentId: [32m'notice-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'notice-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'notice-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  payloadBytesBefore: [33m91[39m,
+  payloadBytesAfter: [33m91[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'notice-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'notice-doc'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'notice-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'notice'[39m,
+  extractionMode: [32m'pdf_text'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'notice-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'notice'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  handled: [33mfalse[39m,
+  family: [32m'notice'[39m,
+  executionTracePersisted: [33mfalse[39m
+}
+[processDocument] continuing after canonical persistence { documentId: [32m'notice-doc'[39m, organizationId: [32m'org-1'[39m, handled: [33mfalse[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[documents/process] final status update start { documentId: [32m'notice-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[documents/process] final status update complete { documentId: [32m'notice-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mpreserves the old decisioned path for non-contract primary documents
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:1018:12[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:833:20
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[documents/process] document status set to processing { documentId: [32m'canonical-doc'[39m, jobId: [32m'job-1'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[contractUploadGuidance] extraction page guidance unavailable {
+  documentId: [32m'canonical-doc'[39m,
+  message: [32m'Unexpected table contract_upload_guidance'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[documents/process] document_extractions publication start {
+  documentId: [32m'canonical-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  payloadBytesBefore: [33m91[39m,
+  payloadBytesAfter: [33m91[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[documents/process] normalized facts bound to published authority {
+  documentId: [32m'canonical-doc'[39m,
+  jobId: [32m'job-1'[39m,
+  authorityVersion: [33m1[39m,
+  preferredExtractionId: [32m'ext-1'[39m,
+  normalizationGenerationId: [1mnull[22m
+}
+[documents/process] document_extractions publication complete { documentId: [32m'canonical-doc'[39m, jobId: [32m'job-1'[39m, extractionId: [32m'ext-1'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[processDocument] canonical persistence start {
+  documentId: [32m'canonical-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'invoice'[39m,
+  extractionMode: [32m'pdf_text'[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[processDocument] canonical persistence complete {
+  documentId: [32m'canonical-doc'[39m,
+  organizationId: [32m'org-1'[39m,
+  projectId: [32m'project-123'[39m,
+  documentType: [32m'invoice'[39m,
+  extractionMode: [32m'pdf_text'[39m,
+  handled: [33mtrue[39m,
+  family: [32m'invoice'[39m,
+  executionTracePersisted: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[documents/process] final status update start { documentId: [32m'canonical-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstdout[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[documents/process] final status update complete { documentId: [32m'canonical-doc'[39m, jobId: [32m'job-1'[39m, status: [32m'decisioned'[39m }
+
+[90mstderr[2m | lib/pipeline/processDocument.test.ts[2m > [22m[2mprocessDocument canonical persistence gating[2m > [22m[2mlogs canonical document processing as document/project activity, not decision activity
+[22m[39m[triggerProjectValidation] validation trigger failed {
+  projectId: [32m'project-123'[39m,
+  source: [32m'document_processed'[39m,
+  userId: [1mnull[22m,
+  error: Error: Unexpected table project_validation_runs
+      at Object.<anonymous> [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:156:13[90m)[39m
+      at Object.mockCall (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/spy[24m/dist/index.js:96:15)
+      at Object.spy [as from] (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4mtinyspy[24m/dist/index.js:47:80)
+      at hasRecentInFlightRun [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:43:6[90m)[39m
+      at triggerProjectValidation [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\validator\triggerProjectValidation.ts:517:15[90m)[39m
+      at processDocument [90m(C:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.ts:881:14[90m)[39m
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\pipeline\processDocument.test.ts:872:5
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+}
+
+ [32m✓[39m lib/pipeline/processDocument.test.ts [2m([22m[2m19 tests[22m[2m)[22m[33m 62393[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mpasses a newer nonpreferred extraction payload to both current-output writers [33m 1927[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mresolves one tenant/document-type mapping snapshot before extraction and passes the exact snapshot [33m 1105[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mfails processing before extraction when the mapping snapshot cannot be proven [33m 1183[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mruns confirmed recovery reprocessing through extraction with zero provider-capable work [33m 1329[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mfails an unbound recovery reprocess before extraction or provider-capable work [33m 1148[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mkeeps normal AI enrichment and provider-capable scheduling unchanged without confirmations [33m 1138[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mkeeps provider work on an ordinary reprocess of a document that has confirmations [33m 1243[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mcaptures one storage generation and completes the non-fatal compliance write [33m 1107[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mrefuses to bind downloaded bytes to a changed storage generation [33m 1197[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mcontinues when bounded storage identity capture yields no identity [33m 1246[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mdoes not wait for pending Step 1 shadow publication [33m 1152[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mkeeps Williamson-style contract failures at extracted and blocks all downstream decisioning [33m 1217[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mblocks invoice decisioning when canonical work returns without persisting the execution trace [33m 1128[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22moffers the same byte-derived spreadsheet job to the default-off publisher after legacy persistence [33m 1224[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mfails the job before extracted or canonical work when normalized facts do not bind [33m 1085[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mkeeps legacy document and job statuses identical whatever the A2-S2 publication outcome [33m 3351[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mfails spreadsheet transaction_data reprocesses when canonical persistence returns a trace failure [33m 968[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mpreserves the old decisioned path for non-contract primary documents [33m 1170[2mms[22m[39m
+   [33m[2m✓[22m[39m processDocument canonical persistence gating[2m > [22mlogs canonical document processing as document/project activity, not decision activity [33m 1045[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m64 passed[39m[22m[90m (64)[39m
+[2m      Tests [22m [1m[32m1119 passed[39m[22m[90m (1119)[39m
+[2m   Start at [22m 21:26:50
+[2m   Duration [22m 70.03s[2m (transform 70.69s, setup 0ms, collect 178.54s, tests 256.39s, environment 74ms, prepare 85.76s)[22m
+
+exit=0

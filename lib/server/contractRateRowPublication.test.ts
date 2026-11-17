@@ -48,7 +48,7 @@ const ocrStructural = {
 } as unknown as ContractRateScheduleRow;
 
 function record(rows: ContractRateScheduleRow[], family: string, pricedPages: number[]) {
-  return { version: 1, source_family: family, priced_pages: pricedPages,
+  return { version: 2, source_family: family, priced_pages: pricedPages,
     rows: rows.map((row) => ({ row_id: row.row_id, source_kind: row.source_kind })) };
 }
 
@@ -61,6 +61,9 @@ describe('contract rate-row candidates from the bound pricing scope record', () 
       ['0/rows/0', 'priced'], ['0/rows/1', 'not_priced'],
     ]);
     expect(candidates[0].fact).toMatchObject({ rate: 12.5, rate_text: '$12.50', rate_observation_ids: ['o4'], rate_status: 'read' });
+    // Not established by the observation proof: diagnostic only, never top-level.
+    expect(candidates[0].fact).not.toHaveProperty('canonical_category');
+    expect(candidates[0].fact).toHaveProperty('diagnostic');
     expect(candidates[1].fact.withholding_reason).toBe('rate_row_not_priced_by_extractor');
   });
 

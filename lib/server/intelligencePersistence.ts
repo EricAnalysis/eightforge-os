@@ -1382,12 +1382,20 @@ export async function generateAndPersistCanonicalIntelligence(params: {
   const pricingScopeRecord = pipelineResult.contractAnalysis?.pricing_scope_record;
   if (pricingScopeRecord) {
     try {
-      await bindContractRateRows(params.admin, {
+      const bound = await bindContractRateRows(params.admin, {
         organizationId: params.organizationId,
         documentId: params.documentId,
         scopeRecord: pricingScopeRecord,
         consumerRows: pipelineResult.contractAnalysis?.rate_schedule_rows ?? [],
       });
+      // A failed (inventory or stale-scope) or incomplete generation is never
+      // pricing authority: the guarded reader reports its status and the
+      // Validator withholds every row. Surface it rather than pass silently.
+      if (bound && bound.status !== 'complete') {
+        console.warn('[generateAndPersistCanonicalIntelligence] contract rate rows not complete', {
+          documentId: params.documentId, generationId: bound.generationId, status: bound.status,
+        });
+      }
     } catch (error) {
       console.error('[generateAndPersistCanonicalIntelligence] contract rate rows not bound', {
         documentId: params.documentId,

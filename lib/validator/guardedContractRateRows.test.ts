@@ -68,8 +68,8 @@ describe('guarded contract rate-row gate', () => {
     expect(reasons(undefined)).toEqual(['rate_authority_not_loaded']);
     expect(reasons({ ...verified(SHEET_A, row), status: 'stale' })).toEqual(['rate_authority_stale']);
     expect(reasons({ ...verified(SHEET_A, row), rows: [] })).toEqual(['rate_row_not_in_bound_generation']);
-    // A partial generation still serves exactly its verified rows (P-C: scoped).
-    expect(governContractRateRows(SHEET_A, [row], verified(SHEET_A, row, 'evidence_qualified_partial')).rows).toEqual([row]);
+    // P-C: a partial generation is never pricing authority, even for its verified rows.
+    expect(reasons(verified(SHEET_A, row, 'evidence_qualified_partial'))).toEqual(['rate_authority_evidence_qualified_partial']);
   });
 });
 

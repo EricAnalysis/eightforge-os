@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
 import type { ContractPricingScopeRecordV1 } from '@/lib/contracts/contractPricingScopeRecord';
-import { contractRateRowFamily } from '@/lib/contracts/contractPricingScopeRecord';
+import { CONTRACT_PRICING_SCOPE_RECORD_VERSION, contractRateRowFamily } from '@/lib/contracts/contractPricingScopeRecord';
 import type { ContractRateScheduleRow } from '@/lib/contracts/types';
 import type {
   PagePricedScheduleReconstruction,
@@ -40,7 +40,7 @@ function pdfLayer(payload: PayloadLike): Record<string, unknown> | null {
 
 export function boundScopeRecord(payload: PayloadLike): ContractPricingScopeRecordV1 | null {
   const record = asRecord(asRecord(asRecord(payload.extraction)?.diagnostics)?.contract_pricing_scope_v1);
-  return record && record.version === 1 ? record as unknown as ContractPricingScopeRecordV1 : null;
+  return record && record.version === CONTRACT_PRICING_SCOPE_RECORD_VERSION ? record as unknown as ContractPricingScopeRecordV1 : null;
 }
 
 function observationIds(refs: ReadonlyArray<{ observation_id?: string }> | undefined): string[] {
@@ -67,16 +67,21 @@ function pricedFact(row: ContractRateScheduleRow, projected: PricedSchedulePage 
     rate_text: structured?.amount_text ?? rateCell?.raw_text ?? null,
     rate_observation_ids: structured?.amount_source_ref?.observation_id
       ? [structured.amount_source_ref.observation_id] : observationIds(rateCell?.source_refs),
-    canonical_category: row.canonical_category ?? null,
-    category_resolution_status: row.category_resolution_status ?? null,
     category_cell: row.source_category_evidence
       ? { raw_text: row.source_category_evidence.raw_text, observation_ids: observationIds(row.source_category_evidence.source_refs) }
       : null,
     cells: (row.pricing_cell_evidence ?? []).map((cell) => ({
       role: cell.source_cell_role, raw_text: cell.authored_raw_text, observation_ids: cell.source_observation_ids,
     })),
-    ...(row.inherited_header ? { inherited_header: row.inherited_header } : {}),
-    ...(row.table_segment ? { table_segment: row.table_segment } : {}),
+    // Not established by the observation proof (categorizer output, header
+    // continuation, table segment): retained for review, never served
+    // (read_a2_current_contract_rate_rows strips it).
+    diagnostic: {
+      canonical_category: row.canonical_category ?? null,
+      category_resolution_status: row.category_resolution_status ?? null,
+      ...(row.inherited_header ? { inherited_header: row.inherited_header } : {}),
+      ...(row.table_segment ? { table_segment: row.table_segment } : {}),
+    },
   };
 }
 

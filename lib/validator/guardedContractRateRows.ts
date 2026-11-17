@@ -41,7 +41,10 @@ export type GuardedRateRowWithheld = Readonly<{
   aliasDocumentIds?: readonly string[];
 }>;
 
-const SERVING_STATUSES = new Set(['complete', 'evidence_qualified_partial']);
+// P-C: only a complete generation is pricing authority. A partial generation's
+// verified rows stay withheld here (the reader also serves no row facts from
+// it), so they can never satisfy pricing or Validator completion.
+const SERVING_STATUSES = new Set(['complete']);
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;

@@ -52,6 +52,8 @@ export type ScopedProjectReadRow = {
   data: Record<string, unknown> | null;
   created_by: string | null;
   fact_created_at: string | null;
+  /** Absent from pre-A2-S2 reads; 'a2_s2_spreadsheet' for a spreadsheet transaction document. */
+  coverage_source?: string | null;
 };
 
 export type GovernedFactScope = 'governing' | 'verified_scoped';
@@ -105,6 +107,12 @@ export type GovernedDocument = {
   sourceSha256: string | null;
   /** Set when this document repeats an earlier project document's source bytes. */
   duplicateOfDocumentId: string | null;
+  /**
+   * Which authority decided coverage: A2 normalization of the A1 publication,
+   * or (spreadsheet transaction documents) A2-S2's own publication reader.
+   * A spreadsheet serves no facts here; its rows keep their existing path.
+   */
+  coverageSource: 'a2_normalization' | 'a2_s2_spreadsheet';
   facts: GovernedFact[];
   withheld: WithheldFact[];
 };
@@ -130,6 +138,15 @@ const COVERAGE_BY_STATUS: Record<string, DocumentCoverage> = {
   complete: 'complete',
   evidence_qualified_partial: 'partial',
   pending_evidence_review: 'unproven',
+};
+/** A2-S2 publication states and the coverage each may carry (serving eligibility decides complete vs partial). */
+const SPREADSHEET_COVERAGE: Record<string, readonly DocumentCoverage[]> = {
+  complete: ['complete', 'partial'],
+  legacy_unverified: ['unproven'],
+  pending: ['unproven'],
+  stale: ['nonserving'],
+  failed: ['nonserving'],
+  shadow: ['nonserving'],
 };
 
 function num(value: number | string | null): number | null {
@@ -178,6 +195,26 @@ function interpretDocument(documentId: string, rows: readonly ScopedProjectReadR
   const status = head.publication_status ?? 'read_failed';
   const coverage = head.document_coverage as DocumentCoverage;
   const inventoryState = head.inventory_state as InventoryState;
+  if (rows.some((row) => (row.coverage_source ?? 'a2_normalization') !== (head.coverage_source ?? 'a2_normalization'))) {
+    throw new GovernedReadInconsistent(`document ${documentId} rows disagree on coverage source`);
+  }
+  if (head.coverage_source === 'a2_s2_spreadsheet') {
+    // A2-S2 decided coverage; this reader serves no spreadsheet fact.
+    if (rows.length !== 1 || head.field_key !== null || head.publication_id !== null || head.source_sha256 !== null
+      || head.duplicate_of_document_id !== null || !INVENTORY.has(inventoryState)
+      || !(SPREADSHEET_COVERAGE[status] ?? []).includes(coverage)) {
+      throw new GovernedReadInconsistent(`spreadsheet ${documentId} coverage ${String(coverage)} for ${status}`);
+    }
+    return {
+      documentId, status, coverage,
+      inventory: { state: inventoryState, candidateCount: null, eligibleCount: null },
+      publicationId: null, generationId: head.generation_id, sourceSha256: null, duplicateOfDocumentId: null,
+      coverageSource: 'a2_s2_spreadsheet', facts: [], withheld: [],
+    };
+  }
+  if ((head.coverage_source ?? 'a2_normalization') !== 'a2_normalization') {
+    throw new GovernedReadInconsistent(`document ${documentId} unknown coverage source ${String(head.coverage_source)}`);
+  }
   if (!COVERAGE.has(coverage) || !INVENTORY.has(inventoryState)
     || coverage !== (COVERAGE_BY_STATUS[status] ?? 'nonserving')) {
     throw new GovernedReadInconsistent(`document ${documentId} coverage ${String(coverage)} for ${status}`);
@@ -234,7 +271,7 @@ function interpretDocument(documentId: string, rows: readonly ScopedProjectReadR
     documentId, status, coverage,
     inventory: { state: inventoryState, candidateCount: head.candidate_count, eligibleCount: head.eligible_count },
     publicationId: head.publication_id, generationId: head.generation_id, sourceSha256: head.source_sha256,
-    duplicateOfDocumentId: head.duplicate_of_document_id, facts, withheld,
+    duplicateOfDocumentId: head.duplicate_of_document_id, coverageSource: 'a2_normalization', facts, withheld,
   };
 }
 

@@ -204,3 +204,35 @@ describe('scoped rate rows', () => {
     expect(summarizeGovernedRateAuthority([]).state).toBe('none');
   });
 });
+
+describe('A2-S2 spreadsheet coverage in the governed project read', () => {
+  const sheet = (doc: string, status: string, coverage: string, extra: Partial<ScopedProjectReadRow> = {}): ScopedProjectReadRow => ({
+    ...state(doc, 'complete'), publication_status: status, publication_id: null, source_sha256: null,
+    generation_id: `sheet-gen-${doc}`, document_coverage: coverage, inventory_state: coverage === 'complete' ? 'complete' : 'incomplete',
+    candidate_count: null, eligible_count: null, coverage_source: 'a2_s2_spreadsheet', ...extra,
+  });
+
+  it('takes coverage from A2-S2 and serves no spreadsheet fact', () => {
+    const read = interpretScopedProjectRead(P, [sheet('s1', 'complete', 'partial'), sheet('s2', 'legacy_unverified', 'unproven')]);
+    expect(read.documents.map((d) => [d.documentId, d.coverageSource, d.coverage, d.facts.length, d.publicationId]))
+      .toEqual([['s1', 'a2_s2_spreadsheet', 'partial', 0, null], ['s2', 'a2_s2_spreadsheet', 'unproven', 0, null]]);
+  });
+
+  it('a spreadsheet keeps the project incomplete until A2-S2 makes it serving-eligible', () => {
+    const contract = state('c', 'complete');
+    expect(assessProjectCompleteness(interpretScopedProjectRead(P, [contract, sheet('s1', 'complete', 'partial')])))
+      .toMatchObject({ state: 'incomplete', reasons: ['document_partial:s1'] });
+    expect(assessProjectCompleteness(interpretScopedProjectRead(P, [contract, sheet('s1', 'complete', 'complete')])).state)
+      .toBe('complete');
+  });
+
+  it.each([
+    ['a coverage A2-S2 cannot produce for its state', (s: typeof sheet) => [s('s1', 'pending', 'complete')]],
+    ['a spreadsheet row carrying a fact', (s: typeof sheet) => [s('s1', 'complete', 'partial'),
+      { ...s('s1', 'complete', 'partial'), field_key: 'x', fact_scope: 'governing' }]],
+    ['a spreadsheet with an A1 publication', (s: typeof sheet) => [s('s1', 'complete', 'partial', { publication_id: 'pub' })]],
+    ['an unknown coverage source', (s: typeof sheet) => [s('s1', 'complete', 'partial', { coverage_source: 'guess' })]],
+  ])('fails loudly on %s', (_label, build) => {
+    expect(() => interpretScopedProjectRead(P, build(sheet))).toThrow(GovernedReadInconsistent);
+  });
+});

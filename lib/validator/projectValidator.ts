@@ -2024,6 +2024,12 @@ type RateScheduleItemsParams = {
    * matcher; this applies it where legacy reads rows that never entered assembly.
    */
   humanReviewGate?: HumanReviewPricingGate;
+  /**
+   * Guarded rate-row serving (Gate 3): contract rate rows are the only machine
+   * pricing truth, so rate facts (rate_table, hauling_rates, tipping_fees)
+   * never price a document whose rows the rate-row gate withheld.
+   */
+  guardedRateRowsOnly?: boolean;
 };
 
 export function buildRateScheduleItems(params: RateScheduleItemsParams): RateScheduleItem[] {
@@ -2166,7 +2172,7 @@ export function buildRateScheduleItemsWithHumanReview(params: RateScheduleItemsP
     pushItem(item);
   }
 
-  const scheduleFacts = findFactRecords(
+  const scheduleFacts = params.guardedRateRowsOnly ? [] : findFactRecords(
     params.factsByDocumentId,
     params.rateDocumentIds,
     ['rate_table', 'hauling_rates', 'tipping_fees'],
@@ -3036,6 +3042,7 @@ function buildFactLookups(params: {
   truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
   humanReviewGate?: HumanReviewPricingGate;
+  guardedRateRowsOnly?: boolean;
 }): ValidatorFactLookups {
   const contractIdentityDocumentIds = uniqueDocumentIds([
     ...params.truthCategoryDocumentIds.contract_identity,
@@ -3114,6 +3121,7 @@ function buildFactLookups(params: {
     contractValidationContext: params.contractValidationContext,
     assembledContractPricingRows: params.assembledContractPricingRows,
     humanReviewGate: params.humanReviewGate,
+    guardedRateRowsOnly: params.guardedRateRowsOnly,
   });
   const contractAnalysisRateSchedulePresent =
     params.contractValidationContext?.analysis.pricing_model?.rate_schedule_present?.value === true;
@@ -3831,6 +3839,7 @@ export function deriveValidatorSourceSnapshot(
     truthCategoryDocumentIds,
     assembledContractPricingRows,
     humanReviewGate: humanReviewedPricing.gate,
+    guardedRateRowsOnly: reads.guardedContractRateRows != null,
   });
 
   return {

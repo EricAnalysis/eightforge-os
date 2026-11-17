@@ -781,6 +781,7 @@ describe('C3 pricing truth grain (assembly vs facts.rate_table)', () => {
   function itemsFor(params: {
     assembledDocumentIds: readonly string[];
     factDocumentIds: readonly string[];
+    guardedRateRowsOnly?: boolean;
   }) {
     const factsByDocumentId = new Map<string, ValidatorFactRecord[]>(
       params.factDocumentIds.map((id) => [id, [rateTableFact(id)]] as const),
@@ -793,8 +794,19 @@ describe('C3 pricing truth grain (assembly vs facts.rate_table)', () => {
         analysis: { rate_schedule_rows: [] },
       } as never,
       assembledContractPricingRows: params.assembledDocumentIds.flatMap(assembledRows),
+      guardedRateRowsOnly: params.guardedRateRowsOnly,
     });
   }
+
+  it('never prices from rate facts under guarded rate-row serving (Gate 3)', () => {
+    // A document whose rows the rate-row gate withheld has no assembled rows;
+    // its rate facts must not price it through the fallback instead.
+    const guarded = itemsFor({ assembledDocumentIds: [SHEET_A], factDocumentIds: [SHEET_A, SHEET_B], guardedRateRowsOnly: true });
+
+    assert.equal(guarded.length, 5);
+    assert.ok(guarded.every((item) => item.source_document_id === SHEET_A && item.record_id.startsWith('structural_table:')));
+    assert.equal(itemsFor({ assembledDocumentIds: [], factDocumentIds: [SHEET_A], guardedRateRowsOnly: true }).length, 0);
+  });
 
   it('emits only the assembled representation when one document has both', () => {
     const items = itemsFor({ assembledDocumentIds: [SHEET_A], factDocumentIds: [SHEET_A] });

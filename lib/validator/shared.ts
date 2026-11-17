@@ -1,4 +1,5 @@
 import type { HumanReviewReceipt } from '@/lib/humanFactAssertions/humanReviewReceipt';
+import type { GuardedRateRowWithheld } from '@/lib/validator/guardedContractRateRows';
 import type { HumanReviewWithheldRow } from '@/lib/humanFactAssertions/humanReviewSupersession';
 import type { HeldRegionAssertion } from '@/lib/humanFactAssertions/regionBoundAssertions';
 import type {
@@ -408,6 +409,8 @@ export type ProjectValidatorInput = {
    */
   projectTruthAuthority?: CanonicalProjectTruthExecutionContext;
   humanReviewDiagnostics?: HumanReviewDiagnostics;
+  /** Machine rate rows withheld by guarded rate-row authority (Gate 3); absent when guarded serving is off. */
+  guardedRateRowWithheld?: readonly GuardedRateRowWithheld[];
   /**
    * Page text per document, from the extraction this execution already loaded
    * (B7.1). Read only by the document-reference pack; absent when no page text

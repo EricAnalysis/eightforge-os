@@ -52,6 +52,12 @@ import {
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
+import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
+import {
+  governContractRateRows,
+  type GuardedContractRateRowRead,
+  type GuardedRateRowWithheld,
+} from '@/lib/validator/guardedContractRateRows';
 import { sanitizeSourceIdentityReadFailure, type SourceIdentityReadFailure } from '@/lib/sourceIdentityReadFailure';
 import {
   getCanonicalTransactionDataForProject,
@@ -2375,6 +2381,12 @@ type PreparedContractValidationContext = {
   >;
   readonly sourceIdentityStoreState: ValidatorSourceIdentityStoreState;
   readonly sourceIdentityReadError: SourceIdentityReadFailure | null;
+  /**
+   * Guarded rate-row authority per document, present only under guarded A2
+   * serving. When present, every source's machine rows price only as far as
+   * their document's current contract_rate_rows generation verified them.
+   */
+  readonly guardedContractRateRows: ReadonlyMap<string, GuardedContractRateRowRead> | null;
   readonly finalize: (
     assembly: ContractPricingAssemblyResult,
   ) => ValidatorContractAnalysisContext | null;
@@ -2399,6 +2411,8 @@ type ContractValidationContextParams = {
   sourceIdentityReadError?: SourceIdentityReadFailure | null;
   /** Persisted operator guidance for the contract document being reconstructed. */
   contractUploadGuidance?: ContractUploadGuidanceRow | null;
+  /** Guarded rate-row reads; null/absent when guarded A2 serving is off. */
+  guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
 };
 
 function pricingReconstructionParity(
@@ -2663,6 +2677,7 @@ function prepareContractValidationContext(
     }),
     sourceIdentityStoreState: params.sourceIdentityStoreState ?? 'read',
     sourceIdentityReadError: params.sourceIdentityReadError ?? null,
+    guardedContractRateRows: params.guardedContractRateRows ?? null,
   } as const;
   if (contractDocumentId) {
     const document = params.documents.find((candidate) => candidate.id === contractDocumentId) ?? null;
@@ -2858,14 +2873,42 @@ function executePreparedContractPricingAssembly(
   readonly contractValidationContext: ValidatorContractAnalysisContext | null;
   readonly assembly: ContractPricingAssemblyResult;
   readonly duplicateAuthorityFindings: readonly ContractPricingDuplicateAuthorityFinding[];
+  readonly guardedRateRowWithheld: readonly GuardedRateRowWithheld[];
 } {
+  // Guarded serving: each source's machine rows price only as far as its
+  // document's current rate-row generation verified them; the rest are
+  // withheld with a reason (surfaced as unverified rate rows), before
+  // assembly, logical-source dedup and human review.
+  const guarded = prepared.guardedContractRateRows;
+  const guardedWithheld = new Map<string, GuardedRateRowWithheld[]>();
+  const guardedServed = new Set<string>();
+  const shaByDocumentId = new Map<string, string | null>([
+    [prepared.sourceScope.documentId, prepared.sourceSha256],
+    ...prepared.additionalPricingSources.map((source) => [source.sourceScope.documentId, source.sourceSha256] as const),
+  ]);
+  // A byte-identical re-upload (same immutable source SHA) is one logical
+  // source: its rows are keyed by SHA so they are neither priced nor flagged twice.
+  const physicalKey = (documentId: string, rowId: string) => {
+    const sha = shaByDocumentId.get(documentId);
+    return `${sha ? `sha:${sha}` : `doc:${documentId}`}:${rowId}`;
+  };
+  const govern = (documentId: string, rows: readonly ContractRateScheduleRow[]): readonly ContractRateScheduleRow[] => {
+    if (!guarded) return rows;
+    const result = governContractRateRows(documentId, rows, guarded.get(documentId));
+    for (const row of result.rows) guardedServed.add(physicalKey(documentId, row.row_id));
+    for (const entry of result.withheld) {
+      const key = physicalKey(entry.documentId, entry.rowId);
+      guardedWithheld.set(key, [...(guardedWithheld.get(key) ?? []), entry]);
+    }
+    return result.rows;
+  };
   // One plan entry per eligible source, contract scope first. The assembler
   // still has exactly ONE call site; it is invoked once per entry rather than
   // once per project, which is what keeps per-document identity intact.
   const assemblyPlan = [
     {
       scope: prepared.sourceScope,
-      rateScheduleRows: prepared.authoritativeRateScheduleRows,
+      rateScheduleRows: govern(prepared.sourceScope.documentId, prepared.authoritativeRateScheduleRows),
       sources: { selectedCategoryBySourceRow: prepared.selectedCategoryBySourceRow },
       candidateOnlyRateScheduleRows: prepared.candidateOnlyRateScheduleRows,
       relationshipBasis: null as string | null,
@@ -2874,7 +2917,7 @@ function executePreparedContractPricingAssembly(
     },
     ...prepared.additionalPricingSources.map((source) => ({
       scope: source.sourceScope,
-      rateScheduleRows: source.rateScheduleRows,
+      rateScheduleRows: govern(source.sourceScope.documentId, source.rateScheduleRows),
       sources: {} as ContractPricingAssemblySourceOptions,
       candidateOnlyRateScheduleRows: [] as readonly ContractRateScheduleRow[],
       relationshipBasis: source.relationshipBasis,
@@ -2926,10 +2969,33 @@ function executePreparedContractPricingAssembly(
     candidatesBySourceRow,
   });
 
+  // The finalized contract context carries its own rate_schedule_rows, which a
+  // compatibility path reads when assembly priced nothing; govern it too.
+  const finalized = prepared.finalize(contractAssembly);
+  const contractValidationContext = finalized && guarded
+    ? {
+        ...finalized,
+        analysis: {
+          ...finalized.analysis,
+          rate_schedule_rows: [...govern(finalized.document_id ?? prepared.sourceScope.documentId,
+            finalized.analysis.rate_schedule_rows ?? [])],
+        },
+      }
+    : finalized;
   return {
-    contractValidationContext: prepared.finalize(contractAssembly),
+    contractValidationContext,
     assembly,
     duplicateAuthorityFindings: logicalSourceResolution.findings,
+    // One entry per physical row (lowest document id), naming its byte-identical
+    // aliases; none for a row some upload of the same source verified and priced.
+    guardedRateRowWithheld: [...guardedWithheld.entries()]
+      .filter(([key]) => !guardedServed.has(key))
+      .map(([, entries]) => {
+        const documentIds = [...new Set(entries.map((entry) => entry.documentId))]
+          .sort((left, right) => left.localeCompare(right, 'en-US'));
+        const primary = entries.find((entry) => entry.documentId === documentIds[0])!;
+        return { ...primary, aliasDocumentIds: documentIds.slice(1) };
+      }),
   };
 }
 
@@ -2952,6 +3018,7 @@ export function buildContractPricingExecution(
   readonly contractValidationContext: ValidatorContractAnalysisContext | null;
   readonly assembly: ContractPricingAssemblyResult;
   readonly duplicateAuthorityFindings: readonly ContractPricingDuplicateAuthorityFinding[];
+  readonly guardedRateRowWithheld: readonly GuardedRateRowWithheld[];
   readonly scheduleGovernance: ResolvedPricingScheduleGovernance | null;
 } {
   const prepared = prepareContractValidationContext(params);
@@ -3479,6 +3546,8 @@ export type ValidatorSourceSnapshot = {
   readonly heldRegionAssertions?: readonly HeldRegionAssertion[];
   /** Assembled machine rows withheld at the human-review seam (B3.1). */
   readonly humanReviewWithheldRows?: readonly HumanReviewWithheldRow[];
+  /** Machine rate rows withheld by guarded rate-row authority (Gate 3). */
+  readonly guardedRateRowWithheld?: readonly GuardedRateRowWithheld[];
   /** Page text per document from the loaded extraction blobs (B7.1 document references). */
   readonly documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
 };
@@ -3506,6 +3575,8 @@ export type ValidatorSourceReads = {
   readonly documentRelationships: DocumentRelationshipRecord[];
   readonly contractUploadGuidance: Awaited<ReturnType<typeof loadContractUploadGuidanceForDocument>> | null;
   readonly invoiceLineRateLinkRows: InvoiceLineRateLinkRow[];
+  /** Guarded rate-row reads for the rate-source documents; null when guarded serving is off. */
+  readonly guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
 };
 
 /**
@@ -3590,6 +3661,18 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
       : Promise.resolve(null),
     loadInvoiceLineRateLinkRows(project),
   ]);
+  // Guarded serving reads rate-row authority for every document whose rows can
+  // enter pricing (contract, pricing sources, duplicate-of sources). A
+  // document not read here has its rows withheld as not_loaded, never priced.
+  const guardedContractRateRows = guardedA2ServingEnabled()
+    ? await loadGuardedContractRateRows(project.organization_id, uniqueDocumentIds([
+      ...truthCategoryDocumentIds.contract_identity,
+      ...truthCategoryDocumentIds.pricing,
+      ...documentRelationships
+        .filter((relationship) => canonicalizeRelationshipType(relationship.relationship_type) === 'duplicate_of')
+        .flatMap((relationship) => [relationship.source_document_id, relationship.target_document_id]),
+    ]))
+    : null;
 
   return {
     project,
@@ -3608,7 +3691,19 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     documentRelationships,
     contractUploadGuidance,
     invoiceLineRateLinkRows,
+    guardedContractRateRows,
   };
+}
+
+async function loadGuardedContractRateRows(
+  organizationId: string,
+  documentIds: readonly string[],
+): Promise<ReadonlyMap<string, GuardedContractRateRowRead>> {
+  const admin = getSupabaseAdmin();
+  if (!admin) throw new Error('Server validation client is not configured.');
+  const reads = await Promise.all(documentIds.map((documentId) =>
+    readGuardedContractRateRows(admin, organizationId, documentId)));
+  return new Map(reads.map((read) => [read.documentId, read] as const));
 }
 
 /**
@@ -3706,6 +3801,7 @@ export function deriveValidatorSourceSnapshot(
     sourceIdentityStoreState: sourceArtifactSnapshotResult.storeState,
     sourceIdentityReadError: sourceArtifactSnapshotResult.readError,
     contractUploadGuidance,
+    guardedContractRateRows: reads.guardedContractRateRows ?? null,
   });
   const contractPricingExecution = executePreparedContractPricingAssembly(
     preparedContractValidationContext,
@@ -3767,6 +3863,7 @@ export function deriveValidatorSourceSnapshot(
     sourceArtifactSnapshotDigest: buildSourceArtifactSnapshotDigest(sourceArtifactSnapshot),
     heldRegionAssertions: regionAssertionResolution.held,
     humanReviewWithheldRows: humanReviewedPricing.withheld,
+    guardedRateRowWithheld: contractPricingExecution.guardedRateRowWithheld,
     documentPageText: buildDocumentPageText(legacyRowsByDocumentId),
   };
 }
@@ -4009,6 +4106,7 @@ export function buildValidatorInputFromSourceSnapshot(
     transactionData: validatorTransactionData,
     projectTruthAuthority,
     humanReviewDiagnostics,
+    guardedRateRowWithheld: snapshot.guardedRateRowWithheld,
     documentPageText: snapshot.documentPageText,
   } satisfies ProjectValidatorInput;
   const reconciliationContext = buildValidatorReconciliationContext(baseInput);

@@ -2243,6 +2243,11 @@ export function extractInvoiceTypedFields(params: {
         ?? resolvedTotalCandidate?.raw_text
         ?? subtotalCandidate?.raw_text
         ?? null,
+      // The legacy current_amount_due above falls back to the total; that copy
+      // is a reader convenience and never an authoritative amount due.
+      current_amount_due_basis: currentDueCandidate
+        ? 'explicit_due'
+        : (resolvedCurrentDueCandidate?.value ?? resolvedTotalCandidate?.value) != null ? 'total_fallback' : null,
     },
   };
 }

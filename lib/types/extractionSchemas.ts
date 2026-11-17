@@ -49,6 +49,13 @@ export type InvoiceRawSections = {
   invoice_number_text: string | null;
   service_period_text: string | null;
   invoice_totals_text: string | null;
+  /**
+   * How current_amount_due was obtained (founder decision 2026-11-17). Only
+   * `explicit_due` (an explicit amount-due source value) can ever establish an
+   * authoritative amount due; `total_fallback` is the legacy convenience copy
+   * of the total, preserved for existing readers and never authority.
+   */
+  current_amount_due_basis?: 'explicit_due' | 'total_fallback' | null;
 };
 
 export type Finding = {

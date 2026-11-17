@@ -4,7 +4,7 @@
 
 import {
   applyClaimSpanTransform, buildNormalizedIndex, buildPartySearchIndex, firstGroupWithClaimSpan,
-  firstOfWithClaimSpan, normalizeEvidenceWhitespace, traceGroupSpan, type ClaimSpan,
+  firstOfWithClaimSpan, normalizeEvidenceWhitespace, traceGroupSpan, type ClaimEvidenceSpan, type ClaimSpan,
 } from '@/lib/extraction/claimEvidence/claimSpans';
 import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
 import { takeBestNameCandidate } from '@/lib/extraction/claimEvidence/partyNames';
@@ -59,7 +59,7 @@ export type DocumentEvidenceV1 = {
   page_text: PageTextEvidence[];
   structured_fields: Record<string, unknown>;
   section_signals: Record<string, unknown>;
-  claim_spans?: ClaimSpan[];
+  claim_spans?: ClaimEvidenceSpan[];
 };
 
 function normalizeWhitespace(s: string): string {

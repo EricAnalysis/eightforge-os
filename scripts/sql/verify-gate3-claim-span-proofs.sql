@@ -306,4 +306,103 @@ BEGIN
   END IF;
   RAISE NOTICE 'CS10_TYPED_FIELD_CLAIM_SPAN_COMPLETES_MISMATCH_WITHHELD=PASS';
 END $$;
+-- Typed contract fixtures shared by CS11 and CS12.
+CREATE FUNCTION pg_temp.typed_payload(p_typed jsonb, p_text text, p_spans jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object(
+    'fields', jsonb_build_object('typed_fields', jsonb_build_object('schema_type', 'contract') || p_typed),
+    'extraction', jsonb_build_object('evidence_v1', jsonb_build_object(
+      'parser_version', 'evidence_v1',
+      'page_text', jsonb_build_array(jsonb_build_object('page_number', 1, 'text', p_text, 'source_method', 'pdf_text')),
+      'structured_fields', '{}'::jsonb, 'section_signals', '{}'::jsonb, 'claim_spans', p_spans))) $$;
+CREATE FUNCTION pg_temp.typed_cand(p_key text, p_value text, p_ref text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('source_path', jsonb_build_array('fields','typed_fields',p_key), 'evidence_ref', p_ref,
+    'fact', jsonb_build_object('field_key',p_key,'field_type','text','field_value_text',p_value,
+      'field_value_number',NULL,'field_value_date',NULL,'field_value_boolean',NULL,'source','heuristic_extraction',
+      'confidence',0.7,'data',NULL,'created_by',NULL)) $$;
+CREATE FUNCTION pg_temp.located(p_text text, p_quote text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('page', 1, 'start', strpos(p_text, p_quote) - 1, 'end', strpos(p_text, p_quote) - 1 + length(p_quote),
+    'quote', p_quote, 'capture_start', 0, 'capture_end', length(p_quote)) $$;
+-- CS11: vendor_name through the extractor's cleaning (contract_party_name).
+DO $$
+DECLARE
+  v_text text := 'entered into by and between the County and Acme Debris Removal, LLC (hereinafter "Contractor").';
+  v_capture text := 'Acme Debris Removal, LLC ';
+  v_span jsonb;
+  v_g record;
+  v_reason text;
+BEGIN
+  v_span := jsonb_build_object('id', 'span-vendor', 'source_path', '["fields","typed_fields","vendor_name"]'::jsonb,
+    'rule', 'typed.contract.vendor_name.pattern_1@1', 'transform', 'contract_party_name', 'layer', 'evidence_v1.page_text')
+    || pg_temp.located(v_text, v_capture);
+  v_g := pg_temp.run('vendor', pg_temp.typed_payload('{"vendor_name":"Acme Debris Removal, LLC"}', v_text, jsonb_build_array(v_span)),
+    jsonb_build_array(pg_temp.typed_cand('vendor_name', 'Acme Debris Removal, LLC', 'span-vendor')));
+  IF v_g.generation_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'CS11 vendor proof: %', row_to_json(v_g); END IF;
+  -- A value the cleaning does not produce from the located capture is withheld.
+  v_g := pg_temp.run('vendor-bad', pg_temp.typed_payload('{"vendor_name":"Acme Debris Removal"}', v_text, jsonb_build_array(v_span)),
+    jsonb_build_array(pg_temp.typed_cand('vendor_name', 'Acme Debris Removal', 'span-vendor')));
+  SELECT c.withholding_reason INTO v_reason FROM public.source_output_generation_candidates c WHERE c.generation_id = v_g.generation_id;
+  IF v_g.generation_status = 'complete' OR v_reason IS DISTINCT FROM 'claim_span_invalid' THEN
+    RAISE EXCEPTION 'CS11 mismatched vendor: % %', v_g.generation_status, v_reason;
+  END IF;
+  -- A forged quote (not the stored page text) is withheld.
+  v_g := pg_temp.run('vendor-forged', pg_temp.typed_payload('{"vendor_name":"Acme Debris Removal, LLC"}', v_text,
+      jsonb_build_array(jsonb_set(v_span, '{start}', '0'))),
+    jsonb_build_array(pg_temp.typed_cand('vendor_name', 'Acme Debris Removal, LLC', 'span-vendor')));
+  IF v_g.generation_status = 'complete' THEN RAISE EXCEPTION 'CS11 forged vendor quote completed'; END IF;
+  RAISE NOTICE 'CS11_VENDOR_NAME_PROOF_COMPLETES_MISMATCH_WITHHELD=PASS';
+END $$;
+-- CS12: a joined list (hauling_rates) located element by element.
+DO $$
+DECLARE
+  v_text text := 'Hauling rate: $12.50 per cubic yard. Transport rate $9 per mile.';
+  v_list jsonb;
+  v_ok jsonb;
+  v_g record;
+  v_reason text;
+  v_case record;
+BEGIN
+  v_list := jsonb_build_object('id', 'span-list', 'source_path', '["fields","typed_fields","hauling_rates"]'::jsonb,
+    'rule', 'typed.contract.hauling_rates@1', 'transform', 'verbatim_list', 'layer', 'evidence_v1.page_text',
+    'elements', jsonb_build_array(pg_temp.located(v_text, 'Hauling rate: $12.50'), pg_temp.located(v_text, 'Transport rate $9')));
+  v_ok := '{"hauling_rates":["Hauling rate: $12.50","Transport rate $9"]}';
+  v_g := pg_temp.run('list', pg_temp.typed_payload(v_ok, v_text, jsonb_build_array(v_list)),
+    jsonb_build_array(pg_temp.typed_cand('hauling_rates', 'Hauling rate: $12.50, Transport rate $9', 'span-list')));
+  IF v_g.generation_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'CS12 list proof: %', row_to_json(v_g); END IF;
+  FOR v_case IN SELECT * FROM (VALUES
+    ('reordered', '{"hauling_rates":["Transport rate $9","Hauling rate: $12.50"]}'::jsonb, 'Transport rate $9, Hauling rate: $12.50', v_list),
+    ('short', '{"hauling_rates":["Hauling rate: $12.50"]}'::jsonb, 'Hauling rate: $12.50', v_list),
+    ('tampered', v_ok, 'Hauling rate: $12.50, Transport rate $90', v_list),
+    ('forged-element', v_ok, 'Hauling rate: $12.50, Transport rate $9',
+      jsonb_set(v_list, '{elements,1,quote}', '"Transport rate $9 "'))) t(k, typed, value, span) LOOP
+    v_g := pg_temp.run('list-' || v_case.k, pg_temp.typed_payload(v_case.typed, v_text, jsonb_build_array(v_case.span)),
+      jsonb_build_array(pg_temp.typed_cand('hauling_rates', v_case.value, 'span-list')));
+    SELECT c.withholding_reason INTO v_reason FROM public.source_output_generation_candidates c WHERE c.generation_id = v_g.generation_id;
+    IF v_g.generation_status = 'complete' OR v_reason IS DISTINCT FROM 'claim_span_invalid' THEN
+      RAISE EXCEPTION 'CS12 % list: % %', v_case.k, v_g.generation_status, v_reason;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'CS12_JOINED_LIST_PROOF_COMPLETES_ALTERED_LISTS_WITHHELD=PASS';
+END $$;
+-- CS13: the SQL vendor cleaning mirrors cleanContractPartyName (same vector
+-- table as typedFieldClaimSpans.test.ts).
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('Acme Debris Removal, LLC (hereinafter "Contractor")', 'Acme Debris Removal, LLC'),
+    ('  Phillips Heavy Inc | THIS CONTRACT is made', 'Phillips Heavy Inc'),
+    ('"-Ceres Environmental Services, Inc.,', 'Ceres Environmental Services, Inc.'),
+    ('Crowder Gulf Joint Venture on this 5th day', 'Crowder Gulf Joint Venture'),
+    ('AB', NULL),
+    ('DRC Emergency Services, LLC.', 'DRC Emergency Services, LLC.'),
+    ('Looks Great Services of MS, Inc. hereinafter called', 'Looks Great Services of MS, Inc.'),
+    ('Custom Tree Care THIS contract', 'Custom Tree Care'),
+    ('Thereinafter Holdings LLC', NULL),
+    ('Monster Tree Co.; ', 'Monster Tree Co.')) t(input, expected) LOOP
+    IF extraction_authority_private.a2_contract_party_name(r.input) IS DISTINCT FROM r.expected THEN
+      RAISE EXCEPTION 'CS13 parity % -> %', r.input, extraction_authority_private.a2_contract_party_name(r.input);
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'CS13_SQL_CONTRACT_PARTY_NAME_MIRROR_MATCHES_EXTRACTOR=PASS';
+END $$;
 ROLLBACK;

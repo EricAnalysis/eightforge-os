@@ -25,9 +25,12 @@ import {
 import {
   applyClaimSpanTransform,
   buildCollapsedPageIndex,
+  listSpanFromElements,
   spanFromIndexedRange,
+  type ClaimEvidenceSpan,
   type ClaimSpan,
 } from '@/lib/extraction/claimEvidence/claimSpans';
+import { cleanContractPartyName } from '@/lib/extraction/claimEvidence/partyNames';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import {
   classifyDocumentFamily,
@@ -518,25 +521,6 @@ function firstMatch(text: string, re: RegExp, group = 1): string | null {
   return m?.[group]?.trim() ?? null;
 }
 
-function cleanContractPartyName(value: string | null): string | null {
-  if (!value) return null;
-
-  let cleaned = normalizeWhitespace(value)
-    .replace(/\|/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  cleaned = cleaned.replace(/^[,;:()"'`\-]+/, '').trim();
-  cleaned = cleaned
-    .replace(/\s*\(?hereinafter\b[\s\S]*$/i, '')
-    .replace(/\s+THIS\s+CONTRACT\b[\s\S]*$/i, '')
-    .replace(/\s+on\s+this\b[\s\S]*$/i, '')
-    .trim();
-  cleaned = cleaned.replace(/[|,;:()\-"'\s]+$/g, '').trim();
-
-  return cleaned.length >= 3 ? cleaned : null;
-}
-
 function extractContractPartyName(text: string): string | null {
   for (const pattern of CONTRACT_PARTY_PATTERNS) {
     const candidate = cleanContractPartyName(firstMatch(text, pattern));
@@ -779,7 +763,46 @@ export function attachTypedFieldClaimSpans(payload: ExtractionPayload): void {
   const index = buildCollapsedPageIndex(pages, combinePageTextEvidence([...pages]));
   if (!index) return;
   const text = index.text;
-  const spans: ClaimSpan[] = [];
+  const spans: ClaimEvidenceSpan[] = [];
+  const locate = (key: string, hit: TracedMatch, rule: string, transform: 'verbatim' | 'contract_party_name') =>
+    spanFromIndexedRange({
+      index, pages, matchStart: hit.matchStart, matchEnd: hit.matchEnd, capStart: hit.capStart, capEnd: hit.capEnd,
+      sourcePath: ['fields', 'typed_fields', key], rule, transform,
+    });
+  // vendor_name: the extractor's party patterns, then the contractor and vendor
+  // labels, each first match cleaned by cleanContractPartyName. Proved only when
+  // a located match cleans to exactly the stored value.
+  const proveVendorName = () => {
+    if (typeof typed.vendor_name !== 'string') return;
+    const attempts = [...CONTRACT_PARTY_PATTERNS, CONTRACTOR_LABEL_RE, VENDOR_NAME_RE];
+    for (const [ordinal, re] of attempts.entries()) {
+      const hit = traceMatches(text, re, 1, 1)[0];
+      if (!hit || cleanContractPartyName(hit.value) !== typed.vendor_name) continue;
+      const span = locate('vendor_name', hit, `typed.contract.vendor_name.pattern_${ordinal + 1}@1`, 'contract_party_name');
+      if (span && applyClaimSpanTransform('contract_party_name', span.quote.slice(span.capture_start, span.capture_end))
+        === typed.vendor_name) {
+        spans.push(span);
+      }
+      return;
+    }
+  };
+  // A joined list (hauling_rates, tipping_fees): every whole match, in order,
+  // located; the normalizer joins them with ', '. Proved only when the located
+  // matches are exactly the stored list.
+  const proveList = (key: string, re: RegExp, rule: string) => {
+    const values = typed[key];
+    if (!Array.isArray(values) || values.length === 0 || !values.every((v) => typeof v === 'string')) return;
+    const hits = traceMatches(text, re, 0, 10).filter((h): h is TracedMatch => h !== null);
+    if (hits.length !== values.length || hits.some((h, i) => h.value !== values[i])) return;
+    const elements: ClaimSpan[] = [];
+    for (const [i, hit] of hits.entries()) {
+      const span = locate(key, hit, rule, 'verbatim');
+      if (!span || applyClaimSpanTransform('verbatim', span.quote.slice(span.capture_start, span.capture_end)) !== values[i]) return;
+      elements.push(span);
+    }
+    const list = listSpanFromElements({ sourcePath: ['fields', 'typed_fields', key], rule, elements });
+    if (list) spans.push(list);
+  };
   const prove = (key: string, hit: TracedMatch | null | undefined, rule: string) => {
     if (!hit || typeof typed[key] !== 'string' || typed[key] !== hit.value) return;
     const span = spanFromIndexedRange({
@@ -813,6 +836,9 @@ export function attachTypedFieldClaimSpans(payload: ExtractionPayload): void {
     proveSlice('termination_clause', TERMINATION_CLAUSE_KEYWORDS, 200, 'typed.contract.termination_clause@1');
     proveSlice('insurance_requirements', INSURANCE_KEYWORDS, 150, 'typed.contract.insurance_requirements@1');
     proveSlice('bonding_requirements', BONDING_KEYWORDS, 150, 'typed.contract.bonding_requirements@1');
+    proveVendorName();
+    proveList('hauling_rates', HAULING_RATE_RE, 'typed.contract.hauling_rates@1');
+    proveList('tipping_fees', TIPPING_FEE_RE, 'typed.contract.tipping_fees@1');
   } else if (typed.schema_type === 'report') {
     prove('reporting_period', traceMatches(text, REPORTING_PERIOD_RE, 1, 1)[0], 'typed.report.reporting_period@1');
     prove('author', traceMatches(text, AUTHOR_RE, 1, 1)[0], 'typed.report.author@1');

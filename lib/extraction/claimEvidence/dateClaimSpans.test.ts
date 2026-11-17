@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anyDateToIso, ordinalDayMonthYearToIso } from './dateTransforms';
-import { applyClaimSpanTransform } from './claimSpans';
+import { applyClaimSpanTransform, isScalarClaimSpan } from './claimSpans';
 import { buildEvidenceV1, type PageTextEvidence } from '@/lib/server/documentEvidencePipelineV1';
 import { buildNormalizationCandidates } from '@/lib/server/sourceBoundNormalizationPublication';
 
@@ -45,7 +45,7 @@ describe('contract-date claim proofs', () => {
     const evidence = buildEvidenceV1({ pageText, documentTypeHint: 'contract' });
     const fields = evidence.structured_fields as Record<string, unknown>;
     expect(fields.executed_date).toBe('2025-08-28');
-    const proved = new Map((evidence.claim_spans ?? []).map((s) => [s.source_path[3], s]));
+    const proved = new Map((evidence.claim_spans ?? []).filter(isScalarClaimSpan).map((s) => [s.source_path[3], s]));
     expect(proved.get('executed_date')?.transform).toBe('executed_date');
     const exec = proved.get('executed_date')!;
     expect(pageText[0].text.slice(exec.start, exec.end)).toBe(exec.quote);

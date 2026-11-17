@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyClaimSpanTransform, buildPartySearchIndex } from './claimSpans';
+import { applyClaimSpanTransform, buildPartySearchIndex, isScalarClaimSpan } from './claimSpans';
 import { takeBestNameCandidate } from './partyNames';
 import {
   buildEvidenceV1,
@@ -15,7 +15,7 @@ const pages = (texts: string[]): PageTextEvidence[] =>
 function proofs(pageText: PageTextEvidence[]) {
   const evidence = buildEvidenceV1({ pageText, documentTypeHint: 'contract' });
   const fields = evidence.structured_fields as Record<string, unknown>;
-  return { evidence, fields, byField: new Map((evidence.claim_spans ?? []).map((s) => [s.source_path[3], s])) };
+  return { evidence, fields, byField: new Map((evidence.claim_spans ?? []).filter(isScalarClaimSpan).map((s) => [s.source_path[3], s])) };
 }
 
 describe('party-name claim proofs', () => {

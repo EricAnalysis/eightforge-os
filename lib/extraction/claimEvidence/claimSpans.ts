@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { anyDateToIso, ordinalDayMonthYearToIso } from './dateTransforms';
-import { takeBestNameCandidate } from './partyNames';
+import { cleanContractPartyName, takeBestNameCandidate } from './partyNames';
 
 /**
  * Located-span claim proofs (Gate 3 ADR-CLAIM-PROOF).
@@ -17,8 +17,11 @@ import { takeBestNameCandidate } from './partyNames';
  * Closed transform set. `executed_date` and `any_date` are the evidence_v1
  * parser's own conversions (lib/extraction/claimEvidence/dateTransforms.ts):
  * the converted ISO date when it applies, otherwise the whitespace-collapsed text.
+ * `contract_party_name` is the typed contract extractor's vendor_name cleaning
+ * (`cleanContractPartyName`).
  */
-export type ClaimSpanTransform = 'decimal' | 'verbatim' | 'executed_date' | 'any_date' | 'party_name';
+export type ClaimSpanTransform =
+  | 'decimal' | 'verbatim' | 'executed_date' | 'any_date' | 'party_name' | 'contract_party_name';
 
 export type ClaimSpan = Readonly<{
   id: string;
@@ -33,6 +36,55 @@ export type ClaimSpan = Readonly<{
   capture_start: number;
   capture_end: number;
 }>;
+
+/** One located element of a list proof: a scalar span's location fields. */
+export type ClaimListElement = Readonly<{
+  page: number;
+  start: number;
+  end: number;
+  quote: string;
+  capture_start: number;
+  capture_end: number;
+}>;
+
+/**
+ * A joined-list proof (`verbatim_list`): every element of a typed string list
+ * located in order. Its value is the whitespace-collapsed captures joined with
+ * ', ', exactly as the normalizer joins the stored list.
+ */
+export type ClaimListSpan = Readonly<{
+  id: string;
+  source_path: readonly string[];
+  rule: string;
+  transform: 'verbatim_list';
+  layer: 'evidence_v1.page_text';
+  elements: readonly ClaimListElement[];
+}>;
+
+export type ClaimEvidenceSpan = ClaimSpan | ClaimListSpan;
+
+export function isScalarClaimSpan(span: ClaimEvidenceSpan): span is ClaimSpan {
+  return span.transform !== 'verbatim_list';
+}
+
+export const MAX_CLAIM_LIST_ELEMENTS = 10;
+
+export function listSpanFromElements(params: Readonly<{
+  sourcePath: readonly string[];
+  rule: string;
+  elements: readonly ClaimSpan[];
+}>): ClaimListSpan | null {
+  if (params.elements.length === 0 || params.elements.length > MAX_CLAIM_LIST_ELEMENTS) return null;
+  const elements = params.elements.map(({ page, start, end, quote, capture_start, capture_end }) =>
+    ({ page, start, end, quote, capture_start, capture_end }));
+  const base = { source_path: params.sourcePath, rule: params.rule, transform: 'verbatim_list' as const,
+    layer: 'evidence_v1.page_text' as const, elements };
+  const id = createHash('sha256').update(JSON.stringify([
+    base.source_path, base.rule, base.transform, base.layer,
+    elements.map((e) => [e.page, e.start, e.end, e.quote, e.capture_start, e.capture_end]),
+  ])).digest('hex').slice(0, 32);
+  return { id, ...base };
+}
 
 export type ClaimSpanPage = Readonly<{
   page_number: number;
@@ -278,6 +330,7 @@ export function applyClaimSpanTransform(transform: ClaimSpanTransform, capture: 
   if (transform === 'executed_date') return ordinalDayMonthYearToIso(capture) ?? collapsed;
   if (transform === 'any_date') return anyDateToIso(capture) ?? collapsed;
   if (transform === 'party_name') return takeBestNameCandidate(capture);
+  if (transform === 'contract_party_name') return cleanContractPartyName(capture);
   if (transform === 'decimal') {
     if (!/^\$?\s*[0-9][0-9,]*(\.[0-9]{1,2})?$/.test(capture)) return null;
     const n = Number(capture.replace(/[$,\s]/g, ''));
@@ -314,6 +367,24 @@ export function firstOfWithClaimSpan(
 }
 
 /**
+ * The captured text of a located span (or list element): offsets valid, the
+ * quote exactly the stored text of exactly one located page. Null otherwise.
+ * Mirrors `extraction_authority_private.a2_span_capture`.
+ */
+function locatedCapture(span: ClaimListElement, pages: readonly ClaimSpanPage[]): string | null {
+  if (!span || typeof span !== 'object') return null;
+  const nums = [span.page, span.start, span.end, span.capture_start, span.capture_end];
+  if (!nums.every((n) => Number.isInteger(n) && n >= 0) || span.start >= span.end
+    || span.capture_start >= span.capture_end || span.capture_end > span.end - span.start
+    || typeof span.quote !== 'string') return null;
+  const located = pages.filter((p) => p.page_number === span.page);
+  if (located.length !== 1 || located[0].physical_page_mapping_origin === 'synthetic_unlocated'
+    || typeof located[0].text !== 'string' || span.end > located[0].text.length
+    || located[0].text.slice(span.start, span.end) !== span.quote) return null;
+  return span.quote.slice(span.capture_start, span.capture_end);
+}
+
+/**
  * The evidence reference for one candidate: the single claim span whose path
  * equals the candidate's, whose quote is exactly the stored page text at its
  * offsets on a located page, and whose transform reproduces the typed value.
@@ -327,22 +398,26 @@ export function claimSpanEvidenceRef(params: Readonly<{
 }>): string | null {
   const extraction = params.payload.extraction as Record<string, unknown> | undefined;
   const evidence = extraction?.evidence_v1 as Record<string, unknown> | undefined;
-  const spans = Array.isArray(evidence?.claim_spans) ? evidence.claim_spans as ClaimSpan[] : [];
+  const spans = Array.isArray(evidence?.claim_spans) ? evidence.claim_spans as ClaimEvidenceSpan[] : [];
   const pages = Array.isArray(evidence?.page_text) ? evidence.page_text as ClaimSpanPage[] : [];
   const path = JSON.stringify(params.sourcePath);
   const matching = spans.filter((span) => {
     if (!span || typeof span !== 'object' || JSON.stringify(span.source_path) !== path
       || span.layer !== 'evidence_v1.page_text') return false;
-    const nums = [span.page, span.start, span.end, span.capture_start, span.capture_end];
-    if (!nums.every((n) => Number.isInteger(n) && n >= 0) || span.start >= span.end
-      || span.capture_start >= span.capture_end || span.capture_end > span.end - span.start) return false;
-    const located = pages.filter((p) => p.page_number === span.page);
-    if (located.length !== 1 || located[0].physical_page_mapping_origin === 'synthetic_unlocated'
-      || typeof located[0].text !== 'string' || span.end > located[0].text.length
-      || located[0].text.slice(span.start, span.end) !== span.quote) return false;
+    if (span.transform === 'verbatim_list') {
+      // Mirrors the SQL list proof: every element located, collapsed, joined.
+      const elements = Array.isArray(span.elements) ? span.elements : [];
+      if (elements.length === 0 || elements.length > MAX_CLAIM_LIST_ELEMENTS) return false;
+      const values = elements.map((element) => locatedCapture(element, pages));
+      if (values.some((value) => value === null)) return false;
+      return params.fieldType === 'text'
+        && values.map((value) => applyClaimSpanTransform('verbatim', value!)).join(', ') === params.value;
+    }
+    if (locatedCapture(span, pages) === null) return false;
     const replayed = transformedValue(span);
     if (span.transform === 'decimal') return params.fieldType === 'number' && replayed !== null && Number(params.value) === replayed;
-    if (typeof replayed === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(replayed) && span.transform !== 'verbatim') {
+    if (typeof replayed === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(replayed)
+      && span.transform !== 'verbatim' && span.transform !== 'contract_party_name') {
       const value = params.value instanceof Date ? params.value.toISOString().slice(0, 10) : String(params.value);
       return params.fieldType === 'date' && value === replayed;
     }

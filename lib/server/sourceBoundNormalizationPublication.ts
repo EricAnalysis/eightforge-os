@@ -202,6 +202,23 @@ function exactFormEvidenceRef(
   return matching.length === 1 && typeof matching[0].id === 'string' ? matching[0].id : null;
 }
 
+/**
+ * The one evidence-reference rule for every A2 candidate path, used by the
+ * authoritative binding and by shadow diagnostics alike: evidence_v1 values
+ * carry a located-span claim proof; typed fields carry an exact form
+ * observation or, failing that, a located-span claim proof (ADR-CLAIM-PROOF).
+ */
+function normalizationEvidenceRef(
+  payload: Record<string, unknown>,
+  fact: ExtractionFactInput,
+  sourcePath: readonly string[],
+  sourceArtifactId: string | null,
+): string | null {
+  const claimSpan = () => claimSpanEvidenceRef({ payload, sourcePath, fieldType: fact.field_type, value: fact.value });
+  if (sourcePath[0] === 'extraction' && sourcePath[1] === 'evidence_v1') return claimSpan();
+  return exactFormEvidenceRef(payload, fact, sourcePath, sourceArtifactId) ?? claimSpan();
+}
+
 export type SerializedNormalizationCandidate = Readonly<{
   fact: SerializedFact;
   source_path: readonly string[];
@@ -228,12 +245,7 @@ export function buildNormalizationCandidates(params: Readonly<{
   return derived.map(({ fact, sourcePath }, index) => ({
     fact: facts[index],
     source_path: sourcePath,
-    evidence_ref: sourcePath[0] === 'extraction' && sourcePath[1] === 'evidence_v1'
-      // Located-span claim proof (ADR-CLAIM-PROOF); the database replays it.
-      ? claimSpanEvidenceRef({ payload: params.payload, sourcePath, fieldType: fact.field_type, value: fact.value })
-      : exactFormEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId)
-        // Typed fields may also carry a located-span proof (traced typed rule).
-        ?? claimSpanEvidenceRef({ payload: params.payload, sourcePath, fieldType: fact.field_type, value: fact.value }),
+    evidence_ref: normalizationEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId),
   }));
 }
 
@@ -288,7 +300,7 @@ export async function bindNormalizationToPublishedAuthority(
     publicationId: params.publicationId,
     candidates: candidates.map(({ fact, sourcePath }) => ({
       fact, sourcePath,
-      evidenceRef: exactFormEvidenceRef(payload, fact, sourcePath, params.sourceArtifactId),
+      evidenceRef: normalizationEvidenceRef(payload, fact, sourcePath, params.sourceArtifactId),
     })),
   });
 }

@@ -1,5 +1,9 @@
 import type { HumanReviewReceipt } from '@/lib/humanFactAssertions/humanReviewReceipt';
-import type { GuardedRateRowWithheld } from '@/lib/validator/guardedContractRateRows';
+import type {
+  GovernedRatePageReference,
+  GuardedRateRowWithheld,
+  GuardedRateScheduleAuthority,
+} from '@/lib/validator/guardedContractRateRows';
 import type { HumanReviewWithheldRow } from '@/lib/humanFactAssertions/humanReviewSupersession';
 import type { HeldRegionAssertion } from '@/lib/humanFactAssertions/regionBoundAssertions';
 import type {
@@ -362,6 +366,14 @@ export type ValidatorFactLookups = {
   rateScheduleFacts: ValidatorFactRecord[];
   rateScheduleItems: RateScheduleItem[];
   hasRateScheduleFacts: boolean;
+  /**
+   * Guarded serving only (absent in legacy mode): the rate-schedule state
+   * projected from the governed rate-row reads and the pricing gate. Only
+   * 'missing' is an evidence-qualified absence (P-A).
+   */
+  rateScheduleAuthority?: GuardedRateScheduleAuthority;
+  /** Guarded serving only: source-qualified references for the verified rate pages of a governing schedule. */
+  governedRatePages?: readonly GovernedRatePageReference[];
   /** Legacy fallback rows withheld because they cannot be proven distinct from a human-reviewed row (B3.1). */
   humanReviewFallbackWithheldRows?: readonly HumanReviewWithheldRow[];
 };

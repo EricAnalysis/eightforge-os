@@ -724,7 +724,11 @@ function findingForUnit(
       field: 'contract_rate',
       expected: 'Confirmed contract schedule row for this billed line',
       actual:
-        (input.factLookups.rateRowCount ?? 0) > 0 && input.factLookups.rateScheduleItems.length === 0
+        // Guarded serving: the governed rate-schedule state decides; legacy keeps the row count.
+        (input.factLookups.rateScheduleAuthority
+          ? input.factLookups.rateScheduleAuthority === 'verified_incomplete'
+            || input.factLookups.rateScheduleAuthority === 'review_required'
+          : (input.factLookups.rateRowCount ?? 0) > 0 && input.factLookups.rateScheduleItems.length === 0)
           ? 'Rate schedule exists but requires review before approval'
           : 'No confident contract rate-row match found',
     },

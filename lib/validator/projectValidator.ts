@@ -55,6 +55,8 @@ import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/serve
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
   governContractRateRows,
+  governedRatePagesDisplay,
+  governedRateScheduleAuthority,
   type GuardedContractRateRowRead,
   type GuardedRateRowWithheld,
 } from '@/lib/validator/guardedContractRateRows';
@@ -3043,6 +3045,9 @@ function buildFactLookups(params: {
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
   humanReviewGate?: HumanReviewPricingGate;
   guardedRateRowsOnly?: boolean;
+  /** Guarded serving: the rate-row reads and how many rows the gate withheld. */
+  guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  guardedRateRowWithheldCount?: number;
 }): ValidatorFactLookups {
   const contractIdentityDocumentIds = uniqueDocumentIds([
     ...params.truthCategoryDocumentIds.contract_identity,
@@ -3183,6 +3188,57 @@ function buildFactLookups(params: {
     rateScheduleItems,
     hasRateScheduleFacts,
     ...(humanReviewFallbackWithheldRows.length > 0 ? { humanReviewFallbackWithheldRows } : {}),
+    // Guarded serving replaces every rate-schedule presence input with the
+    // governed rate-row authority; legacy (flag off) keeps the values above.
+    ...(params.guardedRateRowsOnly
+      ? governedRateScheduleLookups({
+        rateDocumentIds: rateFactDocumentIds,
+        reads: params.guardedContractRateRows ?? new Map(),
+        rateScheduleItems,
+        withheldRowCount: params.guardedRateRowWithheldCount ?? 0,
+      })
+      : {}),
+  };
+}
+
+/**
+ * Guarded serving (Gate 3): rate-schedule presence, row count, pages and units
+ * from the rate-row authority only. No analysis-blob flag, heuristic page,
+ * served rate_schedule_present / rate_schedule_pages / rate count fact, or
+ * quarantined (authored-unverified) item can stand in for it. Every state that
+ * is not governing keeps the schedule absent from pricing and is named, never
+ * reported as simply missing (rateBasedContractValidation).
+ */
+function governedRateScheduleLookups(params: {
+  rateDocumentIds: readonly string[];
+  reads: ReadonlyMap<string, GuardedContractRateRowRead>;
+  rateScheduleItems: readonly RateScheduleItem[];
+  withheldRowCount: number;
+}): Pick<ValidatorFactLookups, 'rateSchedulePresentFact' | 'rateSchedulePresent' | 'rateRowCountFact' | 'rateRowCount'
+  | 'rateSchedulePagesFact' | 'rateSchedulePagesDisplay' | 'rateUnitsDetectedFact' | 'rateUnitsDetected'
+  | 'hasRateScheduleFacts' | 'rateScheduleAuthority' | 'governedRatePages'> {
+  const priceable = params.rateScheduleItems.filter((item) => !item.authored_unverified);
+  const { authority, pages } = governedRateScheduleAuthority({
+    rateDocumentIds: params.rateDocumentIds,
+    reads: params.reads,
+    priceableItems: priceable,
+    withheldRowCount: params.withheldRowCount,
+  });
+  const governing = authority === 'governing';
+  return {
+    rateSchedulePresentFact: null,
+    rateSchedulePresent: governing ? true : null,
+    rateRowCountFact: null,
+    rateRowCount: governing ? priceable.length : null,
+    rateSchedulePagesFact: null,
+    rateSchedulePagesDisplay: governing ? governedRatePagesDisplay(pages) : null,
+    rateUnitsDetectedFact: null,
+    rateUnitsDetected: governing
+      ? [...new Set(priceable.map((item) => item.unit_type?.trim()).filter((unit): unit is string => Boolean(unit)))].sort()
+      : [],
+    hasRateScheduleFacts: governing,
+    rateScheduleAuthority: authority,
+    governedRatePages: governing ? pages : [],
   };
 }
 
@@ -3840,6 +3896,8 @@ export function deriveValidatorSourceSnapshot(
     assembledContractPricingRows,
     humanReviewGate: humanReviewedPricing.gate,
     guardedRateRowsOnly: reads.guardedContractRateRows != null,
+    guardedContractRateRows: reads.guardedContractRateRows ?? null,
+    guardedRateRowWithheldCount: contractPricingExecution.guardedRateRowWithheld.length,
   });
 
   return {

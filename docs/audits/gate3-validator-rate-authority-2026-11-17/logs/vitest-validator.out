@@ -1,0 +1,1218 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mstamps the run once with its producer: deployment revision, environment and catalogue fingerprint (B8.4b)
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mrecords no producer when the platform reports none, rather than guessing
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstderr[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcompletes the run, updates project summary, and resolves stale findings before side effects
+[22m[39m[persistValidationRun] non-core side effect failed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  sideEffect: [32m'syncExecutionItems'[39m,
+  error: Error: execution sync failed
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\validator\persistValidationRun.test.ts:473:57
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+      at new Promise (<anonymous>)
+      at runWithTimeout (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10)
+      at runTest (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12)
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at runSuite (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+      at runSuite (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcompletes the run, updates project summary, and resolves stale findings before side effects
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mpersists N approval blockers once when their N execution items are synchronized
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2memits one resolved event per stale finding without changing canonical counts
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mpropagates an automatic trigger source to the resolved event
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not emit a resolved event for a finding that was already resolved
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not duplicate a resolved event on a repeated validation run
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not duplicate a resolved event on a repeated validation run
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2memits only one resolved event when validation runs race to resolve the same finding
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2memits only one resolved event when validation runs race to resolve the same finding
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mpreserves the validation run completed resolved findings aggregate
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2memits no lifecycle event for an unchanged finding that remains open
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2memits one changed event when a reused open finding changes severity
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstderr[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mkeeps a validation run successful when lifecycle event delivery rejects
+[22m[39m[persistValidationRun] failed to log validation finding lifecycle event {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  findingId: [32m'stale-finding'[39m,
+  error: [32m'activity unavailable'[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mkeeps a validation run successful when lifecycle event delivery rejects
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcorrelates a decision-triggered snapshot and resolved event to the same run
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcloses a suppressed pricing applicability contract decision through finalizeDecision
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcloses another suppressible contract issue type without pricing-specific handling
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mleaves non-matching contract decisions untouched
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mscopes suppressed decision closure to the current project and document
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdelegates scoped linked-work cascade inputs to finalizeDecision
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2msuppresses financial missing-rate findings when cross-document missing-rate exists for the same subject
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mpreserves financial missing-rate findings when no cross-document missing-rate exists for the subject
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not suppress financial missing-rate findings for a different subject
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not reopen an operator-cleared finding when check key and evidence are unchanged
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mopens a new finding when a resolved check key has materially changed evidence
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mloads existing open and resolved findings in check-key batches
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstderr[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not let validator decision sync failures fail a completed run
+[22m[39m[persistValidationRun] non-core side effect failed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  sideEffect: [32m'syncValidatorDecisions'[39m,
+  error: Error: decisions_source_check violation
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\validator\persistValidationRun.test.ts:1168:61
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+      at new Promise (<anonymous>)
+      at runWithTimeout (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10)
+      at runTest (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12)
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at runSuite (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+      at runSuite (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not let validator decision sync failures fail a completed run
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstderr[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not let approval snapshot failures fail a completed run
+[22m[39m[persistValidationRun] non-core side effect failed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  sideEffect: [32m'persistApprovalSnapshot'[39m,
+  error: Error: project_approval_snapshots not in schema cache
+      at [90mC:\Dev\eightforge-os-gate3-complete\[39mlib\validator\persistValidationRun.test.ts:1180:62
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+      at file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+      at new Promise (<anonymous>)
+      at runWithTimeout (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10)
+      at runTest (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12)
+  [90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+      at runSuite (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+      at runSuite (file:///C:/Dev/eightforge-os-source-promotion-a2/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not let approval snapshot failures fail a completed run
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstderr[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcontinues closing remaining decisions when one closure throws a constraint error
+[22m[39m[closeSuppressedContractDecisions] failed to close decision {
+  decisionId: [32m'decision-pricing'[39m,
+  issueId: [32m'pricing_applicability_requires_context'[39m,
+  error: [32m'new row for relation decisions violates check constraint decisions_status_check'[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mcontinues closing remaining decisions when one closure throws a constraint error
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mwrites status dismissed (not suppressed) for suppressed contract decisions
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mpersistValidationRun core persistence[2m > [22m[2mdoes not affect resolved-status closure path when no suppressed issues are present
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed -> identical recurrence: the recurrence is open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed -> identical recurrence: the recurrence is open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed -> identical recurrence: the recurrence is open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> not observed for many runs -> recurrence: open again
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mrecords an automatic closure as not observed, never as a person
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mrecords an automatic closure as not observed, never as a person
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> operator clearance (a decision closed with operator feedback) -> identical recurrence: stays cleared, history intact
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> operator clearance (a decision closed with operator feedback) -> identical recurrence: stays cleared, history intact
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> operator clearance (an execution outcome) -> identical recurrence: stays cleared, history intact
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> operator clearance (an execution outcome) -> identical recurrence: stays cleared, history intact
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> manual rate link by an operator -> identical recurrence: stays cleared
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mopen -> manual rate link by an operator -> identical recurrence: stays cleared
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2ma decision an operator later reopened clears nothing
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2ma decision an operator later reopened clears nothing
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2man automatically dismissed decision with no operator record clears nothing
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2man automatically dismissed decision with no operator record clears nothing
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2ma modified recurrence after operator clearance opens
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2ma modified recurrence after operator clearance opens
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mthe shared projection the impact preview uses predicts exactly what persistence keeps open
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mthe shared projection the impact preview uses predicts exactly what persistence keeps open
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+[90mstdout[2m | lib/validator/persistValidationRun.test.ts[2m > [22m[2mfinding recurrence integrity[2m > [22m[2mthe shared projection the impact preview uses predicts exactly what persistence keeps open
+[22m[39m[persistValidationRun] approval actions executed {
+  projectId: [32m'437502f2-d46d-447f-81e3-f26fa7ba0c14'[39m,
+  runId: [32m'5bc135c4-d79c-4d3c-99bd-e4749ed78581'[39m,
+  approval_status: [32m'blocked'[39m,
+  tasks_created: [33m0[39m,
+  tasks_updated: [33m0[39m
+}
+
+ [32m✓[39m lib/validator/persistValidationRun.test.ts [2m([22m[2m43 tests[22m[2m)[22m[33m 2138[2mms[22m[39m
+   [33m[2m✓[22m[39m persistValidationRun core persistence[2m > [22mloads existing open and resolved findings in check-key batches [33m 1480[2mms[22m[39m
+[90mstdout[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mclassifies a forced publication failure instead of throwing
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstderr[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mclassifies a forced publication failure instead of throwing
+[22m[39m[canonicalProjectTruthShadow] publication failed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m,
+  stage: [32m'adaptation'[39m,
+  errorCategory: [32m'adaptation_error'[39m
+}
+
+[90mstdout[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mleaves findings, exposure, and clearance untouched across a publication failure
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-2'[39m
+}
+
+[90mstderr[2m | lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts[2m > [22m[2macceptance gate 4 — simulated publication failure[2m > [22m[2mleaves findings, exposure, and clearance untouched across a publication failure
+[22m[39m[canonicalProjectTruthShadow] publication failed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-2'[39m,
+  stage: [32m'source_run'[39m,
+  errorCategory: [32m'source_unavailable'[39m
+}
+
+ [32m✓[39m lib/canonical/authority/authorityCutoverAcceptanceGate.test.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 2293[2mms[22m[39m
+   [33m[2m✓[22m[39m acceptance gate 4 — simulated publication failure[2m > [22mclassifies a forced publication failure instead of throwing [33m 1509[2mms[22m[39m
+[90mstdout[2m | lib/canonical/authority/canonicalFullChainAuthorityGate.test.ts[2m > [22m[2mgate 6 — publication failure[2m > [22m[2mleaves findings, exposure, coverage, and digests untouched
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstderr[2m | lib/canonical/authority/canonicalFullChainAuthorityGate.test.ts[2m > [22m[2mgate 6 — publication failure[2m > [22m[2mleaves findings, exposure, coverage, and digests untouched
+[22m[39m[canonicalProjectTruthShadow] publication failed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'golden-williamson'[39m,
+  runId: [32m'run-1'[39m,
+  stage: [32m'adaptation'[39m,
+  errorCategory: [32m'adaptation_error'[39m
+}
+
+ [31m❯[39m lib/validator/rulePacks/documentReferences.test.ts [2m([22m[2m7 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 5132[2mms[22m[39m
+   [32m✓[39m SOURCES_REFERENCED_AMENDMENT_MISSING (B7.1)[2m > [22mraises one advisory warning per missing referenced amendment, with deterministic page evidence[32m 63[2mms[22m[39m
+   [32m✓[39m SOURCES_REFERENCED_AMENDMENT_MISSING (B7.1)[2m > [22mis satisfied only by an amendment document identified with that number, or an amends relationship[32m 9[2mms[22m[39m
+   [32m✓[39m SOURCES_REFERENCED_AMENDMENT_MISSING (B7.1)[2m > [22mignores a document's references to itself, and catches earlier amendments it cites[32m 3[2mms[22m[39m
+   [32m✓[39m SOURCES_REFERENCED_AMENDMENT_MISSING (B7.1)[2m > [22mscans contract-family documents and invoices only, never tickets[32m 2[2mms[22m[39m
+   [32m✓[39m SOURCES_REFERENCED_AMENDMENT_MISSING (B7.1)[2m > [22mignores unnumbered boilerplate and caps evidence at ten locations[32m 3[2mms[22m[39m
+   [32m✓[39m SOURCES_REFERENCED_AMENDMENT_MISSING (B7.1)[2m > [22mrespects a disabled rule and an execution with no page text[32m 1[2mms[22m[39m
+[31m   [31m×[31m buildDocumentPageText (B7.1)[2m > [22mreads persisted evidence_v1 page text, skipping unpaged or empty pages[39m[33m 5047[2mms[22m[39m
+[31m     → Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+ [32m✓[39m lib/projectFacts.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 4366[2mms[22m[39m
+   [33m[2m✓[22m[39m resolveCanonicalProjectFacts[2m > [22mreproduces summary-backed transaction projection fields from canonical rows [33m 3739[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalFullChainAuthorityGate.test.ts [2m([22m[2m34 tests[22m[2m)[22m[33m 3167[2mms[22m[39m
+   [33m[2m✓[22m[39m gate 6 — publication failure[2m > [22mleaves findings, exposure, coverage, and digests untouched [33m 1835[2mms[22m[39m
+ [32m✓[39m lib/canonical/project/goldenShadowChain.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 6557[2mms[22m[39m
+   [33m[2m✓[22m[39m Golden full-chain fixture boundary[2m > [22mkeeps real Golden full-chain proof in the evaluation boundary [33m 6544[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/requiredSourcesFactsPath.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 913[2mms[22m[39m
+   [33m[2m✓[22m[39m SOURCES_NO_RATE_SCHEDULE through the real read path[2m > [22mnever fires, whatever facts extraction produced [33m 672[2mms[22m[39m
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_override' 'structural_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m
+}
+
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_override' 'structural_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m,
+  publicationId: [32m'816c8e8969aace30458e9fdb73a121e5a79ebb3ccc516e03f81106abd21161ce'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-category-rescue/run/validation-run-category-rescue/816c8e8969aace30458e9fdb73a121e5a79ebb3ccc516e03f81106abd21161ce/manifest.json'[39m,
+  gapCount: [33m3[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m83[39m,
+  compressedByteCount: [33m8500[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m3068[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m761[39m,
+    [32m'parity.json.gz'[39m: [33m345[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m651[39m,
+    [32m'manifest.json'[39m: [33m3675[39m
+  }
+}
+
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_review' 'structural_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m
+}
+
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_review' 'structural_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m,
+  publicationId: [32m'816c8e8969aace30458e9fdb73a121e5a79ebb3ccc516e03f81106abd21161ce'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-category-rescue/run/validation-run-category-rescue/816c8e8969aace30458e9fdb73a121e5a79ebb3ccc516e03f81106abd21161ce/manifest.json'[39m,
+  gapCount: [33m3[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m24[39m,
+  compressedByteCount: [33m8500[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m3068[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m761[39m,
+    [32m'parity.json.gz'[39m: [33m345[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m651[39m,
+    [32m'manifest.json'[39m: [33m3675[39m
+  }
+}
+
+ [32m✓[39m lib/validator/humanReviewAuthority.legacyCanonical.test.ts [2m([22m[2m21 tests[22m[2m)[22m[33m 2433[2mms[22m[39m
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_override' 'persisted_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m
+}
+
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_override' 'persisted_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m,
+  publicationId: [32m'522d828726b6db16c93d689e42ba683d3abb2d552a676c9469a1db42343f17ee'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-category-rescue/run/validation-run-category-rescue/522d828726b6db16c93d689e42ba683d3abb2d552a676c9469a1db42343f17ee/manifest.json'[39m,
+  gapCount: [33m3[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m18[39m,
+  compressedByteCount: [33m8721[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m3273[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m761[39m,
+    [32m'parity.json.gz'[39m: [33m361[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m651[39m,
+    [32m'manifest.json'[39m: [33m3675[39m
+  }
+}
+
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_review' 'persisted_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m
+}
+
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mpublishes through the real validation flow without changing 'human_review' 'persisted_wins' authority
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m,
+  publicationId: [32m'f42085b2a091eca9b9e5f83363687d1daecd81785b027a946f7ada1214e78b39'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-category-rescue/run/validation-run-category-rescue/f42085b2a091eca9b9e5f83363687d1daecd81785b027a946f7ada1214e78b39/manifest.json'[39m,
+  gapCount: [33m3[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m17[39m,
+  compressedByteCount: [33m8722[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m3274[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m761[39m,
+    [32m'parity.json.gz'[39m: [33m361[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m651[39m,
+    [32m'manifest.json'[39m: [33m3675[39m
+  }
+}
+
+ [32m✓[39m lib/canonical/comparison/authorityComparisonReport.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 1865[2mms[22m[39m
+   [33m[2m✓[22m[39m operator comparison report header and summary[2m > [22midentifies the project, version, input digest, timestamp, and every status [33m 419[2mms[22m[39m
+   [33m[2m✓[22m[39m operator comparison report header and summary[2m > [22mleads with root-cause counts, not raw delta totals [33m 382[2mms[22m[39m
+[90mstdout[2m | lib/validator/projectValidator.categoryRescueParity.test.ts[2m > [22m[2mproject validator rescued-category parity[2m > [22m[2mcontains a real publisher destination failure after persistence without changing authority
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-category-rescue'[39m,
+  runId: [32m'validation-run-category-rescue'[39m
+}
+
+ [32m✓[39m lib/validator/projectValidator.categoryRescueParity.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 833[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonPersistence.test.ts [2m([22m[2m14 tests[22m[2m)[22m[33m 841[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityRunNormalization.test.ts [2m([22m[2m37 tests[22m[2m)[22m[33m 3072[2mms[22m[39m
+   [33m[2m✓[22m[39m normalized identity and counts[2m > [22mcounts distinct source identities, not physical rows [33m 443[2mms[22m[39m
+   [33m[2m✓[22m[39m normalized identity and counts[2m > [22mdetects duplicate identities from the identity multiset itself [33m 590[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/requiredSourcesReachability.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 4397[2mms[22m[39m
+   [33m[2m✓[22m[39m why the rule could not fire[2m > [22mevery contract identity document is in pricing, across every project shape [33m 2394[2mms[22m[39m
+   [33m[2m✓[22m[39m the retired branch[2m > [22memits nothing across every project shape [33m 1973[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalDomainCoverage.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 199[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/comparisonInputDigest.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 150[2mms[22m[39m
+ [32m✓[39m lib/canonical/project/canonicalProjectTruth.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 582[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical architecture guards[2m > [22mcontains no fixture-family branching, Golden vendor literal, or duplicate TruthState definition [33m 498[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityShadowComparisonGate.test.ts [2m([22m[2m39 tests[22m[2m)[22m[33m 4665[2mms[22m[39m
+   [33m[2m✓[22m[39m gate 1 — exact parity[2m > [22mreports equivalent with no material deltas when both authorities agree [33m 1179[2mms[22m[39m
+   [33m[2m✓[22m[39m determinism[2m > [22mproduces byte-identical comparisons across repeated runs of every profile [33m 648[2mms[22m[39m
+   [33m[2m✓[22m[39m full-chain production safety[2m > [22mdoes not reach any serving side effect [33m 947[2mms[22m[39m
+ [32m✓[39m lib/validator/validatorWorkspaceLoad.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 555[2mms[22m[39m
+   [33m[2m✓[22m[39m resolveLoadedValidatorWorkspace[2m > [22mskips provisional output and preserves the final Golden-shaped canonical workspace [33m 551[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/resolveProjectTruthAuthority.test.ts [2m([22m[2m33 tests[22m[2m)[22m[32m 207[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonRepairGate.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 608[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.pricingScope.test.ts [2m([22m[2m48 tests[22m[2m)[22m[33m 475[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalInvoiceAuthority.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+[90mstdout[2m | lib/canonical/contract/pricingAdapter.parity.test.ts[2m > [22m[2mGolden parity — assembler → canonical candidates[2m > [22m[2mmeasures the rows discarded upstream, which the adapter cannot recover
+[22m[39m[parity:golden] {"inputCount":6,"assembledCount":3,"candidateCount":3,"droppedUpstream":3,"emittedRowIds":["compatibility-wrapper:golden:rate-row:1","compatibility-wrapper:golden:rate-row:2","compatibility-wrapper:golden:rate-row:no-category"],"coverage":{"candidateCount":3,"resolvedCount":3,"needsReviewCount":0,"excludedCount":0}}
+
+[90mstdout[2m | lib/canonical/contract/pricingAdapter.parity.test.ts[2m > [22m[2mAlternate pricing layout parity[2m > [22m[2mnever places an uncategorized row in the authoritative pricing group
+[22m[39m[parity:alternate-layout] {"assembledCount":2,"coverage":{"candidateCount":2,"resolvedCount":0,"needsReviewCount":2,"excludedCount":0},"categories":["unresolved_mapping","unresolved_mapping"]}
+
+ [32m✓[39m lib/canonical/contract/pricingAdapter.parity.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 310[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.syntheticProvenance.test.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 442[2mms[22m[39m
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses the admin client only for the persisted validation run, never mutable source identity
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses the admin client only for the persisted validation run, never mutable source identity
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m63[39m,
+  compressedByteCount: [33m1441[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1183[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+ [32m✓[39m lib/validator/rulePacks/canonicalTruthIntegrity.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 313[2mms[22m[39m
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m99999[39m,
+  compressedByteCount: [33m1441[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1183[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mderives generatedAt only from the persisted run and emits byte-identical deterministic artifacts
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m5[39m,
+  compressedByteCount: [33m1441[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1183[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses run_at when completed_at is absent
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2muses run_at when completed_at is absent
+[22m[39m[canonicalProjectTruthShadow] publication complete {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m,
+  publicationId: [32m'b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe'[39m,
+  status: [32m'published'[39m,
+  manifestPath: [32m'project/project-1/run/run-1/b5a0a5ebead0341f1db1ce9d8c0739dd8ddb41b341548f6e826845f9a01ebbfe/manifest.json'[39m,
+  gapCount: [33m0[39m,
+  silentLossCount: [33m0[39m,
+  durationMs: [33m9[39m,
+  compressedByteCount: [33m1419[39m,
+  compressedSectionByteCounts: {
+    [32m'registry.core.json.gz'[39m: [33m170[39m,
+    [32m'registry.transactions.ndjson.gz'[39m: [33m0[39m,
+    [32m'parity.json.gz'[39m: [33m68[39m,
+    [32m'gaps.ndjson.gz'[39m: [33m20[39m,
+    [32m'manifest.json'[39m: [33m1161[39m
+  }
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mfails freshness closed for incomplete status with one normalized error and zero writes
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mfails freshness closed for mismatched input snapshot with one normalized error and zero writes
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mcontains a adaptation failure with no manifest and exactly one categorized error
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mcontains a destination failure with no manifest and exactly one categorized error
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mcontains a stream failure with no manifest and exactly one categorized error
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mkeeps the manifest absent and logs once for an integrated upload failure
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+[90mstdout[2m | lib/canonical/publication/publishProjectTruthShadow.test.ts[2m > [22m[2mcanonical Project Truth publisher amendment coverage[2m > [22m[2mkeeps the manifest absent and logs once for an integrated stream failure
+[22m[39m[canonicalProjectTruthShadow] publication started {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  runId: [32m'run-1'[39m
+}
+
+ [32m✓[39m lib/canonical/publication/publishProjectTruthShadow.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 249[2mms[22m[39m
+ [32m✓[39m lib/validator/canonicalShadowPublicationIsolation.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 283[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.inputLoading.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 201[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.retainedInput.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 259[2mms[22m[39m
+ [32m✓[39m lib/validator/validatorDecisionSync.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 149[2mms[22m[39m
+ [32m✓[39m lib/validator/exposure.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 124[2mms[22m[39m
+ [32m✓[39m lib/projectFactsGovernedAuthority.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 103[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/contractInvoiceReconciliation.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 107[2mms[22m[39m
+ [32m✓[39m lib/validator/governedRateScheduleAuthority.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 286[2mms[22m[39m
+[90mstderr[2m | lib/validator/precedenceReadFailure.test.ts[2m > [22m[2ma failed precedence read during validation[2m > [22m[2msaves nothing, so the last good run, its findings and its status stand
+[22m[39m[validatorFreshnessAudit] non-fatal lifecycle registration failure {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  error: [32m'`after` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context'[39m
+}
+
+[90mstderr[2m | lib/validator/precedenceReadFailure.test.ts[2m > [22m[2ma failed precedence read during validation[2m > [22m[2msaves nothing, so the last good run, its findings and its status stand
+[22m[39m[validatorFreshnessAudit] stale input observed {
+  mode: [32m'shadow'[39m,
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-1'[39m,
+  sourceDocumentId: [32m'contract'[39m,
+  codes: [ [32m'MISSING_EXTRACTION_SNAPSHOT'[39m ],
+  expected: {
+    sourceArtifactId: [1mnull[22m,
+    sourceSha256: [1mnull[22m,
+    parserManifestHash: [1mnull[22m,
+    artifactSchemaVersion: [1mnull[22m
+  },
+  actual: {
+    extractionSnapshotId: [1mnull[22m,
+    sourceArtifactId: [1mnull[22m,
+    sourceSha256: [1mnull[22m,
+    parserManifestHash: [1mnull[22m,
+    artifactSchemaVersion: [1mnull[22m,
+    interpretationSnapshotId: [1mnull[22m
+  }
+}
+
+ [32m✓[39m lib/validator/precedenceReadFailure.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 242[2mms[22m[39m
+ [32m✓[39m lib/validator/canonicalAuthorityExposureClearance.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 117[2mms[22m[39m
+ [32m✓[39m lib/canonical/publication/projectTruthAuthoritativeReuse.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 114[2mms[22m[39m
+ [32m✓[39m lib/validator/guardedContractRateRows.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 136[2mms[22m[39m
+ [32m✓[39m lib/validator/regionBoundHumanAssertions.flow.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 107[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/invoiceTransactionReconciliation.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 112[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.sourceDescription.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 117[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/crossDocumentRateVerification.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 121[2mms[22m[39m
+ [32m✓[39m lib/validator/billingKeys.test.ts [2m([22m[2m39 tests[22m[2m)[22m[32m 95[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonDelta.test.ts [2m([22m[2m33 tests[22m[2m)[22m[32m 112[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/rateBasedContractValidation.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 94[2mms[22m[39m
+ [32m✓[39m lib/validator/validationFindingOperationalRollup.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalRelationshipAuthority.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 80[2mms[22m[39m
+ [32m✓[39m lib/validator/a1a2ShadowCohortCli.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 92[2mms[22m[39m
+ [32m✓[39m lib/canonical/governedFacts.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 101[2mms[22m[39m
+ [32m✓[39m lib/validator/effectiveInvoiceLineBoundary.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+ [32m✓[39m lib/canonical/contract/pricingAdapter.test.ts [2m([22m[2m33 tests[22m[2m)[22m[32m 113[2mms[22m[39m
+ [32m✓[39m lib/validator/findingSemantics.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m lib/validator/approvalBlockerHelpers.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 106[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/canonicalTransactionAuthority.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+ [32m✓[39m lib/validator/effectiveInvoiceLineCompletion.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 77[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/financialIntegrity.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/transactionGrainConflict.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 113[2mms[22m[39m
+ [32m✓[39m lib/validator/loadOpenProjectFindings.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 82[2mms[22m[39m
+ [32m✓[39m lib/validator/triggerProjectValidation.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mone load, one serving result, one comparison[2m > [22m[2mloads project input exactly once and reuses that snapshot for the comparison
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mone load, one serving result, one comparison[2m > [22m[2mpersists the serving validation result exactly once
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mone load, one serving result, one comparison[2m > [22m[2mschedules canonical publication exactly once
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mone load, one serving result, one comparison[2m > [22m[2memits the freshness notification at most once through the serving path
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mone load, one serving result, one comparison[2m > [22m[2mpersists the comparison through its own separate audit path
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mone load, one serving result, one comparison[2m > [22m[2mruns the comparison only after the serving result is persisted and published
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstderr[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mcomparison failure is non-blocking[2m > [22m[2mdoes not fail the validation flow when the comparison raises
+[22m[39m[authorityComparison] non-fatal comparison failure {
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-under-comparison'[39m,
+  error: [32m'comparator exploded'[39m
+}
+
+[90mstderr[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mcomparison failure is non-blocking[2m > [22m[2mdoes not fail the validation flow when comparison persistence fails
+[22m[39m[authorityComparison] non-fatal comparison persistence failure {
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  reason: [32m'bucket missing'[39m
+}
+
+[90mstderr[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mcomparison failure is non-blocking[2m > [22m[2mdoes not fail the validation flow when comparison persistence raises
+[22m[39m[authorityComparison] non-fatal comparison failure {
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-under-comparison'[39m,
+  error: [32m'storage exploded'[39m
+}
+
+[90mstderr[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mcomparison failure is non-blocking[2m > [22m[2mdoes not retry the comparison or re-publish after a comparison failure
+[22m[39m[authorityComparison] non-fatal comparison failure {
+  blocking: [33mfalse[39m,
+  projectId: [32m'project-under-comparison'[39m,
+  error: [32m'comparator exploded'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mthe comparison never becomes the serving result[2m > [22m[2mdoes not pass the serving result or the persisted run into the comparison
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+[90mstdout[2m | lib/validator/authorityComparisonServingIsolation.test.ts[2m > [22m[2mthe comparison never becomes the serving result[2m > [22m[2mnever persists a comparison outcome through the validation persistence path
+[22m[39m[authorityComparison] recorded non-serving comparison {
+  projectId: [32m'project-under-comparison'[39m,
+  comparisonStatus: [32m'equivalent'[39m,
+  persistence: [32m'written'[39m
+}
+
+ [32m✓[39m lib/validator/authorityComparisonServingIsolation.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.contractTrace.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 65[2mms[22m[39m
+ [32m✓[39m lib/validator/a1a2ShadowComparison.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m lib/canonical/comparison/authorityComparisonFlag.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m lib/validator/reconciliation.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 63[2mms[22m[39m
+ [32m✓[39m lib/validator/rateTaxonomy.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 46[2mms[22m[39m
+ [32m✓[39m lib/canonical/parity/shadowComparison.duplicateAuthority.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 52[2mms[22m[39m
+ [32m✓[39m lib/validator/authoredRateRowQuarantine.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 58[2mms[22m[39m
+ [32m✓[39m lib/validator/approvalGate.test.ts [2m([22m[2m32 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m lib/validator/ruleActions.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m lib/validator/validatorFreshnessAudit.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m lib/validator/amendmentReferences.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m lib/validator/ruleExplanations.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m lib/validator/guardedLegacyFactBoundary.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m lib/validator/revalidationRequests.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m lib/canonical/truth/envelope.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m lib/validator/shared.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m lib/canonical/contract/pricingResolution.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m lib/canonical/authority/projectTruthAuthorityMode.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m lib/validator/projectValidator.sourceIdentityStore.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m lib/validator/queueFindingActions.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m lib/validator/rulePacks/requiredSources.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m lib/validator/validationFindingActivity.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m lib/validator/persistedFindingProjection.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m lib/validator/evidenceNavigation.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m lib/server/truthEngine.humanReview.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m lib/canonical/publication/publishProjectTruthShadow.blockedAuthority.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m lib/canonical/publication/projectTruthPublicationDomain.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 30223[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical Project Truth publication domain[2m > [22mhashes and streams all 5,063 transactions in identical bounded passes [33m 30129[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m lib/validator/rulePacks/documentReferences.test.ts[2m > [22mbuildDocumentPageText (B7.1)[2m > [22mreads persisted evidence_v1 page text, skipping unpaged or empty pages
+[31m[1mError[22m: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+[36m [2m❯[22m lib/validator/rulePacks/documentReferences.test.ts:[2m127:3[22m[39m
+    [90m125| [39m
+    [90m126| [39m[34mdescribe[39m([32m'buildDocumentPageText (B7.1)'[39m[33m,[39m () [33m=>[39m {
+    [90m127| [39m  it('reads persisted evidence_v1 page text, skipping unpaged or empty…
+    [90m   | [39m  [31m^[39m
+    [90m128| [39m    const { buildDocumentPageText } = await import('@/lib/validator/pr…
+    [90m129| [39m    [35mconst[39m pageText [33m=[39m [34mbuildDocumentPageText[39m([35mnew[39m [33mMap[39m([
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m86 passed[39m[22m[90m (87)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m1099 passed[39m[22m[90m (1100)[39m
+[2m   Start at [22m 14:25:57
+[2m   Duration [22m 37.89s[2m (transform 31.21s, setup 0ms, collect 125.31s, tests 81.99s, environment 70ms, prepare 72.63s)[22m
+

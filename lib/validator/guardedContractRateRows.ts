@@ -96,3 +96,91 @@ export function governContractRateRows(
   }
   return { rows: kept, withheld };
 }
+
+/**
+ * Rate-schedule state under guarded serving: a PROJECTION of the governed
+ * rate-row reader contract (each read's status and per-row verdicts) and of
+ * the gate's own outcome (which rows are priceable, how many it withheld). It
+ * decides nothing the reader and the gate did not already decide; it only
+ * names the state so it is never collapsed into "schedule missing":
+ *
+ *   governing            a rate row is priceable: verified by a complete
+ *                        generation, or human-reviewed (P-B); quarantined
+ *                        (authored-unverified) items never count
+ *   verified_incomplete  rows were verified, but in a generation that is not
+ *                        complete (Post Disaster: 13 verified hourly rows, two
+ *                        unresolved subtotal rows), so nothing is priceable
+ *   review_required      rate rows exist, none verified (Goodlettsville OCR rows,
+ *                        or consumer rows the gate withheld)
+ *   unknown              no rate row is known, and some rate document's
+ *                        authority is unread, nonserving, or an empty inventory.
+ *                        An empty inventory is not evidence of absence (P-A).
+ *   missing              evidence-qualified absence: the project has no
+ *                        rate-source document at all
+ *
+ * Verified rate pages are source-qualified references: the document, physical
+ * page and row of each verified row served by a complete generation, and of
+ * each human-reviewed priceable item (with its assertion).
+ */
+export type GuardedRateScheduleAuthority = 'governing' | 'verified_incomplete' | 'review_required' | 'unknown' | 'missing';
+
+export type GovernedRatePageReference = Readonly<{
+  documentId: string;
+  page: number;
+  rowId: string;
+  basis: 'verified_rate_row' | 'human_reviewed';
+  generationId: string | null;
+  assertionId: string | null;
+}>;
+
+/** The gate's priceable outcome for one item: what the projection needs from it. */
+export type GovernedPriceableItem = Readonly<{
+  source_document_id: string;
+  record_id: string;
+  human_review?: Readonly<{ assertion_id: string; source_document_id: string; physical_page_number: number }> | null;
+}>;
+
+export function governedRateScheduleAuthority(params: Readonly<{
+  rateDocumentIds: readonly string[];
+  reads: ReadonlyMap<string, GuardedContractRateRowRead>;
+  priceableItems: readonly GovernedPriceableItem[];
+  withheldRowCount: number;
+}>): { authority: GuardedRateScheduleAuthority; pages: GovernedRatePageReference[] } {
+  const pages: GovernedRatePageReference[] = [];
+  let verifiedNotPriceable = false;
+  let rowsExist = params.withheldRowCount > 0;
+  for (const documentId of params.rateDocumentIds) {
+    const read = params.reads.get(documentId);
+    if (!read) continue;
+    if (read.rows.length > 0) rowsExist = true;
+    for (const row of read.rows) {
+      if (row.verdict !== 'verified') continue;
+      if (read.status !== 'complete' || !row.fact) { verifiedNotPriceable = true; continue; }
+      const page = num(row.fact.page);
+      const rowId = text(row.fact.row_id);
+      if (page !== null && Number.isInteger(page) && page > 0 && rowId) {
+        pages.push({ documentId, page, rowId, basis: 'verified_rate_row', generationId: read.generationId, assertionId: null });
+      }
+    }
+  }
+  for (const item of params.priceableItems) {
+    const review = item.human_review;
+    if (review && Number.isInteger(review.physical_page_number) && review.physical_page_number > 0) {
+      pages.push({ documentId: review.source_document_id, page: review.physical_page_number, rowId: item.record_id,
+        basis: 'human_reviewed', generationId: null, assertionId: review.assertion_id });
+    }
+  }
+  pages.sort((a, b) => a.documentId.localeCompare(b.documentId) || a.page - b.page || a.rowId.localeCompare(b.rowId));
+  const authority: GuardedRateScheduleAuthority = params.priceableItems.length > 0 ? 'governing'
+    : verifiedNotPriceable ? 'verified_incomplete'
+      : rowsExist ? 'review_required'
+        : params.rateDocumentIds.length > 0 ? 'unknown'
+          : 'missing';
+  return { authority, pages };
+}
+
+/** Operator-facing source-qualified page references: "p.2 (document / row)". */
+export function governedRatePagesDisplay(pages: readonly GovernedRatePageReference[]): string | null {
+  return pages.length === 0 ? null
+    : pages.map((ref) => `p.${ref.page} (${ref.documentId} / ${ref.rowId})`).join('; ');
+}

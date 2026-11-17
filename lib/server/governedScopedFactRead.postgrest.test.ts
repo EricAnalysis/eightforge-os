@@ -22,6 +22,7 @@ import { attachTypedFieldClaimSpans } from '@/lib/server/documentExtraction';
 import { withDocumentProcessingAdmissionHeader } from '@/lib/server/documentProcessingAdmissionContext';
 import { readGovernedProjectAuthority, readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
+import { governedRateScheduleAuthority } from '@/lib/validator/guardedContractRateRows';
 
 const url = process.env.RATE_ROWS_E2E_URL;
 const secret = process.env.RATE_ROWS_E2E_JWT_SECRET;
@@ -140,9 +141,20 @@ describe.skipIf(!url || !secret)(`governed scoped reader end to end (${mode} mod
     // The Validator's complete-only rate reader still serves no row of it.
     const validatorRead = await readGuardedContractRateRows(service, ORG, doc(5));
     expect(validatorRead.rows.every((row) => row.fact === null)).toBe(true);
+    // The Validator's rate-schedule state from these reads: verified rows in an incomplete generation.
+    expect(governedRateScheduleAuthority({ rateDocumentIds: [doc(5)], reads: new Map([[doc(5), validatorRead]]),
+      priceableItems: [], withheldRowCount: 0 }).authority).toBe('verified_incomplete');
 
     const governing = await readGovernedProjectAuthority(service, { organizationId: ORG, projectId: project(303), pricingDocumentIds: [doc(1)] });
     expect(governing.rateAuthority).toMatchObject({ state: 'governing', verifiedScopedRows: 0 });
+    const completeRead = await readGuardedContractRateRows(service, ORG, doc(1));
+    const governed = governedRateScheduleAuthority({ rateDocumentIds: [doc(1)], reads: new Map([[doc(1), completeRead]]),
+      priceableItems: [{ source_document_id: doc(1), record_id: 'priced' }], withheldRowCount: 0 });
+    expect(governed.authority).toBe('governing');
+    expect(governed.pages.length).toBeGreaterThan(0);
+    for (const ref of governed.pages) {
+      expect(ref).toMatchObject({ documentId: doc(1), page: 3, basis: 'verified_rate_row', generationId: completeRead.generationId });
+    }
   });
 
   it.skipIf(mode !== 'hold')('Processing Hold refuses new publication but leaves served reads unchanged', async () => {

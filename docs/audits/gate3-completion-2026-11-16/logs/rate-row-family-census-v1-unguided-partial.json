@@ -1,0 +1,385 @@
+[
+ {
+  "file": "Ancon del Gato SOW.pdf",
+  "sha256": "14215368b18979b2a58a22fca8b0b68a2bb0a04c05818cdf7ba37d04370cefbf",
+  "seconds": 79,
+  "family": "none",
+  "scope_kind": "no_scope",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 27,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 493
+  }
+ },
+ {
+  "file": "DN12189513 CONTRACT.pdf",
+  "sha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+  "seconds": 263,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 225,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 645,
+   "pdfjs": 2740
+  }
+ },
+ {
+  "file": "EMERG03_FE.pdf",
+  "sha256": "f4912cfce21327ce6673c00d3eeea6c075705d35a8c564c0c7e7a84359e768be",
+  "seconds": 53,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 58,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 64,
+   "pdfjs": 1432,
+   "unknown": 3
+  }
+ },
+ {
+  "file": "GRT CODES.pdf",
+  "sha256": "400482402dc719d42ac3c93970d86f447ea6f1de79f4d470bde698184634ab55",
+  "seconds": 8,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 17,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 1111
+  }
+ },
+ {
+  "file": "Lee Co. Contract.pdf",
+  "sha256": "59410d6068c25c0307ea221654df1bc13077929ecfd6e1d8815f242c4fb0dd99",
+  "seconds": 107,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 203,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 246,
+   "pdfjs": 3161
+  }
+ },
+ {
+  "file": "Lee Co. First Amendment.pdf",
+  "sha256": "38944b94a09b0d21f6a84c4ce0d9864adb475f4b13779e233657b61cad5e1d68",
+  "seconds": 9,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 18,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 964
+  }
+ },
+ {
+  "file": "Lee Co. Second Amendment.pdf",
+  "sha256": "1eac0aca1ba0cdd0948ab81fef0a58e730968be5a879f9ea49bfce0f42d32509",
+  "seconds": 1,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 6,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 52
+  }
+ },
+ {
+  "file": "Post Disaster Grant Management Consulting and Debris Monitoring_Bentonville AR.pdf",
+  "sha256": "840b698afacce39d1a0da0683a969cf37850e7f2175724c71586674c9e587e12",
+  "seconds": 1,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 2,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 65
+  }
+ },
+ {
+  "file": "bentionville-IFB-24-44 Emergency Debris Removal and Disaster Recovery Services.Looks Great Services Contract.FULLY EXECUTED.pdf",
+  "sha256": "b9c9b2409ae1d121fd73fd18f28b6f85109a1fbdd80bc3161f05263ebca60e24",
+  "seconds": 1968,
+  "family": "none",
+  "scope_kind": "no_scope",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 759,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 10103
+  }
+ },
+ {
+  "file": "bentonville horner - IFB-24-63 Emergency Waterway Debris Removal and Disaster Recovery Services.FULLY EXECUTED.pdf",
+  "sha256": "fa92143f08b639d3fd1d29606fb845c0d50bfee1dea40a2616698cead7c7666a",
+  "seconds": 406,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 54,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 692
+  }
+ },
+ {
+  "file": "ncdot -CrowderGulf BAFO_19-IFB-1545027233-PTW_Regions 11-13.pdf",
+  "sha256": "144fb91c26750899792c5d8449c8f51d7dc71555f96bfb86866f8a5e350a5815",
+  "seconds": 75,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 23,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 566
+  }
+ },
+ {
+  "file": "scope-of-work.pdf",
+  "sha256": "2edd0351a7f40bb3d62b37a8ad1e79cb4193b484df3f23da0226d48b9ab4dbab",
+  "seconds": 7,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 8,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 133
+  }
+ },
+ {
+  "file": "tdot-SWC 820 - Fern - Contract #89633 PHILLIPS HEAVY INC.pdf",
+  "sha256": "7e60675c7c1f6d41f58fd3d9e372f8abb2dd800896d1af266e2312250895e58a",
+  "seconds": 20,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 13,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 329
+  }
+ },
+ {
+  "file": "williamson - 2026.02.19_Aftermath Disaster Recovery_Debris Removal_Cont....pdf",
+  "sha256": "82a9e49375271ba66df57ef370fc63ad3683224d6af3497e5c22b0b77c062834",
+  "seconds": 197,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 57,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 901
+  }
+ },
+ {
+  "file": "310225302000_Executed_Contractor.pdf",
+  "sha256": "ab8cf60665a42368ee29f0119456daaf7b29862e75df5ccbc4b365a7142a34ca",
+  "seconds": 148,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 366,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 9649
+  }
+ },
+ {
+  "file": "Exhibit A.pdf",
+  "sha256": "f76c4a98ffa627deff3846cb0787913e3efba2fcf46ec58537781f5535c658f8",
+  "seconds": 1,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 1,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 14
+  }
+ },
+ {
+  "file": "MVSU Draft Contract.pdf",
+  "sha256": "bbb7dd99c383035ca0cb233f3cd873208ce688c19de893c8f5e564829236b319",
+  "seconds": 3,
+  "family": "none",
+  "scope_kind": "no_scope",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 4,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 51
+  }
+ },
+ {
+  "file": "FEMA Demo Price Sheet - Hillsdale.pdf",
+  "sha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+  "seconds": 21,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 12,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 113,
+   "pdfjs": 93
+  }
+ },
+ {
+  "file": "FEMA Demo Price Sheet - Spirtas.pdf",
+  "sha256": "b6dd74c58302b8564468d37cbd9896149a2f39b86de6987ef91142cf4980d575",
+  "seconds": 1,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 6,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 136
+  }
+ },
+ {
+  "file": "FEMA Demo Price Sheet - Z&L (1).pdf",
+  "sha256": "745301cbb4fc77e86f1079e5afdca62fb0593d503aaffb499032d62b49480e87",
+  "seconds": 22,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 7,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 154
+  }
+ },
+ {
+  "file": "FEMA Demo Price Sheet - Z&L[13].pdf",
+  "error": "ENOENT: no such file or directory, open 'C:\\c\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Z&L[13].pdf'"
+ },
+ {
+  "file": "Looks Great Contract - Executed 8.29.25.pdf",
+  "sha256": "327f8241d324793d67698de7815925802a2d2b795df96ccbd9e47e911fa771ed",
+  "seconds": 4,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 7,
+  "pdf_table_cells_by_source": {
+   "pdfjs": 60
+  }
+ },
+ {
+  "file": "042026 Bommarito Construction Contract - signed.pdf",
+  "sha256": "c430f06a65ebf689708f19edfda851bc41d6c53cc30d44e074cd951b5cfbb202",
+  "seconds": 466,
+  "family": "none",
+  "scope_kind": "provisional",
+  "capture_state": "captured",
+  "priced_pages": [],
+  "consumer_rows": 0,
+  "rows_by_kind": {},
+  "rate_status": {},
+  "candidates_by_status": {},
+  "pdf_tables": 146,
+  "pdf_table_cells_by_source": {
+   "ocr_fallback": 2688
+  }
+ }
+]

@@ -60,7 +60,7 @@ describe('located-span claim proofs', () => {
   it('adds the proof to evidence_v1 without changing any extracted value', () => {
     const contract = parseContractEvidenceV1({ pages: pageText() });
     expect(contract.structured_fields.nte_amount).toBe(5000000);
-    expect(contract.claim_spans).toHaveLength(1);
+    expect(contract.claim_spans.filter((s) => s.source_path[3] === 'nte_amount')).toHaveLength(1);
     const evidence = buildEvidenceV1({ pageText: pageText(), documentTypeHint: 'contract' });
     expect(evidence.claim_spans?.[0].source_path).toEqual(PATH);
     const nonContract = buildEvidenceV1({ pageText: pageText(), documentTypeHint: 'invoice' });

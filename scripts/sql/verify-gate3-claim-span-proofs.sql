@@ -219,4 +219,55 @@ BEGIN
   END LOOP;
   RAISE NOTICE 'CS7_SQL_DATE_MIRRORS_MATCH_PARSER=PASS';
 END $$;
+-- Party-name proofs (party_name transform), authoritative.
+DO $$
+DECLARE
+  v_text text := 'made by and between Maury County and Acme   Debris LLC ("Contractor").';
+  v_q text := 'Acme   Debris LLC';
+  v_payload jsonb;
+  v_g record;
+BEGIN
+  v_payload := jsonb_build_object('extraction', jsonb_build_object('evidence_v1', jsonb_build_object(
+    'parser_version', 'evidence_v1',
+    'page_text', jsonb_build_array(jsonb_build_object('page_number', 1, 'text', v_text, 'source_method', 'pdf_text')),
+    'structured_fields', jsonb_build_object('contractor_name', 'Acme Debris LLC'),
+    'section_signals', '{}'::jsonb,
+    'claim_spans', jsonb_build_array(jsonb_build_object('id', 'span-party',
+      'source_path', '["extraction","evidence_v1","structured_fields","contractor_name"]'::jsonb,
+      'rule', 'evidence_v1.contractor_name@1', 'transform', 'party_name', 'layer', 'evidence_v1.page_text', 'page', 1,
+      'start', strpos(v_text, v_q) - 1, 'end', strpos(v_text, v_q) - 1 + length(v_q), 'quote', v_q,
+      'capture_start', 0, 'capture_end', length(v_q))))));
+  v_g := pg_temp.run('party', v_payload, jsonb_build_array(jsonb_build_object(
+    'source_path', '["extraction","evidence_v1","structured_fields","contractor_name"]'::jsonb, 'evidence_ref', 'span-party',
+    'fact', jsonb_build_object('field_key','contractor_name','field_type','text','field_value_text','Acme Debris LLC',
+      'field_value_number',NULL,'field_value_date',NULL,'field_value_boolean',NULL,'source','evidence_v1',
+      'confidence',0.85,'data',NULL,'created_by',NULL))));
+  IF v_g.generation_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'CS8 party proof: %', row_to_json(v_g); END IF;
+  v_g := pg_temp.run('party-bad', jsonb_set(v_payload, '{extraction,evidence_v1,structured_fields,contractor_name}', '"Acme Debris"'),
+    jsonb_build_array(jsonb_build_object(
+    'source_path', '["extraction","evidence_v1","structured_fields","contractor_name"]'::jsonb, 'evidence_ref', 'span-party',
+    'fact', jsonb_build_object('field_key','contractor_name','field_type','text','field_value_text','Acme Debris',
+      'field_value_number',NULL,'field_value_date',NULL,'field_value_boolean',NULL,'source','evidence_v1',
+      'confidence',0.85,'data',NULL,'created_by',NULL))));
+  IF v_g.generation_status = 'complete' THEN RAISE EXCEPTION 'CS8 truncated name verified'; END IF;
+  RAISE NOTICE 'CS8_PARTY_NAME_PROOF_COMPLETES_MISMATCH_WITHHELD=PASS';
+END $$;
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('  Acme   Debris LLC ', 'Acme Debris LLC'),
+    ('the County of Maury', 'County of Maury'),
+    ('"The Hauler Co"', 'Hauler Co'),
+    ('Board of the County', 'Board of  County'),
+    ('Contract No. 12', NULL),
+    ('ab', NULL),
+    ('Notary Public', NULL),
+    ('No. 4471', NULL)) t(input, expected) LOOP
+    IF extraction_authority_private.a2_party_name(r.input) IS DISTINCT FROM r.expected THEN
+      RAISE EXCEPTION 'CS9 parity % -> %', r.input, extraction_authority_private.a2_party_name(r.input);
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'CS9_SQL_PARTY_NAME_MIRROR_MATCHES_PARSER=PASS';
+END $$;
 ROLLBACK;

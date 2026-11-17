@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { anyDateToIso, ordinalDayMonthYearToIso } from './dateTransforms';
+import { takeBestNameCandidate } from './partyNames';
 
 /**
  * Located-span claim proofs (Gate 3 ADR-CLAIM-PROOF).
@@ -17,7 +18,7 @@ import { anyDateToIso, ordinalDayMonthYearToIso } from './dateTransforms';
  * parser's own conversions (lib/extraction/claimEvidence/dateTransforms.ts):
  * the converted ISO date when it applies, otherwise the whitespace-collapsed text.
  */
-export type ClaimSpanTransform = 'decimal' | 'verbatim' | 'executed_date' | 'any_date';
+export type ClaimSpanTransform = 'decimal' | 'verbatim' | 'executed_date' | 'any_date' | 'party_name';
 
 export type ClaimSpan = Readonly<{
   id: string;
@@ -52,13 +53,65 @@ export function normalizeEvidenceWhitespace(s: string): string {
  * page separator). Returns null if the rebuilt text differs from the real
  * normalization, so a mapping is never guessed.
  */
-export function buildNormalizedIndex(pages: readonly ClaimSpanPage[]): { text: string; origins: Origin[] } | null {
-  let chars: string[] = [];
-  let origins: Origin[] = [];
+export type IndexedText = { text: string; origins: Origin[] };
+
+function joinPages(pages: readonly ClaimSpanPage[]): { chars: string[]; origins: Origin[] } {
+  const chars: string[] = [];
+  const origins: Origin[] = [];
   pages.forEach((page, index) => {
     if (index > 0) { chars.push('\n', '\n'); origins.push(null, null); }
     for (let i = 0; i < page.text.length; i += 1) { chars.push(page.text[i]); origins.push([page.page_number, i]); }
   });
+  return { chars, origins };
+}
+
+export function buildNormalizedIndex(pages: readonly ClaimSpanPage[]): IndexedText | null {
+  const joined = joinPages(pages);
+  const result = normalizeIndexed(joined.chars, joined.origins);
+  const expected = normalizeEvidenceWhitespace(pages.map((p) => p.text).join('\n\n'));
+  return result.text === expected && result.origins.length === result.text.length ? result : null;
+}
+
+/**
+ * The party search text (trimmed, non-empty lines kept by the parser's own
+ * keep rule, joined, normalized) with origins. Null unless it reproduces the
+ * parser's text exactly.
+ */
+export function buildPartySearchIndex(
+  pages: readonly ClaimSpanPage[],
+  keepFlags: (lines: readonly string[]) => boolean[],
+  expected: string,
+): IndexedText | null {
+  const joined = joinPages(pages);
+  const lines: Array<{ chars: string[]; origins: Origin[] }> = [{ chars: [], origins: [] }];
+  joined.chars.forEach((c, i) => {
+    if (c === '\n') { lines.push({ chars: [], origins: [] }); return; }
+    lines[lines.length - 1].chars.push(c);
+    lines[lines.length - 1].origins.push(joined.origins[i]);
+  });
+  const trimmed = lines.map((line) => {
+    let a = 0;
+    let b = line.chars.length;
+    while (a < b && /\s/.test(line.chars[a])) a += 1;
+    while (b > a && /\s/.test(line.chars[b - 1])) b -= 1;
+    return { chars: line.chars.slice(a, b), origins: line.origins.slice(a, b) };
+  }).filter((line) => line.chars.length > 0);
+  const keep = keepFlags(trimmed.map((line) => line.chars.join('')));
+  const chars: string[] = [];
+  const origins: Origin[] = [];
+  trimmed.filter((_, i) => keep[i]).forEach((line, i) => {
+    if (i > 0) { chars.push('\n'); origins.push(null); }
+    chars.push(...line.chars);
+    origins.push(...line.origins);
+  });
+  const result = normalizeIndexed(chars, origins);
+  return result.text === expected && result.origins.length === result.text.length ? result : null;
+}
+
+/** The parsers' whitespace normalization applied to text whose characters carry origins. */
+function normalizeIndexed(inputChars: string[], inputOrigins: Origin[]): IndexedText {
+  let chars = inputChars;
+  let origins = inputOrigins;
   const pass = (keep: (i: number) => boolean) => {
     const c: string[] = []; const o: Origin[] = [];
     for (let i = 0; i < chars.length; i += 1) if (keep(i)) { c.push(chars[i]); o.push(origins[i]); }
@@ -93,8 +146,7 @@ export function buildNormalizedIndex(pages: readonly ClaimSpanPage[]): { text: s
   const lead = joined.length - joined.trimStart().length;
   const text = joined.trim();
   const mapped = origins.slice(lead, lead + text.length);
-  const expected = normalizeEvidenceWhitespace(pages.map((p) => p.text).join('\n\n'));
-  return text === expected && mapped.length === text.length ? { text, origins: mapped } : null;
+  return { text, origins: mapped };
 }
 
 export function claimSpanId(span: Omit<ClaimSpan, 'id'>): string {
@@ -120,13 +172,36 @@ export function firstGroupWithClaimSpan(params: Readonly<{
 }>): { value: string | null; span: ClaimSpan | null } {
   const index = buildNormalizedIndex(params.pages);
   const text = index?.text ?? normalizeEvidenceWhitespace(params.pages.map((p) => p.text).join('\n\n'));
+  const hit = traceGroupSpan({ ...params, index, text, group: 1 });
+  return { value: hit.value, span: hit.span };
+}
+
+type IndexedMatch = RegExpExecArray & { indices?: Array<[number, number] | undefined> };
+
+/**
+ * First match of `re` over `text` (an indexed variant of the page text): the
+ * raw and trimmed capture of `group` (firstGroup semantics for group 1) and,
+ * when it can be proven, the located span of the match and that capture.
+ */
+export function traceGroupSpan(params: Readonly<{
+  index: IndexedText | null;
+  text: string;
+  pages: readonly ClaimSpanPage[];
+  re: RegExp;
+  group: number;
+  sourcePath: readonly string[];
+  rule: string;
+  transform: ClaimSpanTransform;
+}>): { raw: string | null; value: string | null; span: ClaimSpan | null } {
+  const index = params.index;
   const flags = params.re.flags.replace('g', '').replace('y', '');
-  const m = new RegExp(params.re.source, flags.includes('d') ? flags : `${flags}d`).exec(text) as
-    (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
-  const value = m?.[1]?.trim() ?? null;
-  if (!m || value === null || value === '' || !index || !m.indices?.[1]) return { value, span: null };
-  const [groupStart, groupEnd] = m.indices[1];
-  const raw = m[1];
+  const m = new RegExp(params.re.source, flags.includes('d') ? flags : `${flags}d`).exec(params.text) as IndexedMatch | null;
+  const rawGroup = m?.[params.group] ?? null;
+  const value = rawGroup?.trim() ?? null;
+  const none = { raw: rawGroup, value, span: null };
+  if (!m || rawGroup === null || value === null || value === '' || !index || !m.indices?.[params.group]) return none;
+  const [groupStart, groupEnd] = m.indices[params.group]!;
+  const raw = rawGroup;
   const capStart = groupStart + (raw.length - raw.trimStart().length);
   const capEnd = groupEnd - (raw.length - raw.trimEnd().length);
   const matchStart = m.index;
@@ -135,11 +210,11 @@ export function firstGroupWithClaimSpan(params: Readonly<{
   const last = index.origins[matchEnd - 1];
   const capFirst = index.origins[capStart];
   const capLast = index.origins[capEnd - 1];
-  if (!first || !last || !capFirst || !capLast) return { value, span: null };
-  if (new Set([first[0], last[0], capFirst[0], capLast[0]]).size !== 1) return { value, span: null };
-  for (let i = matchStart; i < matchEnd; i += 1) if (!index.origins[i] || index.origins[i]![0] !== first[0]) return { value, span: null };
+  if (!first || !last || !capFirst || !capLast) return none;
+  if (new Set([first[0], last[0], capFirst[0], capLast[0]]).size !== 1) return none;
+  for (let i = matchStart; i < matchEnd; i += 1) if (!index.origins[i] || index.origins[i]![0] !== first[0]) return none;
   const page = params.pages.find((p) => p.page_number === first[0]);
-  if (!page || page.physical_page_mapping_origin === 'synthetic_unlocated') return { value, span: null };
+  if (!page || page.physical_page_mapping_origin === 'synthetic_unlocated') return none;
   const start = first[1];
   const end = last[1] + 1;
   const base = {
@@ -148,13 +223,14 @@ export function firstGroupWithClaimSpan(params: Readonly<{
     quote: page.text.slice(start, end),
     capture_start: capFirst[1] - start, capture_end: capLast[1] + 1 - start,
   };
-  return { value, span: { id: claimSpanId(base), ...base } };
+  return { raw: rawGroup, value, span: { id: claimSpanId(base), ...base } };
 }
 
 export function applyClaimSpanTransform(transform: ClaimSpanTransform, capture: string): string | number | null {
   const collapsed = capture.replace(/\s+/g, ' ').trim();
   if (transform === 'executed_date') return ordinalDayMonthYearToIso(capture) ?? collapsed;
   if (transform === 'any_date') return anyDateToIso(capture) ?? collapsed;
+  if (transform === 'party_name') return takeBestNameCandidate(capture);
   if (transform === 'decimal') {
     if (!/^\$?\s*[0-9][0-9,]*(\.[0-9]{1,2})?$/.test(capture)) return null;
     const n = Number(capture.replace(/[$,\s]/g, ''));

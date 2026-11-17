@@ -2,8 +2,12 @@
 // Deterministic, inspectable evidence layer for contracts (v1).
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
-import { firstGroupWithClaimSpan, firstOfWithClaimSpan, normalizeEvidenceWhitespace, type ClaimSpan } from '@/lib/extraction/claimEvidence/claimSpans';
+import {
+  applyClaimSpanTransform, buildNormalizedIndex, buildPartySearchIndex, firstGroupWithClaimSpan,
+  firstOfWithClaimSpan, normalizeEvidenceWhitespace, traceGroupSpan, type ClaimSpan,
+} from '@/lib/extraction/claimEvidence/claimSpans';
 import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
+import { takeBestNameCandidate } from '@/lib/extraction/claimEvidence/partyNames';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
@@ -86,46 +90,29 @@ function uniqStrings(values: string[]): string[] {
   return out;
 }
 
-function takeBestNameCandidate(raw: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\b(the)\b/gi, '')
-    .replace(/[“”"]/g, '')
-    .trim();
-  if (cleaned.length < 3) return null;
-  if (
-    /\b(?:contract|vendor)\s+no\.?\b/i.test(cleaned) ||
-    /^no\.?\s*[A-Za-z0-9-]+$/i.test(cleaned) ||
-    /\b(?:acknowledg(?:ment)?|notary|subscribed and sworn|my commission expires|docusign envelope id)\b/i.test(cleaned)
-  ) {
-    return null;
-  }
-  // Avoid capturing long clause text; cap to a reasonable org name length.
-  return cleaned.length > 120 ? cleaned.slice(0, 120).trim() : cleaned;
-}
-
-function partySearchText(text: string): string {
-  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+/** Which trimmed, non-empty lines the party search keeps (shared with the claim-span index). */
+export function partySearchKeepFlags(lines: readonly string[]): boolean[] {
   let insideAcknowledgment = false;
-  const kept: string[] = [];
-
-  for (const line of lines) {
+  return lines.map((line) => {
     if (/\b(?:acknowledg(?:ment)?|notary)\b/i.test(line)) {
       insideAcknowledgment = true;
-      continue;
+      return false;
     }
-    if (/\b(?:contract|vendor)\s+no\.?\b/i.test(line)) continue;
+    if (/\b(?:contract|vendor)\s+no\.?\b/i.test(line)) return false;
     if (
       insideAcknowledgment &&
       /^(?:state of\b(?!.*\bdepartment\b)|county of\b|subscribed and sworn\b|before me\b|my commission expires\b|\)\s*ss\b)/i.test(line)
     ) {
-      continue;
+      return false;
     }
-    kept.push(line);
-  }
+    return true;
+  });
+}
 
-  return normalizeWhitespace(kept.join('\n'));
+export function partySearchText(text: string): string {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const keep = partySearchKeepFlags(lines);
+  return normalizeWhitespace(lines.filter((_, i) => keep[i]).join('\n'));
 }
 
 function firstGroup(text: string, re: RegExp): string | null {
@@ -716,6 +703,62 @@ export function parseContractEvidenceV1(params: {
     takeBestNameCandidate(firstGroup(firstNormalized, PARTY_OWNER_RE)) ??
     takeBestNameCandidate(firstGroup(combined, PARTY_OWNER_RE));
 
+  // Party-name claim proofs: a shadow trace of the exact chains above. The
+  // stored values are not touched; a proof is kept only when the trace reaches
+  // the stored value and the located raw capture reproduces it.
+  const partyProofPages = pages.filter((p) => p.page_number <= 2);
+  const partyIndexes = {
+    ps: buildPartySearchIndex(partyProofPages, partySearchKeepFlags, firstPartySearch),
+    fn: buildNormalizedIndex(partyProofPages),
+    all: buildNormalizedIndex(pages),
+  };
+  const partyTexts = { ps: firstPartySearch, fn: firstNormalized, all: combined };
+  type PartyVariant = keyof typeof partyTexts;
+  const traceName = (variant: PartyVariant, re: RegExp, group: number, field: 'contractor_name' | 'owner_name') =>
+    traceGroupSpan({
+      index: partyIndexes[variant], text: partyTexts[variant], pages: variant === 'all' ? pages : partyProofPages,
+      re, group, sourcePath: ['extraction', 'evidence_v1', 'structured_fields', field],
+      rule: `evidence_v1.${field}@1`, transform: 'party_name',
+    });
+  const openingVariant = (['ps', 'fn'] as const).find((v) =>
+    new RegExp(OPENING_PARTY_PAIR_RE.source, OPENING_PARTY_PAIR_RE.flags.replace('g', '')).test(partyTexts[v])) ?? null;
+  const tracePartyChain = (
+    field: 'contractor_name' | 'owner_name',
+    stored: string | null,
+    explicit: ReadonlyArray<readonly [PartyVariant, RegExp]>,
+    pairGroup: number,
+    singles: ReadonlyArray<readonly [PartyVariant, RegExp]>,
+  ): ClaimSpan | null => {
+    let traced: string | null = null;
+    let span: ClaimSpan | null = null;
+    for (const [variant, re] of explicit) {
+      const hit = traceName(variant, re, 1, field);
+      if (hit.value !== null) { traced = takeBestNameCandidate(hit.value); span = hit.span; break; }
+    }
+    if (traced === null && openingVariant) {
+      const hit = traceName(openingVariant, OPENING_PARTY_PAIR_RE, pairGroup, field);
+      traced = takeBestNameCandidate(hit.raw);
+      span = hit.span;
+    }
+    for (const [variant, re] of traced === null ? singles : []) {
+      const hit = traceName(variant, re, 1, field);
+      traced = takeBestNameCandidate(hit.value);
+      span = hit.span;
+      if (traced !== null) break;
+    }
+    if (stored === null || traced !== stored || !span) return null;
+    return applyClaimSpanTransform('party_name', span.quote.slice(span.capture_start, span.capture_end)) === stored
+      ? span : null;
+  };
+  const contractorProof = tracePartyChain('contractor_name', contractor,
+    [['ps', AND_DEFINED_CONTRACTOR_RE], ['ps', DEFINED_CONTRACTOR_RE], ['fn', AND_DEFINED_CONTRACTOR_RE],
+      ['fn', DEFINED_CONTRACTOR_RE], ['all', AND_DEFINED_CONTRACTOR_RE], ['all', DEFINED_CONTRACTOR_RE]],
+    2,
+    [['ps', PARTY_CONTRACTOR_RE], ['ps', BETWEEN_RE], ['fn', PARTY_CONTRACTOR_RE], ['fn', BETWEEN_RE],
+      ['all', PARTY_CONTRACTOR_RE]]);
+  const ownerProof = tracePartyChain('owner_name', owner, [], 1,
+    [['ps', PARTY_OWNER_RE], ['fn', PARTY_OWNER_RE], ['all', PARTY_OWNER_RE]]);
+
   // Term range extraction (explicit ranges win; do not allow unrelated later dates to override once found).
   // Haystacks: native page text first, then optional pdf.js layout combined (often closer to on-screen reading order).
   const layoutNorm = params.layoutCombinedText ? normalizeWhitespace(params.layoutCombinedText) : '';
@@ -833,6 +876,8 @@ export function parseContractEvidenceV1(params: {
   if (term_end_date === null && expiration_date !== null && expirationHit.span) {
     claim_spans.push(expirationHit.span);
   }
+  if (contractorProof) claim_spans.push(contractorProof);
+  if (ownerProof) claim_spans.push(ownerProof);
 
   // Pricing / rate-bearing section detection (operational meaning, not literal label).
   const ratePages: Array<{ page: number; score: number; label: string | null; rateRows: number; units: string[] }> = [];

@@ -22,6 +22,7 @@ import {
   pickPreferredExtractionBlob,
 } from '@/lib/blobExtractionSelection';
 import { NormalizationBindingFailure, publishUpdatedBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { bindContractRateRows } from '@/lib/server/contractRateRowPublication';
 import {
   scheduleEligiblePricingReasoningShadow,
 } from '@/lib/extraction/persistence/complianceShadow';
@@ -1374,6 +1375,26 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     extractionData: buildContext.buildParams.extractionData,
     extracted: pipelineResult.extracted,
   });
+
+  // Gate 3 contract rate rows (ADR-RATE-ROWS 2b): bind the pricing scope this
+  // analysis used to the A1 publication and promote exactly its consumer rows.
+  // Authoritative mode only; a failure leaves rate rows unserved, never wrong.
+  const pricingScopeRecord = pipelineResult.contractAnalysis?.pricing_scope_record;
+  if (pricingScopeRecord) {
+    try {
+      await bindContractRateRows(params.admin, {
+        organizationId: params.organizationId,
+        documentId: params.documentId,
+        scopeRecord: pricingScopeRecord,
+        consumerRows: pipelineResult.contractAnalysis?.rate_schedule_rows ?? [],
+      });
+    } catch (error) {
+      console.error('[generateAndPersistCanonicalIntelligence] contract rate rows not bound', {
+        documentId: params.documentId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   const transactionDataDocument = isTransactionDataExtracted(pipelineResult.extracted);
   const invoiceDocument = isInvoiceDocumentType(buildContext.buildParams.documentType);

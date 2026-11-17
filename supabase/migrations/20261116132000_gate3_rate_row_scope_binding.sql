@@ -195,4 +195,53 @@ REVOKE ALL ON FUNCTION public.promote_contract_rate_rows(uuid,uuid,uuid,text,jso
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.promote_contract_rate_rows(uuid,uuid,uuid,text,jsonb) TO service_role;
 
+
+-- The guarded reader also lists a withheld generation's rows
+-- (pending_evidence_review: none verified, e.g. scanned OCR schedules) so
+-- review-required and unbound rows stay visible as diagnostics. row_fact is
+-- served only for a verified row; withheld_fact carries a withheld row's
+-- recorded candidate (its rate is null by construction) and is never a rate.
+DROP FUNCTION public.read_a2_current_contract_rate_rows(uuid, uuid);
+CREATE FUNCTION public.read_a2_current_contract_rate_rows(p_organization_id uuid, p_document_id uuid)
+RETURNS TABLE(publication_status text, publication_id uuid, generation_id uuid,
+  candidate_ordinal integer, evidence_verdict text, withholding_reason text, row_fact jsonb, withheld_fact jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  WITH owned AS (
+    SELECT d.id FROM public.documents d WHERE d.id = p_document_id
+      AND d.organization_id = p_organization_id AND auth.role() = 'service_role'
+  ), current_a1 AS (
+    SELECT a.current_publication_id AS id,
+      (p.id IS NOT NULL AND a.authority_version = p.authority_version
+       AND a.preferred_extraction_id = p.preferred_extraction_id) AS consistent
+    FROM public.document_extraction_authority a JOIN owned d ON d.id = a.document_id
+    LEFT JOIN public.document_extraction_publications p
+      ON p.id = a.current_publication_id AND p.document_id = a.document_id AND p.organization_id = a.organization_id
+    WHERE a.organization_id = p_organization_id
+  ), current_gen AS (
+    SELECT g.id, g.status FROM public.source_output_generations g
+      JOIN current_a1 a ON a.id = g.publication_id AND a.consistent
+      WHERE g.organization_id = p_organization_id AND g.document_id = p_document_id AND g.owner = 'contract_rate_rows'
+      ORDER BY (g.status = 'complete') DESC, g.attempt_ordinal DESC LIMIT 1
+  ), state AS (
+    SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM owned) THEN 'not_found'
+      WHEN extraction_authority_private.current_authority_mode() IS DISTINCT FROM 'authoritative' THEN 'shadow'
+      WHEN NOT EXISTS (SELECT 1 FROM current_a1) THEN 'uninitialized'
+      WHEN NOT coalesce((SELECT consistent FROM current_a1), false) THEN 'stale'
+      WHEN EXISTS (SELECT 1 FROM current_gen) THEN (SELECT status FROM current_gen)
+      ELSE 'pending' END AS status
+  )
+  SELECT s.status, (SELECT id FROM current_a1), (SELECT id FROM current_gen),
+    c.candidate_ordinal, c.evidence_verdict, c.withholding_reason,
+    CASE WHEN c.evidence_verdict = 'verified' THEN c.fact ELSE NULL END,
+    CASE WHEN c.evidence_verdict IS DISTINCT FROM 'verified' AND c.candidate_ordinal IS NOT NULL
+      THEN c.fact || jsonb_build_object('rate', NULL) ELSE NULL END
+  FROM state s
+  LEFT JOIN public.source_output_generation_candidates c
+    ON s.status IN ('complete', 'evidence_qualified_partial', 'pending_evidence_review')
+   AND c.generation_id = (SELECT id FROM current_gen)
+  ORDER BY c.candidate_ordinal;
+$$;
+REVOKE ALL ON FUNCTION public.read_a2_current_contract_rate_rows(uuid,uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.read_a2_current_contract_rate_rows(uuid,uuid) TO service_role;
+
 RESET lock_timeout;

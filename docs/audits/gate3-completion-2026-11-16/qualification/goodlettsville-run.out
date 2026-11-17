@@ -1,4 +1,5 @@
 REPLAY PASS 171 migrations (last 20261116132000_gate3_rate_row_scope_binding.sql)
 C:/Dev/eightforge-os-gate3-complete/docs/audits/gate3-completion-2026-11-16/qualification/goodlettsville-rate-rows.sql PASS (1 PASS lines)
 NOTICE:  QUALIFICATION status=pending_evidence_review rows=5 reasons={"rate_review_required": 5}
+NOTICE:  READER listed=5 served=0 withheld=[{"row": "structural_table:pdf:table:p2:t3:r1", "rate": null, "reason": "rate_review_required", "candidate_rate": 27}, {"row": "structural_table:pdf:table:p2:t3:r2", "rate": null, "reason": "rate_review_required", "candidate_rate": 5}, {"row": "structural_table:pdf:table:p2:t3:r3", "rate": null, "reason": "rate_review_required", "candidate_rate": 9.24}, {"row": "structural_table:pdf:table:p2:t3:r4", "rate": null, "reason": "rate_review_required", "candidate_rate": 1}, {"row": "structural_table:pdf:table:p2:t3:r5", "rate": null, "reason": "rate_review_required", "candidate_rate": 135}]
 NOTICE:  RATE_ROW_QUALIFICATION=PASS

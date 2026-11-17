@@ -1,0 +1,32 @@
+FRESH REPLAY: PASS (171 migrations)
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+ [32m✓[39m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (authoritative mode, disposable PostgREST)[2m > [22mbinds the consumer scope and serves verified priced rows[33m 483[2mms[22m[39m
+ [32m✓[39m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (authoritative mode, disposable PostgREST)[2m > [22ma scope change re-binds on a new A1 version and keeps history[33m 388[2mms[22m[39m
+ [32m✓[39m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (authoritative mode, disposable PostgREST)[2m > [22ma source-precedence change to an unbound family never completes[33m 439[2mms[22m[39m
+ [32m✓[39m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (authoritative mode, disposable PostgREST)[2m > [22ma scanned schedule stays visible as review-required, never as a rate[33m 460[2mms[22m[39m
+ [32m✓[39m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (authoritative mode, disposable PostgREST)[2m > [22man incomplete consumer inventory and forged evidence are withheld[33m 930[2mms[22m[39m
+ [2m[90m↓[39m[22m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (authoritative mode, disposable PostgREST)[2m > [22mshadow mode binds and promotes nothing
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m5 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (6)[39m
+[2m   Start at [22m 21:57:18
+[2m   Duration [22m 5.78s[2m (transform 992ms, setup 0ms, collect 1.60s, tests 2.71s, environment 0ms, prepare 631ms)[22m
+
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+ [2m[90m↓[39m[22m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (shadow mode, disposable PostgREST)[2m > [22mbinds the consumer scope and serves verified priced rows
+ [2m[90m↓[39m[22m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (shadow mode, disposable PostgREST)[2m > [22ma scope change re-binds on a new A1 version and keeps history
+ [2m[90m↓[39m[22m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (shadow mode, disposable PostgREST)[2m > [22ma source-precedence change to an unbound family never completes
+ [2m[90m↓[39m[22m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (shadow mode, disposable PostgREST)[2m > [22ma scanned schedule stays visible as review-required, never as a rate
+ [2m[90m↓[39m[22m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (shadow mode, disposable PostgREST)[2m > [22man incomplete consumer inventory and forged evidence are withheld
+ [32m✓[39m lib/server/contractRateRows.postgrest.test.ts[2m > [22mcontract rate rows end to end (shadow mode, disposable PostgREST)[2m > [22mshadow mode binds and promotes nothing[32m 198[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m1 passed[39m[22m[2m | [22m[33m5 skipped[39m[90m (6)[39m
+[2m   Start at [22m 21:57:32
+[2m   Duration [22m 4.80s[2m (transform 1.79s, setup 0ms, collect 3.09s, tests 219ms, environment 1ms, prepare 727ms)[22m
+
+GATE3 CONTRACT RATE ROWS E2E: PASS

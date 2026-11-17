@@ -9,6 +9,7 @@ import type {
   PricedSchedulePage,
   PricedScheduleRow,
 } from '@/lib/extraction/pdf/pagePricedScheduleReconstruction';
+import { canonicalJson } from '@/lib/extraction/domain/hash';
 import { pricingAuthoritativePage } from '@/lib/extraction/pdf/pricedScheduleAuthority';
 import {
   publishUpdatedBlobExtraction,
@@ -138,8 +139,17 @@ export function buildContractRateRowCandidates(params: Readonly<{
   return candidates;
 }
 
+/**
+ * Key-order-insensitive JSON identity. The bound record comes back from jsonb
+ * with its keys reordered, and undefined members are dropped on the way in;
+ * comparing raw JSON.stringify output would re-publish A1 on every run.
+ */
+function jsonIdentity(value: unknown): string {
+  return canonicalJson(value === undefined ? null : JSON.parse(JSON.stringify(value)));
+}
+
 function sameJson(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return jsonIdentity(left) === jsonIdentity(right);
 }
 
 /**
@@ -186,7 +196,7 @@ export async function bindContractRateRows(
   }
   const publicationId = current.current_publication_id;
   const candidates = buildContractRateRowCandidates({ payload, consumerRows: params.consumerRows });
-  const digest = createHash('sha256').update(JSON.stringify(candidates)).digest('hex').slice(0, 32);
+  const digest = createHash('sha256').update(jsonIdentity(candidates)).digest('hex').slice(0, 32);
   const { data: result, error } = await admin.rpc('promote_contract_rate_rows', {
     p_organization_id: params.organizationId, p_document_id: params.documentId,
     p_publication_id: publicationId, p_request_key: `rr:${publicationId}:${digest}`, p_candidates: candidates,

@@ -59,7 +59,7 @@ INSERT INTO public.extraction_source_artifacts(id, organization_id, source_docum
   VALUES ('${ART}', '${ORG}', '${DOC}', repeat('a', 64), 'v1', 'application/pdf', ${bytes.byteLength}, 'documents', 'q/doc');
 SELECT set_config('request.jwt.claim.role', 'service_role', false);
 DO $q$
-DECLARE v_r record; v_p record; v_g record; v_reasons jsonb; v_rows integer;
+DECLARE v_r record; v_p record; v_g record; v_reasons jsonb; v_rows integer; v_served integer; v_listed integer; v_withheld jsonb;
 BEGIN
   SELECT * INTO v_r FROM public.reserve_blob_extraction_publication('${DOC}', '${ORG}', 'insert', ${json(payload)}, NULL, NULL);
   SELECT * INTO v_p FROM public.publish_verified_blob_extraction_reservation(v_r.reservation_id, 0,
@@ -73,6 +73,19 @@ BEGIN
   IF v_g.generation_status IS DISTINCT FROM '${expected.status}' OR v_rows <> ${expected.rows}
      OR v_reasons IS DISTINCT FROM ${json(expected.reasons)} THEN
     RAISE EXCEPTION 'rate-row qualification mismatch: status % rows % reasons %', v_g.generation_status, v_rows, v_reasons;
+  END IF;
+  -- The guarded reader: every row listed, only verified rows served, withheld
+  -- rows visible with their recorded candidate and never a rate.
+  SELECT count(*) FILTER (WHERE x.candidate_ordinal IS NOT NULL), count(x.row_fact),
+    coalesce(jsonb_agg(jsonb_build_object('row', x.withheld_fact->>'row_id', 'reason', x.withholding_reason,
+      'candidate_rate', x.withheld_fact->'candidate_rate', 'rate', x.withheld_fact->'rate'))
+      FILTER (WHERE x.withheld_fact IS NOT NULL), '[]'::jsonb)
+    INTO v_listed, v_served, v_withheld
+    FROM public.read_a2_current_contract_rate_rows('${ORG}', '${DOC}') x;
+  RAISE NOTICE 'READER listed=% served=% withheld=%', v_listed, v_served, v_withheld;
+  IF v_listed <> v_rows OR v_served <> coalesce((v_reasons->>'verified')::int, 0)
+     OR jsonb_path_exists(v_withheld, '$[*] ? (@.rate != null)') THEN
+    RAISE EXCEPTION 'rate-row reader mismatch: listed % served % withheld %', v_listed, v_served, v_withheld;
   END IF;
   RAISE NOTICE 'RATE_ROW_QUALIFICATION=PASS';
 END $q$;

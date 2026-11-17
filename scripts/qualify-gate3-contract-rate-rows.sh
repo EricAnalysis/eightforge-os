@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Gate 3 contract rate rows, end to end through the real authoritative path:
+# disposable PostgreSQL 17 + PostgREST 14.7, every migration replayed, then
+# lib/server/contractRateRows.postgrest.test.ts in authoritative mode and in
+# shadow mode. Disposable only: nothing here touches any shared database.
+set -Eeuo pipefail
+# auth.uid()/auth.role() follow hosted Supabase: PostgREST 14 sets only
+# request.jwt.claims, so the legacy per-claim GUCs alone would never match.
+
+suffix="$$"
+network="ef-rr-net-${suffix}"
+db="ef-rr-db-${suffix}"
+rest="ef-rr-rest-${suffix}"
+jwt_secret="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")"
+authenticator_password="$(node -e "process.stdout.write(require('crypto').randomBytes(16).toString('hex'))")"
+work="$(mktemp -d)"
+cleanup() {
+  docker rm -f "${rest}" "${db}" >/dev/null 2>&1 || true
+  docker network rm "${network}" >/dev/null 2>&1 || true
+  case "${work}" in */tmp.*) rm -rf -- "${work}" ;; esac
+}
+trap cleanup EXIT
+psql_db() { docker exec -i "${db}" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres; }
+
+docker network create "${network}" >/dev/null
+docker run -d --name "${db}" --network "${network}" -e POSTGRES_PASSWORD=postgres postgres:17-alpine >/dev/null
+for _ in $(seq 1 60); do docker exec "${db}" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+sleep 2
+
+psql_db <<SQL
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE TABLE IF NOT EXISTS auth.users (id uuid PRIMARY KEY, email text);
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
+AS \$\$ SELECT coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+  (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid \$\$;
+CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE
+AS \$\$ SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
+  (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')) \$\$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE
+AS \$\$ SELECT coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb \$\$;
+DO \$\$ BEGIN CREATE ROLE authenticated NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;
+DO \$\$ BEGIN CREATE ROLE anon NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;
+DO \$\$ BEGIN CREATE ROLE service_role NOLOGIN BYPASSRLS; EXCEPTION WHEN duplicate_object THEN ALTER ROLE service_role BYPASSRLS; END \$\$;
+DO \$\$ BEGIN CREATE ROLE extraction_rls_test_role NOLOGIN NOBYPASSRLS; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$;
+GRANT authenticated TO extraction_rls_test_role;
+CREATE ROLE authenticator LOGIN NOINHERIT PASSWORD '${authenticator_password}';
+GRANT anon, authenticated, service_role TO authenticator;
+GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
+GRANT EXECUTE ON FUNCTION auth.uid(), auth.role(), auth.jwt() TO authenticated, anon, service_role;
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+CREATE SCHEMA storage;
+CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text NOT NULL, name text NOT NULL);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+GRANT SELECT,INSERT,UPDATE,DELETE ON storage.objects TO anon,authenticated,service_role;
+SQL
+
+mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | sort)
+for migration in "${migrations[@]}"; do
+  LC_ALL=C perl -0777 -pe 's/\r\n/\n/g' "${migration}" > "${work}/m.sql"
+  if ! psql_db < "${work}/m.sql" > "${work}/replay.log" 2>&1; then
+    echo "FRESH REPLAY: FAILED AT ${migration}"; tail -40 "${work}/replay.log"; exit 1
+  fi
+done
+echo "FRESH REPLAY: PASS (${#migrations[@]} migrations)"
+
+# Fixture rows (owner SQL), then the DISPOSABLE authoritative mode.
+psql_db <<'SQL'
+INSERT INTO public.organizations(id, name) VALUES ('e2e00000-0000-4000-8000-000000000001', 'rate rows e2e');
+INSERT INTO public.documents(id, organization_id, name, storage_path)
+  SELECT ('e2e00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'e2e00000-0000-4000-8000-000000000001',
+    'doc ' || n, 'e2e/' || n FROM generate_series(1, 7) n;
+INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
+    storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
+  SELECT ('e2e00000-0000-4000-8000-0000000002' || lpad(n::text, 2, '0'))::uuid, 'e2e00000-0000-4000-8000-000000000001',
+    ('e2e00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, repeat('a', 64), 'v1', 'application/pdf', 1,
+    'documents', 'e2e/' || n FROM generate_series(1, 7) n;
+UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable rate-row e2e';
+SQL
+
+docker run -d --name "${rest}" --network "${network}" -p 127.0.0.1::3000 \
+  -e PGRST_DB_URI="postgres://authenticator:${authenticator_password}@${db}:5432/postgres" \
+  -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon \
+  -e PGRST_JWT_SECRET="${jwt_secret}" public.ecr.aws/supabase/postgrest:v14.7 >/dev/null
+port="$(docker port "${rest}" 3000/tcp | head -1 | sed 's/.*://')"
+url="http://127.0.0.1:${port}"
+for _ in $(seq 1 60); do curl -fsS "${url}/" >/dev/null 2>&1 && break; sleep 1; done
+
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative \
+  npx vitest run lib/server/contractRateRows.postgrest.test.ts --reporter verbose --testTimeout=120000
+
+psql_db <<'SQL'
+UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'shadow', reason = 'disposable rate-row e2e (shadow)';
+SQL
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=shadow \
+  npx vitest run lib/server/contractRateRows.postgrest.test.ts --reporter verbose --testTimeout=120000
+echo "GATE3 CONTRACT RATE ROWS E2E: PASS"

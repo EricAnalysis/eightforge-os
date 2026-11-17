@@ -67,3 +67,35 @@
 
 - The exact `raw_text` join rule in the reconstruction (spaces vs. gap-aware joining). Read it from `pagePricedScheduleReconstruction.ts`, then mirror it.
 - Whether `layout_observations_v1` survives in the A1-published blob for every PDF route (OCR fallback merge). The audit flagged it as unverified (`mergeOcrFallbackLayout`).
+
+## Implementation status and findings (2026-11-16)
+
+**Built:**
+
+| Commit | Content |
+|---|---|
+| `6d8169c` | Database half. Migration `20261116131000`, owner `contract_rate_rows`, observation-closure proof, inventory, promotion, guarded reader. Disposable suite 6/6. |
+| (this commit) | TypeScript candidate builder `lib/server/contractRateRowPublication.ts`, reusing the exported `buildPagePricedScheduleRows`, plus a unit suite. |
+
+**Verified mapping** (`pagePricedScheduleReconstruction.ts:1588-1606`). A cell's `raw_text` is its tokens' trimmed text, with empty tokens dropped, joined by single spaces in `source_refs` order. An observation's `raw_text` is the token's text. The SQL mirror (`a2_observation_text`) follows that rule. The pricing projection (`pricingAuthoritativePage`) only removes observations from cells, so served observations must be a subset of the reconstruction cell's.
+
+**Finding 1: the canonical rows must be the consumer's row family.**
+- `buildContractRateScheduleRows` returns exactly one family, in precedence order: professional services, Exhibit A, MDOT, priced schedule, structural, typed, canonical assembly, fallback.
+- Promoting priced-schedule rows on their own could mark a generation `complete` while consumers use Exhibit A rows.
+- **So the promotion is not wired into the authoritative binding yet.** No generation is produced until the alignment slice lands.
+
+**Finding 2: Goodlettsville.**
+- Its five rates come from the OCR table layer (a structural table), not the priced-schedule reconstruction. Page 2 reconstructs with 0 rows and only 2 observations.
+- The real-document qualification (`qualification/goodlettsville-rate-rows.sql`, run `qualification/goodlettsville-run.out`) shows 0 canonical rows, with the generation `pending_evidence_review`. That is fail-closed but not yet visible row by row.
+- Under the existing rate-authority rule, these OCR rates are `review_required`. Their authoritative values come through the existing human-review supersession (P-B), not machine evidence.
+
+**Next slice, 2b: alignment.**
+1. Promote rate rows from contract intelligence (`analyzeContractIntelligence` → `pricingResult.rows`), which is the consumer row set and the production scoping.
+2. Bind them to the A1 publication that is current *after* intelligence's diagnostics write.
+3. Required order:
+   - Facts bind on the A1 publication.
+   - Contract intelligence then computes the rows.
+   - The diagnostics write re-advances A1 (coverage matrix, reader gap 5).
+   - Rate rows bind to that final publication.
+4. Rows from families other than the priced schedule become candidates under `["extraction","rate_rows_unbound",row_id]`. Each is always `unsupported` (`rate_source_unbound`, or `rate_review_required` for scans), so the generation can't complete.
+5. The SQL inventory then needs one extension: unbound candidates are allowed, never verify, and block `complete`.

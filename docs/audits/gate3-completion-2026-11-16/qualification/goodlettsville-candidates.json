@@ -1,0 +1,18 @@
+{
+ "reconstruction": {
+  "parser_version": "priced_schedule_reconstruction_v6",
+  "pages": [
+   {
+    "page": 2,
+    "rows": 0,
+    "roles": []
+   }
+  ],
+  "unresolved_pages": null
+ },
+ "observations": 2
+}
+{
+ "candidates": 0,
+ "facts": []
+}

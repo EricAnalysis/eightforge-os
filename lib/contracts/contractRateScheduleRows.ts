@@ -1463,7 +1463,7 @@ function geometryRefsForPricedScheduleRow(
  * evidence, and a non-numeric authored price marker leaves the rate unresolved
  * rather than manufacturing a value.
  */
-function buildPagePricedScheduleRows(
+export function buildPagePricedScheduleRows(
   reconstruction: PagePricedScheduleReconstruction | null | undefined,
   persistedLayoutObservations: unknown,
   observationContext: PdfLayoutObservationBindingContext | null | undefined,

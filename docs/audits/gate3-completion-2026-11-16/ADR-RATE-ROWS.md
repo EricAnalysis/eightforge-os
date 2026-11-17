@@ -1,0 +1,69 @@
+# ADR: evidence-qualified canonical contract rate rows (P-E), 2026-11-16
+
+**Status:** proposed design for implementation. The policy is decided by the founder (P-E); this ADR records only engineering choices. Nothing is implemented yet.
+
+## What exists (code facts)
+
+- **Rate rows are records, not facts.** `ContractRateScheduleRow` (`lib/contracts/types.ts:205-270`) carries:
+  - description, unit, rate, category and canonical category;
+  - page, `row_id` (`page_priced_schedule:p{page}:r{row}`), `source_kind` and `rate_authority`;
+  - `pricing_cell_evidence[{source_cell_role, source_observation_ids, authored_raw_text}]`;
+  - `source_category_evidence`, `geometry_refs`, `inherited_header` (cross-page continuation) and `table_segment`.
+- **The rows are not persisted as their own canonical table.**
+  - They are built at read time by `buildContractRateScheduleRows` (`lib/contracts/contractRateScheduleRows.ts:1580`), from `content_layers_v1.pdf.priced_schedule_reconstruction_v1` in the A1-published blob.
+  - Assemblies are stored inside the blob (`extraction.diagnostics.canonicalContractRateScheduleAssembly`).
+  - Consumers read `documents.intelligence_trace`.
+- **Evidence strength by `source_kind`:**
+  - **`page_priced_schedule`: strong.**
+    - Each cell's `source_refs[].observation_id` names a `pdf_layout_token` observation in `pdf.layout_observations_v1`.
+    - Those ids are content-hashed over document, artifact, page, index, parser and page-representation digest (`layoutObservationIdentity.ts:32-58`).
+    - A TS verifier exists (`refMatchesObservation`, `validatePdfLayoutObservationClosure`, `layoutObservationEvidence.ts:316-480`).
+  - **`exhibit_a_*`, `structural_table`, `professional_services_table`, `tdot_*`, `mdot_*`: weak.** Anchors come from substring-matching candidate text (up to 3 per row, `contractRateScheduleRows.ts:911-968`). That isn't proof.
+
+## Decision
+
+1. **A new A2 candidate family, `contract_rate_row`, in the same generation as the document's facts.**
+   - One candidate per row, with:
+     - `source_path` = `["extraction","content_layers_v1","pdf","priced_schedule_reconstruction_v1","pages",p,"rows",r]`;
+     - `fact` = the canonical row record: description, unit, rate, category, page, continuation and segment, and cell evidence.
+   - A document's generation is `complete` only when every fact candidate **and** every rate-row candidate verifies. One authority unit, no parallel truth path.
+   - Verified rows are served from the generation's candidate rows through one guarded reader (`read_a2_current_contract_rate_rows`). They do **not** become `document_extractions` field rows.
+2. **The proof is a closure over observations, replayed in SQL.** A rate-row candidate is `verified` only if all of these hold:
+   - Every cell's `source_observation_ids` exist exactly once in the published payload's `layout_observations_v1.observations`, on the row's page, with the layer's `source_artifact_id` equal to the publication's verified artifact.
+   - Each cell's `authored_raw_text` equals the observations' `raw_text` joined in order with single spaces. The exact join rule must be confirmed against `pagePricedScheduleReconstruction` before implementation; if the reconstruction joins differently, the SQL mirror follows it.
+   - The rate equals the `decimal` transform of the rate cell's `structured_rate.amount_text`, the amount text is the `raw_text` of `amount_source_ref`, and `rate_authority` is not `review_required`.
+   - The unit and description values equal their cells' authored text after the existing normalization (to be read from `buildPagePricedScheduleRows`, not re-invented).
+   - **Continuation:** a row with `inherited_header` must reference a header whose observations exist on `carried_from_page`, and whose `signature_digest` matches the page it was carried from.
+3. **Rows that can't be proven are kept, not discarded.**
+   - Weak-anchor `source_kind`s, OCR-sourced rates without observations, and `review_required` rates stay candidates with `withholding_reason`. The reasons are `rate_source_unbound`, `rate_review_required` and `rate_observation_mismatch`.
+   - Diagnostics count them per document, so a missing row is always visible.
+4. **Duplicate sources (Goodlettsville).**
+   - The same source bytes uploaded as two documents produce identical `source_sha256` artifacts.
+   - Project-level rate truth deduplicates rows by `(source_sha256, page, ordered observation ids)` and records the duplicate document as `duplicate_source` instead of counting it twice. This matches the established finding: the legacy count's 10 rows are 5, each counted twice.
+   - That dedup belongs to the project serving layer (P-C contract), not to A2, which stays per document.
+5. **Categories.**
+   - `canonical_category` stays the existing categorizer's output: it is the categorizer's decision, not an observation.
+   - It is served alongside the verified row with `category_resolution_status`.
+   - A `requires_review` category does not block row verification, but it blocks conclusions that depend on the category, per P-C.
+
+## Implementation slices
+
+1. **SQL mirror** of the observation join and the rate transform, plus `a2_rate_row_proves(snapshot, path, fact)`. Disposable forgery tests:
+   - an observation from another page or artifact;
+   - altered raw text;
+   - a missing observation;
+   - a changed rate;
+   - a `review_required` rate.
+2. **TypeScript:** `buildNormalizationCandidates` adds rate-row candidates from `buildContractRateScheduleRows` on the published payload. This is reuse, not a second builder. The `a2_expected_paths` inventory adds one path per reconstruction row, with the A3 parity test extended.
+3. **Guarded rate-row reader;** Validator and contract pricing read through it under guarded serving (the P-C scoped contract).
+4. **Goodlettsville qualification** against the real corpus (Desktop corpus root, env vars per the project runbook):
+   - the pricing sheet's rows verify;
+   - the duplicate upload deduplicates;
+   - every unproven row appears with its reason.
+
+   **This needs the corpus documents, so it is not runnable from fixtures alone.**
+
+## Open engineering questions (no policy needed)
+
+- The exact `raw_text` join rule in the reconstruction (spaces vs. gap-aware joining). Read it from `pagePricedScheduleReconstruction.ts`, then mirror it.
+- Whether `layout_observations_v1` survives in the A1-published blob for every PDF route (OCR fallback merge). The audit flagged it as unverified (`mergeOcrFallbackLayout`).

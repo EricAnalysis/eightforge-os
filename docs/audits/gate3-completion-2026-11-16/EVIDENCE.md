@@ -106,3 +106,41 @@ Disposable `postgres:17-alpine`, 166-migration replay. Logs are in `logs/`.
    - a duplicate id.
 4. The re-created functions differ from `20261116125000` only by the two added branches. Diff the generated file against the source.
 5. P-2 behavior is unchanged for non-claim-span references.
+
+## Later commits on this branch
+
+| Commit | Content |
+|---|---|
+| `8ff4d59` | Contract-date proofs: `executed_date`, effective `term_start_date`, `expiration_date`. Migration `20261116128000`. |
+| `9cd37a8` | Party-name proofs: contractor and owner. Shadow-traced; migration `20261116129000`. |
+| `5ab0bde` | Validator guarded-reader boundary: no `legacy_*` blob facts under guarded serving. |
+| `f65fd35` | Typed-field proofs: contract dates and clauses, report fields. Shadow-traced over the combined page text; migration `20261116130000`. |
+| `b74bb13` | Cherry-pick of Codex `925d374`: physical Excel row identity, incomplete workbook generations refused. |
+| `ecf82e0` | Cherry-pick of Codex `601e089`: Validator freshness fingerprints resolved effective inputs. |
+
+### Codex integration (2026-11-16)
+
+**Pre-checks:**
+- HEAD before the cherry-picks was `f65fd35` (tree `4b1643e`), with a clean worktree.
+- Codex's base `8ff4d59` is an ancestor of HEAD.
+- **No file overlap.**
+  - Codex touched `parseWorkbook`, `spreadsheetGenerationProcessing` and `triggerProjectValidation`, plus their tests.
+  - Claude's changes since `8ff4d59` touch none of them.
+- Both cherry-picks applied cleanly. The integrated HEAD is `ecf82e0` (tree `1637582`).
+
+**How the two Validator changes compose:**
+- Codex's fingerprint is computed from `loadValidatorSourceSnapshot` → `buildValidatorInputFromSourceSnapshot`, which is the pipeline that calls `buildFactsByDocumentId` with `injectLegacyBlobFacts: !guardedA2ServingEnabled()`.
+- So under guarded serving, a withheld A2 value neither reaches the Validator nor changes its freshness hash.
+- A change to a governed fact changes the effective input, and therefore the hash.
+
+**Tests** (`logs/integration-vitest.out`, `logs/tsc.out`):
+
+| Suites | Result |
+|---|---|
+| Spreadsheet (`lib/extraction/xlsx`, spreadsheet generation processing, transaction persistence) | pass |
+| Publisher (blob publication, source-bound normalization, legacy backfill) | pass |
+| Validator (`lib/validator`) | pass |
+| Extraction and claim proofs (`claimEvidence`, evidence pipeline, normalizer inventory, `documentExtraction*`) | pass |
+| Golden canonical (`lib/canonical`) and `processDocument` | pass |
+| **Total** | **98 files, 1164/1164, 0 failures** |
+| `tsc --noEmit` | 0 errors |

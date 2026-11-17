@@ -6,6 +6,7 @@ import {
   applyClaimSpanTransform, buildNormalizedIndex, buildPartySearchIndex, firstGroupWithClaimSpan,
   firstOfWithClaimSpan, normalizeEvidenceWhitespace, traceGroupSpan, type ClaimEvidenceSpan, type ClaimSpan,
 } from '@/lib/extraction/claimEvidence/claimSpans';
+import type { ClaimWithholding } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
 import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
 import { takeBestNameCandidate } from '@/lib/extraction/claimEvidence/partyNames';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
@@ -60,6 +61,8 @@ export type DocumentEvidenceV1 = {
   structured_fields: Record<string, unknown>;
   section_signals: Record<string, unknown>;
   claim_spans?: ClaimEvidenceSpan[];
+  /** Why a typed field has no proof (invoiceClaimSpans.ts); explains, never verifies. */
+  claim_withholdings?: ClaimWithholding[];
 };
 
 function normalizeWhitespace(s: string): string {

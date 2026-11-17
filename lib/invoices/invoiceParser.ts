@@ -11,6 +11,13 @@ import {
   deriveInvoiceRateKey,
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
+import {
+  cleanInvoicePartyName as cleanPartyName,
+  normalizeCanonicalInvoiceNumber,
+  restoreOcrWordSpacing,
+} from '@/lib/extraction/claimEvidence/invoiceNames';
+
+export { normalizeCanonicalInvoiceNumber };
 
 type InvoiceContentLayers = {
   pdf?: {
@@ -145,16 +152,16 @@ const MONTHS: Record<string, number> = {
   dec: 12,
 };
 
-const DATE_CAPTURE =
+export const DATE_CAPTURE =
   '(?:\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}'
   + '|(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2},?\\s+\\d{4}'
   + '|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{4}'
   + '|\\d{1,2}(?:st|nd|rd|th)?\\s+day\\s+of\\s+(?:January|February|March|April|May|June|July|August|September|October|November|December),?\\s+\\d{4})';
 
-const INVOICE_NUMBER_RE =
+export const INVOICE_NUMBER_RE =
   /(?:invoice\s*(?:#|no\.?|number)\s*[:=]?\s*)([A-Za-z0-9][A-Za-z0-9\-\/]+)/i;
 const DATE_VALUE_RE = new RegExp(DATE_CAPTURE, 'i');
-const DATE_RANGE_RE = new RegExp(
+export const DATE_RANGE_RE = new RegExp(
   `(?:service|billing|invoice)?\\s*period[^A-Za-z0-9]{0,16}(?:from\\s*)?(${DATE_CAPTURE})\\s*(?:through|to|\\-|–|—)\\s*(${DATE_CAPTURE})`,
   'i',
 );
@@ -166,7 +173,7 @@ const DATE_PAIR_RE = new RegExp(
   `(${DATE_CAPTURE})\\s*(?:through|to|-)\\s*(${DATE_CAPTURE})`,
   'i',
 );
-const THROUGH_ONLY_RE = new RegExp(
+export const THROUGH_ONLY_RE = new RegExp(
   `\\b(?:period\\s+through|period\\s+ending|through)\\b[^0-9A-Za-z]{0,12}(${DATE_CAPTURE})`,
   'i',
 );
@@ -185,14 +192,6 @@ function asArray<T>(value: unknown): T[] {
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
-}
-
-function restoreOcrWordSpacing(value: string): string {
-  return normalizeWhitespace(
-    value
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2'),
-  );
 }
 
 function escapeRegExp(value: string): string {
@@ -415,74 +414,6 @@ function matchAnyPhraseAlias(label: string, aliases: readonly string[]): boolean
       || normalized.endsWith(` ${aliasLabel}`)
       || normalized.includes(` ${aliasLabel} `);
   });
-}
-
-function cleanPartyName(value: string | null | undefined): string | null {
-  if (!value) return null;
-  let normalized = restoreOcrWordSpacing(value)
-    .replace(/^(?:vendor|contractor|from|bill to|client|customer|owner)\s*[:\-]\s*/i, '')
-    .replace(/^(?:make all checks payable to)\s*/i, '')
-    .replace(/\b(?:thank you for your business|invoice no|fein|job due date)\b[\s\S]*$/i, '')
-    .replace(/\b\d{3}[- ]\d{3}[- ]\d{4}\b/g, ' ')
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, ' ')
-    .replace(/\b\d{4}-\d{3,4}\b/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  if (normalized.length < 3) return null;
-  if (/^\$?[\d,]+(?:\.\d+)?$/.test(normalized)) return null;
-  if (normalized === normalized.toUpperCase()) {
-    normalized = normalized
-      .split(' ')
-      .filter((token) => token.length > 0)
-      .map((token) => {
-        const bare = token.replace(/[^A-Z]/g, '');
-        if (bare === 'LLC' || bare === 'LP' || bare === 'LLP' || bare === 'PLC' || bare === 'PC') {
-          return token.toUpperCase();
-        }
-        if (bare === 'INC') {
-          return token.endsWith('.') ? 'Inc.' : 'Inc.';
-        }
-        return token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
-      })
-      .join(' ');
-  }
-  return normalized.length > 180 ? normalized.slice(0, 180).trim() : normalized;
-}
-
-export function normalizeCanonicalInvoiceNumber(
-  value: string | null | undefined,
-): string | null {
-  if (!value) return null;
-
-  const cleaned = restoreOcrWordSpacing(value)
-    .toUpperCase()
-    .replace(/[–—]/g, '-')
-    .replace(/[_/\\]+/g, '-')
-    .replace(/\s*-\s*/g, '-')
-    .replace(/\s+/g, '-')
-    .replace(/[^A-Z0-9-]+/g, '')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .trim();
-
-  if (!cleaned) return null;
-
-  const yearDashNumber = cleaned.match(/^(\d{4})-0*(\d{1,3})$/);
-  if (yearDashNumber) {
-    return `${yearDashNumber[1]}-${yearDashNumber[2].padStart(3, '0')}`;
-  }
-
-  const compactYearNumber = cleaned.match(/^(\d{4})0*(\d{1,3})$/);
-  if (compactYearNumber) {
-    return `${compactYearNumber[1]}-${compactYearNumber[2].padStart(3, '0')}`;
-  }
-
-  const alphaNumber = cleaned.match(/^([A-Z]+)-?0*(\d+)$/);
-  if (alphaNumber) {
-    return `${alphaNumber[1]}-${alphaNumber[2]}`;
-  }
-
-  return cleaned;
 }
 
 function nonEmptyStringCandidate(

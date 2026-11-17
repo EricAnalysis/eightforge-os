@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { anyDateToIso, ordinalDayMonthYearToIso } from './dateTransforms';
 import { cleanContractPartyName, takeBestNameCandidate } from './partyNames';
+import { cleanInvoicePartyName, invoiceStatusTransform, normalizeCanonicalInvoiceNumber } from './invoiceNames';
 
 /**
  * Located-span claim proofs (Gate 3 ADR-CLAIM-PROOF).
@@ -21,7 +22,10 @@ import { cleanContractPartyName, takeBestNameCandidate } from './partyNames';
  * (`cleanContractPartyName`).
  */
 export type ClaimSpanTransform =
-  | 'decimal' | 'verbatim' | 'executed_date' | 'any_date' | 'party_name' | 'contract_party_name';
+  | 'decimal' | 'verbatim' | 'executed_date' | 'any_date' | 'party_name' | 'contract_party_name'
+  // Invoice typed fields (invoiceClaimSpans.ts): the database also replays
+  // each one's label, boundary context and (amounts, numbers) page agreement.
+  | 'labeled_amount' | 'identifier' | 'invoice_number' | 'invoice_party_name' | 'invoice_status' | 'labeled_date';
 
 export type ClaimSpan = Readonly<{
   id: string;
@@ -336,6 +340,13 @@ export function applyClaimSpanTransform(transform: ClaimSpanTransform, capture: 
     const n = Number(capture.replace(/[$,\s]/g, ''));
     return Number.isFinite(n) ? n : null;
   }
+  if (transform === 'labeled_amount') {
+    return /^[0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?$/.test(capture) ? Number(capture.replace(/,/g, '')) : null;
+  }
+  if (transform === 'invoice_number') return normalizeCanonicalInvoiceNumber(capture);
+  if (transform === 'invoice_party_name') return cleanInvoicePartyName(capture);
+  if (transform === 'invoice_status') return invoiceStatusTransform(capture);
+  if (transform === 'labeled_date') return anyDateToIso(capture);
   return collapsed;
 }
 
@@ -415,7 +426,19 @@ export function claimSpanEvidenceRef(params: Readonly<{
     }
     if (locatedCapture(span, pages) === null) return false;
     const replayed = transformedValue(span);
-    if (span.transform === 'decimal') return params.fieldType === 'number' && replayed !== null && Number(params.value) === replayed;
+    if (span.transform === 'decimal' || span.transform === 'labeled_amount') {
+      return params.fieldType === 'number' && replayed !== null && Number(params.value) === replayed;
+    }
+    if (span.transform === 'identifier' || span.transform === 'invoice_number') {
+      // An identifier coerced to a number is proven only when the coercion is
+      // lossless (no leading zero, no separator): mirrors a2_claim_span_proves.
+      if (typeof replayed !== 'string') return false;
+      if (params.fieldType === 'number') return /^[1-9][0-9]{0,14}$/.test(replayed) && Number(params.value) === Number(replayed);
+      return params.fieldType === 'text' && replayed === params.value;
+    }
+    if (span.transform === 'invoice_party_name' || span.transform === 'invoice_status') {
+      return params.fieldType === 'text' && replayed === params.value;
+    }
     if (typeof replayed === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(replayed)
       && span.transform !== 'verbatim' && span.transform !== 'contract_party_name') {
       const value = params.value instanceof Date ? params.value.toISOString().slice(0, 10) : String(params.value);

@@ -94,7 +94,11 @@ async function main(): Promise<void> {
   SELECT coalesce(jsonb_object_agg(reason, n), '{}'::jsonb) INTO v_reasons FROM (
     SELECT coalesce(withholding_reason, 'verified') reason, count(*) n FROM public.source_output_generation_candidates
     WHERE generation_id = v_gen GROUP BY 1) t;
-  RAISE NOTICE 'QUALIFY copy=${i} owner=${o} status=% candidates=% verified=% reasons=%', v_status, v_total, v_verified, v_reasons;`;
+  RAISE NOTICE 'QUALIFY copy=${i} owner=${o} status=% candidates=% verified=% reasons=%', v_status, v_total, v_verified, v_reasons;
+  SELECT coalesce(jsonb_object_agg(coalesce(c.fact->>'field_key', c.fact->>'row_id', c.candidate_ordinal::text),
+      jsonb_build_array(c.evidence_verdict, c.withholding_reason)), '{}'::jsonb) INTO v_reasons
+    FROM public.source_output_generation_candidates c WHERE c.generation_id = v_gen;
+  RAISE NOTICE 'QUALIFY copy=${i} owner=${o} fields=%', v_reasons;`;
     blocks.push(`
 INSERT INTO public.documents(id, organization_id, name, storage_path, document_type)
   VALUES ('${doc(i)}', '${ORG}', ${q(`qualification ${i}`)}, ${q(`q/doc${i}`)}, ${q(documentType)});

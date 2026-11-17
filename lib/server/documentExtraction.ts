@@ -31,6 +31,7 @@ import {
   type ClaimSpan,
 } from '@/lib/extraction/claimEvidence/claimSpans';
 import { cleanContractPartyName } from '@/lib/extraction/claimEvidence/partyNames';
+import { invoiceTypedFieldClaimSpans } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import {
   classifyDocumentFamily,
@@ -762,6 +763,16 @@ export function attachTypedFieldClaimSpans(payload: ExtractionPayload): void {
   const evidence = payload.extraction.evidence_v1 as DocumentEvidenceV1 | undefined;
   if (!typed || typeof typed !== 'object' || !evidence || !Array.isArray(evidence.page_text)) return;
   const pages = evidence.page_text;
+  if (typed.schema_type === 'invoice') {
+    // Invoice fields: label-bound proofs per located page, and a precise
+    // withholding for every field that cannot be proven (invoiceClaimSpans.ts).
+    const proof = invoiceTypedFieldClaimSpans(typed, pages);
+    if (proof.spans.length > 0) evidence.claim_spans = [...(evidence.claim_spans ?? []), ...proof.spans];
+    if (proof.withholdings.length > 0) {
+      evidence.claim_withholdings = [...(evidence.claim_withholdings ?? []), ...proof.withholdings];
+    }
+    return;
+  }
   const index = buildCollapsedPageIndex(pages, combinePageTextEvidence([...pages]));
   if (!index) return;
   const text = index.text;

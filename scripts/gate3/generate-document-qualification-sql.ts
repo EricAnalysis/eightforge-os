@@ -34,6 +34,14 @@ const ORG = '30000000-0000-4000-8000-000000000001';
 const doc = (i: number) => `30000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`;
 const art = (i: number) => `30000000-0000-4000-8000-0000000002${String(i).padStart(2, '0')}`;
 const PROJECT = '30000000-0000-4000-8000-000000000301';
+/** The upload media type by extension (Word and text documents qualify through their own extraction paths). */
+function mediaTypeFor(fileName: string): string {
+  const extension = fileName.split('.').pop()?.toLowerCase();
+  if (extension === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (extension === 'doc') return 'application/msword';
+  if (extension === 'txt') return 'text/plain';
+  return 'application/pdf';
+}
 
 type Expectation = {
   rate_rows: {
@@ -68,7 +76,7 @@ async function main(): Promise<void> {
     const payload = await extractDocument(
       { id: doc(i), title: 'qualification', name, document_type: documentType, storage_path: pdfPath },
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-      'application/pdf', name, { sourceArtifactId: art(i), sourceDocumentId: doc(i) },
+      mediaTypeFor(name), name, { sourceArtifactId: art(i), sourceDocumentId: doc(i) },
     ) as unknown as Record<string, unknown>;
     const pipeline = runDocumentPipeline({
       documentId: doc(i), documentType, documentName: name, documentTitle: 'qualification', projectName: 'qualification',
@@ -106,7 +114,7 @@ INSERT INTO public.documents(id, organization_id, project_id, name, storage_path
     now() + interval '${i} second');
 INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
   storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
-  VALUES ('${art(i)}', '${ORG}', '${doc(i)}', '${sha256}', 'v1', 'application/pdf', ${bytes.byteLength}, 'documents', ${q(`q/doc${i}`)});
+  VALUES ('${art(i)}', '${ORG}', '${doc(i)}', '${sha256}', 'v1', '${mediaTypeFor(name)}', ${bytes.byteLength}, 'documents', ${q(`q/doc${i}`)});
 ${ranges ? `INSERT INTO public.contract_upload_guidance(organization_id, document_id, rate_schedule_included, rate_schedule_page_ranges)
   VALUES ('${ORG}', '${doc(i)}', 'yes', ${json(ranges)});` : ''}
 DO $q$

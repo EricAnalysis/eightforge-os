@@ -120,6 +120,7 @@ import {
   scheduleGenericContentExtraction,
   type GenericRegion,
 } from '@/lib/extraction/domain/genericContentScheduling';
+import { extractWordDocumentText, wordDocumentFormat } from '@/lib/extraction/word/wordDocumentText';
 
 const TEXT_EXTENSIONS = new Set([
   'txt',
@@ -280,6 +281,7 @@ export type ExtractionPayload = {
 
 type ExtractionMode =
   | 'text'
+  | 'word'
   | 'pdf_text'
   | 'pdf_fallback'
   | 'ocr_recovery'
@@ -314,6 +316,44 @@ function isSpreadsheet(fileName: string, mimeType: string | null): boolean {
   if (SPREADSHEET_EXTENSIONS.has(ext)) return true;
   if (mimeType && SPREADSHEET_MIMES.has(mimeType.toLowerCase())) return true;
   return false;
+}
+
+/**
+ * Evidence text for a text-like document: the whole decoded file up to a hard
+ * bound, with an honest coverage record. The 12k preview above stays the input
+ * of the legacy derived fields; evidence is no longer silently cut to it.
+ */
+const MAX_TEXT_EVIDENCE_CHARS = 1_000_000;
+
+export type DocumentTextCoverage = Readonly<{
+  parser: 'utf8_text_v1' | 'word_extractor_v1';
+  source_method: 'text' | 'word';
+  page_count: 1;
+  /** Unicode code points of evidence_v1.page_text[0].text. */
+  characters: number;
+  complete: boolean;
+  gaps: readonly string[];
+}>;
+
+function decodeTextEvidence(bytes: ArrayBuffer): { text: string; coverage: DocumentTextCoverage } | null {
+  try {
+    const raw = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    // jsonb cannot hold U+0000: removed, and recorded, so the text is not claimed to be the file.
+    const decoded = raw.replace(/\u0000/g, '');
+    const truncated = decoded.length > MAX_TEXT_EVIDENCE_CHARS;
+    const text = truncated ? decoded.slice(0, MAX_TEXT_EVIDENCE_CHARS) : decoded;
+    const gaps = [
+      ...(truncated ? ['text_truncated'] : []),
+      ...(decoded.length !== raw.length ? ['text_nul_removed'] : []),
+      // U+FFFD: the decoder replaced bytes it could not read; the text is not the file.
+      ...(decoded.includes('\uFFFD') ? ['text_decoding_lossy'] : []),
+      ...(/[A-Za-z]{2}/.test(text) ? [] : ['text_empty']),
+    ];
+    return { text, coverage: { parser: 'utf8_text_v1', source_method: 'text', page_count: 1,
+      characters: [...text].length, complete: gaps.length === 0, gaps } };
+  } catch {
+    return null;
+  }
 }
 
 function decodeTextPreview(bytes: ArrayBuffer): string | null {
@@ -1916,15 +1956,66 @@ export async function extractDocument(
       ensureAiAssist(payload).extraction_assist = extractionAssist.snapshot;
     }
 
-    const pageText: PageTextEvidence[] = fullDecoded
-      ? [{ page_number: 1, text: fullDecoded, source_method: 'text' as EvidenceSourceMethod }]
+    // Gate 3: evidence holds the whole decoded file (bounded), and says so.
+    const textEvidence = decodeTextEvidence(fileBytes);
+    const pageText: PageTextEvidence[] = textEvidence && textEvidence.text.length > 0
+      ? [{ page_number: 1, text: textEvidence.text, source_method: 'text' as EvidenceSourceMethod }]
       : [];
+    if (textEvidence) {
+      payload.extraction.content_layers_v1 = {
+        ...(payload.extraction.content_layers_v1 ?? {}),
+        document_text_coverage_v1: textEvidence.coverage,
+      };
+    }
     payload.extraction.evidence_v1 = buildEvidenceV1({
       pageText,
       documentTypeHint: payload.fields.detected_document_type ?? null,
     });
     attachTypedFieldClaimSpans(payload);
     return withoutLocatedOcrObservations(payload);
+  }
+
+  const wordFormat = process.env.EIGHTFORGE_WORD_EXTRACTION_ENABLED === '1'
+    ? wordDocumentFormat(fileName, mimeType) : null;
+  if (wordFormat) {
+    // Gate 3 Word documents (flag-gated): the body text is the evidence page;
+    // anything outside it (headers, notes, embedded media) makes coverage
+    // incomplete, which withholds negatives but never a located proof.
+    let word: Awaited<ReturnType<typeof extractWordDocumentText>> | null = null;
+    try {
+      word = await extractWordDocumentText(fileBytes, wordFormat);
+    } catch {
+      word = null;
+    }
+    if (word) {
+      const preview = word.body.length > MAX_PREVIEW_CHARS ? word.body.slice(0, MAX_PREVIEW_CHARS) : word.body;
+      const payload = buildBase(metadata, 'word', preview);
+      payload.file.mime_type = mimeType;
+      payload.file.size_bytes = size;
+      const classification = await classifyDocumentFamily({
+        documentType: metadata.document_type ?? null,
+        fileName,
+        title: metadata.title ?? null,
+        mimeType,
+        textPreview: preview,
+      });
+      applyInstructorClassification(payload, classification);
+      if (preview.length > 0) applyDerivedFields(payload, preview);
+      payload.extraction.content_layers_v1 = {
+        ...(payload.extraction.content_layers_v1 ?? {}),
+        document_text_coverage_v1: {
+          parser: 'word_extractor_v1', source_method: 'word', page_count: 1, characters: word.characters,
+          complete: word.coverage.complete, gaps: word.coverage.gaps,
+        } satisfies DocumentTextCoverage,
+      };
+      payload.extraction.evidence_v1 = buildEvidenceV1({
+        pageText: word.body.length > 0
+          ? [{ page_number: 1, text: word.body, source_method: 'word' as EvidenceSourceMethod }] : [],
+        documentTypeHint: payload.fields.detected_document_type ?? null,
+      });
+      attachTypedFieldClaimSpans(payload);
+      return withoutLocatedOcrObservations(payload);
+    }
   }
 
   if (isPdf(fileName, mimeType)) {

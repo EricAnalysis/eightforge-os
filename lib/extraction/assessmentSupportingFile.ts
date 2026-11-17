@@ -7,8 +7,8 @@ import { loadPdfLayout } from '@/lib/extraction/pdf/extractText';
 import { ASSESSMENT_SUPPORTING_FILE_LIMITS, parseAssessmentSupportingFileContext, type AssessmentSupportingFileContext, type AssessmentSupportingFileResult } from '@/lib/workflowAssessmentEvidenceContract';
 export { ASSESSMENT_SUPPORTING_FILE_LIMITS, parseAssessmentSupportingFileContext, AssessmentSupportingFileContextSchema, type AssessmentSupportingFileContext, type AssessmentSupportingFileResult } from '@/lib/workflowAssessmentEvidenceContract';
 
-/** Validate ZIP central-directory sizes before any parser inflates entries. */
-function validateArchive(bytes: Buffer, requiredEntry: string) {
+/** Validate ZIP central-directory sizes before any parser inflates entries; returns the entry names (Word extraction reads them). */
+export function validateArchive(bytes: Buffer, requiredEntry: string): ReadonlySet<string> {
   let end = -1;
   for (let index = bytes.length - 22; index >= Math.max(0, bytes.length - 65557); index--) {
     if (bytes.readUInt32LE(index) === 0x06054b50) { end = index; break; }
@@ -54,10 +54,11 @@ function validateArchive(bytes: Buffer, requiredEntry: string) {
     names.add(name); offset = next;
   }
   if (!names.has(requiredEntry) || !names.has('[Content_Types].xml')) throw new Error('Wrong file format');
+  return names;
 }
 
 /** Reject allocation/directory cycles before legacy OLE parsers follow them. */
-function validateOle(bytes: Buffer) {
+export function validateOle(bytes: Buffer) {
   if (bytes.length < 512 || bytes.subarray(0, 8).toString('hex') !== 'd0cf11e0a1b11ae1'
     || bytes.readUInt16LE(28) !== 0xfffe) throw new Error('Invalid OLE header');
   const shift = bytes.readUInt16LE(30);

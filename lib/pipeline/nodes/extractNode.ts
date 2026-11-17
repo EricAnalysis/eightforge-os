@@ -6,6 +6,7 @@ import type {
   ExtractedNodeDocument,
 } from '@/lib/pipeline/types';
 import type { DocumentFamily } from '@/lib/types/documentIntelligence';
+import { resolveProvenanceCaptureState } from '@/lib/extraction/provenance/provenanceCaptureState';
 import {
   inheritPhysicalPageCoordinates,
   rehydratePhysicalPageCoordinate,
@@ -153,7 +154,12 @@ function parseEvidence(
   const persistedSourceArtifactId = typeof provenanceContainer?.source_artifact_id === 'string'
     ? provenanceContainer.source_artifact_id.trim()
     : '';
-  const requiresProvenance = provenanceContainer != null;
+  // A non-paginated source (plain text, Word, spreadsheet) has no physical
+  // page to coordinate: its pages are logical, and page-range scope is
+  // inapplicable rather than unmet. Every other declared state still requires
+  // a coordinate for each persisted page.
+  const requiresProvenance = provenanceContainer != null
+    && resolveProvenanceCaptureState(provenanceContainer) !== 'not_applicable_non_paginated';
   const coordinatesByPage = new Map<number, PhysicalPageCoordinate[]>();
   const pageCoordinate = (
     page: Record<string, unknown>,

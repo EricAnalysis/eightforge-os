@@ -72,14 +72,14 @@ echo "FRESH REPLAY: PASS (${#migrations[@]} migrations)"
 # Fixture rows (owner SQL), then the DISPOSABLE authoritative mode.
 psql_db <<'SQL'
 INSERT INTO public.organizations(id, name) VALUES ('e2e00000-0000-4000-8000-000000000001', 'rate rows e2e');
-INSERT INTO public.documents(id, organization_id, name, storage_path)
+INSERT INTO public.documents(id, organization_id, name, storage_path, document_type)
   SELECT ('e2e00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'e2e00000-0000-4000-8000-000000000001',
-    'doc ' || n, 'e2e/' || n FROM generate_series(1, 7) n;
+    'doc ' || n, 'e2e/' || n, 'contract' FROM generate_series(1, 10) n;
 INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
     storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
   SELECT ('e2e00000-0000-4000-8000-0000000002' || lpad(n::text, 2, '0'))::uuid, 'e2e00000-0000-4000-8000-000000000001',
     ('e2e00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, repeat('a', 64), 'v1', 'application/pdf', 1,
-    'documents', 'e2e/' || n FROM generate_series(1, 7) n;
+    'documents', 'e2e/' || n FROM generate_series(1, 10) n;
 UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable rate-row e2e';
 SQL
 
@@ -94,7 +94,19 @@ for _ in $(seq 1 60); do curl -fsS "${url}/" >/dev/null 2>&1 && break; sleep 1; 
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative \
   npx vitest run lib/server/contractRateRows.postgrest.test.ts --reporter verbose --testTimeout=120000
 
+# Processing Hold: held, with one admission for the hold document (document 9).
+admission="$(node -e "process.stdout.write(require('crypto').randomUUID())")"
+psql_db <<SQL
+UPDATE public.document_processing_control SET held = true, held_since = now(), hold_version = hold_version + 1;
+INSERT INTO public.document_processing_admissions(id, entry_point, organization_id, document_id, admitted_hold_version,
+    admitted_at, lease_expires_at)
+  VALUES ('${admission}', 'documents_process', 'e2e00000-0000-4000-8000-000000000001',
+    'e2e00000-0000-4000-8000-000000000109', (SELECT hold_version FROM public.document_processing_control), now(), now() + interval '10 min');
+SQL
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=hold RATE_ROWS_E2E_ADMISSION="${admission}"   npx vitest run lib/server/contractRateRows.postgrest.test.ts --reporter verbose --testTimeout=120000
+
 psql_db <<'SQL'
+UPDATE public.document_processing_control SET held = false, held_since = NULL;
 UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'shadow', reason = 'disposable rate-row e2e (shadow)';
 SQL
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=shadow \

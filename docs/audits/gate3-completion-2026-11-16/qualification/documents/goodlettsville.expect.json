@@ -1,0 +1,52 @@
+{
+ "rate_rows": {
+  "status": "pending_evidence_review",
+  "served": 0,
+  "priced_pages": [
+   2
+  ],
+  "family": "structural_table",
+  "rows": [
+   {
+    "row_id": "structural_table:pdf:table:p2:t3:r1",
+    "description": "Loading and Hauling Vegetative Debris From Right of Way (ROW) to DMS",
+    "unit": "Cubic Yard (CY)",
+    "candidate_rate": 27,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_review_required"
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t3:r2",
+    "description": "Debris Mgmt. Site Management N/A",
+    "unit": "Cubic Yard (CY)",
+    "candidate_rate": 5,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_review_required"
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t3:r3",
+    "description": "Reduction of Vegetative Debris N/A",
+    "unit": "Cubic Yard (CY)",
+    "candidate_rate": 9.24,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_review_required"
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t3:r4",
+    "description": "Loading & Hauling to Final Disposal of Reduced Vegetative Debris From DMS to Final Disposal",
+    "unit": "Cubic Yard (CY)",
+    "candidate_rate": 1,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_review_required"
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t3:r5",
+    "description": "Hazardous Limb (Hangers) Cutting (greater than 2\" diameter) N/A",
+    "unit": "Unit",
+    "candidate_rate": 135,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_review_required"
+   }
+  ]
+ }
+}

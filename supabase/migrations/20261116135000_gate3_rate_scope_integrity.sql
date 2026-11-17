@@ -278,9 +278,13 @@ BEGIN
   v_family := v_record->>'source_family';
 
   -- Evidence problems become a recorded failed generation, never an exception.
-  v_failure := extraction_authority_private.a2_rate_inventory_failure(v_snapshot, v_record, p_candidates);
-  IF v_failure IS NULL AND NOT extraction_authority_private.a2_rate_scope_current(v_record, p_organization_id, p_document_id) THEN
+  -- A scope the operator has since changed is reported as such first; only a
+  -- current scope is reconciled row by row.
+  IF jsonb_typeof(v_record) = 'object'
+     AND NOT extraction_authority_private.a2_rate_scope_current(v_record, p_organization_id, p_document_id) THEN
     v_failure := 'scope_record_stale';
+  ELSE
+    v_failure := extraction_authority_private.a2_rate_inventory_failure(v_snapshot, v_record, p_candidates);
   END IF;
   IF v_failure IS NOT NULL THEN
     INSERT INTO public.source_output_generations(organization_id, document_id, source_family, source_identity,

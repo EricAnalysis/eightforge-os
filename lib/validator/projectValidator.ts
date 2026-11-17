@@ -1633,6 +1633,14 @@ export function buildFactsByDocumentId(params: {
   reviewRows: readonly DocumentFactReviewRow[];
   /** Effective region-bound human assertions (B3) for document fields. */
   regionAssertions?: readonly EffectiveRegionAssertion[];
+  /**
+   * Inject blob values (typed fields, evidence_v1 structured fields and
+   * section signals) as legacy_* facts for keys with no normalized row.
+   * Must be false under guarded A2 serving: a key with no served fact there was
+   * withheld by A2, and the raw blob would reintroduce exactly that value.
+   * Defaults to true (unchanged legacy behavior).
+   */
+  injectLegacyBlobFacts?: boolean;
 }): {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
   allFacts: ValidatorFactRecord[];
@@ -1686,7 +1694,10 @@ export function buildFactsByDocumentId(params: {
       });
     }
 
-    const legacyRow = params.legacyRowsByDocumentId.get(document.id);
+    // Under guarded A2 serving the blob is not a fact source (see injectLegacyBlobFacts).
+    const legacyRow = params.injectLegacyBlobFacts === false
+      ? undefined
+      : params.legacyRowsByDocumentId.get(document.id);
     const legacyData = legacyObject(legacyRow?.data) as BlobExtractionData;
     const typedFields = legacyObject(legacyData.fields?.typed_fields);
     const structuredFields = legacyObject(
@@ -3667,6 +3678,7 @@ export function deriveValidatorSourceSnapshot(
     overrideRows,
     reviewRows,
     regionAssertions: regionAssertionResolution.effective,
+    injectLegacyBlobFacts: !guardedA2ServingEnabled(),
   });
   const scopedInvoiceTruth = resolveValidationInvoiceScope({
     invoices: baseInvoices,

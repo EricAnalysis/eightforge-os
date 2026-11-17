@@ -33,7 +33,9 @@ export type ClaimWithholdingReason =
   | 'claim_value_differs_from_label'
   | 'claim_page_unlocated'
   | 'claim_value_incomplete'
-  | 'claim_derived_value_unsupported';
+  | 'claim_derived_value_unsupported'
+  // A true section signal with no single-page whole-word occurrence (sectionSignalClaims.ts).
+  | 'claim_signal_span_unlocated';
 
 export type ClaimWithholding = Readonly<{ source_path: readonly string[]; reason: ClaimWithholdingReason }>;
 

@@ -7,6 +7,7 @@ import {
   firstOfWithClaimSpan, normalizeEvidenceWhitespace, traceGroupSpan, type ClaimEvidenceSpan, type ClaimSpan,
 } from '@/lib/extraction/claimEvidence/claimSpans';
 import type { ClaimWithholding } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
+import { sectionSignalClaims } from '@/lib/extraction/claimEvidence/sectionSignalClaims';
 import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
 import { takeBestNameCandidate } from '@/lib/extraction/claimEvidence/partyNames';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
@@ -640,7 +641,8 @@ export function buildEvidenceV1(params: {
 
   const structured_fields: Record<string, unknown> = {};
   const section_signals: Record<string, unknown> = {};
-  const claim_spans: ClaimSpan[] = [];
+  const claim_spans: ClaimEvidenceSpan[] = [];
+  const claim_withholdings: ClaimWithholding[] = [];
 
   if (isContractLike) {
     const contract = parseContractEvidenceV1({
@@ -650,6 +652,11 @@ export function buildEvidenceV1(params: {
     Object.assign(structured_fields, contract.structured_fields);
     Object.assign(section_signals, contract.section_signals);
     claim_spans.push(...contract.claim_spans);
+    // Gate 3 section signals: located spans for true keyword signals, and
+    // verified-negative claims for false ones (decided in SQL, P-A).
+    const signalClaims = sectionSignalClaims(contract.section_signals, params.pageText);
+    claim_spans.push(...signalClaims.spans);
+    claim_withholdings.push(...signalClaims.withholdings);
   }
 
   return {
@@ -659,6 +666,7 @@ export function buildEvidenceV1(params: {
     section_signals,
     // Located-span claim proofs: additive, present only when one was proven.
     ...(claim_spans.length > 0 ? { claim_spans } : {}),
+    ...(claim_withholdings.length > 0 ? { claim_withholdings } : {}),
   };
 }
 

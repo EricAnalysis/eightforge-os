@@ -25,7 +25,9 @@ export type ClaimSpanTransform =
   | 'decimal' | 'verbatim' | 'executed_date' | 'any_date' | 'party_name' | 'contract_party_name'
   // Invoice typed fields (invoiceClaimSpans.ts): the database also replays
   // each one's label, boundary context and (amounts, numbers) page agreement.
-  | 'labeled_amount' | 'identifier' | 'invoice_number' | 'invoice_party_name' | 'invoice_status' | 'labeled_date';
+  | 'labeled_amount' | 'identifier' | 'invoice_number' | 'invoice_party_name' | 'invoice_status' | 'labeled_date'
+  // A true section signal: one whole-word keyword occurrence (sectionSignalClaims.ts).
+  | 'section_signal';
 
 export type ClaimSpan = Readonly<{
   id: string;
@@ -65,10 +67,23 @@ export type ClaimListSpan = Readonly<{
   elements: readonly ClaimListElement[];
 }>;
 
-export type ClaimEvidenceSpan = ClaimSpan | ClaimListSpan;
+/**
+ * A false section signal's verified-negative claim. It has no location: the
+ * database proves it only from complete native coverage of every page and the
+ * absence of every keyword (P-A), never from this record alone.
+ */
+export type ClaimSignalAbsence = Readonly<{
+  id: string;
+  source_path: readonly string[];
+  rule: string;
+  transform: 'section_signal_absent';
+  layer: 'evidence_v1.page_text';
+}>;
+
+export type ClaimEvidenceSpan = ClaimSpan | ClaimListSpan | ClaimSignalAbsence;
 
 export function isScalarClaimSpan(span: ClaimEvidenceSpan): span is ClaimSpan {
-  return span.transform !== 'verbatim_list';
+  return span.transform !== 'verbatim_list' && span.transform !== 'section_signal_absent';
 }
 
 export const MAX_CLAIM_LIST_ELEMENTS = 10;
@@ -424,7 +439,17 @@ export function claimSpanEvidenceRef(params: Readonly<{
       return params.fieldType === 'text'
         && values.map((value) => applyClaimSpanTransform('verbatim', value!)).join(', ') === params.value;
     }
+    if (span.transform === 'section_signal_absent') {
+      // A verified negative is decided in SQL (coverage, keyword absence); the
+      // reference only states which value it is offered for.
+      return params.fieldType === 'boolean' && params.value === false;
+    }
     if (locatedCapture(span, pages) === null) return false;
+    if (span.transform === 'section_signal') {
+      // Whole quote captured; the database replays the keyword set and boundaries.
+      return params.fieldType === 'boolean' && params.value === true
+        && span.capture_start === 0 && span.capture_end === span.quote.length;
+    }
     const replayed = transformedValue(span);
     if (span.transform === 'decimal' || span.transform === 'labeled_amount') {
       return params.fieldType === 'number' && replayed !== null && Number(params.value) === replayed;

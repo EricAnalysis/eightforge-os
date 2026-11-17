@@ -116,6 +116,17 @@ const A2_DIAGNOSTIC_SOURCE_PATHS: ReadonlySet<string> = new Set([
   ['fields', 'typed_fields', 'fema_reference'],
   ['fields', 'typed_fields', 'report_type'],
   ['fields', 'typed_fields', 'compliance_status'],
+  // Gate 3 section signals (20261117160000): rate-structure page-scoring
+  // heuristics (rate presence is governed by the contract_rate_rows authority)
+  // and the consumer-less insurance/federal keyword signals.
+  ['extraction', 'evidence_v1', 'section_signals', 'rate_section_present'],
+  ['extraction', 'evidence_v1', 'section_signals', 'rate_section_label'],
+  ['extraction', 'evidence_v1', 'section_signals', 'rate_section_pages'],
+  ['extraction', 'evidence_v1', 'section_signals', 'rate_items_detected'],
+  ['extraction', 'evidence_v1', 'section_signals', 'rate_units_detected'],
+  ['extraction', 'evidence_v1', 'section_signals', 'unit_price_structure_present'],
+  ['extraction', 'evidence_v1', 'section_signals', 'insurance_requirements_present'],
+  ['extraction', 'evidence_v1', 'section_signals', 'federal_clause_signals'],
 ].map((path) => JSON.stringify(path)));
 
 export function isA2DiagnosticSourcePath(path: readonly string[]): boolean {

@@ -204,17 +204,39 @@ export function traceGroupSpan(params: Readonly<{
   const raw = rawGroup;
   const capStart = groupStart + (raw.length - raw.trimStart().length);
   const capEnd = groupEnd - (raw.length - raw.trimEnd().length);
-  const matchStart = m.index;
-  const matchEnd = m.index + m[0].length;
+  const span = spanFromIndexedRange({
+    ...params, index, matchStart: m.index, matchEnd: m.index + m[0].length, capStart, capEnd,
+  });
+  return { raw: rawGroup, value, span };
+}
+
+/**
+ * The located span for a match range [matchStart, matchEnd) and capture range
+ * [capStart, capEnd) of an indexed text: null unless every character maps to
+ * one located (not synthetic_unlocated) page.
+ */
+export function spanFromIndexedRange(params: Readonly<{
+  index: IndexedText;
+  pages: readonly ClaimSpanPage[];
+  matchStart: number;
+  matchEnd: number;
+  capStart: number;
+  capEnd: number;
+  sourcePath: readonly string[];
+  rule: string;
+  transform: ClaimSpanTransform;
+}>): ClaimSpan | null {
+  const { index, matchStart, matchEnd, capStart, capEnd } = params;
+  if (!(matchStart <= capStart && capStart < capEnd && capEnd <= matchEnd)) return null;
   const first = index.origins[matchStart];
   const last = index.origins[matchEnd - 1];
   const capFirst = index.origins[capStart];
   const capLast = index.origins[capEnd - 1];
-  if (!first || !last || !capFirst || !capLast) return none;
-  if (new Set([first[0], last[0], capFirst[0], capLast[0]]).size !== 1) return none;
-  for (let i = matchStart; i < matchEnd; i += 1) if (!index.origins[i] || index.origins[i]![0] !== first[0]) return none;
+  if (!first || !last || !capFirst || !capLast) return null;
+  if (new Set([first[0], last[0], capFirst[0], capLast[0]]).size !== 1) return null;
+  for (let i = matchStart; i < matchEnd; i += 1) if (!index.origins[i] || index.origins[i]![0] !== first[0]) return null;
   const page = params.pages.find((p) => p.page_number === first[0]);
-  if (!page || page.physical_page_mapping_origin === 'synthetic_unlocated') return none;
+  if (!page || page.physical_page_mapping_origin === 'synthetic_unlocated') return null;
   const start = first[1];
   const end = last[1] + 1;
   const base = {
@@ -223,7 +245,32 @@ export function traceGroupSpan(params: Readonly<{
     quote: page.text.slice(start, end),
     capture_start: capFirst[1] - start, capture_end: capLast[1] + 1 - start,
   };
-  return { raw: rawGroup, value, span: { id: claimSpanId(base), ...base } };
+  return { id: claimSpanId(base), ...base };
+}
+
+/**
+ * `combinePageTextEvidence` (documentExtraction.ts) with origins: non-empty
+ * pages joined, every whitespace run collapsed to one space, trimmed. Null
+ * unless it reproduces `expected` (the real combined text) exactly, so text
+ * the real normalizer strips (unsafe controls) can never produce a proof.
+ */
+export function buildCollapsedPageIndex(pages: readonly ClaimSpanPage[], expected: string | null): IndexedText | null {
+  if (expected === null) return null;
+  const joined = joinPages(pages.filter((p) => typeof p.text === 'string' && p.text.trim().length > 0));
+  const chars: string[] = [];
+  const origins: Origin[] = [];
+  for (let i = 0; i < joined.chars.length; i += 1) {
+    if (/\s/.test(joined.chars[i])) {
+      if (chars.length > 0 && chars[chars.length - 1] === ' ' && /\s/.test(joined.chars[i - 1])) continue;
+      chars.push(' '); origins.push(joined.origins[i]);
+    } else { chars.push(joined.chars[i]); origins.push(joined.origins[i]); }
+  }
+  let a = 0;
+  let b = chars.length;
+  while (a < b && chars[a] === ' ') a += 1;
+  while (b > a && chars[b - 1] === ' ') b -= 1;
+  const text = chars.slice(a, b).join('');
+  return text === expected ? { text, origins: origins.slice(a, b) } : null;
 }
 
 export function applyClaimSpanTransform(transform: ClaimSpanTransform, capture: string): string | number | null {

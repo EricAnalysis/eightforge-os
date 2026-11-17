@@ -270,4 +270,40 @@ BEGIN
   END LOOP;
   RAISE NOTICE 'CS9_SQL_PARTY_NAME_MIRROR_MATCHES_PARSER=PASS';
 END $$;
+-- Typed-field proofs: a typed candidate whose reference names a claim span.
+DO $$
+DECLARE
+  v_text text := 'SERVICES CONTRACT Dated August 28, 2025 and effective September 1, 2025.';
+  v_q text := 'August 28, 2025';
+  v_payload jsonb;
+  v_g record;
+  v_reason text;
+  v_cand jsonb;
+BEGIN
+  v_payload := jsonb_build_object(
+    'fields', jsonb_build_object('typed_fields', jsonb_build_object('schema_type', 'contract', 'contract_date', 'August 28, 2025')),
+    'extraction', jsonb_build_object('evidence_v1', jsonb_build_object(
+      'parser_version', 'evidence_v1',
+      'page_text', jsonb_build_array(jsonb_build_object('page_number', 1, 'text', v_text, 'source_method', 'pdf_text')),
+      'structured_fields', '{}'::jsonb, 'section_signals', '{}'::jsonb,
+      'claim_spans', jsonb_build_array(jsonb_build_object('id', 'span-typed',
+        'source_path', '["fields","typed_fields","contract_date"]'::jsonb,
+        'rule', 'typed.contract.date_ordinal_1@1', 'transform', 'verbatim', 'layer', 'evidence_v1.page_text', 'page', 1,
+        'start', strpos(v_text, v_q) - 1, 'end', strpos(v_text, v_q) - 1 + length(v_q), 'quote', v_q,
+        'capture_start', 0, 'capture_end', length(v_q))))));
+  v_cand := jsonb_build_object('source_path', '["fields","typed_fields","contract_date"]'::jsonb, 'evidence_ref', 'span-typed',
+    'fact', jsonb_build_object('field_key','contract_date','field_type','text','field_value_text','August 28, 2025',
+      'field_value_number',NULL,'field_value_date',NULL,'field_value_boolean',NULL,'source','heuristic_extraction',
+      'confidence',0.7,'data',NULL,'created_by',NULL));
+  v_g := pg_temp.run('typed', v_payload, jsonb_build_array(v_cand));
+  IF v_g.generation_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'CS10 typed proof: %', row_to_json(v_g); END IF;
+  v_g := pg_temp.run('typed-bad',
+    jsonb_set(v_payload, '{fields,typed_fields,contract_date}', '"August 29, 2025"'),
+    jsonb_build_array(jsonb_set(v_cand, '{fact,field_value_text}', '"August 29, 2025"')));
+  SELECT c.withholding_reason INTO v_reason FROM public.source_output_generation_candidates c WHERE c.generation_id = v_g.generation_id;
+  IF v_g.generation_status = 'complete' OR v_reason IS DISTINCT FROM 'claim_span_invalid' THEN
+    RAISE EXCEPTION 'CS10 mismatched typed value: % %', v_g.generation_status, v_reason;
+  END IF;
+  RAISE NOTICE 'CS10_TYPED_FIELD_CLAIM_SPAN_COMPLETES_MISMATCH_WITHHELD=PASS';
+END $$;
 ROLLBACK;

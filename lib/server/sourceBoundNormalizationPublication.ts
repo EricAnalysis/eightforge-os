@@ -231,7 +231,9 @@ export function buildNormalizationCandidates(params: Readonly<{
     evidence_ref: sourcePath[0] === 'extraction' && sourcePath[1] === 'evidence_v1'
       // Located-span claim proof (ADR-CLAIM-PROOF); the database replays it.
       ? claimSpanEvidenceRef({ payload: params.payload, sourcePath, fieldType: fact.field_type, value: fact.value })
-      : exactFormEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId),
+      : exactFormEvidenceRef(params.payload, fact, sourcePath, params.sourceArtifactId)
+        // Typed fields may also carry a located-span proof (traced typed rule).
+        ?? claimSpanEvidenceRef({ payload: params.payload, sourcePath, fieldType: fact.field_type, value: fact.value }),
   }));
 }
 

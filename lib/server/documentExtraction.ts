@@ -18,9 +18,16 @@ import type {
 import { extractInvoiceTypedFields } from '@/lib/invoices/invoiceParser';
 import {
   buildEvidenceV1,
+  type DocumentEvidenceV1,
   type PageTextEvidence,
   type EvidenceSourceMethod,
 } from '@/lib/server/documentEvidencePipelineV1';
+import {
+  applyClaimSpanTransform,
+  buildCollapsedPageIndex,
+  spanFromIndexedRange,
+  type ClaimSpan,
+} from '@/lib/extraction/claimEvidence/claimSpans';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import {
   classifyDocumentFamily,
@@ -728,6 +735,91 @@ function deriveTypedFields(
     case 'invoice':  return extractInvoiceFields(text, contentLayers);
     case 'report':   return extractReportFields(text);
     default:         return null;
+  }
+}
+
+type TracedMatch = { value: string; matchStart: number; matchEnd: number; capStart: number; capEnd: number };
+
+/** allMatches / firstMatch semantics over an indexed text, keeping match and trimmed-capture ranges. */
+function traceMatches(text: string, re: RegExp, group: number, max: number): Array<TracedMatch | null> {
+  const flags = re.flags.includes('d') ? re.flags : `${re.flags}d`;
+  const copy = new RegExp(re.source, flags);
+  const out: Array<TracedMatch | null> = [];
+  let m: (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+  while ((m = copy.exec(text) as typeof m) !== null && out.filter(Boolean).length < max) {
+    const raw = m[group];
+    const value = raw?.trim();
+    const range = m.indices?.[group];
+    if (value && raw && range) {
+      out.push({
+        value, matchStart: m.index, matchEnd: m.index + m[0].length,
+        capStart: range[0] + (raw.length - raw.trimStart().length),
+        capEnd: range[1] - (raw.length - raw.trimEnd().length),
+      });
+    } else if (value === '' || value === undefined) {
+      out.push(null);
+    }
+    if (!copy.global) break;
+  }
+  return out;
+}
+
+/**
+ * Located-span proofs for typed fields (ADR-CLAIM-PROOF). The typed rules ran
+ * over the extracted text; this re-runs the same rules over the combined page
+ * text (combinePageTextEvidence form, indexed back to page offsets) and keeps a
+ * proof only when the traced value equals the stored typed value. Stored
+ * values are never changed; a disagreement simply leaves the field unproven.
+ */
+export function attachTypedFieldClaimSpans(payload: ExtractionPayload): void {
+  const typed = payload.fields.typed_fields as Record<string, unknown> | null | undefined;
+  const evidence = payload.extraction.evidence_v1 as DocumentEvidenceV1 | undefined;
+  if (!typed || typeof typed !== 'object' || !evidence || !Array.isArray(evidence.page_text)) return;
+  const pages = evidence.page_text;
+  const index = buildCollapsedPageIndex(pages, combinePageTextEvidence([...pages]));
+  if (!index) return;
+  const text = index.text;
+  const spans: ClaimSpan[] = [];
+  const prove = (key: string, hit: TracedMatch | null | undefined, rule: string) => {
+    if (!hit || typeof typed[key] !== 'string' || typed[key] !== hit.value) return;
+    const span = spanFromIndexedRange({
+      index, pages, matchStart: hit.matchStart, matchEnd: hit.matchEnd, capStart: hit.capStart, capEnd: hit.capEnd,
+      sourcePath: ['fields', 'typed_fields', key], rule, transform: 'verbatim',
+    });
+    if (span && applyClaimSpanTransform('verbatim', span.quote.slice(span.capture_start, span.capture_end)) === typed[key]) {
+      spans.push(span);
+    }
+  };
+  const proveSlice = (key: string, keywords: readonly string[], width: number, rule: string) => {
+    const lower = text.toLowerCase();
+    if (lower.length !== text.length) return;
+    for (const kw of keywords) {
+      const idx = lower.indexOf(kw.toLowerCase());
+      if (idx === -1) continue;
+      const end = Math.min(idx + width, text.length);
+      const slice = text.slice(idx, end);
+      const value = slice.trim();
+      if (!value) return;
+      const capStart = idx + (slice.length - slice.trimStart().length);
+      prove(key, { value, matchStart: idx, matchEnd: end, capStart, capEnd: capStart + value.length }, rule);
+      return;
+    }
+  };
+  if (typed.schema_type === 'contract') {
+    const dates = traceMatches(text, DATE_RE, 1, 10).filter((d): d is TracedMatch => d !== null);
+    prove('contract_date', dates[0], 'typed.contract.date_ordinal_1@1');
+    prove('effective_date', dates[1], 'typed.contract.date_ordinal_2@1');
+    prove('expiration_date', dates[2], 'typed.contract.date_ordinal_3@1');
+    proveSlice('termination_clause', TERMINATION_CLAUSE_KEYWORDS, 200, 'typed.contract.termination_clause@1');
+    proveSlice('insurance_requirements', INSURANCE_KEYWORDS, 150, 'typed.contract.insurance_requirements@1');
+    proveSlice('bonding_requirements', BONDING_KEYWORDS, 150, 'typed.contract.bonding_requirements@1');
+  } else if (typed.schema_type === 'report') {
+    prove('reporting_period', traceMatches(text, REPORTING_PERIOD_RE, 1, 1)[0], 'typed.report.reporting_period@1');
+    prove('author', traceMatches(text, AUTHOR_RE, 1, 1)[0], 'typed.report.author@1');
+    prove('date', traceMatches(text, DATE_RE, 1, 1)[0], 'typed.report.date@1');
+  }
+  if (spans.length > 0) {
+    evidence.claim_spans = [...(evidence.claim_spans ?? []), ...spans];
   }
 }
 
@@ -1790,6 +1882,7 @@ export async function extractDocument(
       pageText,
       documentTypeHint: payload.fields.detected_document_type ?? null,
     });
+    attachTypedFieldClaimSpans(payload);
     return withoutLocatedOcrObservations(payload);
   }
 
@@ -2533,6 +2626,7 @@ export async function extractDocument(
         documentTypeHint: payload.fields.detected_document_type ?? null,
         layoutCombinedText: pdfTextLayer.combined_text,
       });
+      attachTypedFieldClaimSpans(payload);
       // Always log fallback selection reason at least once, even if debug is off.
       if (!pdfDebug && fallbackPathUsed) {
         const contentLayers = payload.extraction.content_layers_v1 as
@@ -2645,6 +2739,7 @@ export async function extractDocument(
       documentTypeHint: payload.fields.detected_document_type ?? null,
       layoutCombinedText: pdfTextLayer.combined_text,
     });
+    attachTypedFieldClaimSpans(payload);
     if (pdfDebug) {
       const contentLayers = payload.extraction.content_layers_v1 as
         | { pdf?: { evidence?: unknown } }

@@ -1,6 +1,11 @@
 import type { ExtractionGap } from '@/lib/extraction/types';
 import type { PdfLayout, PdfLayoutLine, PdfToken } from '@/lib/extraction/pdf/extractText';
 import { stripUnsafeTextControls } from '@/lib/extraction/textSanitization';
+import {
+  buildPdfTableColumnModel,
+  type PdfTableAlignedCell,
+  type PdfTableColumnModel,
+} from '@/lib/extraction/pdf/tableColumnModel';
 
 export interface PdfTableCell {
   column_index: number;
@@ -44,6 +49,12 @@ export interface PdfTableRow {
   cells: PdfTableCell[];
   raw_text: string;
   nearby_text?: string;
+  // Gate 3 semantic table evidence (native tables with a column model only):
+  // the observations of the row's own first line, and its tokens aligned to
+  // exactly one header column each, or why they could not be.
+  anchor_observation_ids?: string[];
+  aligned_cells?: PdfTableAlignedCell[];
+  alignment_issue?: string;
 }
 
 export interface PdfTable {
@@ -53,6 +64,11 @@ export interface PdfTable {
   header_context: string[];
   rows: PdfTableRow[];
   confidence: number;
+  // Gate 3 header evidence (pdf_table_column_model_v1): the source header
+  // cells, their observations and column spans. Native money tables only;
+  // `column_model_issue` says why a native money table has none.
+  column_model?: PdfTableColumnModel;
+  column_model_issue?: string;
 }
 
 export interface PdfTableExtractionResult {
@@ -1161,6 +1177,20 @@ export function buildPdfTableExtraction(params: {
           Math.min(0.25, dataRows.length * 0.05),
       );
 
+      const publishedCells = dataRows.map((row) => renumberCells(row.cells));
+      // Header evidence and semantic alignment (Gate 3): native money tables only.
+      const semantic = dataRows.every((row) => row.tokens.every((token) => !token.text.trim() || token.source === 'pdfjs'))
+        && publishedCells.some((cells) => cells.some((cell) => /\$\s?\d/.test(cell.text)))
+        ? buildPdfTableColumnModel({
+            pageLines: page.lines,
+            firstDataLineIndex: dataRows[0].lineIndex,
+            excludedObservationIds: new Set(tables.flatMap((prior) => prior.rows.flatMap((row) =>
+              row.cells.flatMap((cell) => cell.source_observation_ids ?? [])))),
+            rows: dataRows.map((row, r) => ({ anchorLineIndex: row.lineIndex, tokens: row.tokens,
+              cellObservationIds: publishedCells[r].map((cell) => cell.source_observation_ids) })),
+          })
+        : null;
+
       tables.push({
         id: tableId,
         page_number: page.page_number,
@@ -1170,11 +1200,14 @@ export function buildPdfTableExtraction(params: {
           id: `${tableId}:r${rowIndex + 1}`,
           page_number: page.page_number,
           row_index: rowIndex + 1,
-          cells: renumberCells(row.cells),
+          cells: publishedCells[rowIndex],
           raw_text: stripUnsafeTextControls(row.raw_text),
           nearby_text: rowNearbyText(page.lines, row.endLineIndex),
+          ...(semantic?.rows[rowIndex] ?? {}),
         })),
         confidence,
+        ...(semantic?.column_model ? { column_model: semantic.column_model } : {}),
+        ...(semantic?.model_issue ? { column_model_issue: semantic.model_issue } : {}),
       });
 
       if (process.env.EIGHTFORGE_OCR_DEBUG === '1' && isOcrTableCandidate(dataRows, currentHeader)) {

@@ -4,6 +4,7 @@ import { decideRateAuthority, evidenceIsScanned } from '@/lib/contracts/rateAuth
 import { collapseToAlphanumericTokens } from '@/lib/contracts/dedupeKeyNormalization';
 import { buildTableCellGeometry, type GeometryCellRef } from '@/lib/extraction/tableGeometry';
 import { collapseWhitespace, normalizeDashCharacters } from '@/lib/contracts/textCleanupPrimitives';
+import { resolveTableColumnRoles, type TableColumnRoleMap } from '@/lib/extraction/pdf/tableColumnRoles';
 
 type ExhibitAConfidence = NonNullable<ContractRateScheduleRow['confidence']>;
 
@@ -728,6 +729,16 @@ export function extractCleanStructuralRateRows(tables: readonly PdfTable[] | nul
     const shapedMoneyRows = moneyRows.filter((row: PdfTable['rows'][number]) => row.cells.length >= 4);
     if (shapedMoneyRows.length < Math.min(2, moneyRows.length)) continue;
 
+    // Gate 3 semantic roles: a native table whose source header establishes
+    // every column's role is read by role, never by position.
+    const scannedTable = table.rows.some((row: PdfTable['rows'][number]) => evidenceIsScanned(row.cells));
+    const roleMap = !scannedTable && table.column_model
+      ? resolveTableColumnRoles(table.column_model.columns.map((column: { label: string }) => column.label)).map : null;
+    if (roleMap) {
+      rows.push(...semanticStructuralRows(table, roleMap));
+      continue;
+    }
+
     for (const row of table.rows) {
       const cells = [...row.cells].sort((left, right) => left.column_index - right.column_index);
       if (cells.length < 4) continue;
@@ -746,9 +757,18 @@ export function extractCleanStructuralRateRows(tables: readonly PdfTable[] | nul
 
       const sourceAnchorIds = [row.id, table.id].filter((value): value is string => Boolean(value));
       const rateCellConfidence = cells[3]?.confidence ?? null;
-      const { rate: authoritativeRate, authority: rateAuthority } = decideRateAuthority({
+      const decided = decideRateAuthority({
         parsedRate: rate, rawText: rateCell, scanned: evidenceIsScanned([cells[3]!]),
       });
+      // No source-established role map: a positional native amount is a
+      // review candidate, never a rate (Gate 3). Scanned amounts are already
+      // review candidates on their own basis.
+      const rolesUnverified = decided.authority.status === 'read';
+      const authoritativeRate = rolesUnverified ? null : decided.rate;
+      const rateAuthority = rolesUnverified
+        ? { status: 'review_required' as const, basis: 'column_roles_unverified' as const,
+            candidate_rate: rate, candidate_rate_raw: rateCell }
+        : decided.authority;
       rows.push({
         row_id: `structural_table:${row.id}`,
         description,
@@ -773,18 +793,6 @@ export function extractCleanStructuralRateRows(tables: readonly PdfTable[] | nul
         raw_text: row.raw_text,
         geometry_refs: geometryRefsForRow(table, row),
         rate_ocr_confidence: rateCellConfidence,
-        // The four sorted positions this row's values were read from (Gate 3).
-        table_cell_evidence: {
-          table_id: table.id,
-          table_row_id: row.id,
-          description_rule: STRUCTURAL_DESCRIPTION_RULE,
-          cells: (['description', 'unit', 'origin_destination', 'rate'] as const).map((role, index) => ({
-            role,
-            column_index: cells[index]!.column_index,
-            authored_raw_text: cells[index]!.text,
-            source_observation_ids: cells[index]!.source_observation_ids ?? null,
-          })),
-        },
       });
     }
   }
@@ -793,12 +801,94 @@ export function extractCleanStructuralRateRows(tables: readonly PdfTable[] | nul
 }
 
 /**
- * The structural-table description rule, versioned for the A2 replay
- * (extraction_authority_private.a2_structural_description): cleanText of the
- * description cell, then of the origin/destination cell, joined by a space,
- * then cleanText again. cleanText is clean_text@1.
+ * The structural-table semantic rule, versioned for the A2 replay
+ * (extraction_authority_private.a2_table_rate_row_reason): each value is
+ * cleanText (clean_text@1) of the tokens aligned to the column whose source
+ * header names its role (table_column_roles@1, pdf_table_column_model_v1);
+ * the unit is the unit column's text or the unit basis the rate header
+ * itself states. Retires structural_table.description@1/column_roles@1.
  */
-export const STRUCTURAL_DESCRIPTION_RULE = 'structural_table.description@1/clean_text@1/column_roles@1' as const;
+export const STRUCTURAL_DESCRIPTION_RULE = 'structural_table.semantic_roles@2/clean_text@1' as const;
+
+/** One native amount token: mirrored by a2_table_rate_row_reason. */
+const SEMANTIC_RATE_TOKEN = /^\$?\s*[\d,]+(?:\.\d{1,2})?$/;
+
+/**
+ * Rows of a native table with a resolved semantic role map. A money row whose
+ * unit-rate column holds exactly one native amount token, and whose
+ * description and unit basis are established, is read; any other row with a
+ * rate-column amount is a review candidate (never a rate). A row whose
+ * tokens could not be aligned or associated has no identifiable rate and is
+ * left to the table's money-row inventory, visible and unpriced.
+ */
+function semanticStructuralRows(table: PdfTable, map: TableColumnRoleMap): ContractRateScheduleRow[] {
+  const columns = table.column_model!.columns;
+  const out: ContractRateScheduleRow[] = [];
+  for (const row of table.rows) {
+    if (!row.cells.some((cell) => moneyTokens(cell.text).length > 0)) continue;
+    const cell = (index: number | null) => (index == null ? null
+      : row.aligned_cells?.find((aligned) => aligned.column_index === index) ?? null);
+    const rateCell = cell(map.unitRate);
+    if (!row.aligned_cells || !rateCell) continue;
+    const rateText = rateCell.text;
+    const rateValid = rateCell.source_observation_ids.length === 1 && SEMANTIC_RATE_TOKEN.test(rateText)
+      && (rateText.includes('$') || columns[map.unitRate].label.includes('$'));
+    const candidate = parseNumber(cleanText(rateText));
+    const descriptionCell = cell(map.description);
+    const description = cleanText(descriptionCell?.text);
+    const unitCell = cell(map.unit);
+    const unit = map.unit != null ? cleanText(unitCell?.text) : map.headerUnitBasis;
+    const unitValid = unit != null && /[A-Za-z]/.test(unit);
+    const odCell = cell(map.originDestination);
+    const originDestination = cleanText(odCell?.text);
+    const qualified = rateValid && candidate != null && description != null && unitValid;
+    const rateAuthority = qualified
+      ? { status: 'read' as const, basis: 'native_text' as const }
+      : { status: 'review_required' as const, basis: 'column_roles_unverified' as const,
+          candidate_rate: candidate, candidate_rate_raw: rateText };
+    const rate = qualified ? candidate : null;
+    out.push({
+      row_id: `structural_table:${row.id}`,
+      description: description ?? cleanText(row.raw_text) ?? rateText,
+      unit: unitValid ? unit : null,
+      rate,
+      origin_destination: originDestination,
+      category: null,
+      source_category: null,
+      canonical_category: null,
+      category_confidence: null,
+      page: row.page_number ?? table.page_number,
+      source_anchor_ids: [row.id, table.id],
+      rate_raw: rateText,
+      material_type: null,
+      unit_type: unitValid ? unit : null,
+      rate_amount: rate,
+      rate_authority: rateAuthority,
+      source_kind: 'structural_table',
+      confidence: qualified ? 'medium' : 'needs_review',
+      raw_cells: row.cells.map((c: PdfTableCell) => c.text),
+      raw_text: row.raw_text,
+      geometry_refs: geometryRefsForRow(table, row),
+      rate_ocr_confidence: null,
+      ...(qualified ? { table_cell_evidence: {
+        table_id: table.id,
+        table_row_id: row.id,
+        description_rule: STRUCTURAL_DESCRIPTION_RULE,
+        unit_basis: map.unit != null ? 'unit_column' as const : 'rate_header' as const,
+        cells: ([['description', descriptionCell], ['rate', rateCell], ['unit', unitCell],
+          ['origin_destination', odCell]] as const)
+          .filter(([, aligned]) => aligned != null)
+          .map(([role, aligned]) => ({
+            role,
+            column_index: aligned!.column_index,
+            authored_raw_text: aligned!.text,
+            source_observation_ids: [...aligned!.source_observation_ids],
+          })),
+      } } : {}),
+    });
+  }
+  return out;
+}
 
 /** clean_text@1 and parse_number@1, exported for the SQL mirror parity tests. */
 export const structuralCleanTextV1 = cleanText;

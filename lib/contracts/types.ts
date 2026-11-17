@@ -258,6 +258,8 @@ export interface ContractRateScheduleRow {
     table_id: string;
     table_row_id: string;
     description_rule: string;
+    /** Gate 3 semantic roles: where the unit came from (a unit column, or the rate header's own basis). */
+    unit_basis?: 'unit_column' | 'rate_header';
     cells: Array<{
       role: 'description' | 'unit' | 'origin_destination' | 'rate';
       column_index: number;

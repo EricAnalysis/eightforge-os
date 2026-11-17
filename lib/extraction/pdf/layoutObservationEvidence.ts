@@ -854,7 +854,9 @@ export type PdfTableObservationsLayer = Readonly<{
   parser_version: typeof PDF_TABLE_OBSERVATIONS_LAYER_VERSION;
   observation_version: typeof PDF_LAYOUT_OBSERVATION_VERSION;
   source_kind: 'pdf';
-  materialization_scope: 'pdf_table_money_row_cells';
+  // Money rows' cells, plus, for a table with a column model, its header
+  // cells and every row's cells (the semantic-role proof's inventory).
+  materialization_scope: 'pdf_table_money_row_cells' | 'pdf_table_cells_and_headers';
   source_document_id: string;
   source_artifact_id: string;
   total_physical_pages: number;
@@ -865,13 +867,20 @@ const TABLE_MONEY_TEXT = /\$\s?\d|\b\d[\d,]*\.\d{2}\b/;
 
 export function buildPdfTableObservationsLayer(params: {
   layout: PdfLayout;
-  tables: ReadonlyArray<{ rows: ReadonlyArray<{ cells: ReadonlyArray<{ text: string; source_observation_ids?: readonly string[] }> }> }>;
+  tables: ReadonlyArray<{
+    rows: ReadonlyArray<{ cells: ReadonlyArray<{ text: string; source_observation_ids?: readonly string[] }> }>;
+    column_model?: { columns: ReadonlyArray<{ source_observation_ids: readonly string[] }> };
+  }>;
   context: PdfLayoutObservationIdentityContext | null;
 }): PdfTableObservationsLayer | null {
   if (!params.context) return null;
-  const wanted = new Set(params.tables.flatMap((table) => table.rows
-    .filter((row) => row.cells.some((cell) => TABLE_MONEY_TEXT.test(cell.text)))
-    .flatMap((row) => row.cells.flatMap((cell) => cell.source_observation_ids ?? []))));
+  const wanted = new Set(params.tables.flatMap((table) => [
+    ...table.rows
+      .filter((row) => table.column_model || row.cells.some((cell) => TABLE_MONEY_TEXT.test(cell.text)))
+      .flatMap((row) => row.cells.flatMap((cell) => cell.source_observation_ids ?? [])),
+    ...(table.column_model?.columns.flatMap((column) => column.source_observation_ids) ?? []),
+  ]));
+  const semantic = params.tables.some((table) => table.column_model);
   if (wanted.size === 0) return null;
   const observations: PdfLayoutTokenObservation[] = [];
   for (const page of params.layout.pages) {
@@ -895,7 +904,7 @@ export function buildPdfTableObservationsLayer(params: {
     parser_version: PDF_TABLE_OBSERVATIONS_LAYER_VERSION,
     observation_version: PDF_LAYOUT_OBSERVATION_VERSION,
     source_kind: 'pdf',
-    materialization_scope: 'pdf_table_money_row_cells',
+    materialization_scope: semantic ? 'pdf_table_cells_and_headers' : 'pdf_table_money_row_cells',
     source_document_id: params.context.sourceDocumentId,
     source_artifact_id: params.context.sourceArtifactId,
     total_physical_pages: params.layout.page_count,

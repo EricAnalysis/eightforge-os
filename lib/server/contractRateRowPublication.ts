@@ -4,6 +4,7 @@ import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
 import type { ContractPricingScopeRecordV1 } from '@/lib/contracts/contractPricingScopeRecord';
 import { CONTRACT_PRICING_SCOPE_RECORD_VERSION, contractRateRowFamily } from '@/lib/contracts/contractPricingScopeRecord';
 import type { ContractRateScheduleRow } from '@/lib/contracts/types';
+import { STRUCTURAL_DESCRIPTION_RULE } from '@/lib/contracts/exhibitARateTableRows';
 import type {
   PagePricedScheduleReconstruction,
   PricedSchedulePage,
@@ -189,11 +190,15 @@ function tableBindable(row: ContractRateScheduleRow): boolean {
   const evidence = row.table_cell_evidence;
   // A scanned (review-required) rate can never verify: it stays on the
   // review path with its candidate rate visible, not table-bound.
+  // Only the semantic-role rule binds: a row read by role from an aligned,
+  // source-established header (structural_table.semantic_roles@2).
   return contractRateRowFamily(row) === 'structural_table' && evidence != null && rateStatus(row) === 'read'
-    && evidence.cells.length === 4 && evidence.cells.every((cell) => (cell.source_observation_ids?.length ?? 0) > 0);
+    && evidence.description_rule === STRUCTURAL_DESCRIPTION_RULE && evidence.unit_basis != null
+    && evidence.cells.some((cell) => cell.role === 'rate')
+    && evidence.cells.every((cell) => (cell.source_observation_ids?.length ?? 0) > 0);
 }
 
-/** A table-bound structural row: positioned cells, verbatim, plus the derived values. */
+/** A table-bound structural row: its role-aligned cells, verbatim, plus the derived values. */
 function tableFact(row: ContractRateScheduleRow): Record<string, unknown> {
   const evidence = row.table_cell_evidence!;
   const rateCell = evidence.cells.find((cell) => cell.role === 'rate')!;
@@ -203,7 +208,7 @@ function tableFact(row: ContractRateScheduleRow): Record<string, unknown> {
     description: row.description, unit: row.unit, origin_destination: row.origin_destination ?? null,
     rate: row.rate, rate_status: rateStatus(row), rate_text: rateCell.authored_raw_text,
     // The description is derived from observed cells by a named, versioned rule.
-    description_basis: 'derived', description_rule: evidence.description_rule,
+    description_basis: 'derived', description_rule: evidence.description_rule, unit_basis: evidence.unit_basis,
     cells: evidence.cells.map((cell) => ({ role: cell.role, column_index: cell.column_index,
       raw_text: cell.authored_raw_text, observation_ids: cell.source_observation_ids })),
     diagnostic: { canonical_category: row.canonical_category ?? null, category: row.category ?? null,

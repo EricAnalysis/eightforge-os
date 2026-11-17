@@ -1,0 +1,105 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+ [31m❯[39m lib/extraction/pdf/rulingLineOwnership.test.ts [2m([22m[2m33 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 8786[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mproves initial physical ownership without consulting header roles or midpoint bands[32m 188[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22muses physical ownership before admission between recognized description and unit columns[32m 249[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mwithholds separator-crossing primitives instead of assigning them by midpoint[32m 75[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22muses only uniquely contained residual ink when an OCR box includes a ruling line[32m 57[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mholds the whole priced line when ambiguous monetary ownership would donate its description to a neighbour[32m 102[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mrequires a complete unique grid and preserves fallback when none is proven[32m 98[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mrequires full physical-page token binding and rejects stale pixels, boxes, and native geometry[32m 48[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22maugments an existing description with source-backed unattached text, without changing prices or row count[32m 118[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mresolves a wrapped equipment cell without assigning a pricing role or absorbing the neighbor[32m 52[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mtransfers phantom-column roleless fragments only into the same uniquely proven description cell[32m 111[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains on none source geometry[32m 49[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains on decoration source geometry[32m 48[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains on broken source geometry[32m 45[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mdoes not capture non-ruled prose or create a table when ordinary reconstruction failed closed[32m 22[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mpreserves authored crossing-rule words unresolved instead of treating them as noise[32m 24[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains when a slanted rule band touches a box corner although it misses the midpoint[32m 76[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mretains existing authored crossing-rule refs verbatim while resolving a different safe continuation[32m 102[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mkeeps adjacent notes outside the grid unresolved[32m 38[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mresolves a last-row continuation without changing the first body row[32m 45[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22muses a rate on the second physical line as an existing row anchor without changing its numeric primitive[32m 73[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mhandles centered body descriptions inside the same closed cell without a row-start assumption[32m 56[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains when detected separators disagree with resolved header structure[32m 50[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains for the whole physical cell when any existing resolved ownership would be contradicted[32m 70[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mdoes not infer a missing row or reuse a physical row with two existing rate anchors[32m 60[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains when a ruled band is shared with a damaged-rate row[32m 68[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mabstains when a ruled band is shared with an unpriced row[32m 65[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mkeeps unsupported native and mixed geometry unchanged[32m 27[2mms[22m[39m
+[31m   [31m×[31m ruling-line structural ownership, source-only and resolve-only[2m > [22mdetects rules and binds geometry, render, source, and pixel evidence deterministically[39m[33m 6207[2mms[22m[39m
+[31m     → Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mrejects stale digests after geometry or raster mutation[32m 82[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mrejects stale render evidence when an OCR token box or text has changed[32m 157[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mfails closed on duplicate raw source primitives even with a correctly rebound token digest[32m 139[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mkeeps spacing_only reconstruction byte-equivalent even when valid rule evidence is supplied[32m 54[2mms[22m[39m
+   [32m✓[39m ruling-line structural ownership, source-only and resolve-only[2m > [22mrequires the caller source hash before using otherwise valid rule evidence[32m 99[2mms[22m[39m
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.transactionData.test.ts[2m > [22m[2mnormalizeNode transaction_data[2m > [22m[2memits canonical transaction facts, row records, and rollups for spreadsheet transaction data
+[22m[39m[documents/process][spreadsheet] workbook parse start {
+  documentId: [32m'doc-transaction-normalize'[39m,
+  fileName: [32m'ticket_query.xlsx'[39m,
+  mimeType: [32m'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'[39m
+}
+
+[90mstdout[2m | lib/pipeline/nodes/normalizeNode.transactionData.test.ts[2m > [22m[2mnormalizeNode transaction_data[2m > [22m[2memits canonical transaction facts, row records, and rollups for spreadsheet transaction data
+[22m[39m[documents/process][spreadsheet] workbook parse complete {
+  documentId: [32m'doc-transaction-normalize'[39m,
+  sheetCount: [33m1[39m,
+  parsedSheets: [33m1[39m,
+  rowLimitReached: [33mfalse[39m
+}
+[documents/process][spreadsheet] normalizeTransactionData start { documentId: [32m'doc-transaction-normalize'[39m, detectedSheets: [33m1[39m }
+[documents/process][spreadsheet] normalizeTransactionData complete {
+  documentId: [32m'doc-transaction-normalize'[39m,
+  rowCount: [33m2[39m,
+  processedSheets: [33m1[39m
+}
+
+ [31m❯[39m lib/pipeline/nodes/normalizeNode.transactionData.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 5499[2mms[22m[39m
+[31m   [31m×[31m normalizeNode transaction_data[2m > [22memits canonical transaction facts, row records, and rollups for spreadsheet transaction data[39m[33m 5494[2mms[22m[39m
+[31m     → Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+ [32m✓[39m lib/validator/rulePacks/requiredSourcesReachability.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 5996[2mms[22m[39m
+   [33m[2m✓[22m[39m why the rule could not fire[2m > [22mevery contract identity document is in pricing, across every project shape [33m 3467[2mms[22m[39m
+   [33m[2m✓[22m[39m the retired branch[2m > [22memits nothing across every project shape [33m 2482[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m lib/extraction/pdf/rulingLineOwnership.test.ts[2m > [22mruling-line structural ownership, source-only and resolve-only[2m > [22mdetects rules and binds geometry, render, source, and pixel evidence deterministically
+[31m[1mError[22m: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+[36m [2m❯[22m lib/extraction/pdf/rulingLineOwnership.test.ts:[2m423:3[22m[39m
+    [90m421| [39m  })[33m;[39m
+    [90m422| [39m
+    [90m423| [39m  it('detects rules and binds geometry, render, source, and pixel evid…
+    [90m   | [39m  [31m^[39m
+    [90m424| [39m    [35mconst[39m f [33m=[39m [34mfixture[39m()[33m;[39m
+    [90m425| [39m    [35mconst[39m again [33m=[39m f[33m.[39m[34mrasterAndLayout[39m()[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m lib/pipeline/nodes/normalizeNode.transactionData.test.ts[2m > [22mnormalizeNode transaction_data[2m > [22memits canonical transaction facts, row records, and rollups for spreadsheet transaction data
+[31m[1mError[22m: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+[36m [2m❯[22m lib/pipeline/nodes/normalizeNode.transactionData.test.ts:[2m31:3[22m[39m
+    [90m 29| [39m
+    [90m 30| [39m[34mdescribe[39m([32m'normalizeNode transaction_data'[39m[33m,[39m () [33m=>[39m {
+    [90m 31| [39m  it('emits canonical transaction facts, row records, and rollups for …
+    [90m   | [39m  [31m^[39m
+    [90m 32| [39m    [35mconst[39m extractionData [33m=[39m [35mawait[39m [34mextractDocument[39m(
+    [90m 33| [39m      {
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m42 passed[39m[22m[90m (44)[39m
+[2m   Start at [22m 05:34:32
+[2m   Duration [22m 20.16s[2m (transform 11.73s, setup 0ms, collect 20.33s, tests 20.28s, environment 4ms, prepare 3.90s)[22m
+
+lib/extraction/pdf/rulingLineOwnership.test.ts: [2m      Tests [22m [1m[32m33 passed[39m[22m[90m (33)[39m
+lib/pipeline/nodes/normalizeNode.transactionData.test.ts: [2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+lib/validator/rulePacks/requiredSourcesReachability.test.ts: [2m      Tests [22m [1m[32m10 passed[39m[22m[90m (10)[39m

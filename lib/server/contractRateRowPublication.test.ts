@@ -90,19 +90,28 @@ describe('contract rate-row candidates from the bound pricing scope record', () 
       return p as unknown as Record<string, unknown>;
     };
     const native = { row_id: 'structural_table:pdf:table:p2:t1:r1', source_kind: 'structural_table', page: 2,
-      description: 'Hauling N/A', unit: 'CY', origin_destination: 'N/A', rate: 12.5, category: null,
+      description: 'Hauling', unit: 'CY', origin_destination: 'N/A', rate: 12.5, category: null,
       source_anchor_ids: [], rate_raw: '$12.50', rate_authority: { status: 'read', basis: 'native_text' },
       table_cell_evidence: { table_id: 'pdf:table:p2:t1', table_row_id: 'pdf:table:p2:t1:r1',
-        description_rule: 'structural_table.description@1/clean_text@1/column_roles@1',
-        cells: (['description', 'unit', 'origin_destination', 'rate'] as const).map((role, i) => ({ role, column_index: i,
-          authored_raw_text: ['Hauling', 'CY', 'N/A', '$12.50'][i], source_observation_ids: [['a'], ['b'], ['c'], ['d']][i] })) },
+        description_rule: 'structural_table.semantic_roles@2/clean_text@1', unit_basis: 'unit_column',
+        cells: ([['description', 0, 'Hauling', 'a'], ['rate', 3, '$12.50', 'd'], ['unit', 1, 'CY', 'b'],
+          ['origin_destination', 2, 'N/A', 'c']] as const).map(([role, column_index, text, id]) => ({ role, column_index,
+          authored_raw_text: text, source_observation_ids: [id] })) },
     } as unknown as ContractRateScheduleRow;
     const candidates = buildContractRateRowCandidates({
       payload: withTables(record([native], 'structural_table', [])), consumerRows: [native] });
     expect(candidates.map((c) => [c.source_path.slice(3).join('/'), c.fact.status])).toEqual([
       ['tables/tables/0/rows/0', 'table_priced'], ['tables/tables/0/rows/1', 'not_priced']]);
     expect(candidates[0].fact).toMatchObject({ description_basis: 'derived', rate: 12.5, rate_text: '$12.50',
-      cells: expect.arrayContaining([expect.objectContaining({ role: 'unit', observation_ids: ['b'] })]) });
+      description_rule: 'structural_table.semantic_roles@2/clean_text@1', unit_basis: 'unit_column',
+      cells: [expect.objectContaining({ role: 'description' }), expect.objectContaining({ role: 'rate', observation_ids: ['d'] }),
+        expect.objectContaining({ role: 'unit', observation_ids: ['b'] }), expect.objectContaining({ role: 'origin_destination' })] });
+
+    // The retired positional rule never binds: it stays an unbound row.
+    const positional = { ...native, table_cell_evidence: { ...native.table_cell_evidence!,
+      description_rule: 'structural_table.description@1/clean_text@1/column_roles@1', unit_basis: undefined } } as unknown as ContractRateScheduleRow;
+    expect(buildContractRateRowCandidates({ payload: withTables(record([positional], 'structural_table', [])),
+      consumerRows: [positional] }).map((c) => c.fact.status)).toEqual(['unbound']);
 
     // A scanned row stays on the review path, candidate rate visible.
     const scanned = { ...native, rate: null, rate_authority: { status: 'review_required', basis: 'scanned_source', candidate_rate: 12.5 } } as unknown as ContractRateScheduleRow;

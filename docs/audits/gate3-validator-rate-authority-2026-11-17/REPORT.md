@@ -123,6 +123,10 @@ Source-qualified pages are displayed as `p.<page> (<documentId> / <rowId>)`. The
     `verified_incomplete`; the complete document projects to `governing`, with source-qualified page-3
     references bound to its generation id.
   - Log: `logs/postgrest-e2e.out`; exit 0; no disposable resources left behind.
+  - **Log provenance.** The first passing run's log was overwritten before `65cca18` was committed: an
+    orphaned wait loop started a duplicate run, which was then killed and its resources removed. So
+    `65cca18` holds only that run's first line. The committed log is a single rerun on the same tree
+    (`HEAD 65cca18`, 180 migrations, 15:09), with the same results: 10 + 2 + 2 and 3 + 1 + 1.
 
 ## Remaining blob reads under guarded serving (not changed)
 

@@ -1,3 +1,4 @@
+import type { GovernedRateAuthoritySummary, ProjectCompleteness } from '@/lib/canonical/governedFacts';
 import type {
   ContractInvoiceReconciliationSummary,
   CrossDocumentRateVerificationSummary,
@@ -1611,6 +1612,88 @@ function unavailableTruthRow(
   });
 }
 
+export type CanonicalProjectGovernedAuthorityInput = {
+  rateAuthority: GovernedRateAuthoritySummary;
+  completeness: ProjectCompleteness;
+};
+
+const GOVERNED_RATE_SOURCE_LABEL = 'Governed rate authority';
+const GOVERNED_EVIDENCE_SOURCE_LABEL = 'Governed evidence authority';
+
+/**
+ * P-C: individually verified rate rows are visible, but only a complete
+ * schedule on every pricing document is a governing schedule. Absence of
+ * verified rows is never reported as a missing schedule (P-A).
+ */
+function governedRateScheduleTruthRow(summary: GovernedRateAuthoritySummary): CanonicalProjectTruthRow {
+  const total = summary.governingRows + summary.verifiedScopedRows + summary.reviewRequiredRows;
+  if (summary.state === 'governing') {
+    return truthRow({
+      key: 'rate_schedule',
+      label: 'Rate Schedule',
+      value: `Governing rate schedule verified (${formatCount(summary.governingRows)} row${summary.governingRows === 1 ? '' : 's'}).`,
+      source_label: GOVERNED_RATE_SOURCE_LABEL,
+      state: 'resolved',
+    });
+  }
+  if (summary.state === 'incomplete') {
+    const verified = summary.governingRows + summary.verifiedScopedRows;
+    return truthRow({
+      key: 'rate_schedule',
+      label: 'Rate Schedule',
+      value: `Rate schedule incomplete: ${formatCount(verified)} of ${formatCount(total)} row${total === 1 ? '' : 's'} individually verified`
+        + `${summary.reviewRequiredRows > 0 ? `, ${formatCount(summary.reviewRequiredRows)} require review` : ''}. Not a governing schedule.`,
+      source_label: GOVERNED_RATE_SOURCE_LABEL,
+      state: 'requires_review',
+    });
+  }
+  return truthRow({
+    key: 'rate_schedule',
+    label: 'Rate Schedule',
+    value: summary.state === 'nonserving' ? 'Rate authority unavailable.' : 'No verified rate schedule.',
+    source_label: GOVERNED_RATE_SOURCE_LABEL,
+    state: 'unresolved',
+  });
+}
+
+/** Project-level evidence coverage; never a clean result while any document is incomplete. */
+function governedEvidenceCoverageTruthRow(completeness: ProjectCompleteness): CanonicalProjectTruthRow {
+  const counts = completeness.counts;
+  if (completeness.state === 'complete') {
+    return truthRow({
+      key: 'evidence_coverage',
+      label: 'Evidence Coverage',
+      value: `All ${formatCount(counts.contributing)} document${counts.contributing === 1 ? '' : 's'} fully verified.`,
+      source_label: GOVERNED_EVIDENCE_SOURCE_LABEL,
+      state: 'resolved',
+    });
+  }
+  if (completeness.state === 'nonserving') {
+    return truthRow({
+      key: 'evidence_coverage',
+      label: 'Evidence Coverage',
+      value: 'Governed evidence unavailable.',
+      source_label: GOVERNED_EVIDENCE_SOURCE_LABEL,
+      state: 'unresolved',
+    });
+  }
+  const parts = [
+    `${formatCount(counts.complete)} of ${formatCount(counts.contributing)} document${counts.contributing === 1 ? '' : 's'} fully verified`,
+    counts.partial > 0 ? `${formatCount(counts.partial)} partially verified` : null,
+    counts.unproven > 0 ? `${formatCount(counts.unproven)} unproven` : null,
+    counts.nonserving > 0 ? `${formatCount(counts.nonserving)} unavailable` : null,
+    counts.duplicates > 0 ? `${formatCount(counts.duplicates)} duplicate source${counts.duplicates === 1 ? '' : 's'} not counted` : null,
+    completeness.reasons.some((reason) => reason.startsWith('required_source_missing:')) ? 'required source missing' : null,
+  ].filter((part): part is string => part !== null);
+  return truthRow({
+    key: 'evidence_coverage',
+    label: 'Evidence Coverage',
+    value: `Evidence incomplete: ${parts.join('; ')}.`,
+    source_label: GOVERNED_EVIDENCE_SOURCE_LABEL,
+    state: 'requires_review',
+  });
+}
+
 function documentDisplayLabel(document: CanonicalProjectTruthDocumentInput): string {
   return document.title?.trim() || document.name;
 }
@@ -3124,6 +3207,7 @@ function resolveContractTruthRows(params: {
   validationSummary?: unknown;
   documents: readonly CanonicalProjectTruthDocumentInput[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
 }): CanonicalProjectTruthRow[] {
   const precedenceContext = resolveProjectDocumentPrecedenceContext({
     documents: params.documents,
@@ -3237,7 +3321,11 @@ function resolveContractTruthRows(params: {
               : truthStateFromContractField(ceilingTypeField),
             })
           : unavailableTruthRow('contract_ceiling', 'Contract Ceiling', 'Project truth'),
-    rateSchedulePresent != null
+    params.governedAuthority
+      // Governed serving: the schedule state comes from the A2 rate-row
+      // authority, never from the analysis blob's row count.
+      ? governedRateScheduleTruthRow(params.governedAuthority.rateAuthority)
+      : rateSchedulePresent != null
       ? truthRow({
           key: 'rate_schedule',
           label: 'Rate Schedule',
@@ -3832,6 +3920,8 @@ export function resolveCanonicalProjectTruthSections(params: {
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   precomputed?: CanonicalTransactionSummary | null;
+  /** Gate 3 P-C governed authority; absent = legacy behaviour, unchanged. */
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
 }): CanonicalProjectTruthSection[] {
   const documents = params.documents ?? [];
   const datasets = params.transactionDatasets ?? [];
@@ -3858,6 +3948,7 @@ export function resolveCanonicalProjectTruthSections(params: {
         validationSummary: params.validationSummary,
         documents,
         documentRelationships: params.documentRelationships,
+        governedAuthority: params.governedAuthority,
       }),
     },
     {
@@ -3963,6 +4054,9 @@ export function resolveCanonicalProjectTruthSections(params: {
                 state: 'requires_review',
               })
             : unavailableTruthRow('requires_verification_amount', 'Requires Verification', 'Validator-backed project facts'),
+        ...(params.governedAuthority
+          ? [governedEvidenceCoverageTruthRow(params.governedAuthority.completeness)]
+          : []),
       ],
     },
   ];
@@ -3978,6 +4072,7 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   precomputed?: CanonicalTransactionSummary | null;
   requiredReviewCount?: number | null;
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
 }): CanonicalProjectOverviewBriefing {
   const truthSections = resolveCanonicalProjectTruthSections(params);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
@@ -4604,6 +4699,7 @@ export function resolveCanonicalProjectValidatorWorkspace(params: {
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   precomputed?: CanonicalTransactionSummary | null;
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
 }): CanonicalProjectValidatorWorkspace {
   const truthSections = resolveCanonicalProjectTruthSections(params);
   const snapshot = resolveCanonicalProjectValidationSnapshot({

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate 3 contract rate rows and invoice claim proofs, end to end through the real authoritative path:
+# Gate 3 contract rate rows, invoice claim proofs and the P-C governed reader, end to end through the real authoritative path:
 # disposable PostgreSQL 17 + PostgREST 14.7, every migration replayed, then
 # lib/server/contractRateRows.postgrest.test.ts in authoritative mode and in
 # shadow mode. Disposable only: nothing here touches any shared database.
@@ -80,6 +80,27 @@ INSERT INTO public.extraction_source_artifacts(id, organization_id, source_docum
   SELECT ('e2e00000-0000-4000-8000-0000000002' || lpad(n::text, 2, '0'))::uuid, 'e2e00000-0000-4000-8000-000000000001',
     ('e2e00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, repeat('a', 64), 'v1', 'application/pdf', 1,
     'documents', 'e2e/' || n FROM generate_series(1, 14) n;
+-- Gate 3 P-C governed reader fixture: distinct source bytes per document (18
+-- repeats 15), four projects, one in a second organization.
+INSERT INTO public.organizations(id, name) VALUES ('e2e00000-0000-4000-8000-000000000002', 'P-C foreign org');
+INSERT INTO public.projects(id, organization_id, name) VALUES
+  ('e2e00000-0000-4000-8000-000000000301', 'e2e00000-0000-4000-8000-000000000001', 'P-C facts'),
+  ('e2e00000-0000-4000-8000-000000000302', 'e2e00000-0000-4000-8000-000000000001', 'P-C partial rates'),
+  ('e2e00000-0000-4000-8000-000000000303', 'e2e00000-0000-4000-8000-000000000001', 'P-C governing rates'),
+  ('e2e00000-0000-4000-8000-000000000304', 'e2e00000-0000-4000-8000-000000000002', 'P-C foreign');
+UPDATE public.documents SET project_id = 'e2e00000-0000-4000-8000-000000000302' WHERE id = 'e2e00000-0000-4000-8000-000000000105';
+UPDATE public.documents SET project_id = 'e2e00000-0000-4000-8000-000000000303' WHERE id = 'e2e00000-0000-4000-8000-000000000101';
+INSERT INTO public.documents(id, organization_id, project_id, name, storage_path, document_type, created_at)
+  SELECT ('e2e00000-0000-4000-8000-0000000001' || n)::uuid,
+    CASE WHEN n = 19 THEN 'e2e00000-0000-4000-8000-000000000002' ELSE 'e2e00000-0000-4000-8000-000000000001' END::uuid,
+    CASE WHEN n = 19 THEN 'e2e00000-0000-4000-8000-000000000304' ELSE 'e2e00000-0000-4000-8000-000000000301' END::uuid,
+    'doc ' || n, 'e2e/' || n, 'invoice', now() + n * interval '1 second' FROM generate_series(15, 19) n;
+INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
+    storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
+  SELECT ('e2e00000-0000-4000-8000-0000000002' || n)::uuid,
+    CASE WHEN n = 19 THEN 'e2e00000-0000-4000-8000-000000000002' ELSE 'e2e00000-0000-4000-8000-000000000001' END::uuid,
+    ('e2e00000-0000-4000-8000-0000000001' || n)::uuid, lpad(to_hex(CASE WHEN n = 18 THEN 15 ELSE n END), 64, '0'),
+    'v1', 'application/pdf', 1, 'documents', 'e2e/' || n FROM generate_series(15, 19) n;
 UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable rate-row e2e';
 SQL
 
@@ -93,6 +114,9 @@ for _ in $(seq 1 60); do curl -fsS "${url}/" >/dev/null 2>&1 && break; sleep 1; 
 
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative \
   npx vitest run lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts --reporter verbose --testTimeout=120000
+# P-C reads what the suites above published, so it runs after them.
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative \
+  npx vitest run lib/server/governedScopedFactRead.postgrest.test.ts --reporter verbose --testTimeout=120000
 
 # Processing Hold: held, with one admission for the hold document (document 9).
 admission="$(node -e "process.stdout.write(require('crypto').randomUUID())")"
@@ -104,6 +128,9 @@ INSERT INTO public.document_processing_admissions(id, entry_point, organization_
     'e2e00000-0000-4000-8000-000000000109', (SELECT hold_version FROM public.document_processing_control), now(), now() + interval '10 min');
 SQL
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=hold RATE_ROWS_E2E_ADMISSION="${admission}"   npx vitest run lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts --reporter verbose --testTimeout=120000
+# P-C reads what the suites above published, so it runs after them.
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=hold \
+  npx vitest run lib/server/governedScopedFactRead.postgrest.test.ts --reporter verbose --testTimeout=120000
 
 psql_db <<'SQL'
 UPDATE public.document_processing_control SET held = false, held_since = NULL;
@@ -111,4 +138,7 @@ UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'shadow'
 SQL
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=shadow \
   npx vitest run lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts --reporter verbose --testTimeout=120000
+# P-C reads what the suites above published, so it runs after them.
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=shadow \
+  npx vitest run lib/server/governedScopedFactRead.postgrest.test.ts --reporter verbose --testTimeout=120000
 echo "GATE3 CONTRACT RATE ROWS E2E: PASS"

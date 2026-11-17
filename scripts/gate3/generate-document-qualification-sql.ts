@@ -33,6 +33,7 @@ import { runDocumentPipeline } from '@/lib/pipeline/documentPipeline';
 const ORG = '30000000-0000-4000-8000-000000000001';
 const doc = (i: number) => `30000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`;
 const art = (i: number) => `30000000-0000-4000-8000-0000000002${String(i).padStart(2, '0')}`;
+const PROJECT = '30000000-0000-4000-8000-000000000301';
 
 type Expectation = {
   rate_rows: {
@@ -100,8 +101,9 @@ async function main(): Promise<void> {
     FROM public.source_output_generation_candidates c WHERE c.generation_id = v_gen;
   RAISE NOTICE 'QUALIFY copy=${i} owner=${o} fields=%', v_reasons;`;
     blocks.push(`
-INSERT INTO public.documents(id, organization_id, name, storage_path, document_type)
-  VALUES ('${doc(i)}', '${ORG}', ${q(`qualification ${i}`)}, ${q(`q/doc${i}`)}, ${q(documentType)});
+INSERT INTO public.documents(id, organization_id, project_id, name, storage_path, document_type, created_at)
+  VALUES ('${doc(i)}', '${ORG}', '${PROJECT}', ${q(`qualification ${i}`)}, ${q(`q/doc${i}`)}, ${q(documentType)},
+    now() + interval '${i} second');
 INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
   storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
   VALUES ('${art(i)}', '${ORG}', '${doc(i)}', '${sha256}', 'v1', 'application/pdf', ${bytes.byteLength}, 'documents', ${q(`q/doc${i}`)});
@@ -154,6 +156,7 @@ END $q$;`);
 BEGIN;
 UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable document qualification';
 INSERT INTO public.organizations(id, name) VALUES ('${ORG}', 'document qualification');
+INSERT INTO public.projects(id, organization_id, name) VALUES ('${PROJECT}', '${ORG}', 'document qualification');
 SELECT set_config('request.jwt.claim.role', 'service_role', false);
 ${blocks.join('\n')}
 ${copies > 1 ? `DO $d$ BEGIN
@@ -163,6 +166,33 @@ ${copies > 1 ? `DO $d$ BEGIN
   END IF;
   RAISE NOTICE 'QUALIFY DUPLICATE_UPLOADS_ONE_SOURCE_SEPARATE_AUTHORITY=PASS';
 END $d$;` : ''}
+-- Gate 3 P-C: what the governed scoped readers serve for these uploads.
+DO $pc$
+DECLARE v_doc record; v_facts jsonb; v_withheld jsonb; v_rates jsonb;
+BEGIN
+  FOR v_doc IN SELECT DISTINCT r.document_id, r.document_coverage, r.inventory_state, r.duplicate_of_document_id
+      FROM public.read_a2_scoped_project_facts('${ORG}', '${PROJECT}') r ORDER BY r.document_id LOOP
+    SELECT coalesce(jsonb_object_agg(r.field_key, jsonb_build_array(r.fact_scope,
+        coalesce(r.field_value_number::text, r.field_value_date::text, r.field_value_text, r.field_value_boolean::text))), '{}'::jsonb),
+      coalesce(jsonb_object_agg(r.field_key, r.withholding_reason) FILTER (WHERE r.fact_scope = 'withheld'), '{}'::jsonb)
+      INTO v_facts, v_withheld
+      FROM public.read_a2_scoped_project_facts('${ORG}', '${PROJECT}') r
+     WHERE r.document_id = v_doc.document_id AND r.field_key IS NOT NULL;
+    SELECT jsonb_build_object('authority', max(x.schedule_authority),
+        'governing', count(*) FILTER (WHERE x.row_scope = 'governing'),
+        'verified_scoped', count(*) FILTER (WHERE x.row_scope = 'verified_scoped'),
+        'review_required', count(*) FILTER (WHERE x.row_scope = 'review_required'),
+        'scoped_rates', coalesce(jsonb_agg(jsonb_build_array(x.row_fact->>'description', x.row_fact->'rate', x.row_fact->>'unit'))
+          FILTER (WHERE x.row_scope IN ('governing', 'verified_scoped')), '[]'::jsonb))
+      INTO v_rates FROM public.read_a2_scoped_contract_rate_rows('${ORG}', v_doc.document_id) x;
+    RAISE NOTICE 'QUALIFY PC document=% coverage=% inventory=% duplicate_of=%', v_doc.document_id, v_doc.document_coverage,
+      v_doc.inventory_state, v_doc.duplicate_of_document_id;
+    RAISE NOTICE 'QUALIFY PC document=% served=%', v_doc.document_id,
+      (SELECT coalesce(jsonb_object_agg(k, v), '{}'::jsonb) FROM jsonb_each(v_facts) e(k, v) WHERE v->>0 <> 'withheld');
+    RAISE NOTICE 'QUALIFY PC document=% withheld=%', v_doc.document_id, v_withheld;
+    RAISE NOTICE 'QUALIFY PC document=% rates=%', v_doc.document_id, v_rates;
+  END LOOP;
+END $pc$;
 DO $done$ BEGIN RAISE NOTICE 'QUALIFY_DONE'; END $done$;
 ROLLBACK;
 `;

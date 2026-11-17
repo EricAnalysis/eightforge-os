@@ -8,7 +8,8 @@
  */
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
+import { readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactRow } from '@/lib/extraction/activeFactConflicts';
 import { resolveCanonicalProjectFacts } from '@/lib/projectFacts';
 import {
@@ -329,6 +330,27 @@ function contractQueryLabel(queryValue: string): string {
   }
 }
 
+async function loadScopedContractFactRows(
+  admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  projectId: string,
+  documentIds: readonly string[],
+  fieldKey: string,
+): Promise<ActiveExtractionFactRow[]> {
+  const { data: project } = await admin.from('projects').select('organization_id').eq('id', projectId).maybeSingle();
+  const organizationId = (project as { organization_id?: string } | null)?.organization_id;
+  if (!organizationId) return [];
+  const read = await readScopedProjectFacts(admin, organizationId, projectId);
+  if (read.status !== 'read') return [];
+  const wanted = new Set(documentIds);
+  return read.documents
+    .filter((document) => wanted.has(document.documentId) && document.duplicateOfDocumentId === null)
+    .flatMap((document) => document.facts.filter((fact) => fact.fieldKey === fieldKey).map((fact) => ({
+      id: fact.id, document_id: document.documentId, status: 'active', source: fact.source, field_key: fact.fieldKey,
+      field_type: fact.fieldType, field_value_text: fact.valueText, field_value_number: fact.valueNumber,
+      field_value_date: fact.valueDate, field_value_boolean: fact.valueBoolean,
+    })));
+}
+
 async function loadContractFactHints(projectId: string): Promise<{
   contractCeilingType: string | null;
 }> {
@@ -348,9 +370,12 @@ async function loadContractFactHints(projectId: string): Promise<{
     return { contractCeilingType: null };
   }
 
+  // Guarded serving (P-C): individually verified facts of the contract
+  // documents, scoped or governing, from one project snapshot. An unreadable
+  // project leaves the hint unknown instead of failing the whole query; a
+  // repeated upload contributes nothing.
   const factRows = guardedA2ServingEnabled()
-    ? (await Promise.all(documentIds.map(readGuardedA2DocumentFacts))).flat()
-      .filter((row) => row.field_key === 'contract_ceiling_type')
+    ? await loadScopedContractFactRows(admin, projectId, documentIds, 'contract_ceiling_type')
     : (await admin
       .from('document_extractions')
       .select('document_id, field_key, field_value_text')

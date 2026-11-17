@@ -18,6 +18,7 @@ import { ValidationAuditEventSummary } from '@/components/validator/ValidationAu
 import { ValidatorStatusChip } from '@/components/validator/ValidatorStatusChip';
 import { PROJECT_FORGE_TABS, projectTabFromHash, type ProjectTabKey } from '@/lib/projectForgeNavigation';
 import { supabase } from '@/lib/supabaseClient';
+import { useGovernedProjectAuthority } from '@/lib/useGovernedProjectAuthority';
 import {
   approvalStatusLabelForProjectFacts,
   type CanonicalProjectDocumentRelationshipInput,
@@ -1429,6 +1430,7 @@ export function ProjectOverview({
     intelligence_trace: document.intelligence_trace ?? null,
   }));
   const precomputedTransactionSummary = transactionSummary ?? null;
+  const governedAuthority = useGovernedProjectAuthority(model.project.id);
   const truthSections = resolveCanonicalProjectTruthSections({
     validationStatus: model.project.validation_status ?? null,
     validationSummary: model.project.validation_summary_json,
@@ -1438,6 +1440,7 @@ export function ProjectOverview({
     documentRelationships,
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
+    governedAuthority,
   });
   const overviewBriefing = resolveCanonicalProjectOverviewBriefing({
     validationStatus: model.project.validation_status ?? null,
@@ -1449,6 +1452,7 @@ export function ProjectOverview({
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
     requiredReviewCount,
+    governedAuthority,
   });
 
   function switchWorkMode(tab: ProjectWorkModeKey) {

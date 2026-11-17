@@ -1,0 +1,58 @@
+import { NextResponse } from 'next/server';
+import { getActorContext } from '@/lib/server/getActorContext';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
+import { readGovernedProjectAuthority } from '@/lib/server/governedScopedFactRead';
+import { loadScopedProject } from '@/lib/server/projectAdmin';
+import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+
+function jsonError(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+/**
+ * Gate 3 P-C: the governed project truth (scoped verified facts, withheld
+ * facts, document coverage, project completeness, rate authority, human
+ * corrections). Outside guarded serving it reports mode 'legacy' and the
+ * caller keeps its existing behaviour.
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id: projectId } = await params;
+  if (!projectId) return jsonError('Project id is required', 400);
+
+  const ctx = await getActorContext(request);
+  if (!ctx.ok) return jsonError(ctx.error, ctx.status);
+
+  if (!guardedA2ServingEnabled()) return NextResponse.json({ mode: 'legacy' });
+
+  const admin = getSupabaseAdmin();
+  if (!admin) return jsonError('Server not configured', 503);
+
+  const project = await loadScopedProject(admin, { organizationId: ctx.actor.organizationId, projectId });
+  if (!project) return jsonError('Project not found', 404);
+
+  // Contract and rate-sheet documents are always read for rate authority, so a
+  // pricing document with no published rate rows keeps the schedule incomplete.
+  // This only ever adds documents to the fenced set; it never grants authority.
+  const { data: pricingRows, error } = await admin.from('documents')
+    .select('id, document_type')
+    .eq('organization_id', ctx.actor.organizationId)
+    .eq('project_id', projectId)
+    .is('deleted_at', null)
+    .in('document_type', ['contract', 'rate_sheet']);
+  if (error) return jsonError('Governed facts unavailable', 503);
+  const rows = (pricingRows ?? []) as Array<{ id: string; document_type: string }>;
+
+  const authority = await readGovernedProjectAuthority(admin, {
+    organizationId: ctx.actor.organizationId,
+    projectId,
+    pricingDocumentIds: rows.map((row) => row.id),
+    // A contract is always required (the Validator's SOURCES_NO_CONTRACT). This
+    // can only keep a project incomplete; phase-dependent families stay with
+    // the Validator's own rules.
+    requiredSources: [{ family: 'contract', documentIds: rows.filter((row) => row.document_type === 'contract').map((row) => row.id) }],
+  });
+  return NextResponse.json({ mode: 'governed', ...authority });
+}

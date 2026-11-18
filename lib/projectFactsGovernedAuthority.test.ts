@@ -79,3 +79,74 @@ describe('project truth under governed authority (Gate 3 P-C)', () => {
     expect(coverage).toMatchObject({ value: 'Governed evidence unavailable.', state: 'unresolved' });
   });
 });
+
+describe('Gate 3 D1: contract dates under governed authority (20261117210000)', () => {
+  // The analysis blob carries the extractor's positional dates (Golden:
+  // the emergency-declaration date as effective AND expiration).
+  const field = (value: string) => ({ field_id: 'x', label: 'x', object_family: 'contract_identity', value_type: 'date',
+    value, state: 'explicit', criticality: 'high', confidence: 0.7, evidence_anchors: [], source_fact_ids: [], pattern_ids: [], notes: [] });
+  const contract = [{
+    id: 'contract-doc-1', title: 'Governing Contract', name: 'contract.pdf', created_at: '2026-02-09T10:00:00Z',
+    document_type: 'contract',
+    intelligence_trace: { classification: { family: 'contract' }, contract_analysis: {
+      contract_identity: { effective_date: field('2026-01-24') },
+      term_model: { expiration_date: field('2026-01-24') },
+    } },
+  }];
+  const governedDoc = (facts: Array<{ fieldKey: string; scope: 'governing' | 'verified_scoped'; valueDate: string }>,
+    duplicateOf: string | null = null) => ({
+    documentId: 'contract-doc-1', status: 'evidence_qualified_partial', coverage: 'partial' as const,
+    inventory: { state: 'incomplete' as const, candidateCount: 10, eligibleCount: facts.length },
+    publicationId: 'p1', generationId: 'g1', sourceSha256: null, duplicateOfDocumentId: duplicateOf,
+    coverageSource: 'a2_normalization' as const,
+    facts: facts.map((f, i) => ({ id: `c${i}`, documentId: 'contract-doc-1', scope: f.scope, publicationId: 'p1',
+      generationId: 'g1', candidateOrdinal: i, fieldKey: f.fieldKey, fieldType: 'date', valueText: null,
+      valueNumber: null, valueDate: f.valueDate, valueBoolean: null, source: 'evidence_v1', confidence: 0.85, data: null })),
+    withheld: [],
+  });
+  const base = { rateAuthority: rate({ state: 'none' }), completeness: completeness('incomplete', { partial: 1 }) };
+  function dates(governedAuthority?: Parameters<typeof resolveCanonicalProjectTruthSections>[0]['governedAuthority']) {
+    const sections = resolveCanonicalProjectTruthSections({ documents: contract, governedAuthority });
+    const find = (key: string) => sections.find((s) => s.key === 'contract')?.rows.find((row) => row.key === key);
+    return { period: find('contract_period'), expiration: find('expiration_status') };
+  }
+
+  it('legacy (no governed authority) still shows the analysis dates, unchanged', () => {
+    expect(dates().period?.value).toMatch(/2026/);
+  });
+
+  it('withheld or missing governed dates are unavailable, never the stale analysis value', () => {
+    for (const authority of [{ ...base }, { ...base, documents: [governedDoc([])], corrections: [] }]) {
+      const { period, expiration } = dates(authority);
+      expect(period).toMatchObject({ value: 'Unavailable', state: 'missing' });
+      expect(expiration).toMatchObject({ value: 'Unavailable', state: 'missing' });
+      expect(String(period?.value)).not.toMatch(/2026/);
+    }
+  });
+
+  it('a governed date pair is shown from the governed inventory', () => {
+    const { period, expiration } = dates({ ...base, corrections: [], documents: [governedDoc([
+      { fieldKey: 'effective_date', scope: 'verified_scoped', valueDate: '2026-02-09' },
+      { fieldKey: 'expiration_date', scope: 'verified_scoped', valueDate: '2030-05-09' }])] });
+    expect(period).toMatchObject({ source_label: 'Governed evidence authority', state: 'derived' });
+    expect(String(period?.value)).toMatch(/2030/);
+    expect(expiration).toMatchObject({ source_label: 'Governed evidence authority' });
+    expect(String(expiration?.value)).toMatch(/^Active through/);
+  });
+
+  it('an authorized human correction is shown through the existing overlay', () => {
+    const { period } = dates({ ...base, documents: [governedDoc([])], corrections: [
+      { documentId: 'contract-doc-1', fieldKey: 'effective_date', overrideId: 'o1', value: '2026-02-09',
+        displaySource: 'human_corrected', machine: 'withheld' },
+      { documentId: 'contract-doc-1', fieldKey: 'expiration_date', overrideId: 'o2', value: '2026-05-10',
+        displaySource: 'human_corrected', machine: 'withheld' }] });
+    expect(period).toMatchObject({ source_label: 'Human correction', state: 'resolved' });
+  });
+
+  it('a duplicate-source contract contributes no governed dates', () => {
+    const { period } = dates({ ...base, corrections: [], documents: [governedDoc([
+      { fieldKey: 'effective_date', scope: 'verified_scoped', valueDate: '2026-02-09' },
+      { fieldKey: 'expiration_date', scope: 'verified_scoped', valueDate: '2030-05-09' }], 'contract-doc-0')] });
+    expect(period).toMatchObject({ value: 'Unavailable', state: 'missing' });
+  });
+});

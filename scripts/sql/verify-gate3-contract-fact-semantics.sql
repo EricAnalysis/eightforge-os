@@ -188,9 +188,33 @@ INSERT INTO cases VALUES
   ('term_no_operative', jsonb_build_array(pg_temp.term('Termination: This section is intentionally left blank.')),
     'pending:claim_clause_unproven', 'T6 a heading with no operative termination right is not a provision'),
   ('term_supported', jsonb_build_array(pg_temp.term('Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice to the Contractor.')),
-    'verified:-', 'T7 a whole, line-started, sentence-bounded termination provision verifies'),
+    'pending:claim_clause_unproven', 'T7 [20261117210000] a whole, line-started, sentence-bounded provision is still unproven: one span cannot prove applicability, full boundary or no competing provision'),
   ('term_supported_caps', jsonb_build_array(pg_temp.term('RIGHT TO TERMINATE: Either party shall have the right to terminate this Agreement for cause upon ten (10) days written notice.')),
-    'verified:-', 'T8 a capitalised "RIGHT TO TERMINATE:" provision verifies');
+    'pending:claim_clause_unproven', 'T8 [20261117210000] a capitalised "RIGHT TO TERMINATE:" provision is still unproven'),
+  -- [20261117210000] Termination: heading, modal verb and punctuation are not proof.
+  ('term_unrelated_subject', jsonb_build_array(pg_temp.term('Termination of Utilities. The Contractor shall coordinate with the County before the utility provider may terminate service.')),
+    'pending:claim_clause_unproven', 'T9 a termination heading about another subject (utility service)'),
+  ('term_quoted_inapplicable', jsonb_build_array(pg_temp.term('Termination for Convenience. As used in the federal regulations quoted in Attachment C, "the Government may terminate this contract".')),
+    'pending:claim_clause_unproven', 'T10 quoted language that is not this contract''s provision'),
+  ('term_cross_reference', jsonb_build_array(pg_temp.term('Termination. The County may terminate this Agreement as provided in Section XII.')),
+    'pending:claim_clause_unproven', 'T11 a cross-reference only; the operative provision is elsewhere'),
+  ('term_continues', jsonb_build_array(pg_temp.claim('typed', 'termination_clause', 'verbatim', '',
+      'Termination for Cause. The County may terminate this Agreement for cause.', ' Before terminating, the County shall give ten days written notice and an opportunity to cure.', 'text',
+      'Termination for Cause. The County may terminate this Agreement for cause.')),
+    'pending:claim_clause_unproven', 'T12 the capture ends at a sentence while the provision continues'),
+  ('term_negated', jsonb_build_array(pg_temp.term('Termination. The County may not terminate this Agreement during the initial ninety (90) day term.')),
+    'pending:claim_clause_unproven', 'T13 a negated right'),
+  ('term_condition_omitted', jsonb_build_array(pg_temp.term('Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice.')),
+    'pending:claim_clause_unproven', 'T14 a material condition (payment for work performed, stated next) omitted from the capture'),
+  ('term_next_page', jsonb_build_array(pg_temp.term('Termination for Default. The County may terminate this Agreement if the Contractor fails to perform, provided that the Contractor')),
+    'pending:claim_clause_unproven', 'T15 the provision continues on the next page'),
+  ('term_conflicting', jsonb_build_array(pg_temp.term('Termination for Convenience. Either party may terminate this Agreement upon sixty (60) days written notice.')),
+    'pending:claim_clause_unproven', 'T16 a second, conflicting provision (thirty days elsewhere) is unresolved'),
+  -- [20261117210000] Party transforms fail closed.
+  ('party_verbatim_labelled', jsonb_build_array(pg_temp.claim('ev', 'owner_name', 'verbatim', 'Owner: ', 'Williamson County', '', 'text', 'Williamson County')),
+    'pending:claim_role_unproven', 'P4 a formally valid verbatim party span fails closed, even with a role label'),
+  ('party_verbatim_vendor', jsonb_build_array(pg_temp.claim('typed', 'vendor_name', 'verbatim', '', 'Acme Debris Removal', '', 'text', 'Acme Debris Removal')),
+    'pending:claim_role_unproven', 'P5 a verbatim vendor span with no role');
 
 DO $$
 DECLARE v_case record; v_g record; v_got text; v_n integer := 0;
@@ -214,7 +238,7 @@ BEGIN
     END IF;
     v_n := v_n + 1;
   END LOOP;
-  RAISE NOTICE 'CF1_D1_NEGATIVE_AND_POSITIVE_CONTROLS=PASS (% cases incl. 8 termination_clause, each formally valid first)', v_n;
+  RAISE NOTICE 'CF1_D1_NEGATIVE_AND_POSITIVE_CONTROLS=PASS (% cases incl. 16 termination_clause, each formally valid first)', v_n;
 END $$;
 
 -- A withheld D1 field does not hide an independently verified fact: one
@@ -242,5 +266,99 @@ BEGIN
     RAISE EXCEPTION 'CF2 mixed generation: status % served % withheld %', v_g.generation_status, v_served, v_withheld;
   END IF;
   RAISE NOTICE 'CF2_VERIFIED_FACT_STILL_SERVED_BESIDE_WITHHELD_D1_FIELD=PASS served=% withheld=%', v_served, v_withheld;
+END $$;
+
+-- [20261117210000] Typed PDF form observations: a valid source/page/label/value
+-- form observation cannot verify a D1 contract field (classifier), the binding
+-- guard refuses a forged verified D1 form row (trigger parity), a labelled
+-- claim span for the same field still verifies (no masking), and a non-D1 form
+-- field keeps verifying.
+CREATE FUNCTION pg_temp.run_form(p_key text, p_fields jsonb, p_cands jsonb, p_spans jsonb DEFAULT '[]', p_page text DEFAULT 'AGREEMENT.')
+RETURNS record LANGUAGE plpgsql AS $$
+DECLARE v_doc uuid := gen_random_uuid(); v_art uuid := gen_random_uuid(); v_r record; v_p record; v_g record; v_payload jsonb;
+BEGIN
+  INSERT INTO public.documents(id, organization_id, name, storage_path) VALUES (v_doc, pg_temp.id('org'), p_key, 'cf/' || p_key);
+  INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
+      storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
+    VALUES (v_art, pg_temp.id('org'), v_doc, repeat('a', 64), 'v1', 'application/pdf', 1, 'documents', 'cf/' || p_key);
+  v_payload := jsonb_build_object(
+    'fields', jsonb_build_object('typed_fields', jsonb_build_object('schema_type', 'contract')
+      || (SELECT jsonb_object_agg(f.key, f.value->>'value') FROM jsonb_each(p_fields) f)),
+    'extraction', jsonb_build_object(
+      'evidence_v1', jsonb_build_object('parser_version', 'evidence_v1',
+        'page_text', jsonb_build_array(jsonb_build_object('page_number', 1, 'text', p_page, 'source_method', 'pdf_text')),
+        'structured_fields', '{}'::jsonb, 'section_signals', '{}'::jsonb, 'claim_spans', p_spans),
+      'content_layers_v1', jsonb_build_object('pdf', jsonb_build_object('evidence',
+        (SELECT jsonb_agg(jsonb_build_object('id', 'form-' || f.key, 'kind', 'form_field',
+            'source_document_id', v_doc::text, 'source_artifact_id', v_art::text, 'weak', false,
+            'location', jsonb_build_object('page', 1, 'label', f.value->>'label'), 'value', f.value->>'value'))
+         FROM jsonb_each(p_fields) f)))));
+  SELECT * INTO v_r FROM public.reserve_blob_extraction_publication(v_doc, pg_temp.id('org'), 'insert', v_payload, NULL, NULL);
+  SELECT * INTO v_p FROM public.publish_verified_blob_extraction_reservation(v_r.reservation_id, 0,
+    ARRAY[v_r.candidate_id], v_r.candidate_id, v_art, repeat('a', 64), 'v1', 'cf:' || p_key, 'ci');
+  SELECT * INTO v_g FROM public.promote_evidence_qualified_normalization(pg_temp.id('org'), v_doc, v_p.publication_id,
+    'cf:promote:' || p_key, p_cands);
+  INSERT INTO docs(k, id, generation) VALUES (p_key, v_doc, v_g.generation_id);
+  RETURN v_g;
+END $$;
+CREATE FUNCTION pg_temp.form_cand(p_key text, p_value text, p_ref text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('source_path', jsonb_build_array('fields','typed_fields',p_key), 'evidence_ref', p_ref,
+    'fact', pg_temp.fact('typed', p_key, 'text', p_value)) $$;
+
+DO $$
+DECLARE v_g record; v_case record; v_got text; v_refused boolean; v_err text; v_page text; v_span jsonb; v_q text;
+BEGIN
+  FOR v_case IN SELECT * FROM (VALUES
+    ('form_invalid_date', 'effective_date', 'Effective Date', 'February 30, 2026', 'unsupported:claim_date_invalid'),
+    ('form_valid_date', 'effective_date', 'Effective Date', 'February 9, 2026', 'pending:claim_role_unproven'),
+    ('form_owner', 'owner_name', 'Owner Name', 'Williamson County', 'pending:claim_role_unproven'),
+    ('form_insurance', 'insurance_requirements', 'Insurance Requirements', 'Commercial General Liability', 'pending:claim_obligation_unproven'),
+    ('form_bonding', 'bonding_requirements', 'Bonding Requirements', 'Payment and performance bonds', 'pending:claim_obligation_unproven'),
+    ('form_termination', 'termination_clause', 'Termination Clause', 'Termination for convenience on 30 days notice', 'pending:claim_clause_unproven'),
+    ('form_contract_number', 'contract_number', 'Contract Number', 'SWC 820', 'verified:-')
+  ) t(k, field_key, label, value, expected) LOOP
+    v_g := pg_temp.run_form(v_case.k,
+      jsonb_build_object(v_case.field_key, jsonb_build_object('label', v_case.label, 'value', v_case.value)),
+      jsonb_build_array(pg_temp.form_cand(v_case.field_key, v_case.value, 'form-' || v_case.field_key)));
+    v_got := pg_temp.verdict(v_case.k, v_case.field_key);
+    IF v_got IS DISTINCT FROM v_case.expected THEN
+      RAISE EXCEPTION 'F1 form % (%): expected %, got %', v_case.k, v_case.field_key, v_case.expected, v_got;
+    END IF;
+    -- Reader parity: the scoped reader never serves a withheld D1 form value.
+    IF v_case.expected <> 'verified:-' AND EXISTS (SELECT 1 FROM public.read_a2_scoped_document_facts(pg_temp.id('org'),
+        (SELECT id FROM docs WHERE k = v_case.k)) WHERE field_key = v_case.field_key AND fact_scope <> 'withheld') THEN
+      RAISE EXCEPTION 'F1 form % served by the scoped reader', v_case.k;
+    END IF;
+  END LOOP;
+
+  -- Trigger parity: a forged verified D1 form candidate (well-formed for the
+  -- binding trigger's own form check) is refused by the D1 guard.
+  v_refused := false;
+  BEGIN
+    INSERT INTO public.source_output_generation_candidates(generation_id, candidate_ordinal, candidate_id, source_path,
+        fact, evidence_ref, evidence_verdict, withholding_reason)
+      VALUES ((SELECT generation FROM docs WHERE k = 'form_owner'), 9, repeat('f', 64),
+        '["fields","typed_fields","owner_name"]', pg_temp.fact('typed', 'owner_name', 'text', 'Williamson County'),
+        'form-owner_name', 'verified', NULL);
+  EXCEPTION WHEN OTHERS THEN
+    v_err := SQLSTATE || ' ' || SQLERRM;
+    v_refused := v_err = '55000 A2 verified contract field lacks D1 semantic authority';
+  END;
+  IF NOT v_refused THEN RAISE EXCEPTION 'F2 forged verified D1 form candidate not refused by the D1 guard: %', v_err; END IF;
+
+  -- No masking: the same field with a labelled claim span verifies via the span.
+  v_page := 'AGREEMENT.' || chr(10) || 'Effective Date: February 9, 2026.';
+  v_q := 'Effective Date: February 9, 2026';
+  v_span := jsonb_build_object('id', 'span-eff', 'source_path', '["fields","typed_fields","effective_date"]'::jsonb,
+    'rule', 'd1.control@1', 'transform', 'verbatim', 'layer', 'evidence_v1.page_text', 'page', 1,
+    'start', strpos(v_page, v_q) - 1, 'end', strpos(v_page, v_q) - 1 + length(v_q), 'quote', v_q,
+    'capture_start', length('Effective Date: '), 'capture_end', length(v_q));
+  v_g := pg_temp.run_form('form_with_span',
+    jsonb_build_object('effective_date', jsonb_build_object('label', 'Effective Date', 'value', 'February 9, 2026')),
+    jsonb_build_array(pg_temp.form_cand('effective_date', 'February 9, 2026', 'span-eff')), jsonb_build_array(v_span), v_page);
+  IF pg_temp.verdict('form_with_span', 'effective_date') IS DISTINCT FROM 'verified:-' THEN
+    RAISE EXCEPTION 'F3 labelled span beside a form observation did not verify: %', pg_temp.verdict('form_with_span', 'effective_date');
+  END IF;
+  RAISE NOTICE 'CF3_D1_FORMS_WITHHELD_TRIGGER_PARITY_SPAN_NOT_MASKED_NON_D1_FORM_VERIFIES=PASS (7 form cases, forged row refused: %)', v_err;
 END $$;
 ROLLBACK;

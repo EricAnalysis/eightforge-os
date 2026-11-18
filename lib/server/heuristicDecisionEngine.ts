@@ -297,69 +297,14 @@ export async function runDecisionEngine(params: {
       }
     }
 
-    // Contract completeness
-    const hasTermination = typed.termination_clause != null;
-    const hasInsurance = typed.insurance_requirements != null;
-    const hasBonding = typed.bonding_requirements != null;
-
-    if (hasTermination && hasInsurance && hasBonding) {
-      addDecision(decisions, seen, {
-        document_id: docId, organization_id: orgId,
-        decision_type: 'contract_completeness', decision_value: 'complete',
-        confidence: 0.85, source: 'deterministic',
-      });
-    } else {
-      if (!hasTermination) {
-        addDecision(decisions, seen, {
-          document_id: docId, organization_id: orgId,
-          decision_type: 'contract_gap', decision_value: 'missing_termination_clause',
-          confidence: 0.8, source: 'deterministic',
-        });
-      }
-      if (!hasInsurance) {
-        addDecision(decisions, seen, {
-          document_id: docId, organization_id: orgId,
-          decision_type: 'contract_gap', decision_value: 'missing_insurance_requirements',
-          confidence: 0.8, source: 'deterministic',
-        });
-      }
-      if (!hasBonding) {
-        addDecision(decisions, seen, {
-          document_id: docId, organization_id: orgId,
-          decision_type: 'contract_gap', decision_value: 'missing_bonding_requirements',
-          confidence: 0.8, source: 'deterministic',
-        });
-      }
-    }
-
-    // FEMA eligibility (granular)
-    if (typed.fema_reference === true) {
-      const femaChecks = [
-        { present: hasInsurance, label: 'insurance' },
-        { present: hasBonding, label: 'bonding' },
-        { present: hasTermination, label: 'termination_for_convenience' },
-      ];
-      const allPresent = femaChecks.every((c) => c.present);
-
-      addDecision(decisions, seen, {
-        document_id: docId, organization_id: orgId,
-        decision_type: 'fema_eligibility',
-        decision_value: allPresent ? 'likely_eligible' : 'eligibility_risk',
-        confidence: allPresent ? 0.8 : 0.75,
-        source: 'deterministic',
-      });
-
-      for (const check of femaChecks) {
-        if (!check.present) {
-          addDecision(decisions, seen, {
-            document_id: docId, organization_id: orgId,
-            decision_type: 'fema_eligibility_gap',
-            decision_value: `missing_${check.label}`,
-            confidence: 0.75, source: 'deterministic',
-          });
-        }
-      }
-    }
+    // Gate 3 D1 (founder decisions 2026-11-18): termination, insurance and
+    // bonding text is the extractor's first-keyword excerpt. It is diagnostic
+    // only: its presence does not establish contract completeness or support
+    // a FEMA eligibility decision, and its absence (or withholding) is not
+    // evidence that a clause is missing. So no contract_completeness,
+    // contract_gap, fema_eligibility or fema_eligibility_gap decision is
+    // derived from it, with guarded A2 serving on or off. The excerpts remain
+    // on the extraction for review.
   }
 
   // Invoice rules

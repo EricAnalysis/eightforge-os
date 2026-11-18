@@ -193,6 +193,7 @@ import {
   type HumanReviewWithheldRow,
 } from '@/lib/humanFactAssertions/humanReviewSupersession';
 import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReviewReceipt';
+import { D1_CONTRACT_FACT_KEYS, governContractAnalysisD1, type GovernedD1Value } from '@/lib/canonical/d1ContractFields';
 
 const PACK_REQUIRED_SOURCES = 'required_sources';
 const PACK_IDENTITY_CONSISTENCY = 'identity_consistency';
@@ -419,6 +420,31 @@ function makeFactEvidence(
     note,
     created_at: '1970-01-01T00:00:00.000Z',
   };
+}
+
+/**
+ * Gate 3 D1: the governed D1 values among one document's Validator facts.
+ * Under guarded serving normalized rows are the complete governed generation;
+ * human reviews, overrides and region assertions are the authorized
+ * correction paths. Trace, blob and section-signal facts never qualify.
+ */
+function governedD1ValuesFromFacts(facts: readonly ValidatorFactRecord[]): Map<string, GovernedD1Value> {
+  const values = new Map<string, GovernedD1Value>();
+  const rank = (source: ValidatorFactRecord['source']) =>
+    source === 'human_override' || source === 'human_review' || source === 'human_assertion' ? 2
+      : source === 'normalized_row' ? 1 : 0;
+  for (const fact of facts) {
+    if (!D1_CONTRACT_FACT_KEYS.has(fact.key) || rank(fact.source) === 0) continue;
+    const value = typeof fact.value === 'string' ? fact.value.trim()
+      : fact.value instanceof Date ? fact.value.toISOString().slice(0, 10) : null;
+    if (!value) continue;
+    const existing = values.get(fact.key);
+    const origin = rank(fact.source) === 2 ? 'human_correction' as const : 'governed' as const;
+    if (!existing || (existing.origin === 'governed' && origin === 'human_correction')) {
+      values.set(fact.key, { value, origin });
+    }
+  }
+  return values;
 }
 
 function factRecord(params: {
@@ -1758,6 +1784,10 @@ export function buildFactsByDocumentId(params: {
     }
 
     for (const canonicalFact of extractCanonicalContractFacts(document)) {
+      // Gate 3 D1: under guarded A2 serving a D1 contract field comes only
+      // from the governed inventory (or an authorized human correction); the
+      // persisted trace carries the extractor's unproven value.
+      if (params.injectLegacyBlobFacts === false && D1_CONTRACT_FACT_KEYS.has(canonicalFact.key)) continue;
       facts.push(
         factRecord({
           documentId: document.id,
@@ -2395,6 +2425,12 @@ type PreparedContractValidationContext = {
    * their document's current contract_rate_rows generation verified them.
    */
   readonly guardedContractRateRows: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  /**
+   * Gate 3 D1: the contract document's governed D1 values (governed rows and
+   * authorized human corrections), present only under guarded A2 serving.
+   * The persisted contract analysis may carry D1 values only from this map.
+   */
+  readonly governedD1Values: ReadonlyMap<string, GovernedD1Value> | null;
   readonly finalize: (
     assembly: ContractPricingAssemblyResult,
   ) => ValidatorContractAnalysisContext | null;
@@ -2686,6 +2722,9 @@ function prepareContractValidationContext(
     sourceIdentityStoreState: params.sourceIdentityStoreState ?? 'read',
     sourceIdentityReadError: params.sourceIdentityReadError ?? null,
     guardedContractRateRows: params.guardedContractRateRows ?? null,
+    governedD1Values: params.guardedContractRateRows && contractDocumentId
+      ? governedD1ValuesFromFacts(params.factsByDocumentId.get(contractDocumentId) ?? [])
+      : null,
   } as const;
   if (contractDocumentId) {
     const document = params.documents.find((candidate) => candidate.id === contractDocumentId) ?? null;
@@ -2980,14 +3019,17 @@ function executePreparedContractPricingAssembly(
   // The finalized contract context carries its own rate_schedule_rows, which a
   // compatibility path reads when assembly priced nothing; govern it too.
   const finalized = prepared.finalize(contractAssembly);
+  // Gate 3 D1: its D1 fields (dates, parties) come only from the governed
+  // inventory; a value the analysis carries without governed support is
+  // removed (unknown), not kept and not asserted absent.
   const contractValidationContext = finalized && guarded
     ? {
         ...finalized,
-        analysis: {
+        analysis: governContractAnalysisD1({
           ...finalized.analysis,
           rate_schedule_rows: [...govern(finalized.document_id ?? prepared.sourceScope.documentId,
             finalized.analysis.rate_schedule_rows ?? [])],
-        },
+        }, prepared.governedD1Values ?? new Map()),
       }
     : finalized;
   return {

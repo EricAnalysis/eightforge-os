@@ -185,3 +185,61 @@ describe('evidence-qualified normalization publication adapter', () => {
     expect(candidates.some((c) => c.source_path.join('.') === 'fields.detected_document_type')).toBe(false);
   });
 });
+
+describe('D1: form observations never mask a contract field claim span (20261117210000)', () => {
+  const page = 'AGREEMENT. Effective Date: January 24, 2026. Contract Number: ABC123.';
+  const quote = 'Effective Date: January 24, 2026';
+  const start = page.indexOf(quote);
+  const observation = (id: string, label: string, value: string) => ({
+    id, kind: 'form_field', source_artifact_id: 'artifact-1', source_document_id: DOC,
+    weak: false, value, location: { page: 1, label } });
+  async function refsFor(withSpan: boolean, schemaType: string | undefined) {
+    const { admin, rpc } = client({ data: {
+      generation_id: 'a2000000-0000-4000-8000-000000000005', inserted: true,
+      authority_version: 2, output_digest_sha256: 'a'.repeat(64), generation_status: 'pending_evidence_review',
+    } });
+    await bindNormalizationToPublishedAuthority(admin, {
+      organizationId: ORG, documentId: DOC, authorityVersion: '2',
+      publicationId: PUBLICATION, sourceArtifactId: 'artifact-1',
+      preferred: { id: SOURCE, data: {
+        fields: { typed_fields: { ...(schemaType ? { schema_type: schemaType } : {}),
+          effective_date: 'January 24, 2026', contract_number: 'ABC123' } },
+        extraction: {
+          evidence_v1: {
+            page_text: [{ page_number: 1, text: page, source_method: 'pdf_text' }],
+            claim_spans: withSpan ? [{
+              id: 'span-effective', source_path: ['fields', 'typed_fields', 'effective_date'],
+              rule: 'd1.test@1', transform: 'verbatim', layer: 'evidence_v1.page_text', page: 1,
+              start, end: start + quote.length, quote,
+              capture_start: 'Effective Date: '.length, capture_end: quote.length,
+            }] : [],
+          },
+          content_layers_v1: { pdf: { evidence: [
+            observation('ob-effective', 'Effective Date', 'January 24, 2026'),
+            observation('ob-number', 'Contract Number', 'ABC123'),
+          ] } },
+        },
+      } },
+    });
+    const candidates = (rpc.mock.calls[0][1] as { p_candidates: Array<{
+      source_path: string[]; evidence_ref: string | null }> }).p_candidates;
+    return Object.fromEntries(candidates.map((c) => [c.source_path.join('.'), c.evidence_ref]));
+  }
+
+  it('a contract D1 field prefers its located claim span over a form observation', async () => {
+    const refs = await refsFor(true, 'contract');
+    expect(refs['fields.typed_fields.effective_date']).toBe('span-effective');
+    // A non-D1 field keeps the form observation (unchanged behaviour).
+    expect(refs['fields.typed_fields.contract_number']).toBe('ob-number');
+  });
+
+  it('without a span the form reference is kept, and the database withholds it', async () => {
+    const refs = await refsFor(false, 'contract');
+    expect(refs['fields.typed_fields.effective_date']).toBe('ob-effective');
+  });
+
+  it('outside a contract (no schema_type) the form preference is unchanged', async () => {
+    const refs = await refsFor(true, undefined);
+    expect(refs['fields.typed_fields.effective_date']).toBe('ob-effective');
+  });
+});

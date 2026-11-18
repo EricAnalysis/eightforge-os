@@ -30,11 +30,21 @@ export function useGovernedProjectAuthority(projectId: string | null): Canonical
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
       const response = await fetch(`/api/projects/${projectId}/governed-facts`, { headers });
       if (!response.ok) return UNAVAILABLE;
-      const body = await response.json() as { mode?: string } & Partial<CanonicalProjectGovernedAuthorityInput>;
+      const body = await response.json() as { mode?: string; facts?: { status?: string; documents?: unknown } }
+        & Partial<CanonicalProjectGovernedAuthorityInput>;
       if (body.mode === 'legacy') return null;
-      return body.mode === 'governed' && body.rateAuthority && body.completeness
-        ? { rateAuthority: body.rateAuthority, completeness: body.completeness }
-        : UNAVAILABLE;
+      if (body.mode !== 'governed' || !body.rateAuthority || !body.completeness) return UNAVAILABLE;
+      // Gate 3 D1: governed D1 values (contract dates) need the served facts
+      // and authorized corrections; an unread project leaves them unavailable.
+      const read = body.facts?.status === 'read' && Array.isArray(body.facts.documents);
+      return {
+        rateAuthority: body.rateAuthority,
+        completeness: body.completeness,
+        ...(read ? {
+          documents: body.facts!.documents as NonNullable<CanonicalProjectGovernedAuthorityInput['documents']>,
+          corrections: Array.isArray(body.corrections) ? body.corrections : [],
+        } : {}),
+      };
     })().catch(() => UNAVAILABLE).then((next) => {
       if (!cancelled) setAuthority(next);
     });

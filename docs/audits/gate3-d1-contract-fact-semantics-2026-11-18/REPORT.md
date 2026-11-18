@@ -224,3 +224,131 @@ for its `missing_termination_clause` gap check. That legacy path is unchanged an
 **Remaining gap.** No corpus document now verifies a termination clause. Producing bounded clauses (a
 section-aware extractor) is extractor work, or Forgewing recovery-gate work; it is not part of this
 authority change.
+
+## Addendum 2: D1 closure (independent audit findings, migration `20261117210000`)
+
+**Baseline:** `3a8d557` (tree `7afd6437`), migration head `20261117200000`. Every change can only withhold or
+stop serving; none creates a verified fact.
+
+### A2 proof gaps closed
+
+| Gap | Fix | Owning boundary |
+|---|---|---|
+| **Typed PDF forms.** An exact form observation (source, page, label, value) verified a D1 field with no D1 semantics, both in classification and in the binding trigger. | `a2_record_candidates`, re-created from `20261117190000` with one marked branch: a D1 contract field with a form reference is withheld with the field's reason (`claim_date_invalid`, `claim_role_unproven`, `claim_obligation_unproven` or `claim_clause_unproven`). A new candidate guard, `a2_d1_verified_candidate_guard`, refuses any `verified` D1 contract candidate that is not a claim span passing the current `a2_claim_span_proves`, on every write path. | SQL classifier and trigger |
+| **A form masking a supported span.** | `normalizationEvidenceRef` prefers the located claim span for D1 contract typed fields; a form reference remains only when no span exists, and the database then withholds it. Non-D1 fields are unchanged. | `lib/server/sourceBoundNormalizationPublication.ts` |
+| **Party transforms.** A verbatim, missing or unexpected transform skipped the role check. | `a2_contract_claim_withholding` change 2: such a contract party proof fails closed (`claim_role_unproven`). The proper-name check is retained; invoice party proofs are untouched (out of scope by path). | SQL |
+| **Stale pre-fix verdicts.** A forward migration does not re-classify stored candidates. | An upgrade scan records each complete or partial normalization generation that holds a verified D1 candidate the current rules reject, in `extraction_authority_private.a2_d1_revoked_generations`. `read_a2_current_document_facts`, re-created from `20261116125000` with one marked change, reports such a generation as `stale`, so the complete reader, the P-C scoped document and project readers, and the Validator serve nothing from it. Rows and evidence are kept. Regeneration restores service under the current rules: a retry for a non-complete generation, or a new A1 publication for a complete one (the existing contracts). The guard keeps the ledger from ever needing to grow. | SQL reader |
+
+**Revocation granularity.** Revocation is per generation. A revoked generation also stops serving its
+non-D1 facts until it is regenerated; it fails closed rather than serving partially. Other documents
+(invoices, rate rows) are unaffected. In production no generation exists under pre-fix rules (Gate 3 is
+unreleased), so the scan is expected to find nothing there.
+
+### `termination_clause` fails closed (coverage limit)
+
+The single-span evidence model cannot establish that a span is the applicable provision, with its full
+boundary and material conditions, and with no competing provision. So `termination_clause` is always
+`claim_clause_unproven`. The excerpt and its location are kept, and withholding is never evidence of
+absence.
+
+**Coverage limit:** no termination clause can verify until a section-bound evidence family exists. That
+is extractor work and is not built here.
+
+### Downstream authority paths closed
+
+- **Project Truth** (`lib/projectFacts.ts`, `lib/useGovernedProjectAuthority.ts`):
+  - Under governed authority, Contract Period and Expiration Status come only from the contract
+    document's governed facts or an authorized human correction (existing overlay).
+  - The analysis blob, the validation summary and `intelligence_trace.contract_analysis` are not
+    consulted.
+  - Withheld, missing, ambiguous, duplicate-source or unread facts show as "Unavailable".
+  - Legacy mode (no governed authority) is unchanged.
+  - The hook now passes the served documents and corrections, and only when the project read succeeded.
+- **Validator** (`lib/validator/projectValidator.ts`, `lib/canonical/d1ContractFields.ts`):
+  - Under guarded serving, D1 keys from `intelligence_trace.facts` are not injected.
+  - The persisted contract analysis's D1 fields (`contract_identity.contractor_name`, `owner_name`,
+    `executed_date`, `effective_date`; `term_model.expiration_date`) take the governed value (normalized
+    row, or human review/override/assertion). Without one, the field is removed (unknown), never kept
+    and never asserted absent.
+  - The complete-only admission fence (`readGuardedA2DocumentFacts`) is unchanged.
+- **Heuristic decisions** (`lib/server/heuristicDecisionEngine.ts`; entry points
+  `app/api/jobs/process/[jobId]/route.ts` and `lib/pipeline/decisionEngine.ts`):
+  - Excerpt presence or absence no longer produces `contract_completeness`, `contract_gap`
+    (missing_*), `fema_eligibility` or `fema_eligibility_gap` decisions, with guarded serving on or off.
+  - Rate, contract-type and invoice decisions are unchanged.
+  - **This changes legacy (flag-off) behaviour once merged:** those excerpt-driven decisions are no longer
+    emitted for any contract.
+
+### Controls
+
+`scripts/sql/verify-gate3-contract-fact-semantics.sql` and the upgrade pair:
+
+- **CF1:** 41 cases, each first asserted formally valid.
+  - Termination T1–T16: the former positives T7 and T8 now withhold, plus an unrelated subject, quoted
+    inapplicable language, a cross-reference, a continuing provision, a negated right, an omitted
+    condition, next-page continuation, and a conflicting provision.
+  - Party P4 and P5: verbatim transforms.
+  - The existing date, role, obligation, label and defined-term controls.
+- **CF3** (forms):
+  - Withheld: an invalid date, a valid date, owner, insurance, bonding and termination.
+  - Scoped-reader parity holds.
+  - A forged verified D1 form row is refused by the new guard (`55000 A2 verified contract field lacks
+    D1 semantic authority`).
+  - A labelled span beside a form observation still verifies (no masking).
+  - The non-D1 `contract_number` form field still verifies.
+- **Upgrade:** `verify-gate3-d1-upgrade-pre.sql` runs at head `20261117200000`; then `20261117210000` is
+  applied; then `verify-gate3-d1-upgrade-post.sql` runs.
+
+| Check | Result |
+|---|---|
+| UP0 | The pre-fix rules served a termination clause (complete), a form owner (complete) and a verbatim owner (partial). |
+| UP1 | Exactly those three generations were revoked; their history is unchanged. |
+| UP2 | All three are nonserving on every reader, and the independent `nte_amount` stays complete and served. |
+| UP3 | A retry of the partial generation gives owner `pending:claim_role_unproven`. |
+| UP4 | Retry of a complete generation is refused, as the existing contract requires. Regeneration through a new A1 publication withholds the D1 values and keeps the non-D1 form field. |
+| UP5 | The ledger is stable after the upgrade. |
+
+The first attempt failed on a fixture syntax error (log kept). A second attempt showed that the independent
+fixture stored a JSON string where CS1 stores a number; it was corrected, and that log was overwritten by
+the passing run.
+
+### TypeScript tests
+
+| Test | Covers |
+|---|---|
+| `sourceBoundNormalizationPublication.test.ts` (+3) | A span is preferred over a form for D1; without a span the form reference is kept; outside a contract nothing changes. |
+| `projectFactsGovernedAuthority.test.ts` (+5) | Legacy is unchanged; stale analysis dates become unavailable; a governed pair is shown; a human correction is shown; a duplicate source is unavailable. |
+| `d1GovernedContractAnalysis.test.ts` (7) | Legacy is unchanged; admitted values absent from the inventory are removed; a governed value replaces the analysis value; trace and blob never qualify; a human correction wins; no field is added; D1 trace facts are dropped under guarded serving. |
+| `heuristicDecisionEngine.d1.test.ts` (2) | Guarded on and off: no completeness, gap or FEMA decision; independent decisions unchanged. |
+
+### Commands and results
+
+Disposable only; logs in `logs/closure-*`.
+
+| Gate | Command | Result |
+|---|---|---|
+| Focused slice | `npm run test:unit -- <12 files>`: the brief's six, the four new or extended, plus `guardedLegacyFactBoundary`, `guardedContractRateRows`, `projectFacts` and `decisionEngine` | **135 / 135** |
+| TypeScript | `npx tsc --noEmit` | exit 0 |
+| Fresh replay and SQL | scratch runner (committed bootstrap, PG17, 1 GB cap); 16 suites | replay **185**, head `20261117210000`; **16 / 16 PASS** |
+| Upgrade | scratch runner: replay to `20261117200000`, pre script, apply, post script | **UP0–UP5 PASS** |
+| PostgREST | `bash scripts/qualify-gate3-contract-rate-rows.sh` (PG17 + PostgREST 14.7; governed project reader and the Validator rate gate through the production reader) | replay 185; authoritative 13, hold 3, shadow 3 run; **PASS**; 0 containers left |
+| Retry and correction | `python scripts/verify-gate3-correction-disposable.py` (audit `qa` fixtures; claim binding, A1 pointer, **A2 retry**, A3 parity) | replay 185; **47 PASS, 0 BAD**; the 3 known FINDINGs are unchanged (LEG-2, FLAG-OFF, LEG-3) |
+| Real cohort | the 17 frozen scripts, then `python scripts/gate3/check-d1-cohort-verdicts.py <log>` | **PASS:** 17 documents, 19 copies, **262 fields exact**, **29 D1 fields withheld** (28 formerly scoped-verified, 1 duplicate-source); no promotion; invoice, rate and coverage values unchanged; every document partial or unproven. The negative control on the pre-D1 log FAILS as it should. |
+| Whitespace | `git diff --check` | clean |
+| **Production build** | `npm run build` / `npx next build --webpack` | **NOT VERIFIED.** Turbopack refuses this worktree's junctioned `node_modules` ("points out of the filesystem root"). Webpack fails on the pre-existing `pdfjs-dist/legacy/build/pdf.worker.mjs` ESM import. Neither failure involves this change. A build in a checkout with real `node_modules` is still owed. |
+
+**Missing fixtures:** none of the 17 cohort scripts. Still missing and not counted as evidence:
+- the Golden transaction workbook;
+- the pre-existing Golden pricing parity failure.
+
+### Remaining release gates
+
+1. Production build in a real-`node_modules` checkout.
+2. Independent Codex audit of this closure.
+3. The legacy heuristic behaviour change needs product acceptance before merge.
+4. No termination clause can verify (coverage limit).
+5. The Golden workbook and pricing parity.
+6. LEG-2, FLAG-OFF and LEG-3.
+7. Gate 2/3 release order (`20261117210000` sorts before the FDE r2 migration `20261118120000`).
+
+Gate 3 stays disabled.

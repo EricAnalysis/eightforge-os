@@ -1,4 +1,4 @@
-import type { GovernedRateAuthoritySummary, ProjectCompleteness } from '@/lib/canonical/governedFacts';
+import type { GovernedDocument, GovernedRateAuthoritySummary, HumanCorrection, ProjectCompleteness } from '@/lib/canonical/governedFacts';
 import type {
   ContractInvoiceReconciliationSummary,
   CrossDocumentRateVerificationSummary,
@@ -1615,7 +1615,48 @@ function unavailableTruthRow(
 export type CanonicalProjectGovernedAuthorityInput = {
   rateAuthority: GovernedRateAuthoritySummary;
   completeness: ProjectCompleteness;
+  /**
+   * Gate 3 D1: the governed documents (served facts) and authorized human
+   * corrections. Under governed authority, D1 values (contract dates) come
+   * only from here; when absent they are unavailable, never the analysis blob.
+   */
+  documents?: readonly GovernedDocument[];
+  corrections?: readonly HumanCorrection[];
 };
+
+type GovernedD1TruthValue = { value: string; origin: 'governing' | 'verified_scoped' | 'human_correction' };
+
+/**
+ * Gate 3 D1: one document's governed value for a D1 field. An authorized
+ * human correction wins (existing overlay); otherwise exactly one served fact
+ * of the document's own current generation. A duplicate-source document, a
+ * withheld, missing or ambiguous fact, or an unread document yields null.
+ */
+function governedD1TruthValue(
+  authority: CanonicalProjectGovernedAuthorityInput,
+  documentId: string | null | undefined,
+  fieldKey: string,
+): GovernedD1TruthValue | null {
+  if (!documentId) return null;
+  const correction = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === fieldKey);
+  if (correction.length === 1 && typeof correction[0].value === 'string' && correction[0].value.trim()) {
+    return { value: correction[0].value.trim(), origin: 'human_correction' };
+  }
+  const document = (authority.documents ?? []).find((d) => d.documentId === documentId);
+  if (!document || document.duplicateOfDocumentId !== null) return null;
+  const facts = document.facts.filter((fact) => fact.fieldKey === fieldKey);
+  if (facts.length !== 1) return null;
+  const value = facts[0].valueDate ?? facts[0].valueText;
+  return value && value.trim() ? { value: value.trim(), origin: facts[0].scope } : null;
+}
+
+function governedD1TruthState(value: GovernedD1TruthValue | null): CanonicalProjectTruthState {
+  return value?.origin === 'verified_scoped' ? 'derived' : 'resolved';
+}
+
+function governedD1SourceLabel(...values: Array<GovernedD1TruthValue | null>): string {
+  return values.some((value) => value?.origin === 'human_correction') ? 'Human correction' : 'Governed evidence authority';
+}
 
 const GOVERNED_RATE_SOURCE_LABEL = 'Governed rate authority';
 const GOVERNED_EVIDENCE_SOURCE_LABEL = 'Governed evidence authority';
@@ -3265,8 +3306,16 @@ function resolveContractTruthRows(params: {
     facts: params.facts,
     invoices: params.snapshot.invoice_summaries,
   });
-  const effectiveDate = readContractString(effectiveDateField);
-  const expirationDate = readContractString(expirationDateField);
+  // Gate 3 D1: under governed authority the contract dates come only from the
+  // contract document's governed facts (or an authorized human correction);
+  // the analysis blob, validation summary and trace keep the extractor's
+  // unproven values and are not consulted.
+  const governedEffective = params.governedAuthority
+    ? governedD1TruthValue(params.governedAuthority, contractDocument?.id, 'effective_date') : null;
+  const governedExpiration = params.governedAuthority
+    ? governedD1TruthValue(params.governedAuthority, contractDocument?.id, 'expiration_date') : null;
+  const effectiveDate = params.governedAuthority ? governedEffective?.value ?? null : readContractString(effectiveDateField);
+  const expirationDate = params.governedAuthority ? governedExpiration?.value ?? null : readContractString(expirationDateField);
   const pricingContextValue = relationshipContextValue(relationshipContextDocuments.pricing);
   const requirementsContextValue = relationshipContextValue(relationshipContextDocuments.compliance);
   const amendmentContextValue = relationshipContextValue(relationshipContextDocuments.amendments);
@@ -3400,12 +3449,16 @@ function resolveContractTruthRows(params: {
             : effectiveDate
               ? `${formatDate(effectiveDate)} -> Unavailable`
               : `Unavailable -> ${formatDate(expirationDate)}`,
-        source_label: documentSourceLabel(contractDocument, 'Project truth'),
+        source_label: params.governedAuthority
+          ? governedD1SourceLabel(governedEffective, governedExpiration)
+          : documentSourceLabel(contractDocument, 'Project truth'),
         state:
           effectiveDate && expirationDate
             ? (
-              truthStateFromContractField(expirationDateField) === 'derived'
-                || truthStateFromContractField(effectiveDateField) === 'derived'
+              params.governedAuthority
+                ? governedD1TruthState(governedEffective) === 'derived' || governedD1TruthState(governedExpiration) === 'derived'
+                : truthStateFromContractField(expirationDateField) === 'derived'
+                  || truthStateFromContractField(effectiveDateField) === 'derived'
             )
               ? 'derived'
               : 'resolved'
@@ -3434,13 +3487,17 @@ function resolveContractTruthRows(params: {
             : expired
               ? `Expired ${formatDate(expirationDate)}`
               : `Active through ${formatDate(expirationDate)}`,
-        source_label: contractSourceLabel(expirationDateField, contractDocument),
+        source_label: params.governedAuthority
+          ? governedD1SourceLabel(governedExpiration)
+          : contractSourceLabel(expirationDateField, contractDocument),
         state:
           expiredAfterInvoicePeriod
             ? 'derived'
             : expired
             ? 'requires_review'
-            : truthStateFromContractField(expirationDateField),
+            : params.governedAuthority
+              ? governedD1TruthState(governedExpiration)
+              : truthStateFromContractField(expirationDateField),
       }),
     );
   } else {

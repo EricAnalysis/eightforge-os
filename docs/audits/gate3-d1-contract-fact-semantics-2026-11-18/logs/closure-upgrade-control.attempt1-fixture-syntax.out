@@ -1,0 +1,23 @@
+upgrade control at 2026-11-18T17:29:35-05:00
+PRE-FIX REPLAY PASS 184 migrations (last 20261117200000_gate3_termination_clause_authority.sql)
+FAIL upgrade-pre
+  set_config
+--------------
+ service_role
+(1 row)
+
+ERROR:  syntax error at or near ")"
+LINE 8: ...', 1, 'label', 'Contract Number'), 'value', 'SWC 820')))))))
+                                                                      ^
+QUERY:  SELECT jsonb_build_object(
+      'fields', jsonb_build_object('typed_fields', jsonb_build_object('schema_type', 'contract',
+        'owner_name', 'Williamson County', 'contract_number', 'SWC 820')),
+      'extraction', jsonb_build_object('content_layers_v1', jsonb_build_object('pdf', jsonb_build_object('evidence', jsonb_build_array(
+        jsonb_build_object('id', 'form-owner', 'kind', 'form_field', 'source_document_id', $1::text, 'source_artifact_id', $2::text,
+          'weak', false, 'location', jsonb_build_object('page', 1, 'label', 'Owner Name'), 'value', 'Williamson County'),
+        jsonb_build_object('id', 'form-number', 'kind', 'form_field', 'source_document_id', $1::text, 'source_artifact_id', $2::text,
+          'weak', false, 'location', jsonb_build_object('page', 1, 'label', 'Contract Number'), 'value', 'SWC 820')))))))
+CONTEXT:  PL/pgSQL function pg_temp_6.publish(text,text,jsonb) line 8 at EXECUTE
+PL/pgSQL function inline_code_block line 23 at assignment
+
+EXIT 2 after 78s

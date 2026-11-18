@@ -203,6 +203,23 @@ function exactFormEvidenceRef(
 }
 
 /**
+ * Contract typed fields under D1 semantic authority; mirrors
+ * extraction_authority_private.a2_d1_contract_key for the typed-field family.
+ */
+export const D1_CONTRACT_FIELD_KEYS: ReadonlySet<string> = new Set([
+  'contract_date', 'executed_date', 'effective_date', 'expiration_date',
+  'owner_name', 'contractor_name', 'vendor_name',
+  'insurance_requirements', 'bonding_requirements', 'termination_clause',
+]);
+
+function isD1ContractTypedField(payload: Record<string, unknown>, sourcePath: readonly string[]): boolean {
+  const fields = payload.fields as Record<string, unknown> | undefined;
+  const typed = fields?.typed_fields as Record<string, unknown> | undefined;
+  return sourcePath.length === 3 && sourcePath[0] === 'fields' && sourcePath[1] === 'typed_fields'
+    && typed?.schema_type === 'contract' && D1_CONTRACT_FIELD_KEYS.has(sourcePath[2]);
+}
+
+/**
  * The one evidence-reference rule for every A2 candidate path, used by the
  * authoritative binding and by shadow diagnostics alike: evidence_v1 values
  * carry a located-span claim proof; typed fields carry an exact form
@@ -216,6 +233,13 @@ function normalizationEvidenceRef(
 ): string | null {
   const claimSpan = () => claimSpanEvidenceRef({ payload, sourcePath, fieldType: fact.field_type, value: fact.value });
   if (sourcePath[0] === 'extraction' && sourcePath[1] === 'evidence_v1') return claimSpan();
+  // D1 (20261117210000): a form observation cannot establish a contract
+  // field's role, obligation or clause boundary, so the database withholds
+  // it. A located claim span is preferred for those fields so that an
+  // ineligible form never masks a supported span.
+  if (isD1ContractTypedField(payload, sourcePath)) {
+    return claimSpan() ?? exactFormEvidenceRef(payload, fact, sourcePath, sourceArtifactId);
+  }
   return exactFormEvidenceRef(payload, fact, sourcePath, sourceArtifactId) ?? claimSpan();
 }
 

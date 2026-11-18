@@ -154,8 +154,10 @@ UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authori
 DO $$
 DECLARE
   v_text text := 'executed this 28th day of August, 2025. This contract expires on December 31, 2026.';
-  v_exec_q text := '28th day of August, 2025';
-  v_exp_q text := 'December 31, 2026';
+  -- [20261117190000] The quotes carry their role labels (D1): a bare date no
+  -- longer proves which contract date it is.
+  v_exec_q text := 'executed this 28th day of August, 2025';
+  v_exp_q text := 'expires on December 31, 2026';
   v_payload jsonb;
   v_cands jsonb;
   v_g record;
@@ -170,11 +172,11 @@ BEGIN
       jsonb_build_object('id', 'span-exec', 'source_path', '["extraction","evidence_v1","structured_fields","executed_date"]'::jsonb,
         'rule', 'evidence_v1.executed_date@1', 'transform', 'executed_date', 'layer', 'evidence_v1.page_text', 'page', 1,
         'start', strpos(v_text, v_exec_q) - 1, 'end', strpos(v_text, v_exec_q) - 1 + length(v_exec_q), 'quote', v_exec_q,
-        'capture_start', 0, 'capture_end', length(v_exec_q)),
+        'capture_start', length('executed this '), 'capture_end', length(v_exec_q)),
       jsonb_build_object('id', 'span-exp', 'source_path', '["extraction","evidence_v1","structured_fields","expiration_date"]'::jsonb,
         'rule', 'evidence_v1.expiration_date@1', 'transform', 'any_date', 'layer', 'evidence_v1.page_text', 'page', 1,
         'start', strpos(v_text, v_exp_q) - 1, 'end', strpos(v_text, v_exp_q) - 1 + length(v_exp_q), 'quote', v_exp_q,
-        'capture_start', 0, 'capture_end', length(v_exp_q))))));
+        'capture_start', length('expires on '), 'capture_end', length(v_exp_q))))));
   v_cands := jsonb_build_array(
     jsonb_build_object('source_path', '["extraction","evidence_v1","structured_fields","executed_date"]'::jsonb, 'evidence_ref', 'span-exec',
       'fact', jsonb_build_object('field_key','executed_date','field_type','date','field_value_text',NULL,'field_value_number',NULL,
@@ -223,7 +225,8 @@ END $$;
 DO $$
 DECLARE
   v_text text := 'made by and between Maury County and Acme   Debris LLC ("Contractor").';
-  v_q text := 'Acme   Debris LLC';
+  -- [20261117190000] The quote includes the defined term that binds the role (D1).
+  v_q text := 'Acme   Debris LLC ("Contractor")';
   v_payload jsonb;
   v_g record;
 BEGIN
@@ -236,7 +239,7 @@ BEGIN
       'source_path', '["extraction","evidence_v1","structured_fields","contractor_name"]'::jsonb,
       'rule', 'evidence_v1.contractor_name@1', 'transform', 'party_name', 'layer', 'evidence_v1.page_text', 'page', 1,
       'start', strpos(v_text, v_q) - 1, 'end', strpos(v_text, v_q) - 1 + length(v_q), 'quote', v_q,
-      'capture_start', 0, 'capture_end', length(v_q))))));
+      'capture_start', 0, 'capture_end', length('Acme   Debris LLC'))))));
   v_g := pg_temp.run('party', v_payload, jsonb_build_array(jsonb_build_object(
     'source_path', '["extraction","evidence_v1","structured_fields","contractor_name"]'::jsonb, 'evidence_ref', 'span-party',
     'fact', jsonb_build_object('field_key','contractor_name','field_type','text','field_value_text','Acme Debris LLC',
@@ -273,8 +276,10 @@ END $$;
 -- Typed-field proofs: a typed candidate whose reference names a claim span.
 DO $$
 DECLARE
-  v_text text := 'SERVICES CONTRACT Dated August 28, 2025 and effective September 1, 2025.';
-  v_q text := 'August 28, 2025';
+  -- [20261117190000] An explicit "Contract Date:" label (D1); the positional
+  -- rule's bare date is withheld (verify-gate3-contract-fact-semantics.sql).
+  v_text text := 'SERVICES CONTRACT. Contract Date: August 28, 2025 and effective September 1, 2025.';
+  v_q text := 'Contract Date: August 28, 2025';
   v_payload jsonb;
   v_g record;
   v_reason text;
@@ -290,7 +295,7 @@ BEGIN
         'source_path', '["fields","typed_fields","contract_date"]'::jsonb,
         'rule', 'typed.contract.date_ordinal_1@1', 'transform', 'verbatim', 'layer', 'evidence_v1.page_text', 'page', 1,
         'start', strpos(v_text, v_q) - 1, 'end', strpos(v_text, v_q) - 1 + length(v_q), 'quote', v_q,
-        'capture_start', 0, 'capture_end', length(v_q))))));
+        'capture_start', length('Contract Date: '), 'capture_end', length(v_q))))));
   v_cand := jsonb_build_object('source_path', '["fields","typed_fields","contract_date"]'::jsonb, 'evidence_ref', 'span-typed',
     'fact', jsonb_build_object('field_key','contract_date','field_type','text','field_value_text','August 28, 2025',
       'field_value_number',NULL,'field_value_date',NULL,'field_value_boolean',NULL,'source','heuristic_extraction',
@@ -331,9 +336,12 @@ DECLARE
   v_g record;
   v_reason text;
 BEGIN
+  -- [20261117190000] The quote runs through the defined term that binds the
+  -- contractor role (D1); the capture is unchanged.
   v_span := jsonb_build_object('id', 'span-vendor', 'source_path', '["fields","typed_fields","vendor_name"]'::jsonb,
     'rule', 'typed.contract.vendor_name.pattern_1@1', 'transform', 'contract_party_name', 'layer', 'evidence_v1.page_text')
-    || pg_temp.located(v_text, v_capture);
+    || pg_temp.located(v_text, v_capture || '(hereinafter "Contractor")')
+    || jsonb_build_object('capture_end', length(v_capture));
   v_g := pg_temp.run('vendor', pg_temp.typed_payload('{"vendor_name":"Acme Debris Removal, LLC"}', v_text, jsonb_build_array(v_span)),
     jsonb_build_array(pg_temp.typed_cand('vendor_name', 'Acme Debris Removal, LLC', 'span-vendor')));
   IF v_g.generation_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'CS11 vendor proof: %', row_to_json(v_g); END IF;

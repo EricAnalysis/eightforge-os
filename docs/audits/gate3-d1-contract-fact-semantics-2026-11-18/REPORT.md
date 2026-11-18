@@ -1,0 +1,166 @@
+# Gate 3 D1 — contract-fact semantic authority (2026-11-18)
+
+**Disposition: `GATE_3_D1_REPAIRED_WITH_BLOCKERS`**
+
+## 1. Baseline
+
+`claude/gate3-complete` at `d1a1cbd` (tree `1cb54a1f`). The cohort evidence is unchanged.
+
+## 2. Root causes
+
+The extractor misreads values. The A2 verifier then certified those misreads, because a proof showed
+only that the text exists, not what it means (`ADR-CLAIM-PROOF.md` §4).
+
+| Example | Producer (`file:line` at `d1a1cbd`) | Why it verified |
+|---|---|---|
+| TDOT `effective_date`/`expiration_date` = "12-3-309"; Golden effective and expiration = January 24, 2026; every `contract_date` | `lib/server/documentExtraction.ts:886-888`: `contract_date`, `effective_date` and `expiration_date` are the 1st, 2nd and 3rd `DATE_RE` matches in the text | `verbatim` replay of a bare date: no label, and no calendar check |
+| TDOT owner "Billing Address"; Lee owner "Board Approval Date" | `lib/server/documentEvidencePipelineV1.ts:157`: `PARTY_OWNER_RE` treats county, city, town, authority and agency as role words | `party_name` replay plus the proper-form check (`20261117150000`), which title-case labels pass |
+| Insurance and bonding excerpts | `documentExtraction.ts:890-891`: the 150 characters after the first keyword | `verbatim` replay |
+
+The verifier was the defect, so the repair is there. The extractor may keep proposing these
+candidates; the verifier refuses them.
+
+## 3. Files changed
+
+| File | Change |
+|---|---|
+| `supabase/migrations/20261117190000_gate3_contract_fact_semantic_authority.sql` | New. Adds `a2_calendar_date_iso` (reusing `a2_any_date_iso` and `a2_is_iso_calendar_date`) and `a2_contract_claim_withholding`. The proof dispatcher is renamed `a2_claim_span_proves_formal`, and a new `a2_claim_span_proves` requires both the formal proof and semantic eligibility. `a2_record_candidates` is re-created from `20261117160000` with one marked change (diff-verified) so the reason is precise. No table or constraint change. It can only withhold a proof, never create one. |
+| `scripts/sql/verify-gate3-contract-fact-semantics.sql` | New: 23 controls plus the mixed-generation control. |
+| `scripts/sql/verify-gate3-claim-span-proofs.sql` | The CS6, CS8, CS10 and CS11 positive fixtures now quote their role labels, each marked `[20261117190000]`. Their purpose, transform replay, is unchanged. The bare-quote forms they used before are now D1 negatives. |
+
+No TypeScript changed. The database decides every verdict, and no TypeScript verdict mirror exists.
+
+## 4. New evidence requirements
+
+These apply to the contract paths `fields/typed_fields/*` (when `schema_type` = contract) and
+`extraction/evidence_v1/structured_fields/*`.
+
+**Dates** (`contract_date`, `executed_date`, `effective_date`, `expiration_date`)
+- The capture must be a real calendar date; otherwise `claim_date_invalid` (unsupported).
+- The text immediately before the capture must be that field's label; otherwise `claim_role_unproven`
+  (pending). The labels are the `evidence_v1` producer's own date labels:
+
+| Field | Labels |
+|---|---|
+| executed | "executed on/this", "dated this", "this Nth day of …" |
+| effective | "effective as of", "effective date" |
+| expiration | "expires on", "expiration date", "term ends on" |
+| contract | "contract date" |
+
+**Parties** (`owner_name`, `contractor_name`, `vendor_name`, with the `party_name` or `contract_party_name`
+transform)
+- The role must be bound by one of:
+  - an explicit label with a separator: "Owner:" or "Client:" for the owner; "Contractor:", "Vendor:"
+    or "Consultant:" for the contractor;
+  - for the contractor, a defined term right after the name: `("Contractor")` or
+    `(hereinafter [referred to as] [the] "Contractor")`;
+  - for the contractor, the party after "and" in a "between" clause whose other party is defined there
+    as "County", "City", "State" or "Owner".
+- Otherwise `claim_role_unproven`.
+- Entity words and party order alone are not roles. Invoice party proofs are untouched.
+
+**Insurance and bonding requirements**
+- Always `claim_obligation_unproven` (pending): no deterministic obligation verifier exists.
+- The excerpt and its location stay on the candidate.
+- They block `complete`, and are never treated as evidence that a requirement is absent.
+
+## 5. Controls
+
+`logs/sql-suites-run3.out`: disposable PG17 with a 1 GB cap, 183-migration replay PASS.
+
+| Suite | Result |
+|---|---|
+| **Contract-fact semantics** | **CF1: 23 of 23 cases.** Each first asserts the span is formally valid, so a withholding is never a fixture failure, and that the binding trigger's check agrees with the classifier. **CF2:** a labelled date is served `verified_scoped` beside a withheld insurance excerpt. |
+| Claim spans | 13 of 13, with the updated fixtures |
+| Invoice proofs 3, section signals 7, Word/text 4, P-C reader 14, spreadsheet coverage 7, rate rows 13, native-table rows 7, claim binding 7, P1–P3 13, shadow 15, legacy backfill 20, lifecycle 8, A1 pointer, A2 normalization | all PASS, unchanged |
+| A2 retry | **Not run:** it needs the Codex audit's `qa` schema and does not run on this bootstrap. Not counted. |
+
+**Negative controls**
+- N1: the TDOT statute citation.
+- N2 and N3: the TDOT and Lee owners.
+- N4: the Lee bid-protest clause.
+- N5 and N5b: positional Golden dates.
+- N6: the Goodlettsville insurance excerpt.
+- N7: "effective as of" used as an execution date.
+- N8: an effective-date label used for an expiration date.
+- N9: "February 30, 2026".
+- N10: a contractor label used for an owner.
+- N11: the Hillsdale reversal, where the party after "and" is not the contractor because the first
+  party is the defined "Contractor".
+- N12: an entity word used as a label.
+- P3: a plausible insurance clause still stays diagnostic.
+
+**Positive controls**
+- Dates: "executed on", "this 9th day of", "Expiration Date:", "Effective Date:".
+- Parties: "Owner:", "Contractor:", `("Contractor")`, and the real TDOT and Golden "between" clauses.
+
+The `a2_record_candidates` re-creation was diffed against `20261117160000`. The only difference is the
+marked branch.
+
+## 6. Real-document results
+
+`logs/real-document-rerun.out` reran the same 17 frozen scripts on 183 migrations: all PASS. The
+Goodlettsville, Post Disaster and MVSU rate-row expectations still pass.
+`logs/verdict-diff-vs-cohort-run.txt` diffs every field against the cohort run. **Exactly 25 fields
+changed, all from served to withheld, and nothing else moved.**
+
+## 7. Previously verified facts, now withheld
+
+| Document | Field | Was | Now | Assessment |
+|---|---|---|---|---|
+| TDOT | effective_date, expiration_date | 12-3-309 | `claim_date_invalid` | wrong value (statute) |
+| TDOT | owner_name | Billing Address | `claim_role_unproven` | wrong value |
+| TDOT | contract_date | February 9, 2026 | `claim_role_unproven` | possibly right; positional, role unproven |
+| TDOT | insurance, bonding | excerpts | `claim_obligation_unproven` | the insurance excerpt was wrong; bonding was plausible, but no obligation proof exists |
+| Lee | owner_name | Board Approval Date | `claim_role_unproven` | wrong value |
+| Lee | contract_date, effective_date | July 1, 2022; Sept 19, 2022 | `claim_role_unproven` | positional |
+| Lee | insurance, bonding | excerpts | `claim_obligation_unproven` | bonding was wrong (bid protest) |
+| Golden and Williamson | contract, effective, expiration dates | Jan 22; Jan 24; Jan 24, 2026 | `claim_role_unproven` | effective and expiration wrong (emergency declaration); contract date unproven |
+| Golden and Williamson | insurance | excerpt | `claim_obligation_unproven` | plausible, but no obligation proof |
+| Goodlettsville contract | contract_date | February 9, 2026 | `claim_role_unproven` | positional |
+| Goodlettsville contract | executed_date | February 9, 2026 | `claim_role_unproven` | the source says "effective as of", which proves an effective date, not an execution date. The value is probably right, but its role is not proven. |
+| Goodlettsville contract | insurance, bonding | excerpts | `claim_obligation_unproven` | insurance was wrong |
+| Post Disaster (2 uploads) | contract_date | June 18, 2024 | `claim_role_unproven` | positional |
+
+## 8. Newly verified facts
+
+None. The change can only withhold.
+
+## 9. Downstream consumers
+
+- **P-C governed readers** (`read_a2_scoped_document_facts`, `read_a2_scoped_project_facts`): they read
+  candidate verdicts, so the withheld fields now show as withheld with their reason. Other verified
+  fields keep serving (CF2; vendor names unchanged).
+- **TypeScript consumers** of those reads (`governedFacts`, `projectFacts`, Validator hints): they
+  receive the withheld rows through the same contract. Their code is unchanged, and they were not
+  separately re-run against these documents.
+- **Complete-only readers:** stay fenced. No affected generation can complete while a D1 field is
+  withheld.
+- **Legacy paths are unchanged** and still show the extractor's values:
+  - the `typed_fields` blob;
+  - `heuristicDecisionEngine` (`lib/server/heuristicDecisionEngine.ts:302-329`), which uses the blob's
+    insurance and bonding presence for `contract_gap` decisions.
+
+  This bypass was already known and is not widened. With guarded serving on, the P-C readers do not
+  use these values.
+- **Forgewing and the UI:** not changed.
+
+## 10. Remaining authority gaps
+
+1. **`termination_clause`** has the same keyword-slice weakness. It still verifies (Golden, Williamson,
+   TDOT, Lee) and was outside the D1 decision. It needs a founder decision.
+2. **Extractor quality.** The repair withholds; it does not find the right values. Recovering correct
+   dates and parties (for example, labelled effective dates, or the 90-day term in Golden) belongs to
+   extractor work and the Forgewing recovery gate.
+3. **P-1 conflicts** (Lee `expiration_date`: typed and `evidence_v1` paths) are still withheld under the
+   no-precedence rule.
+4. **Not run:**
+   - A2 retry (environment);
+   - the PostgREST suites (they need the PostgREST stack from `codex/unified-db-qualification`, not
+     integrated here);
+   - the Golden transaction gate (workbook missing).
+5. **Pre-existing:** LEG-2, FLAG-OFF and LEG-3; the Golden pricing parity failure (also fails on main).
+
+## 11. Final commit
+
+See the commit that adds this report. Its hash and tree are given in the session report.

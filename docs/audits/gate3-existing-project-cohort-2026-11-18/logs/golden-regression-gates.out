@@ -1,0 +1,604 @@
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-gate3-complete
+
+ ✓ lib/evaluation/goldenTransactionRowDriftDiagnostic.test.ts > golden transaction-row drift diagnostic > reports rows missing from the comparison ledger with their source identity and impact 5ms
+ ✓ lib/evaluation/goldenTransactionRowDriftDiagnostic.test.ts > golden transaction-row drift diagnostic > matches duplicate identity keys by multiplicity rather than set membership 1ms
+ ✓ lib/evaluation/goldenTransactionRowDriftDiagnostic.test.ts > golden transaction-row drift diagnostic > never reports a difference for ledgers that differ only in array order 0ms
+ ✓ lib/evaluation/goldenTransactionRowDriftDiagnostic.test.ts > golden transaction-row drift diagnostic > emits a deterministic CSV ordered by source row 20ms
+ ✓ lib/evaluation/goldenTransactionRowDriftDiagnostic.test.ts > golden transaction-row drift diagnostic > requires both workbook paths before it will run against real sources 0ms
+ ✓ lib/evaluation/goldenTransactionRowDriftDiagnostic.test.ts > golden transaction-row drift diagnostic > removes machine-local fields from deterministic source evidence 0ms
+ ↓ lib/evaluation/canonicalGoldenFullChainRealFixtureParity.test.ts > Golden canonical full-chain real-source parity (explicit opt-in) > executes both invoice PDFs and the authoritative transaction workbook with exact persisted parity
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: JBig2Image#instantiateWasm: UnknownErrorException: Ensure that the `wasmUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 180
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 184
+Detected 90 diacritics
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 178
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 174
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 179
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 186
+Detected 221 diacritics
+Estimating resolution as 163
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 200
+Detected 221 diacritics
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 198
+Detected 177 diacritics
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 205
+Detected 290 diacritics
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 204
+Detected 226 diacritics
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 177
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 184
+Detected 464 diacritics
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 175
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 179
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+[pdf-extract] selected ocr_recovery {
+  fileName: 'golden.pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 44541,
+  page_count: 15,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 15,
+  ocr_confidence_avg: 79.53,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 15,
+  pdf_text_combined_length: 35004,
+  pdf_evidence_object_count: 373,
+  evidence_v1_page_text_count: 15,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+[fixture:golden:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":39,"referenceNoPdfTablesAssembled":38}
+[fixture:golden] sha256=922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f
+[fixture:golden] {"fixture":"golden","sourceTables":57,"sourceTableRows":212,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+[fixture:golden:rejections] []
+[fixture:golden:resolvedRows] []
+
+ × lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger 58513ms
+   → Golden authored-correction row 6.9 must survive assembly
+Estimating resolution as 183
+Estimating resolution as 215
+Estimating resolution as 187
+Estimating resolution as 156
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Goodlettsville price sheet > runs every pricing boundary and reconciles the ledger
+[pdf-extract] selected ocr_recovery {
+  fileName: 'goodlettsville.pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 3743,
+  page_count: 4,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 4,
+  ocr_confidence_avg: 90,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 4,
+  pdf_text_combined_length: 2504,
+  pdf_evidence_object_count: 58,
+  evidence_v1_page_text_count: 4,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Goodlettsville price sheet > runs every pricing boundary and reconciles the ledger
+[fixture:goodlettsville:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":0,"referenceNoPdfTablesAssembled":0}
+[fixture:goodlettsville] sha256=a9a0e6538426d3f34f0521aeb70f511ce0e5941479b29adb05114e21b641c920
+[fixture:goodlettsville] {"fixture":"goodlettsville","sourceTables":6,"sourceTableRows":13,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+[fixture:goodlettsville:rejections] []
+[fixture:goodlettsville:resolvedRows] []
+
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Goodlettsville price sheet > runs every pricing boundary and reconciles the ledger 6955ms
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 3
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 3
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 3
+
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger
+[fixture:tdot:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":0,"referenceNoPdfTablesAssembled":0}
+[fixture:tdot] sha256=7e60675c7c1f6d41f58fd3d9e372f8abb2dd800896d1af266e2312250895e58a
+[fixture:tdot] {"fixture":"tdot","sourceTables":13,"sourceTableRows":115,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+[fixture:tdot:rejections] []
+[fixture:tdot:resolvedRows] []
+
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger 4019ms
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 32
+
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 32
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 32
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 32
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 32
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: TT: undefined function: 32
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 212
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 191
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 207
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 210
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+stderr | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+
+Estimating resolution as 202
+stdout | lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+[fixture:mdot:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":0,"referenceNoPdfTablesAssembled":0}
+[fixture:mdot] sha256=ab8cf60665a42368ee29f0119456daaf7b29862e75df5ccbc4b365a7142a34ca
+[fixture:mdot] {"fixture":"mdot","sourceTables":366,"sourceTableRows":1664,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+[fixture:mdot:rejections] []
+[fixture:mdot:resolvedRows] []
+
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger 43480ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+AssertionError: Golden authored-correction row 6.9 must survive assembly
+
+simple
+
+ ❯ lib/evaluation/canonicalPricingRealFixtureParity.test.ts:254:18
+    252|           const assemblyRow = report.assemblyRows.find((row) =>
+    253|             row.authoredValueCorrection && row.rate === item.rate && r…
+    254|           assert.ok(assemblyRow, `Golden authored-correction row ${ite…
+       |                  ^
+    255|           assert.equal(assemblyRow.route, item.route);
+    256|           assert.equal(assemblyRow.distanceBand, item.distance);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed | 1 skipped (3)
+      Tests  1 failed | 9 passed | 1 skipped (11)
+   Start at  08:58:27
+   Duration  117.43s (transform 2.59s, setup 0ms, collect 6.19s, tests 113.00s, environment 1ms, prepare 1.49s)
+

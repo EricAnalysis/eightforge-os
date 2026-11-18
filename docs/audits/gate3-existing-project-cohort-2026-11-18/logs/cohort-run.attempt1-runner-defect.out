@@ -1,0 +1,15 @@
+single run at 2026-11-18T08:49:53.4897515-05:00; available 2716 MB; HEAD eeeb4e1 (tree 623c8bc5) + committed-bootstrap runner change (uncommitted); GATE3_QUAL_MEMORY=1g
+python.exe : Traceback (most recent call last):
+At line:1 char:1365
++ ... StartNew(); & python C:\Dev\eightforge-os-gate3-complete\scripts\veri ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "C:\Dev\eightforge-os-gate3-complete\scripts\verify-gate3-legacy-backfill-disposable.py", line 56, in <module>
+    bootstrap = re.search(r"p <<'SQL'\n(.*?)\nSQL", (AUDIT / "up.sh").read_text(), re.S)
+                                                     ~~~~~~^~~~~~~~~
+TypeError: unsupported operand type(s) for /: 'NoneType' and 'str'
+EXIT 1 after 10s
+available after 2431 MB
+leftover ef_g3 containers: 1

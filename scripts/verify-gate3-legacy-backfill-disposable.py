@@ -11,9 +11,12 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-AUDIT = Path(os.environ.get("GATE3_AUDIT_SQL_DIR", str(
-    ROOT.parent / "eightforge-os" / "docs" / "audits"
-    / "gate3-independent-audit-2026-11-16" / "sql")))
+# The bootstrap is committed; GATE3_AUDIT_SQL_DIR still selects the original
+# audit up.sh when set.
+AUDIT = os.environ.get("GATE3_AUDIT_SQL_DIR")
+BOOTSTRAP = ROOT / "scripts" / "sql" / "gate3-disposable-bootstrap.sql"
+# Optional container memory cap (for example "1g") for memory-constrained hosts.
+MEMORY = os.environ.get("GATE3_QUAL_MEMORY")
 NAME = "ef_g3_leg_" + uuid.uuid4().hex[:8]
 
 
@@ -40,7 +43,9 @@ def sql_file(path):
 
 
 try:
-    docker("run", "-d", "--name", NAME, "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine")
+    limits = ["--memory", MEMORY, "--memory-swap", MEMORY] if MEMORY else []
+    tuning = ["-c", "shared_buffers=64MB", "-c", "max_connections=20"] if MEMORY else []
+    docker("run", "-d", "--name", NAME, *limits, "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine", *tuning)
     for _ in range(90):
         if docker("exec", NAME, "pg_isready", "-U", "postgres", check=False).returncode == 0:
             break
@@ -48,10 +53,14 @@ try:
     else:
         raise RuntimeError("PG17 did not become ready")
     time.sleep(2)
-    bootstrap = re.search(r"p <<'SQL'\n(.*?)\nSQL", (AUDIT / "up.sh").read_text(), re.S)
-    if not bootstrap:
-        raise RuntimeError("Audit bootstrap SQL not found")
-    result = psql(bootstrap.group(1).encode())
+    if AUDIT:
+        bootstrap = re.search(r"p <<'SQL'\n(.*?)\nSQL", (Path(AUDIT) / "up.sh").read_text(), re.S)
+        if not bootstrap:
+            raise RuntimeError("Audit bootstrap SQL not found")
+        bootstrap_sql = bootstrap.group(1).encode()
+    else:
+        bootstrap_sql = BOOTSTRAP.read_bytes()
+    result = psql(bootstrap_sql)
     if result.returncode:
         raise RuntimeError(result.stdout.decode(errors="replace"))
     migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))

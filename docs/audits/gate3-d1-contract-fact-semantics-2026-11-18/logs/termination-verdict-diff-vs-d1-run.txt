@@ -1,0 +1,5 @@
+golden-contract              doc..101 termination_clause         BEFORE verified_scoped:Termination for Cause, In the event of any b   AFTER withheld:claim_clause_unproven
+lee-contract                 doc..101 termination_clause         BEFORE verified_scoped:termination for convenience pursuant to Sect   AFTER withheld:claim_clause_unproven
+tdot-contract                doc..101 termination_clause         BEFORE verified_scoped:Termination for Convenience. The State may t   AFTER withheld:claim_clause_unproven
+williamson-contract          doc..101 termination_clause         BEFORE verified_scoped:Termination for Cause, In the event of any b   AFTER withheld:claim_clause_unproven
+TOTAL CHANGED FIELDS: 4 across 19 documents

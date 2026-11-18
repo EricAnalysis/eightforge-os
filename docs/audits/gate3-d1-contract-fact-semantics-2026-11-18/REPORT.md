@@ -164,3 +164,63 @@ None. The change can only withhold.
 ## 11. Final commit
 
 See the commit that adds this report. Its hash and tree are given in the session report.
+
+## Addendum: `termination_clause` (founder decision 2026-11-18, migration `20261117200000`)
+
+**Root cause.** The typed extractor's `termination_clause` is the 200 characters starting at the first
+of four keyword phrases (`lib/server/documentExtraction.ts:189, 619-623`), proved by `proveSlice` at
+`:889`. A replay therefore proves a keyword hit plus arbitrary following text:
+- Golden and Williamson: a cut that ends mid-word ("…the natur").
+- TDOT: a real provision cut mid-sentence.
+- Lee: an incidental lowercase mention ("termination for convenience pursuant to Section XII").
+
+**Rule.** `a2_contract_claim_withholding` is re-created from `20261117190000` with one marked addition.
+A `termination_clause` proof verifies only when all of the following hold:
+1. The claim is exactly the clause, with no text before or after the capture.
+2. It starts its own line (or page) with a capitalised termination heading closed by "." or ":". The
+   headings are "Termination", "Termination for Convenience/Cause/Default" and "Right to Terminate".
+3. After the heading it states an operative termination right ("may/shall/will … terminate").
+4. It ends at a sentence boundary ("." or ";").
+
+Otherwise the proof is `claim_clause_unproven` (pending):
+- the excerpt and its location stay on the candidate;
+- it blocks `complete`;
+- it is never evidence that no termination provision exists.
+
+It can only withhold. The wrapper and the classifier already call this function by name. The
+extractor is unchanged; its fixed-width slice fails rules 1 and 4 by construction.
+
+**Controls** (`verify-gate3-contract-fact-semantics.sql`). Each case is first asserted formally valid,
+and the binding check agrees with the classifier.
+- **Negatives:**
+  - T1: the Golden 200-character cut.
+  - T2: the TDOT provision cut mid-sentence.
+  - T3: the Lee incidental mention.
+  - T4: a heading mid-line. It is identical to T7 except for the lead-in.
+  - T5: trailing unrelated text. It is identical to T7 except for the quote's tail.
+  - T6: a heading with no operative right.
+- **Positives:**
+  - T7: "Termination for Convenience. The County may terminate this Agreement upon thirty (30) days
+    written notice to the Contractor."
+  - T8: "RIGHT TO TERMINATE: Either party shall have the right to terminate …".
+
+`logs/termination-sql-suites.out`: 184-migration replay PASS. Contract-fact semantics: **31 of 31**
+cases plus CF2. Every other Gate 3 suite PASS (claim spans 13, invoice 3, signals 7, Word/text 4,
+P-C 14, spreadsheet coverage 7, rate rows 13, native rows 7, claim binding 7, P1–P3 13, A1 pointer,
+A2 normalization, shadow 15, legacy 20, lifecycle 8). A2 retry was not run (it needs the `qa` schema).
+`tsc` exit 0; no TypeScript changed.
+
+**Real documents.** `logs/termination-real-document-rerun.out` reran the same 17 scripts on 184
+migrations: all PASS, and the rate expectations still pass. `logs/termination-verdict-diff-vs-d1-run.txt`
+shows **exactly 4 fields changed**: `termination_clause` on Golden, Williamson, TDOT and Lee, each from
+`verified_scoped` to `claim_clause_unproven`. Rates, invoices and every other field are unchanged.
+Against the original cohort run, 29 fields changed in total (25 from D1 plus these 4).
+- Spreadsheet authority is covered by the spreadsheet-coverage and P-C suites (unchanged). The corpus
+  has no real spreadsheet, because the Golden workbook is missing.
+
+**Consumers.** The only other reader is `heuristicDecisionEngine.ts:301-315`, which reads the legacy blob
+for its `missing_termination_clause` gap check. That legacy path is unchanged and not widened.
+
+**Remaining gap.** No corpus document now verifies a termination clause. Producing bounded clauses (a
+section-aware extractor) is extractor work, or Forgewing recovery-gate work; it is not part of this
+authority change.

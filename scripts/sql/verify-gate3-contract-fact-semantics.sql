@@ -17,15 +17,15 @@ CREATE TEMP TABLE docs (k text PRIMARY KEY, id uuid NOT NULL, generation uuid);
 -- One claim: p_pre || p_capture || p_post is the quote, set inside the page
 -- text after a lead-in. Family 'ev' = evidence_v1 structured field; 'typed' =
 -- the typed contract field (schema_type contract).
-CREATE FUNCTION pg_temp.page(p_pre text, p_capture text, p_post text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-  SELECT 'AGREEMENT. ' || p_pre || p_capture || p_post || ' End of section.' $$;
+CREATE FUNCTION pg_temp.page(p_pre text, p_capture text, p_post text, p_lead text DEFAULT chr(10)) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT 'AGREEMENT.' || p_lead || p_pre || p_capture || p_post || chr(10) || 'End of section.' $$;
 CREATE FUNCTION pg_temp.span_of(p_family text, p_key text, p_transform text, p_pre text, p_capture text, p_post text,
-  p_id text DEFAULT 'span-1') RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  p_id text DEFAULT 'span-1', p_lead text DEFAULT chr(10)) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_build_object('id', p_id,
     'source_path', CASE p_family WHEN 'ev' THEN jsonb_build_array('extraction','evidence_v1','structured_fields',p_key)
                                  ELSE jsonb_build_array('fields','typed_fields',p_key) END,
     'rule', 'd1.control@1', 'transform', p_transform, 'layer', 'evidence_v1.page_text', 'page', 1,
-    'start', length('AGREEMENT. '), 'end', length('AGREEMENT. ') + length(p_pre || p_capture || p_post),
+    'start', length('AGREEMENT.' || p_lead), 'end', length('AGREEMENT.' || p_lead) + length(p_pre || p_capture || p_post),
     'quote', p_pre || p_capture || p_post,
     'capture_start', length(p_pre), 'capture_end', length(p_pre) + length(p_capture)) $$;
 CREATE FUNCTION pg_temp.fact(p_family text, p_key text, p_type text, p_value text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
@@ -43,13 +43,13 @@ CREATE FUNCTION pg_temp.payload(p_claims jsonb) RETURNS jsonb LANGUAGE sql IMMUT
     'extraction', jsonb_build_object('evidence_v1', jsonb_build_object(
       'parser_version', 'evidence_v1',
       'page_text', jsonb_build_array(jsonb_build_object('page_number', 1, 'source_method', 'pdf_text',
-        'text', (SELECT string_agg(pg_temp.page(c->>'pre', c->>'capture', c->>'post'), ' ' ORDER BY n)
+        'text', (SELECT string_agg(pg_temp.page(c->>'pre', c->>'capture', c->>'post', coalesce(c->>'lead', chr(10))), chr(10) ORDER BY n)
                  FROM jsonb_array_elements(p_claims) WITH ORDINALITY x(c, n)))),
       'structured_fields', coalesce((SELECT jsonb_object_agg(c->>'key', c->>'value') FROM jsonb_array_elements(p_claims) c
                    WHERE c->>'family' = 'ev'), '{}'::jsonb),
       'section_signals', '{}'::jsonb,
       'claim_spans', (SELECT jsonb_agg(pg_temp.span_of(c->>'family', c->>'key', c->>'transform', c->>'pre', c->>'capture',
-                        c->>'post', c->>'id') ORDER BY n) FROM jsonb_array_elements(p_claims) WITH ORDINALITY x(c, n))))) $$;
+                        c->>'post', c->>'id', coalesce(c->>'lead', chr(10))) ORDER BY n) FROM jsonb_array_elements(p_claims) WITH ORDINALITY x(c, n))))) $$;
 -- The page text of claim n starts after the previous claims' pages: shift its span.
 CREATE FUNCTION pg_temp.fix_offsets(p_payload jsonb, p_claims jsonb) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE v_spans jsonb := '[]'; v_off integer := 0; v_c jsonb; v_span jsonb; v_n integer := 0;
@@ -58,7 +58,7 @@ BEGIN
     v_span := p_payload #> ARRAY['extraction','evidence_v1','claim_spans', v_n::text];
     v_span := v_span || jsonb_build_object('start', (v_span->>'start')::int + v_off, 'end', (v_span->>'end')::int + v_off);
     v_spans := v_spans || jsonb_build_array(v_span);
-    v_off := v_off + length(pg_temp.page(v_c->>'pre', v_c->>'capture', v_c->>'post')) + 1;
+    v_off := v_off + length(pg_temp.page(v_c->>'pre', v_c->>'capture', v_c->>'post', coalesce(v_c->>'lead', chr(10)))) + 1;
     v_n := v_n + 1;
   END LOOP;
   RETURN jsonb_set(p_payload, '{extraction,evidence_v1,claim_spans}', v_spans);
@@ -168,6 +168,30 @@ INSERT INTO cases VALUES
       'Aftermath Disaster Recovery, Inc,', ' ', 'text', 'Aftermath Disaster Recovery, Inc')),
     'verified:-', 'P2e Golden: the party after "and" where the other party is defined "County" is the contractor');
 
+-- termination_clause (20261117200000): typed verbatim claims.
+CREATE FUNCTION pg_temp.term(p_capture text, p_post text DEFAULT '', p_lead text DEFAULT chr(10)) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT pg_temp.claim('typed', 'termination_clause', 'verbatim', '', p_capture, p_post, 'text', p_capture)
+    || jsonb_build_object('lead', p_lead) $$;
+INSERT INTO cases VALUES
+  ('term_golden_cut', jsonb_build_array(pg_temp.term('Termination for Cause, In the event of any breach of this Contract by Contractor, County may serve written notice to the service provider of its default, setting forth with specificity the natur')),
+    'pending:claim_clause_unproven', 'T1 Golden: a 200-character cut (heading closed by a comma, ends mid-word) is not a bounded clause'),
+  ('term_tdot_cut', jsonb_build_array(pg_temp.term('Termination for Convenience. The State may terminate this Contract for convenience without cause and for any reason. The State shall give the Contractor at least thirty (30) days written notice before')),
+    'pending:claim_clause_unproven', 'T2 TDOT: a real provision cut mid-sentence is withheld'),
+  ('term_lee_incidental', jsonb_build_array(pg_temp.term('termination for convenience pursuant to Section XII. The notice period for such termination shall be deemed to commence on the date of issuance of the stop work order.')),
+    'pending:claim_clause_unproven', 'T3 Lee: an incidental lowercase mention is not a termination heading'),
+  ('term_mid_line', jsonb_build_array(pg_temp.term('Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice.', '', ' See also ')),
+    'pending:claim_clause_unproven', 'T4 a heading that does not start its own line is not a clause boundary'),
+  ('term_trailing', jsonb_build_array(pg_temp.claim('typed', 'termination_clause', 'verbatim', '',
+      'Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice.', ' Insurance. Contractor shall', 'text',
+      'Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice.')),
+    'pending:claim_clause_unproven', 'T5 a claim whose quote runs on into unrelated text has no proven end boundary'),
+  ('term_no_operative', jsonb_build_array(pg_temp.term('Termination: This section is intentionally left blank.')),
+    'pending:claim_clause_unproven', 'T6 a heading with no operative termination right is not a provision'),
+  ('term_supported', jsonb_build_array(pg_temp.term('Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice to the Contractor.')),
+    'verified:-', 'T7 a whole, line-started, sentence-bounded termination provision verifies'),
+  ('term_supported_caps', jsonb_build_array(pg_temp.term('RIGHT TO TERMINATE: Either party shall have the right to terminate this Agreement for cause upon ten (10) days written notice.')),
+    'verified:-', 'T8 a capitalised "RIGHT TO TERMINATE:" provision verifies');
+
 DO $$
 DECLARE v_case record; v_g record; v_got text; v_n integer := 0;
 BEGIN
@@ -190,7 +214,7 @@ BEGIN
     END IF;
     v_n := v_n + 1;
   END LOOP;
-  RAISE NOTICE 'CF1_D1_NEGATIVE_AND_POSITIVE_CONTROLS=PASS (% cases, each formally valid first)', v_n;
+  RAISE NOTICE 'CF1_D1_NEGATIVE_AND_POSITIVE_CONTROLS=PASS (% cases incl. 8 termination_clause, each formally valid first)', v_n;
 END $$;
 
 -- A withheld D1 field does not hide an independently verified fact: one

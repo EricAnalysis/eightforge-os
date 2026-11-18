@@ -1,0 +1,82 @@
+// Scratch (not committed): emit an A1->A2 SQL control whose payloads are the
+// real evidence_v1 producer output for each NTE case.
+import { writeFileSync } from 'node:fs';
+import { buildEvidenceV1 } from '@/lib/server/documentEvidencePipelineV1';
+
+const NTE_PATH = ['extraction', 'evidence_v1', 'structured_fields', 'nte_amount'];
+
+function producer(text: string) {
+  const ev = buildEvidenceV1({ documentTypeHint: 'contract',
+    pageText: [{ page_number: 1, text, source_method: 'pdf_text', physical_page_mapping_origin: 'extractor_page' }] });
+  const isNte = (s: { source_path: readonly string[] }) => JSON.stringify(s.source_path) === JSON.stringify(NTE_PATH);
+  const span = (ev.claim_spans ?? []).find((s) => isNte(s as { source_path: string[] })) as { id: string } | undefined;
+  const withholdings = (ev.claim_withholdings ?? []).filter(isNte);
+  // The producer's own page text, NTE value, proof and withholding; nothing else
+  // (A2 requires the candidate inventory to cover every structured field).
+  const narrowed = {
+    parser_version: 'evidence_v1', page_text: ev.page_text,
+    structured_fields: { nte_amount: ev.structured_fields.nte_amount }, section_signals: {},
+    ...(span ? { claim_spans: [span] } : {}),
+    ...(withholdings.length ? { claim_withholdings: withholdings } : {}),
+  };
+  return { payload: { extraction: { evidence_v1: narrowed } }, value: ev.structured_fields.nte_amount as number | null, ref: span?.id ?? null };
+}
+
+// The pre-fix producer artifact for "$1.5 million": value 1.5 with a decimal
+// proof over "1.5" (reconstructed exactly as 3a8d557 emitted it).
+const legacyText = 'The not-to-exceed amount of this Agreement is $1.5 million.';
+const capStart = legacyText.indexOf('1.5');
+const matchStart = legacyText.indexOf('not-to-exceed');
+const legacySpan = {
+  id: 'legacy-span', source_path: NTE_PATH, rule: 'evidence_v1.nte_amount@1', transform: 'decimal',
+  layer: 'evidence_v1.page_text', page: 1, start: matchStart, end: capStart + 3,
+  quote: legacyText.slice(matchStart, capStart + 3), capture_start: capStart - matchStart, capture_end: capStart - matchStart + 3,
+};
+const legacy = { payload: { extraction: { evidence_v1: {
+  parser_version: 'evidence_v1', page_text: [{ page_number: 1, text: legacyText, source_method: 'pdf_text', physical_page_mapping_origin: 'extractor_page' }],
+  structured_fields: { nte_amount: 1.5 }, section_signals: {}, claim_spans: [legacySpan] } } }, value: 1.5, ref: 'legacy-span' };
+
+const cases: Array<[string, { payload: unknown; value: number | null; ref: string | null }, string]> = [
+  ['exact', producer('The total contract amount shall not exceed $1,500,000 for all work.'), 'verified'],
+  ['scaled', producer(legacyText), 'claim_derived_value_unsupported'],
+  ['legacy_prefix', legacy, 'verified'],
+];
+
+const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+const lines = [
+  '\\set ON_ERROR_STOP 1', 'BEGIN;',
+  "UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable F-3 control';",
+  "CREATE TEMP TABLE org AS SELECT gen_random_uuid() AS id;",
+  "INSERT INTO public.organizations(id, name) SELECT id, 'f3 org' FROM org;",
+  `CREATE FUNCTION pg_temp.run(p_key text, p_payload jsonb, p_cands jsonb) RETURNS record LANGUAGE plpgsql AS $$
+DECLARE v_doc uuid := gen_random_uuid(); v_art uuid := gen_random_uuid(); v_org uuid := (SELECT id FROM org); v_r record; v_p record; v_g record;
+BEGIN
+  INSERT INTO public.documents(id, organization_id, name, storage_path) VALUES (v_doc, v_org, p_key, 'f3/' || p_key);
+  INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
+      storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
+    VALUES (v_art, v_org, v_doc, repeat('a', 64), 'v1', 'application/pdf', 1, 'documents', 'f3/' || p_key);
+  SELECT * INTO v_r FROM public.reserve_blob_extraction_publication(v_doc, v_org, 'insert', p_payload, NULL, NULL);
+  SELECT * INTO v_p FROM public.publish_verified_blob_extraction_reservation(v_r.reservation_id, 0,
+    ARRAY[v_r.candidate_id], v_r.candidate_id, v_art, repeat('a', 64), 'v1', 'f3:' || p_key, 'ci');
+  SELECT * INTO v_g FROM public.promote_evidence_qualified_normalization(v_org, v_doc, v_p.publication_id,
+    'f3:promote:' || p_key, p_cands);
+  RETURN v_g;
+END $$;`,
+  "SELECT set_config('request.jwt.claim.role', 'service_role', false);",
+  'DO $$', 'DECLARE v_g record; v_verdict text; v_reason text;', 'BEGIN',
+];
+for (const [key, c, expected] of cases) {
+  const cand = [{ source_path: NTE_PATH, evidence_ref: c.ref, fact: { field_key: 'nte_amount', field_type: 'number',
+    field_value_text: null, field_value_number: c.value, field_value_date: null, field_value_boolean: null,
+    source: 'evidence_v1', confidence: 0.85, data: null, created_by: null } }];
+  lines.push(
+    `  v_g := pg_temp.run(${q(key)}, ${q(JSON.stringify(c.payload))}::jsonb, ${q(JSON.stringify(cand))}::jsonb);`,
+    `  SELECT evidence_verdict, withholding_reason INTO v_verdict, v_reason FROM public.source_output_generation_candidates WHERE generation_id = v_g.generation_id;`,
+    `  RAISE NOTICE 'F3_${key.toUpperCase()} value=${c.value} ref=${c.ref ?? 'null'} verdict=% reason=% status=%', v_verdict, v_reason, v_g.generation_status;`,
+    expected === 'verified'
+      ? `  IF v_verdict IS DISTINCT FROM 'verified' THEN RAISE EXCEPTION 'F3_${key} expected verified'; END IF;`
+      : `  IF v_verdict = 'verified' OR v_reason IS DISTINCT FROM ${q(expected)} THEN RAISE EXCEPTION 'F3_${key} expected withheld ${expected}'; END IF;`,
+  );
+}
+lines.push('END $$;', 'ROLLBACK;');
+writeFileSync(process.argv[2]!, lines.join('\n') + '\n');

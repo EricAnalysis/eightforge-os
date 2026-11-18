@@ -1,0 +1,185 @@
+[
+  {
+    "file": "Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+    "sha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+    "bytes": 2481310,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": [
+        "pdf:form:p3:f5"
+      ]
+    }
+  },
+  {
+    "file": "Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf",
+    "sha256": "84b37ff3d83fe6637cd19a16b848462a11ef1018720803ae06490d25f01f193f",
+    "bytes": 525268,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Price Sheet_1 (1).pdf",
+    "sha256": "a9a0e6538426d3f34f0521aeb70f511ce0e5941479b29adb05114e21b641c920",
+    "bytes": 825904,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "Neenah, WI Contract Emergency Signed.pdf",
+    "sha256": "81f32c35c3d5879ce0a97fb73096689a118a0b57e20c692f74792e119d1ce493",
+    "bytes": 4960286,
+    "evidence_nte_amount": 150000,
+    "nte_span": {
+      "page": 3,
+      "capture": "150,000",
+      "id": "35b9b55c9bf7c49fef6bfeeb021212da"
+    },
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": 150000,
+      "evidence_refs": [
+        "pdf:text:p3:b1",
+        "pdf:text:p10:b1",
+        "pdf:text:p10:b2",
+        "pdf:text:p10:b3",
+        "pdf:table:p3:t1",
+        "pdf:table:p3:t1:r4",
+        "pdf:table:p10:t18",
+        "pdf:table:p10:t18:r1"
+      ]
+    }
+  },
+  {
+    "file": "SWC 820 - Fern - Contract #89633 PHILLIPS HEAVY INC- PJ.pdf",
+    "sha256": "7e60675c7c1f6d41f58fd3d9e372f8abb2dd800896d1af266e2312250895e58a",
+    "bytes": 1063619,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "MOU #3 for Ash Britt - Adding Counties Signed.pdf",
+    "sha256": "f053230e6d896a32fa0fd3fbeacae6598b2d790bc98349187f686bd58d8e42ca",
+    "bytes": 284415,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "MOU #3 for Phillips Heavy Inc - Adding Counties - PJ.pdf",
+    "sha256": "3c1136e2105739865a588aed60ef68333d482a8a575c8fbb8ea75a102ac34fbf",
+    "bytes": 348708,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "MOU #4 for Ash Britt - Adding Fern Lines Signed.pdf",
+    "sha256": "e072fcbc85adf5cf0d8b65dda3f77c786fc8febc16dcf99702fcf778adb740a1",
+    "bytes": 290523,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "MOU #4 for Phillips Heavy Inc - Adding Fern Lines Signed - PJ.pdf",
+    "sha256": "5799075b3e165d38dc69b8f93c2f30da1c6449635fc2eb8200ddafcb1ef591c3",
+    "bytes": 344082,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "310225302000_Executed_Contractor.pdf",
+    "sha256": "ab8cf60665a42368ee29f0119456daaf7b29862e75df5ccbc4b365a7142a34ca",
+    "bytes": 12365092,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "MVSU Draft Contract.pdf",
+    "sha256": "bbb7dd99c383035ca0cb233f3cd873208ce688c19de893c8f5e564829236b319",
+    "bytes": 496906,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  },
+  {
+    "file": "Exhibit A.pdf",
+    "sha256": "f76c4a98ffa627deff3846cb0787913e3efba2fcf46ec58537781f5535c658f8",
+    "bytes": 54162,
+    "evidence_nte_amount": null,
+    "nte_span": null,
+    "nte_withholding": null,
+    "monetary_expressions_v1": null,
+    "typed_nte_amount": null,
+    "contract_ceiling": {
+      "value": null,
+      "evidence_refs": []
+    }
+  }
+]

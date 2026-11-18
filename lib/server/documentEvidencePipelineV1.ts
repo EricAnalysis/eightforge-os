@@ -3,9 +3,18 @@
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
 import {
-  applyClaimSpanTransform, buildNormalizedIndex, buildPartySearchIndex, firstGroupWithClaimSpan,
-  firstOfWithClaimSpan, normalizeEvidenceWhitespace, traceGroupSpan, type ClaimEvidenceSpan, type ClaimSpan,
+  applyClaimSpanTransform, buildNormalizedIndex, buildPartySearchIndex,
+  firstOfWithClaimSpan, normalizeEvidenceWhitespace, spanFromIndexedRange, traceGroupSpan,
+  type ClaimEvidenceSpan, type ClaimSpan,
 } from '@/lib/extraction/claimEvidence/claimSpans';
+import {
+  MONETARY_EXPRESSION_RULE,
+  readMonetaryExpressionAt,
+  type MonetaryExpressionReading,
+  type MonetaryMagnitude,
+  type MonetaryQualifier,
+  type MonetaryWithholdingReason,
+} from '@/lib/extraction/money/monetaryExpression';
 import type { ClaimWithholding } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
 import { sectionSignalClaims } from '@/lib/extraction/claimEvidence/sectionSignalClaims';
 import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
@@ -64,6 +73,23 @@ export type DocumentEvidenceV1 = {
   claim_spans?: ClaimEvidenceSpan[];
   /** Why a typed field has no proof (invoiceClaimSpans.ts); explains, never verifies. */
   claim_withholdings?: ClaimWithholding[];
+  /**
+   * F-3 audit record, present only when a monetary expression was scaled,
+   * qualified or withheld. Diagnostic only: no reader or verifier consumes it
+   * as a value, and it never proves anything.
+   */
+  monetary_expressions_v1?: MonetaryExpressionDiagnosticV1[];
+};
+
+export type MonetaryExpressionDiagnosticV1 = {
+  source_path: string[];
+  rule: string;
+  status: 'exact' | 'scaled' | 'withheld';
+  reason: MonetaryWithholdingReason | null;
+  expression: string;
+  value: number | null;
+  magnitude: MonetaryMagnitude | null;
+  qualifiers: MonetaryQualifier[];
 };
 
 function normalizeWhitespace(s: string): string {
@@ -73,12 +99,6 @@ function normalizeWhitespace(s: string): string {
 
 function safeLower(s: string): string {
   return s.toLowerCase();
-}
-
-function parseMoney(raw: string): number | null {
-  const cleaned = raw.replace(/[$,\s]/g, '');
-  const n = parseFloat(cleaned);
-  return Number.isFinite(n) ? n : null;
 }
 
 function uniqStrings(values: string[]): string[] {
@@ -643,6 +663,7 @@ export function buildEvidenceV1(params: {
   const section_signals: Record<string, unknown> = {};
   const claim_spans: ClaimEvidenceSpan[] = [];
   const claim_withholdings: ClaimWithholding[] = [];
+  const monetary_expressions: MonetaryExpressionDiagnosticV1[] = [];
 
   if (isContractLike) {
     const contract = parseContractEvidenceV1({
@@ -652,6 +673,8 @@ export function buildEvidenceV1(params: {
     Object.assign(structured_fields, contract.structured_fields);
     Object.assign(section_signals, contract.section_signals);
     claim_spans.push(...contract.claim_spans);
+    claim_withholdings.push(...contract.claim_withholdings);
+    monetary_expressions.push(...contract.monetary_expressions);
     // Gate 3 section signals: located spans for true keyword signals, and
     // verified-negative claims for false ones (decided in SQL, P-A).
     const signalClaims = sectionSignalClaims(contract.section_signals, params.pageText);
@@ -667,6 +690,7 @@ export function buildEvidenceV1(params: {
     // Located-span claim proofs: additive, present only when one was proven.
     ...(claim_spans.length > 0 ? { claim_spans } : {}),
     ...(claim_withholdings.length > 0 ? { claim_withholdings } : {}),
+    ...(monetary_expressions.length > 0 ? { monetary_expressions_v1: monetary_expressions } : {}),
   };
 }
 
@@ -677,6 +701,8 @@ export function parseContractEvidenceV1(params: {
   structured_fields: ContractStructuredFieldsV1;
   section_signals: ContractSectionSignalsV1;
   claim_spans: ClaimSpan[];
+  claim_withholdings: ClaimWithholding[];
+  monetary_expressions: MonetaryExpressionDiagnosticV1[];
 } {
   const pages = [...(params.pages ?? [])].sort((a, b) => a.page_number - b.page_number);
   const combined = normalizeWhitespace(pages.map((p) => p.text).join('\n\n'));
@@ -869,16 +895,15 @@ export function parseContractEvidenceV1(params: {
 
   // Same two searches as before (first pages, then all pages); the located
   // span of the winning match is recorded as the value's claim proof.
-  const nteProofArgs = {
-    re: NTE_RE, sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'nte_amount'],
-    rule: 'evidence_v1.nte_amount@1', transform: 'decimal' as const,
-  };
-  const nteFirst = firstGroupWithClaimSpan({ ...nteProofArgs, pages: pages.filter((p) => p.page_number <= 2) });
-  const nteHit = nteFirst.value !== null ? nteFirst : firstGroupWithClaimSpan({ ...nteProofArgs, pages });
-  const nteRaw = nteHit.value;
-  const nte_amount = nteRaw ? parseMoney(nteRaw) : null;
+  // F-3: the whole monetary expression is read (magnitude, truncation,
+  // currency, qualifiers, unit rates, conflicting ceilings). A proof is kept
+  // only for an exact amount the `decimal` transform replays.
+  const nteFirstScope = pages.filter((p) => p.page_number <= 2);
+  const nteFirst = resolveNteAmount(nteFirstScope);
+  const nteResult = nteFirst.matched ? nteFirst : resolveNteAmount(pages);
+  const nte_amount = nteResult.value;
   const claim_spans: ClaimSpan[] = [];
-  if (nte_amount !== null && nteHit.span) claim_spans.push(nteHit.span);
+  if (nte_amount !== null && nteResult.span) claim_spans.push(nteResult.span);
   // Each proof is recorded only when its hit is the value actually stored.
   if (executed_date !== null && executedHit.span) claim_spans.push(executedHit.span);
   if (explicitTermStartDate === null && effective_date !== null && effectiveHit.span) {
@@ -970,6 +995,86 @@ export function parseContractEvidenceV1(params: {
     permit_or_tdec_reference_present,
   };
 
-  return { structured_fields, section_signals, claim_spans };
+  return {
+    structured_fields, section_signals, claim_spans,
+    claim_withholdings: nteResult.withholding ? [nteResult.withholding] : [],
+    monetary_expressions: nteResult.diagnostics,
+  };
+}
+
+const NTE_SOURCE_PATH = ['extraction', 'evidence_v1', 'structured_fields', 'nte_amount'] as const;
+const NTE_RULE = 'evidence_v1.nte_amount@1';
+const MAX_MONETARY_DIAGNOSTICS = 10;
+
+/**
+ * F-3: every NTE_RE match in scope, read as a whole monetary expression.
+ * Unit rates and non-amounts are not ceilings. The first remaining match
+ * decides; it must be complete, unqualified, and agree with every other
+ * readable ceiling in scope, or the field is withheld (null).
+ */
+function resolveNteAmount(scopePages: readonly PageTextEvidence[]): {
+  matched: boolean;
+  value: number | null;
+  span: ClaimSpan | null;
+  withholding: ClaimWithholding | null;
+  diagnostics: MonetaryExpressionDiagnosticV1[];
+} {
+  const index = buildNormalizedIndex(scopePages);
+  const text = index?.text ?? normalizeEvidenceWhitespace(scopePages.map((p) => p.text).join('\n\n'));
+  const re = new RegExp(NTE_RE.source, 'gid');
+  const hits: Array<{ matchStart: number; matchEnd: number; capStart: number; capEnd: number;
+    reading: MonetaryExpressionReading }> = [];
+  for (let m = re.exec(text) as (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+    m; m = re.exec(text) as typeof m) {
+    const range = m.indices?.[1];
+    if (!range) continue;
+    hits.push({
+      matchStart: m.index, matchEnd: m.index + m[0].length, capStart: range[0], capEnd: range[1],
+      reading: readMonetaryExpressionAt(text, range[0], range[1], {
+        keywordStart: m.index, withholdQualified: true, withholdUnitRate: true,
+      }),
+    });
+  }
+  if (hits.length === 0) return { matched: false, value: null, span: null, withholding: null, diagnostics: [] };
+
+  const diagnostic = (reading: MonetaryExpressionReading, reason = reading.reason): MonetaryExpressionDiagnosticV1 => ({
+    source_path: [...NTE_SOURCE_PATH], rule: MONETARY_EXPRESSION_RULE, status: reason ? 'withheld' : reading.status,
+    reason, expression: reading.expression, value: reason ? null : reading.value, magnitude: reading.magnitude,
+    qualifiers: [...reading.qualifiers],
+  });
+  const diagnostics = hits
+    .filter((hit) => hit.reading.status !== 'exact' || hit.reading.qualifiers.length > 0)
+    .map((hit) => diagnostic(hit.reading));
+  const ceilings = hits.filter((hit) => hit.reading.reason !== 'unit_rate' && hit.reading.reason !== 'not_monetary');
+  const primary = ceilings[0] ?? null;
+  const withheld = (extra: MonetaryExpressionDiagnosticV1[] = []) => ({
+    matched: true, value: null, span: null,
+    withholding: { source_path: NTE_SOURCE_PATH, reason: 'claim_value_incomplete' as const },
+    diagnostics: [...diagnostics, ...extra].slice(0, MAX_MONETARY_DIAGNOSTICS),
+  });
+  if (!primary || primary.reading.status === 'withheld') return withheld();
+
+  const readable = new Set(ceilings
+    .filter((hit) => hit.reading.status !== 'withheld')
+    .map((hit) => hit.reading.value));
+  if (readable.size > 1) return withheld([diagnostic(primary.reading, 'conflicting_amounts')]);
+
+  if (primary.reading.status === 'scaled') {
+    return {
+      matched: true, value: primary.reading.value, span: null,
+      // The value is right but `decimal` cannot replay a magnitude: unverified.
+      withholding: { source_path: NTE_SOURCE_PATH, reason: 'claim_derived_value_unsupported' },
+      diagnostics: diagnostics.slice(0, MAX_MONETARY_DIAGNOSTICS),
+    };
+  }
+  const span = index ? spanFromIndexedRange({
+    index, pages: scopePages, matchStart: primary.matchStart, matchEnd: primary.matchEnd,
+    capStart: primary.capStart, capEnd: primary.capEnd,
+    sourcePath: NTE_SOURCE_PATH, rule: NTE_RULE, transform: 'decimal',
+  }) : null;
+  return {
+    matched: true, value: primary.reading.value, span, withholding: null,
+    diagnostics: diagnostics.slice(0, MAX_MONETARY_DIAGNOSTICS),
+  };
 }
 

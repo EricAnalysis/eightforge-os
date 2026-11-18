@@ -1,0 +1,257 @@
+/**
+ * F-3: one deterministic reader for a monetary amount captured by an existing
+ * extractor regex.
+ *
+ * The extractors capture only the digits (`[\d,]+(?:\.\d{1,2})?`), so
+ * "$1.5 million" was read as 1.5. This reader looks at the whole expression
+ * around the capture and returns the amount only when the expression is
+ * complete and its magnitude is supported; otherwise it withholds with a
+ * closed reason. It reads amounts; it never decides whether an amount is a
+ * governing ceiling (contractual applicability stays with document authority).
+ *
+ * Version `monetary_expression@1`. Closed sets:
+ *   - magnitudes: the words thousand / million / billion (any case), and the
+ *     attached abbreviations "K" and "M" (upper case only: "$2.25M", "$750K");
+ *   - unsupported (withheld): "mm", "MM", "mil", "mill", "mln", "mn", "bn",
+ *     "B", and attached lower-case "m"/"k";
+ *   - currencies: "$" or "US$" (and a following "USD"); any other
+ *     letter-prefixed dollar ("CA$", "C$", "A$", "NZ$", ...) or a following
+ *     foreign code is ambiguous and withheld;
+ *   - qualifiers: proposed, estimated, approximate(ly), approx., anticipated,
+ *     projected, requested, tentative (and about/around between the keyword
+ *     and the amount); change statements (increase/decrease/reduce/revise/
+ *     amend/raise) are preserved as `change_statement` and never withhold.
+ */
+
+export const MONETARY_EXPRESSION_RULE = 'monetary_expression@1';
+
+export type MonetaryMagnitude = 'thousand' | 'million' | 'billion';
+
+export type MonetaryQualifier =
+  | 'proposed'
+  | 'estimated'
+  | 'approximate'
+  | 'anticipated'
+  | 'projected'
+  | 'requested'
+  | 'tentative'
+  | 'change_statement';
+
+export type MonetaryWithholdingReason =
+  | 'truncated_number'
+  | 'malformed_grouping'
+  | 'unsupported_magnitude'
+  | 'ambiguous_currency'
+  | 'unit_rate'
+  | 'not_monetary'
+  | 'qualified_amount'
+  | 'conflicting_amounts';
+
+export type MonetaryExpressionReading = Readonly<{
+  status: 'exact' | 'scaled' | 'withheld';
+  /** The amount in whole currency units; null whenever withheld. */
+  value: number | null;
+  reason: MonetaryWithholdingReason | null;
+  magnitude: MonetaryMagnitude | null;
+  /** The full expression as written: currency marker through magnitude. */
+  expression: string;
+  start: number;
+  end: number;
+  qualifiers: readonly MonetaryQualifier[];
+}>;
+
+export type MonetaryReadOptions = Readonly<{
+  /** Start of the keyword that introduced the amount ("not to exceed"), when known. */
+  keywordStart?: number | null;
+  /** Withhold amounts carrying a non-final qualifier (proposed, estimated, ...). */
+  withholdQualified?: boolean;
+  /** Withhold per-unit amounts ("$25 per hour", "$4/ton"). */
+  withholdUnitRate?: boolean;
+}>;
+
+const WITHHOLDING_QUALIFIERS: ReadonlySet<MonetaryQualifier> = new Set([
+  'proposed', 'estimated', 'approximate', 'anticipated', 'projected', 'requested', 'tentative',
+]);
+
+const QUALIFIER_WORD = 'proposed|estimated|approximately|approximate|approx\\.?|anticipated|projected|requested|tentative';
+const QUALIFIER_BEFORE_RE = new RegExp(
+  `\\b(${QUALIFIER_WORD})\\s+(?:(?:the|an?|total|overall|contract|maximum|revised|new)\\s+){0,3}$`, 'i');
+const QUALIFIER_BETWEEN_RE = new RegExp(`\\b(${QUALIFIER_WORD}|about|around)\\b`, 'i');
+const CHANGE_STATEMENT_RE = /\b(?:increas(?:e|es|ed|ing)|decreas(?:e|es|ed|ing)|reduc(?:e|es|ed|ing)|revis(?:e|es|ed|ing)|amend(?:s|ed|ing)?|rais(?:e|es|ed|ing))\b/i;
+
+const GROUPED_RE = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+const PLAIN_RE = /^\d+(?:\.\d+)?$/;
+const SUPPORTED_WORD_MAGNITUDE_RE = /^\s*(thousand|million|billion)(?![A-Za-z])/i;
+// Attached only, and not the start of a compound like "M/WBE" or "M&E".
+const SUPPORTED_ABBREVIATION_RE = /^(K|M)(?![A-Za-z0-9/&-])/;
+const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:mil|mill|mln|mn|bn|mm)\.?(?![A-Za-z])|(?:MM|BN|B|m|k)(?![A-Za-z0-9]))/i;
+const FOREIGN_CODE_AFTER_RE = /^\s*(?:CAD|AUD|NZD|MXN|EUR|GBP|CDN|HKD|SGD|JPY|CHF)\b/;
+const UNIT_RATE_AFTER_RE = /^\s*(?:per\b|\/\s*[A-Za-z]|each\b|hourly\b|an?\s+(?:hour|ton|load|mile|yard|day|week|month|unit)\b)/i;
+const NON_MONETARY_UNIT_AFTER_RE = /^\s*(?:(?:calendar|working|business)\s+)?(?:days?|weeks?|months?|years?|hours?|percent|%|tons?|cubic|cy\b|miles?|loads?)\b/i;
+const REFERENCE_BEFORE_RE = /\b(?:section|sec\.|§|article|art\.|exhibit|paragraph|para\.|page|item|clause|no\.)\s*$/i;
+
+const MAGNITUDE_EXPONENT: Record<MonetaryMagnitude, number> = { thousand: 3, million: 6, billion: 9 };
+
+function scaleDecimalString(digits: string, exponent: number): number {
+  const [integer, fraction = ''] = digits.split('.');
+  const shifted = `${integer}${fraction.slice(0, exponent).padEnd(exponent, '0')}`;
+  const rest = fraction.slice(exponent);
+  return Number(rest.length > 0 ? `${shifted}.${rest}` : shifted);
+}
+
+function qualifiersFor(text: string, anchor: number, amountStart: number): MonetaryQualifier[] {
+  const sentenceStart = (() => {
+    const window = text.slice(Math.max(0, anchor - 160), anchor);
+    const cut = Math.max(window.lastIndexOf('. '), window.lastIndexOf('; '), window.lastIndexOf('! '),
+      window.lastIndexOf('? '), window.lastIndexOf('\n\n'));
+    return cut >= 0 ? anchor - window.length + cut + 1 : Math.max(0, anchor - 160);
+  })();
+  const before = text.slice(sentenceStart, anchor);
+  const between = text.slice(anchor, amountStart);
+  const found = new Set<MonetaryQualifier>();
+  const add = (word: string | undefined) => {
+    const w = (word ?? '').toLowerCase();
+    if (w.startsWith('approx') || w === 'about' || w === 'around') found.add('approximate');
+    else if (w) found.add(w as MonetaryQualifier);
+  };
+  add(QUALIFIER_BEFORE_RE.exec(before)?.[1]);
+  add(QUALIFIER_BETWEEN_RE.exec(between)?.[1]);
+  if (CHANGE_STATEMENT_RE.test(before) || CHANGE_STATEMENT_RE.test(between)) found.add('change_statement');
+  return [...found].sort();
+}
+
+/**
+ * Reads the monetary expression around the capture [captureStart, captureEnd)
+ * of `text`. The capture is the digits an existing regex selected.
+ */
+export function readMonetaryExpressionAt(
+  text: string,
+  captureStart: number,
+  captureEnd: number,
+  options: MonetaryReadOptions = {},
+): MonetaryExpressionReading {
+  let end = captureEnd;
+  while (end > captureStart && text[end - 1] === ',') end -= 1;
+  const digits = text.slice(captureStart, end);
+
+  // Currency marker: the nearest "$" before the capture, across whitespace only.
+  let markerStart = captureStart;
+  let dollarIndex: number | null = null;
+  {
+    let i = captureStart - 1;
+    while (i >= 0 && /\s/.test(text[i]!)) i -= 1;
+    if (i >= 0 && text[i] === '$') { dollarIndex = i; markerStart = i; }
+  }
+  let prefixAmbiguous = false;
+  if (dollarIndex !== null) {
+    const prefix = /(?:^|[^A-Za-z])([A-Z]{1,3})$/.exec(text.slice(Math.max(0, dollarIndex - 4), dollarIndex));
+    if (prefix) {
+      markerStart = dollarIndex - prefix[1]!.length;
+      prefixAmbiguous = prefix[1] !== 'US';
+    }
+  }
+
+  const anchor = options.keywordStart ?? markerStart;
+  const qualifiers = qualifiersFor(text, Math.min(anchor, markerStart), markerStart);
+  const withheld = (reason: MonetaryWithholdingReason, exprEnd = end, magnitude: MonetaryMagnitude | null = null) =>
+    Object.freeze({
+      status: 'withheld' as const, value: null, reason, magnitude,
+      expression: text.slice(markerStart, exprEnd), start: markerStart, end: exprEnd, qualifiers,
+    });
+
+  if (!(GROUPED_RE.test(digits) || PLAIN_RE.test(digits))) return withheld('malformed_grouping');
+  const previous = text[captureStart - 1] ?? '';
+  if (/\d/.test(previous) || (previous === '.' && /\d/.test(text[captureStart - 2] ?? ''))) {
+    return withheld('truncated_number');
+  }
+  const next = text.slice(end);
+  if (/^\d/.test(next) || /^[.,]\d/.test(next)) return withheld('truncated_number');
+  if (REFERENCE_BEFORE_RE.test(text.slice(Math.max(0, markerStart - 16), markerStart))) {
+    return withheld('not_monetary');
+  }
+
+  let magnitude: MonetaryMagnitude | null = null;
+  let exprEnd = end;
+  const word = SUPPORTED_WORD_MAGNITUDE_RE.exec(next);
+  const abbreviation = word ? null : SUPPORTED_ABBREVIATION_RE.exec(next);
+  if (word) {
+    magnitude = word[1]!.toLowerCase() as MonetaryMagnitude;
+    exprEnd = end + word[0].length;
+  } else if (abbreviation) {
+    magnitude = abbreviation[1] === 'K' ? 'thousand' : 'million';
+    exprEnd = end + abbreviation[0].length;
+  } else {
+    const unsupported = UNSUPPORTED_MAGNITUDE_RE.exec(next);
+    if (unsupported) return withheld('unsupported_magnitude', end + unsupported[0].length);
+  }
+
+  const after = text.slice(exprEnd);
+  if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after)) return withheld('ambiguous_currency', exprEnd, magnitude);
+  if (NON_MONETARY_UNIT_AFTER_RE.test(after)) return withheld('not_monetary', exprEnd, magnitude);
+  if (options.withholdUnitRate && UNIT_RATE_AFTER_RE.test(after)) return withheld('unit_rate', exprEnd, magnitude);
+  if (options.withholdQualified && qualifiers.some((q) => WITHHOLDING_QUALIFIERS.has(q))) {
+    return withheld('qualified_amount', exprEnd, magnitude);
+  }
+
+  const plain = digits.replace(/,/g, '');
+  const value = magnitude ? scaleDecimalString(plain, MAGNITUDE_EXPONENT[magnitude]) : Number(plain);
+  if (!Number.isFinite(value)) return withheld('malformed_grouping', exprEnd, magnitude);
+  return Object.freeze({
+    status: magnitude ? 'scaled' as const : 'exact' as const,
+    value, reason: null, magnitude,
+    expression: text.slice(markerStart, exprEnd), start: markerStart, end: exprEnd, qualifiers,
+  });
+}
+
+type IndexedMatch = RegExpExecArray & { indices?: Array<[number, number] | undefined> };
+
+/** The first match of `re` with its capture-group offsets (adds the `d` flag). */
+export function execWithGroupIndices(re: RegExp, text: string, group = 1): {
+  match: RegExpExecArray; groupStart: number; groupEnd: number;
+} | null {
+  const flags = re.flags.replace('g', '').replace('y', '');
+  const m = new RegExp(re.source, flags.includes('d') ? flags : `${flags}d`).exec(text) as IndexedMatch | null;
+  const range = m?.indices?.[group];
+  if (!m || !range) return null;
+  return { match: m, groupStart: range[0], groupEnd: range[1] };
+}
+
+/**
+ * The legacy "first pattern that matches wins" amount scan, reading the whole
+ * expression. A match that is not a monetary amount at all (a section number,
+ * a duration) lets the next pattern try, exactly as a non-match would; any
+ * other withholding ends the scan with null. Returns the reading for audit.
+ */
+export function scanFirstMonetaryAmount(
+  text: string,
+  patterns: readonly RegExp[],
+  options: MonetaryReadOptions = {},
+): MonetaryExpressionReading | null {
+  for (const re of patterns) {
+    const copy = new RegExp(re.source, re.flags.includes('i') ? re.flags : `${re.flags}i`);
+    const hit = execWithGroupIndices(copy, text);
+    if (!hit) continue;
+    const reading = readMonetaryExpressionAt(text, hit.groupStart, hit.groupEnd, {
+      ...options, keywordStart: hit.match.index,
+    });
+    if (reading.reason === 'not_monetary') continue;
+    return reading;
+  }
+  return null;
+}
+
+/** A free-text field value (e.g. a typed "nte_amount" string) read as one expression. */
+export function readMonetaryText(value: string): MonetaryExpressionReading | null {
+  const hit = /^\s*(?:US)?\$?\s*(\d[\d,]*(?:\.\d+)?)/.exec(value);
+  if (!hit) return null;
+  const start = hit.index + hit[0].length - hit[1]!.length;
+  const reading = readMonetaryExpressionAt(value, start, start + hit[1]!.length);
+  if (reading.status === 'withheld') return reading;
+  return value.slice(reading.end).trim().replace(/^[.;,]$/, '') === '' ? reading
+    : Object.freeze({ ...reading, status: 'withheld' as const, value: null, reason: 'not_monetary' as const });
+}
+
+/** The amount a reading supports, or null when it is withheld. */
+export function monetaryValue(reading: MonetaryExpressionReading | null): number | null {
+  return reading && reading.status !== 'withheld' ? reading.value : null;
+}

@@ -30,6 +30,7 @@ import {
   normalizeInvoiceContractorDisplay,
 } from '@/lib/invoices/invoiceCanonicalNames';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
+import { readMonetaryExpressionAt, type MonetaryReadOptions } from '@/lib/extraction/money/monetaryExpression';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import type {
   ExtractNodeOutput,
@@ -2781,6 +2782,44 @@ const EXPLICIT_CEILING_MAX_REGEXES: readonly RegExp[] = [
   /(?:\bmaximum\s+amount\b|\bmaximum\s+contract\s+amount\b|\bcontractual\s+limit\b|\bceiling\s+amount\b|\baggregate\s+cap\b)[^$0-9]{0,24}\$?\s*([\d,]+(?:\.\d{1,2})?)/i,
 ];
 
+/**
+ * F-3: the value of a ceiling regex match read as a whole monetary
+ * expression. An exact amount keeps the captured text (unchanged traces); a
+ * scaled one ("$1.5 million") is the scaled number; a withheld one is null.
+ */
+function ceilingMatchValue(
+  text: string,
+  match: RegExpExecArray,
+  options: MonetaryReadOptions,
+): string | number | null {
+  const range = (match as RegExpExecArray & { indices?: Array<[number, number] | undefined> }).indices?.[1];
+  if (!range) return match[1] ?? match[0] ?? null;
+  const reading = readMonetaryExpressionAt(text, range[0], range[1], options);
+  if (reading.status === 'withheld') return null;
+  return reading.status === 'scaled' ? reading.value : (match[1] ?? null);
+}
+
+/** findEvidenceByRegex for ceiling labels, reading the whole monetary expression (F-3). */
+function findCeilingEvidenceByRegex(
+  document: ExtractedNodeDocument,
+  regexes: RegExp[],
+): { value: string | number | boolean | null; evidence: EvidenceObject[] } | null {
+  for (const evidence of document.evidence) {
+    const text = evidenceText(evidence);
+    if (!text) continue;
+    for (const regex of regexes) {
+      const flags = regex.flags.replace(/[gy]/g, '');
+      const candidate = new RegExp(regex.source, `${flags.includes('i') ? flags : `${flags}i`}d`);
+      const match = candidate.exec(text);
+      if (!match) continue;
+      const value = ceilingMatchValue(text, match, { keywordStart: match.index });
+      if (value === null) continue;
+      return { value, evidence: [evidence] };
+    }
+  }
+  return null;
+}
+
 function nteCeilingMatchIsRateCapContext(fullText: string, match: RegExpExecArray): boolean {
   const mi = match.index;
   const len = (match[0] ?? '').length;
@@ -2799,12 +2838,15 @@ function findExplicitNteCeilingEvidenceSkippingRateCap(
     for (const regex of regexes) {
       const baseFlags = regex.flags.replace(/g/g, '');
       const flags = baseFlags.includes('i') ? baseFlags : `${baseFlags}i`;
-      const re = new RegExp(regex.source, `${flags}g`);
+      const re = new RegExp(regex.source, `${flags}gd`);
       let m: RegExpExecArray | null;
       while ((m = re.exec(text)) != null) {
         if (nteCeilingMatchIsRateCapContext(text, m)) continue;
+        // F-3: read the whole expression; a withheld one is not a ceiling.
+        const value = ceilingMatchValue(text, m, { keywordStart: m.index, withholdQualified: true, withholdUnitRate: true });
+        if (value === null) continue;
         return {
-          value: m[1] ?? m[0] ?? null,
+          value,
           evidence: [evidence],
         };
       }
@@ -2853,11 +2895,11 @@ function resolveContractCeilingFacts(params: {
     params.document,
     EXPLICIT_CEILING_NTE_REGEXES,
   );
-  const explicitMaxCeilingEvidence = findEvidenceByRegex(params.document, [...EXPLICIT_CEILING_MAX_REGEXES]);
-  const labeledCeilingEvidence = findEvidenceByRegex(params.document, [
+  const explicitMaxCeilingEvidence = findCeilingEvidenceByRegex(params.document, [...EXPLICIT_CEILING_MAX_REGEXES]);
+  const labeledCeilingEvidence = findCeilingEvidenceByRegex(params.document, [
     /(?:\bcontract\s+ceiling\b|\bcontract\s+limit\b|\bcontract\s+cap\b|\bceiling\s+for\s+this\s+contract\b|\bmaximum\s+payable\b|\bestimated\s+liability\b)[^$0-9]{0,24}\(?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\)?/i,
   ]);
-  const totalBidEvidence = findEvidenceByRegex(params.document, [
+  const totalBidEvidence = findCeilingEvidenceByRegex(params.document, [
     /(?:total\s+amount\s+of\s+bid(?:\s+for\s+entire\s+project)?)[^$0-9]{0,20}\$?\s*([\d,]+(?:\.\d{1,2})?)/i,
   ]);
 

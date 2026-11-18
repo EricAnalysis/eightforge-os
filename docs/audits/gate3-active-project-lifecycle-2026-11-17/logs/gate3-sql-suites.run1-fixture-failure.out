@@ -1,0 +1,25 @@
+single run at 2026-11-17T19:35:46-05:00 after 1230s; available 2003 MB; HEAD dfc4691 + uncommitted lifecycle suite
+REPLAY PASS 182 migrations (last 20261117180000_gate3_text_word_coverage.sql)
+FAIL verify-gate3-active-project-lifecycle.sql
+  set_config  
+--------------
+ service_role
+(1 row)
+
+NOTICE:  LC1_PUBLISHED_AND_BOUND_GOVERNING=PASS complete:1:complete
+NOTICE:  LC2_DIAGNOSTICS_WRITE_NEVER_SERVES_SUPERSEDED_RATES=PASS nonserving:0:pending
+NOTICE:  LC3_SUPERSEDED_PUBLICATION_BINDING_REFUSED=PASS
+ERROR:  changed rate-row replay
+CONTEXT:  PL/pgSQL function public.promote_contract_rate_rows(uuid,uuid,uuid,text,jsonb) line 36 at RAISE
+SQL statement "SELECT *          FROM public.promote_contract_rate_rows(pg_temp.id('org'), pg_temp.id(p_key), p_publication,
+    'rr:promote:' || p_key, p_cands)"
+PL/pgSQL function pg_temp_84.promote(text,uuid,jsonb) line 4 at SQL statement
+PL/pgSQL function inline_code_block line 38 at assignment
+
+Traceback (most recent call last):
+  File "C:\Dev\eightforge-os-gate3-complete\scripts\verify-gate3-legacy-backfill-disposable.py", line 63, in <module>
+    out = sql_file(ROOT / "scripts" / "sql" / name)
+  File "C:\Dev\eightforge-os-gate3-complete\scripts\verify-gate3-legacy-backfill-disposable.py", line 38, in sql_file
+    raise RuntimeError(f"SQL failed: {path}")
+RuntimeError: SQL failed: C:\Dev\eightforge-os-gate3-complete\scripts\sql\verify-gate3-active-project-lifecycle.sql
+EXIT 1

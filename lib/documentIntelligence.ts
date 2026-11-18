@@ -45,9 +45,10 @@ import type {
   IntelligenceStatus,
   TaskPriority,
 } from './types/documentIntelligence';
-import type {
-  DocumentPrecedenceReason,
-  GoverningDocumentFamily,
+import {
+  isReferenceOnlyWithoutOperatorAuthority,
+  type DocumentPrecedenceReason,
+  type GoverningDocumentFamily,
 } from './documentPrecedence';
 import { isContractInvoicePrimaryDocumentType } from './contractInvoicePrimary';
 import { validateDecisionActionCoverage } from './decisionActions.ts';
@@ -361,6 +362,8 @@ function isPaymentRec(doc: RelatedDocInput): boolean {
 }
 
 function isContract(doc: RelatedDocInput): boolean {
+  // F-2: a reference-only related document is never the linked contract.
+  if (isReferenceOnlyWithoutOperatorAuthority(doc)) return false;
   const dt = (doc.document_type ?? '').toLowerCase();
   return doc.governing_family === 'contract' ||
     dt === 'contract' ||
@@ -5591,7 +5594,8 @@ function buildTicketOutput(params: BuildIntelligenceParams): DocumentIntelligenc
     d.name.toLowerCase().includes('tdec'),
   ) ?? null;
   const contractDoc = relatedDocs.find(d =>
-    (d.document_type ?? '').toLowerCase() === 'contract',
+    (d.document_type ?? '').toLowerCase() === 'contract'
+    && !isReferenceOnlyWithoutOperatorAuthority(d),
   ) ?? null;
   const invoiceDoc = relatedDocs.find(d =>
     (d.document_type ?? '').toLowerCase() === 'invoice',

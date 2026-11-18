@@ -23,6 +23,7 @@ import type {
 } from '@/lib/contracts/types';
 import {
   canonicalizeRelationshipType,
+  isReferenceOnlyWithoutOperatorAuthority,
   resolveDocumentPrecedence,
   resolveDocumentTruthCategoryIds,
   type DocumentRelationshipRecord,
@@ -2208,7 +2209,10 @@ function selectContractTruthDocument(params: {
   const governingDocument = governingFamilyDocument(precedenceContext, 'contract');
   if (governingDocument) return governingDocument;
 
-  const contractDocuments = params.documents.filter(isContractTruthDocument);
+  // Legacy single-contract fallback; a reference-only document is never the
+  // contract by elimination (F-2).
+  const contractDocuments = params.documents.filter((document) =>
+    isContractTruthDocument(document) && !isReferenceOnlyWithoutOperatorAuthority(document));
   return contractDocuments.length === 1 ? contractDocuments[0] ?? null : null;
 }
 

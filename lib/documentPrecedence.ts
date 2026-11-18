@@ -812,10 +812,25 @@ function selectGoverningDocument(params: {
   if (family !== 'contract') return eligibleDocuments[0] ?? null;
 
   const candidates = eligibleDocuments.filter((document) =>
-    isContractGoverningCandidate(document, relationshipStats),
+    !isReferenceOnlyWithoutOperatorAuthority(document)
+    && isContractGoverningCandidate(document, relationshipStats),
   );
 
   return candidates[0] ?? null;
+}
+
+/**
+ * F-2: an explicit `reference_only` classification is evidence, never contract
+ * authority. Such a document can govern the contract family only through an
+ * explicit operator override (a human authority decision); ranking, upload
+ * recency, relationship weight, or the absence of a stronger contract never
+ * make it governing. It stays listed and considered as a contributor.
+ */
+export function isReferenceOnlyWithoutOperatorAuthority(
+  document: Pick<DocumentPrecedenceRecord, 'authority_status' | 'operator_override_precedence'>,
+): boolean {
+  return normalizeAuthorityStatus(document.authority_status ?? null) === 'reference_only'
+    && document.operator_override_precedence !== true;
 }
 
 function isInactiveAuthorityTier(
@@ -841,10 +856,14 @@ export function resolveDocumentTruthCategoryIds(params: {
   const familyByKey = new Map(families.map((family) => [family.family, family] as const));
   const contractDocs = familyByKey.get('contract')?.documents ?? [];
   const rateDocs = familyByKey.get('rate_sheet')?.documents ?? [];
+  // F-2: a reference-only document is never a contract-identity source (the
+  // validator reads contract_identity[0] as the contract document).
   const contractIdentity = orderedFamilyDocumentIds(
     contractDocs.filter((document) =>
-      document.resolved_subtype === 'base_contract' ||
-      document.resolved_subtype === 'replacement_contract',
+      !isReferenceOnlyWithoutOperatorAuthority(document) && (
+        document.resolved_subtype === 'base_contract' ||
+        document.resolved_subtype === 'replacement_contract'
+      ),
     ),
   );
   const amendmentIds = orderedFamilyDocumentIds(

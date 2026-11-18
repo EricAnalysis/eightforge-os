@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
+
+import {
+  resolveDocumentPrecedence,
+  resolveDocumentTruthCategoryIds,
+  type DocumentPrecedenceRecord,
+  type DocumentRelationshipRecord,
+} from './documentPrecedence';
+import { resolveCanonicalProjectTruthSections } from './projectFacts';
+import { buildDocumentIntelligence } from './documentIntelligence';
+import type { DocumentIntelligenceOutput } from './types/documentIntelligence';
+
+/**
+ * F-2 (EML Phase A audit, 2026-11-18): a document an operator explicitly
+ * classified as `reference_only` must never become the governing contract
+ * through ranking, upload recency, or the absence of a stronger contract. Only
+ * an explicit operator override (a human authority decision) can make it
+ * governing. It stays a considered evidence contributor.
+ */
+
+const PROJECT = 'project-ref';
+
+function doc(overrides: Partial<DocumentPrecedenceRecord> & { id: string }): DocumentPrecedenceRecord {
+  return {
+    project_id: PROJECT,
+    title: overrides.id,
+    name: `${overrides.id}.pdf`,
+    document_type: 'contract',
+    created_at: '2026-08-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function rel(
+  source: string,
+  target: string,
+  type: string,
+  projectId: string | null = PROJECT,
+): DocumentRelationshipRecord {
+  return {
+    id: `${source}:${type}:${target}`,
+    project_id: projectId,
+    source_document_id: source,
+    target_document_id: target,
+    relationship_type: type,
+  };
+}
+
+function contractFamily(documents: DocumentPrecedenceRecord[], relationships: DocumentRelationshipRecord[] = []) {
+  const families = resolveDocumentPrecedence({ documents, relationships });
+  const contract = families.find((family) => family.family === 'contract');
+  return { families, contract };
+}
+
+describe('reference_only authority (F-2)', () => {
+  it('a reference-only document that is the only contract-family document does not govern', () => {
+    const { families, contract } = contractFamily([
+      doc({ id: 'email-ref', authority_status: 'reference_only', document_type: 'contract' }),
+    ]);
+    assert.ok(contract);
+    assert.equal(contract.governing_document_id, null);
+    assert.equal(contract.governing_reason, null);
+    // Still an evidence contributor: considered and listed, never governing.
+    assert.deepEqual(contract.considered_document_ids, ['email-ref']);
+    assert.equal(contract.documents[0]?.is_governing, false);
+    assert.deepEqual(resolveDocumentTruthCategoryIds({ families }).contract_identity, []);
+  });
+
+  it('a signed contract keeps governing over a newer reference-only document', () => {
+    const { families, contract } = contractFamily([
+      doc({ id: 'signed', created_at: '2026-01-01T00:00:00.000Z' }),
+      doc({ id: 'newer-ref', authority_status: 'reference_only', created_at: '2026-09-01T00:00:00.000Z' }),
+    ]);
+    assert.equal(contract?.governing_document_id, 'signed');
+    assert.deepEqual(contract?.considered_document_ids, ['signed', 'newer-ref']);
+    // The reference document is not a second contract-identity source.
+    assert.deepEqual(resolveDocumentTruthCategoryIds({ families }).contract_identity, ['signed']);
+  });
+
+  it('several reference-only documents never produce a governing contract', () => {
+    const { families, contract } = contractFamily([
+      doc({ id: 'ref-a', authority_status: 'reference_only', created_at: '2026-02-01T00:00:00.000Z' }),
+      doc({ id: 'ref-b', authority_status: 'reference_only', created_at: '2026-03-01T00:00:00.000Z',
+        effective_date: '2026-03-01' }),
+      doc({ id: 'ref-c', authority_status: 'reference_only', document_role: 'base_contract' }),
+    ]);
+    assert.equal(contract?.governing_document_id, null);
+    assert.equal(contract?.considered_document_ids.length, 3);
+    assert.deepEqual(resolveDocumentTruthCategoryIds({ families }).contract_identity, []);
+  });
+
+  it('reference-only amendment evidence stays an amendment contributor and never governs', () => {
+    const { families, contract } = contractFamily([
+      doc({ id: 'base', created_at: '2026-01-01T00:00:00.000Z' }),
+      doc({ id: 'amend-evidence', authority_status: 'reference_only', document_subtype: 'amendment',
+        title: 'Agreement amendment correspondence', created_at: '2026-09-01T00:00:00.000Z' }),
+    ], [rel('amend-evidence', 'base', 'amends')]);
+    assert.equal(contract?.governing_document_id, 'base');
+    const categories = resolveDocumentTruthCategoryIds({ families, relationships: [rel('amend-evidence', 'base', 'amends')] });
+    assert.deepEqual(categories.contract_identity, ['base']);
+    assert.ok(categories.amendments.includes('amend-evidence'));
+  });
+
+  it('a reference-only amendment with no base contract does not govern', () => {
+    const { contract } = contractFamily([
+      doc({ id: 'amend-only', authority_status: 'reference_only', document_subtype: 'amendment' }),
+    ]);
+    assert.equal(contract?.governing_document_id, null);
+  });
+
+  it('an explicit operator override on a reference-only document is preserved', () => {
+    const { contract } = contractFamily([
+      doc({ id: 'signed', created_at: '2026-01-01T00:00:00.000Z' }),
+      doc({ id: 'operator-chosen', authority_status: 'reference_only', operator_override_precedence: true,
+        precedence_rank: 1 }),
+    ]);
+    assert.equal(contract?.governing_document_id, 'operator-chosen');
+    assert.equal(contract?.governing_reason, 'operator_override');
+  });
+
+  it('contract supersession is unchanged', () => {
+    const relationships = [rel('replacement', 'original', 'supersedes')];
+    const { contract } = contractFamily([
+      doc({ id: 'original', authority_status: 'superseded', created_at: '2026-01-01T00:00:00.000Z' }),
+      doc({ id: 'replacement', document_subtype: 'replacement_contract', created_at: '2026-04-01T00:00:00.000Z' }),
+      doc({ id: 'ref', authority_status: 'reference_only', created_at: '2026-09-01T00:00:00.000Z' }),
+    ], relationships);
+    assert.equal(contract?.governing_document_id, 'replacement');
+    assert.equal(contract?.governing_reason, 'supersedes_relationship');
+  });
+
+  it('superseded and archived documents lose to any active candidate (unchanged)', () => {
+    for (const status of ['superseded', 'archived']) {
+      const { contract } = contractFamily([
+        doc({ id: 'inactive', authority_status: status, created_at: '2026-09-01T00:00:00.000Z',
+          effective_date: '2026-09-01' }),
+        doc({ id: 'active', created_at: '2026-01-01T00:00:00.000Z' }),
+      ]);
+      assert.equal(contract?.governing_document_id, 'active', status);
+    }
+  });
+
+  it('records the existing fallback: a lone superseded or archived contract still resolves (not changed by F-2)', () => {
+    // Characterization only. F-2 is scoped to reference_only; the inactive
+    // fallback is deliberate legacy behaviour (orderedFamilyDocumentIds) and
+    // an owner decision, reported separately.
+    for (const status of ['superseded', 'archived']) {
+      const { contract } = contractFamily([doc({ id: 'lone', authority_status: status })]);
+      assert.equal(contract?.governing_document_id, 'lone', status);
+    }
+  });
+
+  it('legacy documents without an authority status and draft contracts are unchanged', () => {
+    assert.equal(contractFamily([doc({ id: 'legacy', authority_status: null })]).contract?.governing_document_id, 'legacy');
+    assert.equal(contractFamily([doc({ id: 'draft', authority_status: 'draft' })]).contract?.governing_document_id, 'draft');
+  });
+
+  it('does not change other governing families', () => {
+    const families = resolveDocumentPrecedence({
+      documents: [doc({ id: 'rates-ref', document_type: 'price_sheet', authority_status: 'reference_only' })],
+    });
+    assert.equal(families.find((family) => family.family === 'rate_sheet')?.governing_document_id, 'rates-ref');
+  });
+
+  it('a supersedes relationship from another project does not elevate a reference document', () => {
+    const { contract } = contractFamily([
+      doc({ id: 'ref', authority_status: 'reference_only' }),
+      doc({ id: 'signed', created_at: '2026-01-01T00:00:00.000Z' }),
+    ], [rel('ref', 'signed', 'supersedes', 'other-project')]);
+    assert.equal(contract?.governing_document_id, 'signed');
+  });
+
+  it('a reference-only document with its own supersedes relationship still cannot govern by ranking', () => {
+    const { contract } = contractFamily([
+      doc({ id: 'signed', created_at: '2026-01-01T00:00:00.000Z' }),
+      doc({ id: 'ref', authority_status: 'reference_only' }),
+    ], [rel('ref', 'signed', 'supersedes')]);
+    assert.equal(contract?.governing_document_id, 'signed');
+  });
+});
+
+describe('reference_only authority in legacy contract selection paths (F-2)', () => {
+  it('Project Truth does not fall back to a lone reference-only contract document', () => {
+    const sections = resolveCanonicalProjectTruthSections({
+      documents: [{
+        id: 'email-ref', title: 'Fw: Agreement Update', name: 'email-ref.pdf', project_id: PROJECT,
+        document_type: 'contract', authority_status: 'reference_only', created_at: '2026-08-28T00:00:00.000Z',
+      }],
+    });
+    const row = sections.flatMap((section) => section.rows).find((candidate) => candidate.key === 'governing_contract');
+    assert.ok(row);
+    assert.notEqual(row.value, 'Fw: Agreement Update');
+  });
+
+  it('Project Truth still uses a lone legacy contract document (unchanged)', () => {
+    const sections = resolveCanonicalProjectTruthSections({
+      documents: [{
+        id: 'legacy', title: 'Signed Agreement', name: 'legacy.pdf', project_id: PROJECT,
+        document_type: 'contract', created_at: '2026-01-01T00:00:00.000Z',
+      }],
+    });
+    const row = sections.flatMap((section) => section.rows).find((candidate) => candidate.key === 'governing_contract');
+    assert.equal(row?.value, 'Signed Agreement');
+  });
+
+  it('invoice intelligence does not treat a reference-only document as the linked contract', () => {
+    const contractExtraction = {
+      fields: { typed_fields: { nte_amount: 1500000, vendor_name: 'Acme Co' } },
+      extraction: { text_preview: 'not to exceed $1,500,000' },
+    };
+    const build = (authority_status: string | null) => buildDocumentIntelligence({
+      documentType: 'invoice', documentTitle: 'Invoice', documentName: 'invoice.pdf', projectName: 'P',
+      extractionData: {
+        fields: { typed_fields: { invoice_number: 'INV-1', vendor_name: 'Acme Co', current_amount_due: 500 } },
+        extraction: { text_preview: '' },
+      },
+      relatedDocs: [{
+        id: 'c-1', document_type: 'contract', name: 'c.pdf', title: 'C', extraction: contractExtraction,
+        authority_status, governing_family: 'contract',
+      }],
+    }) as DocumentIntelligenceOutput;
+    const reference = JSON.stringify(build('reference_only'));
+    const active = JSON.stringify(build(null));
+    assert.match(active, /"linked_contract_present":true/);
+    assert.match(reference, /"linked_contract_present":false/);
+  });
+});

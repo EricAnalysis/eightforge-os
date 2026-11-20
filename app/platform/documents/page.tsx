@@ -991,7 +991,7 @@ function UploadModal({
             <input
               aria-label="File"
               type="file"
-              accept=".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.csv,.xlsx"
+              accept={`.pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.csv,.xlsx${process.env.NEXT_PUBLIC_EIGHTFORGE_EMAIL_EXTRACTION_ENABLED === '1' ? ',.eml' : ''}`}
               onChange={handleFileChange}
               className="block w-full rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)] file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-[var(--ef-purple-primary)] file:px-3 file:py-1 file:text-[10px] file:font-medium file:text-white hover:file:bg-[var(--ef-purple-glow)]"
             />

@@ -362,6 +362,11 @@ function inferFamilyFromSubtype(subtype: DocumentSubtype | null): GoverningDocum
   }
 }
 
+/** A document whose stored file is an RFC 5322 message (.eml). */
+export function isEmailOriginDocument(document: Pick<DocumentPrecedenceRecord, 'name'>): boolean {
+  return /\.eml$/i.test(document.name ?? '');
+}
+
 export function inferGoverningDocumentFamily(
   document: Pick<DocumentPrecedenceRecord, 'document_role' | 'document_subtype' | 'document_type' | 'title' | 'name'>,
 ): GoverningDocumentFamily | null {
@@ -372,6 +377,12 @@ export function inferGoverningDocumentFamily(
   const explicitRole = normalizeRole(document.document_role ?? null);
   const familyFromRole = inferFamilyFromRole(explicitRole);
   if (familyFromRole) return familyFromRole;
+
+  // V1 native email: correspondence never infers a governing family from its
+  // document type, title or name (an email titled "Contract Amendment" or
+  // uploaded as type contract is still correspondence). Only an explicit
+  // operator subtype or role above can place it in a family.
+  if (isEmailOriginDocument(document)) return null;
 
   const documentType = normalizeText(document.document_type);
   const combinedText = normalizeText(`${document.title ?? ''} ${document.name}`);

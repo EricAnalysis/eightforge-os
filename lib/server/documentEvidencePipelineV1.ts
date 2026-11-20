@@ -22,7 +22,7 @@ import { takeBestNameCandidate } from '@/lib/extraction/claimEvidence/partyNames
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
-export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text' | 'word';
+export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text' | 'word' | 'email';
 
 export type PageTextEvidence = {
   page_number: number; // 1-indexed

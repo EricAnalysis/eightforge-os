@@ -40,6 +40,7 @@ function mediaTypeFor(fileName: string): string {
   if (extension === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (extension === 'doc') return 'application/msword';
   if (extension === 'txt') return 'text/plain';
+  if (extension === 'eml') return 'message/rfc822';
   return 'application/pdf';
 }
 
@@ -168,7 +169,7 @@ INSERT INTO public.projects(id, organization_id, name) VALUES ('${PROJECT}', '${
 SELECT set_config('request.jwt.claim.role', 'service_role', false);
 ${blocks.join('\n')}
 ${copies > 1 ? `DO $d$ BEGIN
-  IF (SELECT count(DISTINCT publication_id) FROM public.source_output_generations WHERE owner = 'contract_rate_rows') <> ${copies}
+  IF (SELECT count(DISTINCT publication_id) FROM public.source_output_generations WHERE owner = 'normalization') <> ${copies}
      OR (SELECT count(DISTINCT a.source_sha256) FROM public.extraction_source_artifacts a WHERE a.organization_id = '${ORG}') <> 1 THEN
     RAISE EXCEPTION 'duplicate uploads did not stay separate documents of one source';
   END IF;

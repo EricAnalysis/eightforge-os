@@ -1,0 +1,33 @@
+REPLAY PASS 186 migrations (last 20261117220000_gate3_monetary_claim_completeness.sql)
+PASS verify-fde-plan-approval.sql (0 PASS lines)
+
+PASS verify-workflow-assessment-claim-fencing.sql (0 PASS lines)
+
+PASS verify-workflow-assessment-evidence.sql (0 PASS lines)
+
+PASS verify-workflow-assessment-gates.sql (0 PASS lines)
+
+PASS verify-workflow-database-authority.sql (0 PASS lines)
+
+PASS verify-workflow-intake-v2.sql (0 PASS lines)
+
+PASS verify-forgewing-gates.sql (0 PASS lines)
+
+PASS verify-forgewing-relationship-proposals.sql (0 PASS lines)
+
+PASS verify-forgewing-shadow-recovery-budgets.sql (0 PASS lines)
+
+FAIL verify-forgewing-value-reading.sql
+ERROR:  blob extraction mutation requires atomic authority publication
+CONTEXT:  PL/pgSQL function extraction_authority_private.guard_blob_mutation() line 45 at RAISE
+
+Traceback (most recent call last):
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 100, in <module>
+    main()
+    ~~~~^^
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 77, in main
+    report(path, sql_file(path))
+                 ~~~~~~~~^^^^^^
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 44, in sql_file
+    raise RuntimeError(f"SQL failed: {path}")
+RuntimeError: SQL failed: C:\Dev\eightforge-os-v1\scripts\sql\verify-forgewing-value-reading.sql

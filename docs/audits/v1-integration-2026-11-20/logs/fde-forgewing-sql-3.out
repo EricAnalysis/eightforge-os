@@ -1,0 +1,23 @@
+REPLAY PASS 186 migrations (last 20261117220000_gate3_monetary_claim_completeness.sql)
+PASS verify-forgewing-provider-telemetry.sql (0 PASS lines)
+
+PASS verify-forgewing-case-investigations.sql (0 PASS lines)
+
+PASS verify-phase12-recovery-review.sql (0 PASS lines)
+
+PASS verify-phase13-recovery-v2.sql (0 PASS lines)
+
+FAIL verify-region-bound-human-fact-assertions.sql
+ERROR:  blob extraction mutation requires atomic authority publication
+CONTEXT:  PL/pgSQL function extraction_authority_private.guard_blob_mutation() line 45 at RAISE
+
+Traceback (most recent call last):
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 100, in <module>
+    main()
+    ~~~~^^
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 77, in main
+    report(path, sql_file(path))
+                 ~~~~~~~~^^^^^^
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 44, in sql_file
+    raise RuntimeError(f"SQL failed: {path}")
+RuntimeError: SQL failed: C:\Dev\eightforge-os-v1\scripts\sql\verify-region-bound-human-fact-assertions.sql

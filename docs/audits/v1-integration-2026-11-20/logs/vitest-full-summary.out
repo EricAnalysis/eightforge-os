@@ -1,0 +1,40 @@
+[extractionComplianceShadow] bounded shadow operation timed out { mode: 'shadow', operation: 'storage_identity', timeoutMs: 1 }
+[extractionComplianceShadow] bounded shadow operation timed out { mode: 'shadow', operation: 'publication', timeoutMs: 10000 }
+[extractionComplianceShadow] bounded shadow operation timed out { mode: 'shadow', operation: 'publication', timeoutMs: 10000 }
+  errorMessage: 'Execution trace persistence failed for spreadsheet-doc: documents.intelligence_trace update timed out',
+  errorMessage: 'Execution trace persistence failed for spreadsheet-doc: documents.intelligence_trace update timed out',
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  lib/architecture/importBoundaries.test.ts > production architecture import boundaries > enforces Extraction -> Interpretation -> Validation with frozen legacy exceptions
+AssertionError: expected { …(2) } to deeply equal { unexpected: [], …(1) }
+ FAIL  lib/architecture/importBoundaries.test.ts > production architecture import boundaries > freezes the only production import into the canonical tree
+AssertionError: expected { unexpected: [ …(4) ], …(1) } to deeply equal { unexpected: [], …(1) }
+ FAIL  lib/architecture/linearProjectionDeliveryBoundaries.test.ts > Linear delivery authority boundaries > keeps direct PostgreSQL lifecycle proof in the fresh replay gate
+AssertionError: expected '#!/usr/bin/env bash\r\nset -Eeuo pipe…' to contain '--file scripts/sql/verify-linear-proj…'
++   echo "FRESH REPLAY: FAILED AT no migration files found"
++   echo "FRESH REPLAY: FAILED AT A1 authority migration missing" >&2
++     echo "FRESH REPLAY: FAILED AT temporary replay parent is inside repository" >&2
++     echo "FRESH REPLAY: FAILED AT unsafe temporary replay path" >&2
++     echo "FIXTURE FAILED: ${fixture} (exit ${fixture_status})" >&2
++ if [[ "${b3_plan_overlap}" != true ]]; then echo "PHASE 11E B3A CONCURRENCY: FAILED (no overlap)"; wait "${b3_plan_first_pid}"; exit 1; fi
++ if [[ "${b3_review_overlap}" != true ]]; then echo "PHASE 11E B3B CONCURRENCY: FAILED (no overlap)"; wait "${b3_review_first_pid}"; exit 1; fi
++ if [[ "${repository_plan_job_overlap}" != true ]]; then echo "REPOSITORY PLAN JOB CLAIM RACE: FAILED (no overlap)"; wait "${repository_plan_job_race_a_pid}"; exit 1; fi
++     echo "WORKFLOW CLAIM RACE: FAILED (no concurrent lock-holding session observed)"
++     echo "PHASE 1B MIGRATION DRIFT ${label}: FAILED"
++     echo "DATABASE DEPENDENCY CLOSURE MISSING NEGATIVE: FAILED (${caller_role})"
++     echo "DATABASE DEPENDENCY CLOSURE MISMATCH NEGATIVE: FAILED (${caller_role})"
++   echo "DATABASE P2 IMMUTABLE SOURCE IDENTITY CONFLICT: FAILED"
++   echo "DATABASE STEP3 CONCURRENT DIVERGENCE: FAILED (expected one winner and one safe rejection)"
++   echo "PHASE 12 PROPOSAL CONCURRENCY: FAILED (first session did not hold transaction)"
++   echo "PHASE 12 PROPOSAL CONCURRENCY: FAILED (second session did not block on advisory lock)"
++   echo "PHASE 12 REVIEW CONCURRENCY: FAILED (no overlap)"
++   echo "PHASE 12 REVIEW CONCURRENCY: FAILED (second session did not block on advisory lock)"
+ FAIL  lib/architecture/recoveryReviewBoundaries.test.ts > recovery review architecture boundaries > resolves recovery selections through the V2 loader in BOTH process entry points
+Error: Test timed out in 5000ms.
+ FAIL  lib/architecture/replayServiceRoleFidelity.test.ts > migration replay service_role fidelity > never downgrades service_role away from BYPASSRLS on the already-exists path
+AssertionError: expected [ Array(1) ] to deeply equal []
+ FAIL  lib/evaluation/goldenTransactionFixtureManifest.test.ts > Golden transaction fixture manifest > is deterministic and contains no personal absolute path
+AssertionError: Expected values to be strictly equal:
+ Test Files  5 failed | 680 passed | 20 skipped (705)
+      Tests  6 failed | 7859 passed | 158 skipped (8023)
+   Duration  547.04s (transform 20.24s, setup 0ms, collect 203.67s, tests 519.20s, environment 186ms, prepare 144.48s)
+exit=1

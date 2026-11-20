@@ -1,0 +1,3 @@
+REPLAY PASS 185 migrations (last 20261117210000_gate3_d1_authority_closure.sql)
+FAIL verify-forgewing-value-reading-outcomes.sql
+ERROR:  value-reading outcome source binding mismatch

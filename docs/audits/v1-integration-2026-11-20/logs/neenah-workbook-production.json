@@ -1,0 +1,106 @@
+[
+ {
+  "sha256": "9e0d0da593c5956fe6c01f41759b26277bc57ac2c83fca53c217661fd21f1b05",
+  "attempt": 1,
+  "row_count": 4061,
+  "records": 4061,
+  "row_limit_reached": false,
+  "unique_ticket_rate_code": 4061,
+  "total_tickets": 1461,
+  "invoiced_ticket_count": 1461,
+  "uninvoiced_line_count": 3,
+  "rows_with_missing_invoice_number": 3,
+  "total_extended_cost": 1805288.25,
+  "total_invoiced_amount": 1805288.25,
+  "distinct_invoice_count": 10,
+  "total_cyd_ticket_grain": 188959,
+  "total_cyd": 188959,
+  "eligible_count": 4061,
+  "ineligible_count": 0,
+  "rows_with_zero_cost": 3,
+  "byInvoice": {
+   "AF35001": 508464.6,
+   "AF35002": 358356.2,
+   "AF35003": 72105.4,
+   "AF35004": 77806.8,
+   "AF35005": 76400,
+   "AF35006": 107534.1,
+   "AF35007": 401750.15,
+   "AF35008": 53056,
+   "AF35009": 7932,
+   "AF35010": 141883,
+   "null": 0
+  },
+  "uninvoiced": [
+   {
+    "rate_code": "1Z",
+    "qty": 5250,
+    "cost": 0
+   },
+   {
+    "rate_code": "1Z",
+    "qty": 3375,
+    "cost": 0
+   },
+   {
+    "rate_code": "1Z",
+    "qty": 4227,
+    "cost": 0
+   }
+  ],
+  "gaps": [],
+  "detected_document_type": "transaction_data"
+ },
+ {
+  "sha256": "9e0d0da593c5956fe6c01f41759b26277bc57ac2c83fca53c217661fd21f1b05",
+  "attempt": 2,
+  "row_count": 4061,
+  "records": 4061,
+  "row_limit_reached": false,
+  "unique_ticket_rate_code": 4061,
+  "total_tickets": 1461,
+  "invoiced_ticket_count": 1461,
+  "uninvoiced_line_count": 3,
+  "rows_with_missing_invoice_number": 3,
+  "total_extended_cost": 1805288.25,
+  "total_invoiced_amount": 1805288.25,
+  "distinct_invoice_count": 10,
+  "total_cyd_ticket_grain": 188959,
+  "total_cyd": 188959,
+  "eligible_count": 4061,
+  "ineligible_count": 0,
+  "rows_with_zero_cost": 3,
+  "byInvoice": {
+   "AF35001": 508464.6,
+   "AF35002": 358356.2,
+   "AF35003": 72105.4,
+   "AF35004": 77806.8,
+   "AF35005": 76400,
+   "AF35006": 107534.1,
+   "AF35007": 401750.15,
+   "AF35008": 53056,
+   "AF35009": 7932,
+   "AF35010": 141883,
+   "null": 0
+  },
+  "uninvoiced": [
+   {
+    "rate_code": "1Z",
+    "qty": 5250,
+    "cost": 0
+   },
+   {
+    "rate_code": "1Z",
+    "qty": 3375,
+    "cost": 0
+   },
+   {
+    "rate_code": "1Z",
+    "qty": 4227,
+    "cost": 0
+   }
+  ],
+  "gaps": [],
+  "detected_document_type": "transaction_data"
+ }
+]

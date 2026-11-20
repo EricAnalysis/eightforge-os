@@ -1,6 +1,8 @@
 # Decision draft: NTE semantic role (2026-11-20)
 
-**Status:** `DRAFT_FOR_OWNER_DECISION`. The rule is implemented and qualified on branch `claude/v1-nte-semantic-role-draft`, stacked on the V1 candidate (`1df9d6c`). It is **not** in the V1 candidate: `claude/eightforge-v1-integration` is unchanged. Nothing was pushed or applied to a persistent database.
+**Status:** `ADOPTED` (owner decision in chat, 2026-11-20: "Adopt into V1"). The rule was drafted and qualified on `claude/v1-nte-semantic-role-draft` at `9e5943c` (tree `1fd490b`). It was folded into the V1 candidate `claude/eightforge-v1-integration` by fast-forward, so the qualified tree is the candidate's tree. The known false withholdings in decision 2 were accepted as part of the adoption. Nothing was pushed or applied to a persistent database.
+
+*The migration and generator headers still read "DRAFT (owner decision pending)", because they are the exact qualified bytes. This record supersedes those headers.*
 
 ## The problem
 

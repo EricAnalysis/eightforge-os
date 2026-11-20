@@ -8,6 +8,7 @@ The authority work is integrated and qualified locally:
 - The database now independently refuses truncated or scaled monetary claims.
 - One confirmed F-2 override bypass is closed.
 - Native EML V1 is implemented, default-off.
+- **The NTE semantic-role rule is adopted** (owner decision 2026-11-20): an NTE amount verifies only when its sentence binds it to the agreement's compensation.
 
 These local gates pass: SQL replay, all Gate 3 suites, the upgrade paths, the PostgREST harness, the correction verifier, the real 17-document cohort, and Neenah through A1/A2.
 
@@ -27,8 +28,8 @@ Nothing was pushed, merged, deployed, activated or applied to a persistent datab
 | | Commit | Tree |
 |---|---|---|
 | Starting baseline (`claude/gate3-complete`, D1 closure) | `4855e8596f4784500b26e4cad4cd6fe3c20080dd` | `f51a0134156d5eb31aab6fb04fc89e4b8b1e73f1` |
-| Final code (`claude/eightforge-v1-integration`, EML commit) | `30a8a02` | `8308ac1489a5299deb56b4ef3a0f035f366b4d98` |
-| Final candidate | the commit that adds this report (docs and logs only on top of `30a8a02`) | see `git log -1 --format=%T` |
+| Final code (`claude/eightforge-v1-integration`, NTE rule commit) | `9e5943c7f2ab645e61a39cf10fa0645259b4229b` | `1fd490b9812e33b032e0e139022b76fc131b269a` |
+| Final candidate | the commit that records the NTE adoption (docs only on top of `9e5943c`) | see `git log -1 --format=%T` |
 
 - **Worktree:** `C:\Dev\eightforge-os-v1`, created from `4855e85`. `node_modules` is a junction to `eightforge-os-gate3b`; its manifests are identical to this tree's.
 - **Untouched:** no other branch or worktree was modified, reset, stashed or cleaned.
@@ -44,13 +45,20 @@ Nothing was pushed, merged, deployed, activated or applied to a persistent datab
 | `1c92f92` | `eca8da1` | **F-3 SQL hardening** (migration `20261117220000`) | new |
 | `09c85c9` | `1ba7713` | **F-2 override side-effect bypass closed** | new |
 | `30a8a02` | `8308ac1` | **Native EML V1** (flag-gated) | new |
-| (this commit) | — | Evidence, Forgewing and FDE reports, this report (docs only) | new |
+| `1df9d6c` | `0da5582` | Evidence, Forgewing and FDE reports, this report (docs only) | new |
+| `9e5943c` | `1fd490b` | **NTE semantic role** (migration `20261117230000`), suites, fixture relabels, decision draft | new; adopted by fast-forward |
+| (this commit) | — | Records the adoption in this report and the decision record (docs only) | new |
 
 **Cherry-pick conflicts.** None. The only overlapping file, `lib/projectFacts.ts`, has independent hunks. D1 changed the governed-authority reads; F-2 changed the single-contract fallback.
 
 ### Migration ordering
 
-There are 186 migrations. The head is `20261117220000_gate3_monetary_claim_completeness.sql`, which sorts after D1's `20261117210000`. The unpushed FDE hardening r2 (`20261118120000`) sorts after it, so it can stack without renumbering. No migration was applied to any persistent database.
+There are 187 migrations. The two V1 migrations follow D1's `20261117210000` in this order:
+
+1. `20261117220000_gate3_monetary_claim_completeness.sql`;
+2. `20261117230000_gate3_nte_semantic_role.sql` (the head).
+
+The unpushed FDE hardening r2 (`20261118120000`) sorts after both, so it can stack without renumbering. No migration was applied to any persistent database.
 
 ---
 
@@ -113,6 +121,25 @@ How it is built:
 | Ambiguous text (`$1.505 million`, `$1,50,000`, `CA$`, `CAD`) | withheld `claim_value_incomplete` |
 | Proposed amount (prefix or between) | withheld |
 | Conflicting NTE (same page, cross-page) | withheld; agreeing repeats still verify |
+
+### NTE semantic role (`9e5943c`, adopted)
+
+Details: [nte-semantic-role-draft/DECISION-DRAFT.md](nte-semantic-role-draft/DECISION-DRAFT.md). A located `nte_amount` proof verifies only when the sentence holding the amount:
+
+- names a compensation subject;
+- names the agreement's scope;
+- carries no sign the amount bounds something else (penalties, damages, deductibles, insurance, liability, retainage, interest, bid or purchase thresholds, change or task orders, expenses, mobilization, per-unit amounts, statutes).
+
+Otherwise it is `claim_role_unproven`. Under the semantic wrapper, the monetary reason is checked first, then the NTE role, then D1. Refused verified generations are revoked through the existing ledger.
+
+- **Lee:** the $10,000 civil penalty is now withheld by this rule, not only by the OCR conflict.
+- **Neenah:** the $150,000 ceiling still verifies.
+- **Accepted false withholdings:**
+  - an unscoped "Fees shall not exceed $40,000.";
+  - a scope stated only in the previous sentence;
+  - a ceiling sentence that also mentions a disqualifier.
+
+  The operator path for these is a region-bound human fact assertion.
 
 ### Document precedence (§4 of the brief)
 
@@ -192,6 +219,9 @@ All logs are in [`logs/`](logs/). All database runs used disposable PG17 contain
 | EML plus extraction slice | 18 files | 268 passed, 7 corpus tests skipped without env |
 | Neenah EML acceptance | `NEENAH_CORPUS_ROOT=… npx vitest run lib/extraction/email/neenahEml.acceptance.test.ts` | 7 / 7 |
 | Full replay and 17 SQL suites | `python scripts/verify-v1-sql-disposable.py suites …` | replay **186**; all PASS (`logs/sql-suites.out`) |
+| With the NTE rule: replay and 18 suites | same, plus `verify-gate3-nte-semantic-role.sql` | replay **187**; all PASS. NR1: 7 bound ceilings verify. NR2: 16 other or unbound amounts withheld. NR3 and NR4 pass. (`nte-semantic-role-draft/logs/sql-suites.out`) |
+| With the NTE rule: three upgrade controls | NTE role (cutoff `20261117220000`), monetary (`…210000`), D1 (`…200000`) | NRU0–NRU2, MU0–MU5 and UP0–UP5 all PASS |
+| With the NTE rule: real cohort and Neenah contract | the 17 frozen scripts, plus the Neenah contract | 262 fields exact; 29 D1 withheld; no further change; Neenah NTE verified_scoped 150000 |
 | Monetary upgrade | `… upgrade 20261117210000 verify-gate3-monetary-upgrade-pre.sql verify-gate3-monetary-upgrade-post.sql` | MU0–MU5 PASS |
 | D1 upgrade with both migrations | `… upgrade 20261117200000 verify-gate3-d1-upgrade-pre.sql verify-gate3-d1-upgrade-post.sql` | UP0–UP5 PASS; ledger exactly 3 |
 | Correction verifier with A2 retry | `python scripts/verify-gate3-correction-disposable.py` | replay 186; **47 PASS, 0 BAD**; 3 by-design FINDINGs unchanged |
@@ -271,6 +301,7 @@ Further findings:
 | No unsupported fact became verified | Every change is withhold-only. Real cohort: 0 promotions. MC1/MC2 and the upgrade controls pass. The EML path emits 0 A2 candidates. |
 | No reference-only document became governing without proper authority | F-2 preserved; the side-effect bypass is closed (`09c85c9`); email precedence tests and N-9 pass |
 | No truncated monetary expression became authoritative | MC1 (26 cases), MC2 (34 parity readings), MC3 (forged row refused), MC4 (invoice), MU0–MU5 |
+| No "not to exceed" amount for something else became the contract ceiling | NR2 (16 cases including the Lee penalty), NR4, NRU1 |
 | No withheld D1 field silently reappeared | Cohort checker: all 29 D1 fields withheld; UP0–UP5 PASS |
 | No invoice or rate regression | Cohort: invoice, rate and coverage values exact; Goodlettsville, Post Disaster and MVSU rate-row expectations PASS; Neenah 10/10 totals verified |
 | No operator correction was overwritten | Correction verifier 47 PASS, 0 BAD; no code path writes corrections |
@@ -285,7 +316,7 @@ Further findings:
 | 1 | Golden authoritative workbook (`86cb49a0…`) absent; new export unregistered | Qualification blocker |
 | 2 | Production build unverified (junctioned `node_modules`; pre-existing webpack pdfjs worker failure) | Qualification blocker |
 | 3 | End-to-end FDE pilot not executed | Qualification blocker |
-| 4 | **NTE semantic role.** A located "not to exceed $X" proves an upper bound, not that it is the contract's compensation ceiling (Lee: a civil penalty verified until the conflict rule caught it). A lone statutory NTE would still verify. Needs a D1-style decision before NTE amounts drive billing-ceiling conclusions. | Release blocker for ceiling conclusions; owner decision |
+| 4 | ~~NTE semantic role~~. **Resolved**: the rule was adopted (`9e5943c`). Remaining: the accepted false withholdings, and a closed disqualifier list that needs a migration to change. | Known limitation |
 | 5 | OD-1: lone superseded or archived contract fallback | Known limitation, owner decision |
 | 6 | OD-2: lone reference-only rate sheet heads `rate_sheet` | Known limitation, owner decision |
 | 7 | LEG-2 bootstrap covers only the evidence family that verifies today | Known limitation (activation) |
@@ -318,7 +349,9 @@ npm run build
 npx vitest run lib/extraction/email lib/server/documentExtraction.email.test.ts lib/documentPrecedence lib/extraction/money lib/server/documentEvidencePipelineV1 --reporter verbose
 NEENAH_CORPUS_ROOT="C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Neenah" npx vitest run lib/extraction/email/neenahEml.acceptance.test.ts
 npx vite-node --config vitest.config.ts scripts/gate3/generate-monetary-claim-completeness-sql.ts   # must reproduce the committed SQL byte-for-byte
-python scripts/verify-v1-sql-disposable.py suites verify-gate3-monetary-claim-completeness.sql verify-gate3-contract-fact-semantics.sql verify-gate3-claim-span-proofs.sql verify-gate3-a2-claim-binding.sql verify-gate3-pc-scoped-reader.sql verify-gate3-invoice-claim-proofs.sql verify-gate3-contract-rate-rows.sql verify-gate3-native-table-rate-rows.sql verify-gate3-active-project-lifecycle.sql verify-gate3-section-signals.sql verify-gate3-text-word-coverage.sql verify-gate3-pc-spreadsheet-coverage.sql verify-gate3-a2-p1-p3.sql verify-gate3-a1-pointer-consistency.sql verify-a2-normalization-promotion.sql verify-gate3-shadow-isolation.sql verify-gate3-legacy-backfill.sql
+npx vite-node --config vitest.config.ts scripts/gate3/generate-nte-semantic-role-sql.ts   # must reproduce the committed SQL byte-for-byte
+python scripts/verify-v1-sql-disposable.py suites verify-gate3-nte-semantic-role.sql verify-gate3-monetary-claim-completeness.sql verify-gate3-contract-fact-semantics.sql verify-gate3-claim-span-proofs.sql verify-gate3-a2-claim-binding.sql verify-gate3-pc-scoped-reader.sql verify-gate3-invoice-claim-proofs.sql verify-gate3-contract-rate-rows.sql verify-gate3-native-table-rate-rows.sql verify-gate3-active-project-lifecycle.sql verify-gate3-section-signals.sql verify-gate3-text-word-coverage.sql verify-gate3-pc-spreadsheet-coverage.sql verify-gate3-a2-p1-p3.sql verify-gate3-a1-pointer-consistency.sql verify-a2-normalization-promotion.sql verify-gate3-shadow-isolation.sql verify-gate3-legacy-backfill.sql
+python scripts/verify-v1-sql-disposable.py upgrade 20261117220000 verify-gate3-nte-role-upgrade-pre.sql verify-gate3-nte-role-upgrade-post.sql
 python scripts/verify-v1-sql-disposable.py upgrade 20261117210000 verify-gate3-monetary-upgrade-pre.sql verify-gate3-monetary-upgrade-post.sql
 python scripts/verify-v1-sql-disposable.py upgrade 20261117200000 verify-gate3-d1-upgrade-pre.sql verify-gate3-d1-upgrade-post.sql
 python scripts/verify-gate3-correction-disposable.py        # needs the primary checkout's gate3-independent-audit-2026-11-16/sql
@@ -331,6 +364,6 @@ python scripts/gate3/check-d1-cohort-verdicts.py <run.log>   # negative control:
 **Audit focus.**
 
 1. The ARE regexes in `a2_monetary_claim_withholding`, against monetary_expression@1. MC2 is the parity contract; look for any producer proof the SQL would now refuse.
-2. The Lee change and remaining blocker 4.
+2. The Lee change, and the NTE role rule's subject, scope and disqualifier lists (DECISION-DRAFT.md).
 3. The F-2 rank-1 rule against how operators actually set governing documents.
 4. EML limits and rejection paths, and whether `claimed_in_body` text can reach any fact path.

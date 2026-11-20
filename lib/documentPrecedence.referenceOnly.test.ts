@@ -119,6 +119,29 @@ describe('reference_only authority (F-2)', () => {
     assert.equal(contract?.governing_reason, 'operator_override');
   });
 
+  // V1 integration: the document-precedence API's set_governing and manual
+  // reorder flag EVERY family document operator_override_precedence=true
+  // (chosen rank 1, the rest rank 2). That flag on a non-chosen reference-only
+  // document is a side effect, not an operator authority decision about it.
+  it('choosing another document as governing does not authorize a reference-only document (override side effect)', () => {
+    const families = resolveDocumentPrecedence({ documents: [
+      doc({ id: 'signed', operator_override_precedence: true, precedence_rank: 1, created_at: '2026-01-01T00:00:00.000Z' }),
+      doc({ id: 'email-ref', authority_status: 'reference_only', operator_override_precedence: true, precedence_rank: 2 }),
+    ] });
+    const contract = families.find((family) => family.family === 'contract');
+    assert.equal(contract?.governing_document_id, 'signed');
+    assert.deepEqual(resolveDocumentTruthCategoryIds({ families }).contract_identity, ['signed']);
+  });
+
+  it('a later superseded governing contract does not hand authority to a side-effect-flagged reference document', () => {
+    // set_authority_status('superseded') clears the override on that document only.
+    const { contract } = contractFamily([
+      doc({ id: 'signed', authority_status: 'superseded', operator_override_precedence: false, precedence_rank: null }),
+      doc({ id: 'email-ref', authority_status: 'reference_only', operator_override_precedence: true, precedence_rank: 2 }),
+    ]);
+    assert.notEqual(contract?.governing_document_id, 'email-ref');
+  });
+
   it('contract supersession is unchanged', () => {
     const relationships = [rel('replacement', 'original', 'supersedes')];
     const { contract } = contractFamily([

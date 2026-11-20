@@ -825,12 +825,18 @@ function selectGoverningDocument(params: {
  * explicit operator override (a human authority decision); ranking, upload
  * recency, relationship weight, or the absence of a stronger contract never
  * make it governing. It stays listed and considered as a contributor.
+ *
+ * The operator decision is the document's own explicit selection: the
+ * override flag AND manual rank 1. The precedence API's set_governing and
+ * manual reorder flag every family document (chosen rank 1, the rest rank 2),
+ * so the flag alone on a non-chosen document is a side effect of choosing
+ * another document, not authority over this one (V1 integration).
  */
 export function isReferenceOnlyWithoutOperatorAuthority(
-  document: Pick<DocumentPrecedenceRecord, 'authority_status' | 'operator_override_precedence'>,
+  document: Pick<DocumentPrecedenceRecord, 'authority_status' | 'operator_override_precedence' | 'precedence_rank'>,
 ): boolean {
   return normalizeAuthorityStatus(document.authority_status ?? null) === 'reference_only'
-    && document.operator_override_precedence !== true;
+    && !(document.operator_override_precedence === true && document.precedence_rank === 1);
 }
 
 function isInactiveAuthorityTier(

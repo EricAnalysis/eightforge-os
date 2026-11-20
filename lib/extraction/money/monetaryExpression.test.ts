@@ -84,7 +84,7 @@ describe('monetary expression reader (F-3) — negative controls', () => {
 
   it('withholds unsupported or ambiguous magnitudes', () => {
     for (const text of ['not to exceed $1.5 mil', 'not to exceed $1.5MM', 'not to exceed $2.25m',
-      'not to exceed $1.5 bn', 'not to exceed $750k']) {
+      'not to exceed $1.5 bn', 'not to exceed $750k', 'not to exceed $1.5 trillion']) {
       assert.equal(read(text)?.reason, 'unsupported_magnitude', text);
     }
   });

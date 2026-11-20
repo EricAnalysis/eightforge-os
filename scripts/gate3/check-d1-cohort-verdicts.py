@@ -6,6 +6,9 @@ qualification) with the frozen expectation, field by field.
 Usage:
   python scripts/gate3/check-d1-cohort-verdicts.py <run.log>            assert
   python scripts/gate3/check-d1-cohort-verdicts.py --freeze <run.log>   (re)write the expectation
+  python scripts/gate3/check-d1-cohort-verdicts.py --expected <file.json> <run.log>
+      assert against another frozen expectation of the same shape (e.g. the
+      V1 integration expectation, which lists each deliberate change)
 
 The expectation records, per document copy, every served/withheld field and
 the rate summary and the document coverage, plus the D1 set: the 29 fields (28 formerly scoped-verified,
@@ -61,6 +64,9 @@ def parse(path: Path) -> dict:
 
 def main() -> int:
     args = sys.argv[1:]
+    expected_path = EXPECTED
+    if args[:1] == ["--expected"]:
+        expected_path, args = Path(args[1]), args[2:]
     freeze = args[:1] == ["--freeze"]
     run = parse(Path(args[-1]))
     missing = [d for d in DOCUMENTS if not any(k.startswith(d + "#") for k in run)]
@@ -73,7 +79,7 @@ def main() -> int:
                                        indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         print(f"FROZE {sum(len(v) for v in run.values())} fields across {len(run)} document copies")
         return 0
-    expected = json.loads(EXPECTED.read_text(encoding="utf-8"))
+    expected = json.loads(expected_path.read_text(encoding="utf-8"))
     failures = []
     for item in expected["d1_withheld"]:
         got = run.get(item["document"], {}).get(item["field"])

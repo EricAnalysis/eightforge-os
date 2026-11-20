@@ -12,7 +12,7 @@
  * Version `monetary_expression@1`. Closed sets:
  *   - magnitudes: the words thousand / million / billion (any case), and the
  *     attached abbreviations "K" and "M" (upper case only: "$2.25M", "$750K");
- *   - unsupported (withheld): "mm", "MM", "mil", "mill", "mln", "mn", "bn",
+ *   - unsupported (withheld): "trillion", "mm", "MM", "mil", "mill", "mln", "mn", "bn",
  *     "B", and attached lower-case "m"/"k";
  *   - currencies: "$" or "US$" (and a following "USD"); any other
  *     letter-prefixed dollar ("CA$", "C$", "A$", "NZ$", ...) or a following
@@ -84,7 +84,7 @@ const PLAIN_RE = /^\d+(?:\.\d+)?$/;
 const SUPPORTED_WORD_MAGNITUDE_RE = /^\s*(thousand|million|billion)(?![A-Za-z])/i;
 // Attached only, and not the start of a compound like "M/WBE" or "M&E".
 const SUPPORTED_ABBREVIATION_RE = /^(K|M)(?![A-Za-z0-9/&-])/;
-const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:mil|mill|mln|mn|bn|mm)\.?(?![A-Za-z])|(?:MM|BN|B|m|k)(?![A-Za-z0-9]))/i;
+const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:trillion|mil|mill|mln|mn|bn|mm)\.?(?![A-Za-z])|(?:MM|BN|B|m|k)(?![A-Za-z0-9]))/i;
 const FOREIGN_CODE_AFTER_RE = /^\s*(?:CAD|AUD|NZD|MXN|EUR|GBP|CDN|HKD|SGD|JPY|CHF)\b/;
 const UNIT_RATE_AFTER_RE = /^\s*(?:per\b|\/\s*[A-Za-z]|each\b|hourly\b|an?\s+(?:hour|ton|load|mile|yard|day|week|month|unit)\b)/i;
 const NON_MONETARY_UNIT_AFTER_RE = /^\s*(?:(?:calendar|working|business)\s+)?(?:days?|weeks?|months?|years?|hours?|percent|%|tons?|cubic|cy\b|miles?|loads?)\b/i;

@@ -1,0 +1,461 @@
+{
+ "d1_withheld": [
+  {
+   "document": "golden-contract#101",
+   "field": "contract_date",
+   "formerly": "verified_scoped:January 22, 2026"
+  },
+  {
+   "document": "golden-contract#101",
+   "field": "effective_date",
+   "formerly": "verified_scoped:January 24, 2026"
+  },
+  {
+   "document": "golden-contract#101",
+   "field": "expiration_date",
+   "formerly": "verified_scoped:January 24, 2026"
+  },
+  {
+   "document": "golden-contract#101",
+   "field": "insurance_requirements",
+   "formerly": "verified_scoped:Insurance Requirements. Contractor shall maintain Commercial General Liability, Business Automobile Liability, and Workers\u2019 Compensation and Employer'"
+  },
+  {
+   "document": "golden-contract#101",
+   "field": "termination_clause",
+   "formerly": "verified_scoped:Termination for Cause, In the event of any breach of this:Coittract by Contractor, County may servige. written notice to\u2019 the service provider of 'its default, setting forth with specificity the natur"
+  },
+  {
+   "document": "goodlettsville-contract#101",
+   "field": "bonding_requirements",
+   "formerly": "verified_scoped:BONDING REQUIREMENTS In addition to the bonding requirements found at Sections E.6 and E.25 of the TN DGS Contract, Client may request additional bond"
+  },
+  {
+   "document": "goodlettsville-contract#101",
+   "field": "contract_date",
+   "formerly": "verified_scoped:February 9, 2026"
+  },
+  {
+   "document": "goodlettsville-contract#101",
+   "field": "executed_date",
+   "formerly": "verified_scoped:February 9, 2026"
+  },
+  {
+   "document": "goodlettsville-contract#101",
+   "field": "insurance_requirements",
+   "formerly": "verified_scoped:liability or waiving any right established hereunder or by law. expiration of the then current term of its intent not to renew this Agreement. This Ag"
+  },
+  {
+   "document": "lee-contract#101",
+   "field": "bonding_requirements",
+   "formerly": "verified_scoped:Bond\u201d and \u201c Formal Written Protest \u201d must be filed within ten (10) business days of Posting of the Notice of Intended Decision. 27.6. Failure to follo"
+  },
+  {
+   "document": "lee-contract#101",
+   "field": "contract_date",
+   "formerly": "verified_scoped:July 01, 2022"
+  },
+  {
+   "document": "lee-contract#101",
+   "field": "effective_date",
+   "formerly": "verified_scoped:September 19, 2022"
+  },
+  {
+   "document": "lee-contract#101",
+   "field": "insurance_requirements",
+   "formerly": "verified_scoped:INSURANCE A. Vendor shall procure and maintain insurance as specified in Exhibit C Insurance Requirements, attached hereto and made a part of this Agr"
+  },
+  {
+   "document": "lee-contract#101",
+   "field": "owner_name",
+   "formerly": "verified_scoped:Board Approval Date"
+  },
+  {
+   "document": "lee-contract#101",
+   "field": "termination_clause",
+   "formerly": "verified_scoped:termination for convenience pursuant to Section XII. The notice period for such termination shall be deemed to commence on the date of issuance of the stop work order. In the event the County does not"
+  },
+  {
+   "document": "post-disaster#101",
+   "field": "contract_date",
+   "formerly": "verified_scoped:June 18, 2024"
+  },
+  {
+   "document": "post-disaster#102",
+   "field": "contract_date",
+   "formerly": "duplicate_source:June 18, 2024"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "bonding_requirements",
+   "formerly": "verified_scoped:Bond. The Contractor shall provide to the State a payment bond guaranteeing that the Contractor's subcontractors, laborers, and material suppliers wil"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "contract_date",
+   "formerly": "verified_scoped:February 9, 2026"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "effective_date",
+   "formerly": "verified_scoped:12-3-309"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "expiration_date",
+   "formerly": "verified_scoped:12-3-309"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "insurance_requirements",
+   "formerly": "verified_scoped:insurance coverage, provide health insurance coverage, or pay any financial assessment, tax, or penalty for not providing health insurance. The Contra"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "owner_name",
+   "formerly": "verified_scoped:Billing Address"
+  },
+  {
+   "document": "tdot-contract#101",
+   "field": "termination_clause",
+   "formerly": "verified_scoped:Termination for Convenience. The State may terminate this Contract for convenience without cause and for any reason. The State shall give the Contractor at least thirty (30) days written notice before"
+  },
+  {
+   "document": "williamson-contract#101",
+   "field": "contract_date",
+   "formerly": "verified_scoped:January 22, 2026"
+  },
+  {
+   "document": "williamson-contract#101",
+   "field": "effective_date",
+   "formerly": "verified_scoped:January 24, 2026"
+  },
+  {
+   "document": "williamson-contract#101",
+   "field": "expiration_date",
+   "formerly": "verified_scoped:January 24, 2026"
+  },
+  {
+   "document": "williamson-contract#101",
+   "field": "insurance_requirements",
+   "formerly": "verified_scoped:Insurance Requirements. Contractor shall maintain Commercial General Liability, Business Automobile Liability, and Workers\u2019 Compensation and Employer'"
+  },
+  {
+   "document": "williamson-contract#101",
+   "field": "termination_clause",
+   "formerly": "verified_scoped:Termination for Cause, In the event of any breach of this:Coittract by Contractor, County may servige. written notice to\u2019 the service provider of 'its default, setting forth with specificity the natur"
+  }
+ ],
+ "v1_changes": [
+  {
+   "assessment": "correct withholding of a wrong fact: the proven text is a statutory civil penalty in a disclosure form (\"A CIVIL PENALTY NOT TO EXCEED $10,000.00\", page 98), not the contract compensation ceiling; a second NTE-pattern amount ($3,022,273, OCR text on page 111) conflicts with it",
+   "by": "20261117220000_gate3_monetary_claim_completeness (conflicting-ceiling rule)",
+   "document": "lee-contract#101",
+   "field": "nte_amount",
+   "now": "withheld:claim_value_incomplete",
+   "was": "verified_scoped:10000"
+  }
+ ],
+ "verdicts": {
+  "golden-contract#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "bonding_requirements": "withheld:claim_evidence_missing",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_evidence_missing",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "effective_date": "withheld:claim_role_unproven",
+   "expiration_date": "withheld:claim_role_unproven",
+   "fema_reference_present": "verified_scoped:true",
+   "insurance_requirements": "withheld:claim_obligation_unproven",
+   "owner_name": "withheld:claim_evidence_missing",
+   "permit_or_tdec_reference_present": "verified_scoped:true",
+   "termination_clause": "withheld:claim_clause_unproven",
+   "time_and_materials_present": "verified_scoped:true",
+   "vendor_name": "verified_scoped:Aftermath Disaster Recovery, Inc"
+  },
+  "golden-inv-2026-002#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_label_not_found",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "withheld:claim_label_not_found",
+   "invoice_number": "verified_scoped:2026-002",
+   "invoice_number_normalized": "verified_scoped:2026-002",
+   "invoice_number_raw": "verified_scoped:2026-002",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "verified_scoped:2026-03-18",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "verified_scoped:2026-03-18",
+   "service_period_end": "verified_scoped:2026-03-18",
+   "service_period_start": "withheld:claim_label_not_found",
+   "subtotal_amount": "verified_scoped:534757.1",
+   "total_amount": "verified_scoped:534757.1",
+   "vendor_name": "verified_scoped:Aftermath Disaster Recovery, Inc."
+  },
+  "golden-inv-2026-003#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_label_not_found",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "withheld:claim_label_not_found",
+   "invoice_number": "verified_scoped:2026-003",
+   "invoice_number_normalized": "verified_scoped:2026-003",
+   "invoice_number_raw": "verified_scoped:2026-003",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "verified_scoped:2026-03-22",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "verified_scoped:2026-03-22",
+   "service_period_end": "verified_scoped:2026-03-22",
+   "service_period_start": "withheld:claim_label_not_found",
+   "subtotal_amount": "verified_scoped:280802.25",
+   "total_amount": "verified_scoped:280802.25",
+   "vendor_name": "verified_scoped:Aftermath Disaster Recovery, Inc."
+  },
+  "goodlettsville-contract#101": {
+   "__coverage": "unproven/incomplete/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "bonding_requirements": "withheld:claim_obligation_unproven",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_span_invalid",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "executed_date": "withheld:claim_role_unproven",
+   "fema_reference_present": "withheld:claim_negative_coverage_incomplete",
+   "insurance_requirements": "withheld:claim_obligation_unproven",
+   "owner_name": "withheld:claim_evidence_missing",
+   "permit_or_tdec_reference_present": "withheld:claim_negative_coverage_incomplete",
+   "time_and_materials_present": "withheld:claim_negative_coverage_incomplete",
+   "vendor_name": "withheld:claim_span_invalid"
+  },
+  "goodlettsville-inv-H01#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-03-31",
+   "invoice_number": "verified_scoped:GOD-H01",
+   "invoice_number_normalized": "verified_scoped:GOD-H01",
+   "invoice_number_raw": "verified_scoped:GOD-H01",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:266516.92",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "goodlettsville-inv-H02#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-03-31",
+   "invoice_number": "verified_scoped:GOD-H02",
+   "invoice_number_normalized": "verified_scoped:GOD-H02",
+   "invoice_number_raw": "verified_scoped:GOD-H02",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:2099961.92",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "goodlettsville-inv-H03#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-04-30",
+   "invoice_number": "verified_scoped:GOD-H03",
+   "invoice_number_normalized": "verified_scoped:GOD-H03",
+   "invoice_number_raw": "verified_scoped:GOD-H03",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:2880",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "goodlettsville-inv-H04#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-04-30",
+   "invoice_number": "verified_scoped:GOD-H04",
+   "invoice_number_normalized": "verified_scoped:GOD-H04",
+   "invoice_number_raw": "verified_scoped:GOD-H04",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:354921.48",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "goodlettsville-inv-T01#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-04-30",
+   "invoice_number": "verified_scoped:GOD-T01",
+   "invoice_number_normalized": "verified_scoped:GOD-T01",
+   "invoice_number_raw": "verified_scoped:GOD-T01",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:107989",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "goodlettsville-price-sheet#101": {
+   "__coverage": "unproven/empty/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 5, \"scoped_rates\": [], \"verified_scoped\": 0}"
+  },
+  "goodlettsville-price-sheet#102": {
+   "__coverage": "unproven/empty/dup=101",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 5, \"scoped_rates\": [], \"verified_scoped\": 0}"
+  },
+  "lee-contract#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "bonding_requirements": "withheld:claim_obligation_unproven",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_span_invalid",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "effective_date": "withheld:claim_role_unproven",
+   "expiration_date": "withheld:duplicate_field_key_conflict",
+   "fema_reference_present": "verified_scoped:true",
+   "insurance_requirements": "withheld:claim_obligation_unproven",
+   "nte_amount": "withheld:claim_value_incomplete",
+   "owner_name": "withheld:claim_role_unproven",
+   "permit_or_tdec_reference_present": "verified_scoped:true",
+   "termination_clause": "withheld:claim_clause_unproven",
+   "time_and_materials_present": "verified_scoped:true",
+   "vendor_name": "withheld:claim_span_invalid"
+  },
+  "mvsu-exhibit-a#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"complete\", \"governing\": 3, \"review_required\": 0, \"scoped_rates\": [[\"Operations Manager\", 125, \"Hour\"], [\"Data Manager\", 110, \"Hour\"], [\"Operations Manager (Mobilization/Demobilization)\", 125, \"Hour\"]], \"verified_scoped\": 0}",
+   "contractor_name": "withheld:claim_span_invalid",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "fema_reference_present": "verified_scoped:false",
+   "permit_or_tdec_reference_present": "verified_scoped:false",
+   "time_and_materials_present": "verified_scoped:false",
+   "vendor_name": "withheld:claim_span_invalid"
+  },
+  "post-disaster#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 2, \"scoped_rates\": [[\"Project Manager\", 142.5, \"Hour\"], [\"Senior Grant Management Consultant\", 139.93, \"Hour\"], [\"Grant Management Consultant\", 120, \"Hour\"], [\"Grant Management Analyst\", 65, \"Hour\"], [\"Project Manager\", 98.98, \"Hour\"], [\"Field Supervisor\", 57.82, \"Hour\"], [\"Debris Monitors (Collection)\", 36.26, \"Hour\"], [\"Debris Monitors (Disposal)\", 36.26, \"Hour\"], [\"Debris Monitors (Bucket Trucks)\", 36.26, \"Hour\"], [\"Debris Monitors (Bucket Trucks) Parks and Trails\", 36.26, \"Hour\"], [\"Data Manager\", 69, \"Hour\"], [\"Clerical Assistant\", 30, \"Hour\"], [\"Automated Debris Monitoring System\", 3, \"Hour\"]], \"verified_scoped\": 13}",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_span_invalid",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "fema_reference_present": "verified_scoped:true",
+   "insurance_requirements": "withheld:claim_evidence_missing",
+   "owner_name": "withheld:claim_span_invalid",
+   "permit_or_tdec_reference_present": "verified_scoped:false",
+   "time_and_materials_present": "verified_scoped:false",
+   "vendor_name": "withheld:claim_span_invalid"
+  },
+  "post-disaster#102": {
+   "__coverage": "partial/incomplete/dup=101",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 2, \"scoped_rates\": [[\"Project Manager\", 142.5, \"Hour\"], [\"Senior Grant Management Consultant\", 139.93, \"Hour\"], [\"Grant Management Consultant\", 120, \"Hour\"], [\"Grant Management Analyst\", 65, \"Hour\"], [\"Project Manager\", 98.98, \"Hour\"], [\"Field Supervisor\", 57.82, \"Hour\"], [\"Debris Monitors (Collection)\", 36.26, \"Hour\"], [\"Debris Monitors (Disposal)\", 36.26, \"Hour\"], [\"Debris Monitors (Bucket Trucks)\", 36.26, \"Hour\"], [\"Debris Monitors (Bucket Trucks) Parks and Trails\", 36.26, \"Hour\"], [\"Data Manager\", 69, \"Hour\"], [\"Clerical Assistant\", 30, \"Hour\"], [\"Automated Debris Monitoring System\", 3, \"Hour\"]], \"verified_scoped\": 13}",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_span_invalid",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "fema_reference_present": "duplicate_source:true",
+   "insurance_requirements": "withheld:claim_evidence_missing",
+   "owner_name": "withheld:claim_span_invalid",
+   "permit_or_tdec_reference_present": "duplicate_source:false",
+   "time_and_materials_present": "duplicate_source:false",
+   "vendor_name": "withheld:claim_span_invalid"
+  },
+  "tdot-contract#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "bonding_requirements": "withheld:claim_obligation_unproven",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_evidence_missing",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "effective_date": "withheld:claim_date_invalid",
+   "expiration_date": "withheld:claim_date_invalid",
+   "fema_reference_present": "verified_scoped:true",
+   "insurance_requirements": "withheld:claim_obligation_unproven",
+   "owner_name": "withheld:claim_role_unproven",
+   "permit_or_tdec_reference_present": "verified_scoped:true",
+   "termination_clause": "withheld:claim_clause_unproven",
+   "time_and_materials_present": "verified_scoped:false",
+   "vendor_name": "verified_scoped:PHILLIPS HEAVY INC"
+  },
+  "tdot-inv-CLA-H01#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-03-09",
+   "invoice_number": "verified_scoped:CLA-H01",
+   "invoice_number_normalized": "verified_scoped:CLA-H01",
+   "invoice_number_raw": "verified_scoped:CLA-H01",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:97928.16",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "tdot-inv-DAV-H01#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"nonserving\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "client_name": "withheld:claim_value_incomplete",
+   "current_amount_due": "withheld:amount_due_not_explicit",
+   "invoice_date": "verified_scoped:2026-03-03",
+   "invoice_number": "verified_scoped:DAV-H01",
+   "invoice_number_normalized": "verified_scoped:DAV-H01",
+   "invoice_number_raw": "verified_scoped:DAV-H01",
+   "invoice_status": "withheld:claim_label_not_found",
+   "line_item_count": "withheld:claim_derived_value_unsupported",
+   "period_end": "withheld:claim_label_not_found",
+   "period_start": "withheld:claim_label_not_found",
+   "period_through": "withheld:claim_label_not_found",
+   "service_period_end": "withheld:claim_label_not_found",
+   "service_period_start": "withheld:claim_label_not_found",
+   "total_amount": "verified_scoped:73575",
+   "vendor_name": "withheld:claim_value_differs_from_label"
+  },
+  "williamson-contract#101": {
+   "__coverage": "partial/incomplete/dup=none",
+   "__rates": "{\"authority\": \"incomplete\", \"governing\": 0, \"review_required\": 0, \"scoped_rates\": [], \"verified_scoped\": 0}",
+   "bonding_requirements": "withheld:claim_evidence_missing",
+   "contract_date": "withheld:claim_role_unproven",
+   "contractor_name": "withheld:claim_evidence_missing",
+   "contractor_name_source": "withheld:claim_evidence_missing",
+   "effective_date": "withheld:claim_role_unproven",
+   "expiration_date": "withheld:claim_role_unproven",
+   "fema_reference_present": "verified_scoped:true",
+   "insurance_requirements": "withheld:claim_obligation_unproven",
+   "owner_name": "withheld:claim_evidence_missing",
+   "permit_or_tdec_reference_present": "verified_scoped:true",
+   "termination_clause": "withheld:claim_clause_unproven",
+   "time_and_materials_present": "verified_scoped:true",
+   "vendor_name": "verified_scoped:Aftermath Disaster Recovery, Inc"
+  }
+ }
+}

@@ -54,7 +54,9 @@ DECLARE
   v_term_page text := 'AGREEMENT.' || chr(10) || 'Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice to the Contractor.';
   v_term_q text := 'Termination for Convenience. The County may terminate this Agreement upon thirty (30) days written notice to the Contractor.';
   v_owner_page text := 'AGREEMENT.' || chr(10) || 'Owner: Williamson County';
-  v_nte_page text := 'The not to exceed $5,000,000.00 for all work.';
+-- [20261117230000] the positive NTE fixture binds its amount to the agreement's compensation
+-- (NTE semantic role); quote and offsets are unchanged.
+  v_nte_page text := 'The not to exceed $5,000,000.00 compensation under this Agreement.';
   v_status text;
 BEGIN
   -- 1. termination_clause verified by 20261117200000's heading rule: complete.

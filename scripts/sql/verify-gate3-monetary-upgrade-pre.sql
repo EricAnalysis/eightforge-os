@@ -99,7 +99,9 @@ BEGIN
   IF v_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'pre: invoice total did not verify pre-fix: %', v_status; END IF;
 
   -- 4. An independently proven exact amount (complete).
-  v_status := pg_temp.publish('mu_exact', pg_temp.nte_payload('The not to exceed $5,000,000.00 for all work.', '5,000,000.00', 5000000),
+-- [20261117230000] the positive NTE fixture binds its amount to the agreement's compensation
+-- (NTE semantic role); quote and offsets are unchanged.
+  v_status := pg_temp.publish('mu_exact', pg_temp.nte_payload('The not to exceed $5,000,000.00 compensation under this Agreement.', '5,000,000.00', 5000000),
     jsonb_build_array(pg_temp.cand(v_nte, 'nte_amount', 'number', '5000000', 'span-nte')), 'contract');
   IF v_status IS DISTINCT FROM 'complete' THEN RAISE EXCEPTION 'pre: exact amount: %', v_status; END IF;
 

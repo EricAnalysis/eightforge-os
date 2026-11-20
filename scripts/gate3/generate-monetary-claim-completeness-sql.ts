@@ -257,9 +257,13 @@ BEGIN
        OR (v_c.ts_class = 'withheld' AND v_sql IS NULL) THEN
       RAISE EXCEPTION 'MC2 parity %: TS % (%) SQL %', v_c.text, v_c.ts_class, v_c.ts_reason, v_sql;
     END IF;
-    -- Every proof the producer emits is still verified by the database.
-    IF v_c.producer_proves AND NOT extraction_authority_private.a2_claim_span_proves(v_c.producer_payload,
-        v_c.producer_cands->0->'source_path', v_c.producer_cands->0->>'evidence_ref', v_c.producer_cands->0->'fact') THEN
+    -- Every proof the producer emits is still complete for the database: it replays formally and
+    -- passes the monetary rule. [20261117230000] Monetary completeness only; whether the
+    -- sentence makes the amount the contract ceiling is verify-gate3-nte-semantic-role.sql.
+    IF v_c.producer_proves AND NOT (coalesce(extraction_authority_private.a2_claim_span_proves_formal(v_c.producer_payload,
+        v_c.producer_cands->0->'source_path', v_c.producer_cands->0->>'evidence_ref', v_c.producer_cands->0->'fact'), false)
+        AND extraction_authority_private.a2_monetary_claim_withholding(v_c.producer_payload,
+          v_c.producer_cands->0->>'evidence_ref', v_c.producer_cands->0->'fact') IS NULL) THEN
       RAISE EXCEPTION 'MC2 producer proof for % not verified by SQL', v_c.text;
     END IF;
     -- A pre-fix proof the reader rejects never verifies through the wrapper.

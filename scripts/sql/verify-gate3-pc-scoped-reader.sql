@@ -15,7 +15,9 @@ INSERT INTO public.projects(id, organization_id, name) VALUES
 
 -- Page 2 holds the proven NTE: 'not to exceed $5,000,000.00' starts at offset 4.
 CREATE FUNCTION pg_temp.page2() RETURNS text LANGUAGE sql IMMUTABLE AS $$
-  SELECT 'The not to exceed $5,000,000.00 for all work.' $$;
+-- [20261117230000] the positive NTE fixture binds its amount to the agreement's compensation
+-- (NTE semantic role); quote and offsets are unchanged.
+  SELECT 'The not to exceed $5,000,000.00 compensation under this Agreement.' $$;
 CREATE FUNCTION pg_temp.span() RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_build_object('id', 'span-1', 'source_path', '["extraction","evidence_v1","structured_fields","nte_amount"]'::jsonb,
     'rule', 'evidence_v1.nte_amount@1', 'transform', 'decimal', 'layer', 'evidence_v1.page_text', 'page', 2,

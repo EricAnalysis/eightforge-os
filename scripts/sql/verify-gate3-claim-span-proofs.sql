@@ -14,7 +14,9 @@ GRANT SELECT ON ids, docs TO service_role;
 
 -- Page 2 holds the proven text. Offsets: 'not to exceed $5,000,000.00' starts at 4.
 CREATE FUNCTION pg_temp.page2() RETURNS text LANGUAGE sql IMMUTABLE AS $$
-  SELECT 'The not to exceed $5,000,000.00 for all work.' $$;
+-- [20261117230000] the positive NTE fixture binds its amount to the agreement's compensation
+-- (NTE semantic role); quote and offsets are unchanged.
+  SELECT 'The not to exceed $5,000,000.00 compensation under this Agreement.' $$;
 CREATE FUNCTION pg_temp.span(p_quote text, p_start int, p_end int, p_cs int, p_ce int, p_page int,
   p_transform text, p_path jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_build_object('id', 'span-1', 'source_path', p_path, 'rule', 'evidence_v1.nte_amount@1',

@@ -1,0 +1,12 @@
+PRE-FIX REPLAY PASS 185 migrations (last 20261117210000_gate3_d1_authority_closure.sql)
+PASS verify-gate3-monetary-upgrade-pre.sql (1 PASS lines)
+NOTICE:  MU0_PRE_FIX_TRUNCATED_AMOUNTS_SERVED=PASS (1.5 complete, 2.25 partial, invoice 1.5 complete, exact 5000000 complete)
+UPGRADE APPLIED 2 migration(s) -> 187 total (head 20261117230000_gate3_nte_semantic_role.sql)
+PASS verify-gate3-monetary-upgrade-post.sql (5 PASS lines)
+NOTICE:  MU1_UPGRADE_REVOKES_TRUNCATED_MONETARY_GENERATIONS_HISTORY_KEPT=PASS mu_invoice=total_amount@20261117220000_gate3_monetary_claim_completeness,mu_partial=nte_amount@20261117220000_gate3_monetary_claim_completeness,mu_scaled=nte_amount@20261117220000_gate3_monetary_claim_completeness
+NOTICE:  MU2_REVOKED_NONSERVING_EXACT_AMOUNT_KEEPS_AUTHORITY=PASS
+NOTICE:  MU3_RETRY_WITHHOLDS_TRUNCATED_AMOUNT=PASS nte_amount=pending:claim_derived_value_unsupported status=pending_evidence_review
+NOTICE:  MU4_COMPLETE_REVOKED_REGENERATES_VIA_A1_AMOUNT_WITHHELD=PASS scaled=pending_evidence_review invoice=pending_evidence_review
+NOTICE:  MU5_LEDGER_STABLE_AFTER_UPGRADE=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 61s

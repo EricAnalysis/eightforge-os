@@ -1,0 +1,151 @@
+{
+ "export": {
+  "file": "ticket_query_20261118_191925.xlsx",
+  "sha256": "958cbb2bd3a5e73205304e09385c1f527b2fc162181eb882080cc7a9093ac5f7"
+ },
+ "rollups": {
+  "total_tickets": 2558,
+  "total_extended_cost": 875679.85,
+  "total_transaction_quantity": 232632,
+  "total_cyd_ticket_grain": 90639,
+  "uninvoiced_line_count": 283,
+  "distinct_invoice_numbers": [
+   "2026-002",
+   "2026-007",
+   "2026-003"
+  ]
+ },
+ "checks": [
+  {
+   "id": "G1_workbook_identity",
+   "pass": true,
+   "detail": {
+    "file": "ticket_query_20261118_191925.xlsx",
+    "sha256": "958cbb2bd3a5e73205304e09385c1f527b2fc162181eb882080cc7a9093ac5f7"
+   }
+  },
+  {
+   "id": "G2_every_row_survives",
+   "pass": true,
+   "detail": {
+    "row_count": 5233,
+    "records": 5233,
+    "row_limit_reached": false
+   }
+  },
+  {
+   "id": "G2_unique_source_rows",
+   "pass": true,
+   "detail": {
+    "distinct_source_rows": 5233
+   }
+  },
+  {
+   "id": "G2_tickets_not_collapsed",
+   "pass": true,
+   "detail": {
+    "distinct_tickets": 2558
+   }
+  },
+  {
+   "id": "G2_exact_duplicate_row_kept_twice",
+   "pass": true,
+   "detail": {
+    "ticket": "330077-2664-53159",
+    "records": 2,
+    "source_rows": [
+     4878,
+     4879
+    ]
+   }
+  },
+  {
+   "id": "G3_eligibility_preserved_as_written",
+   "pass": true,
+   "detail": {
+    "eligibility": {
+     "Eligible": 5150,
+     "In Scope": 77,
+     "Void": 4,
+     "Out of Scope": 2
+    },
+    "rollup_eligible": 5227,
+    "rollup_ineligible": 6
+   }
+  },
+  {
+   "id": "G3_uninvoiced_kept",
+   "pass": true,
+   "detail": {
+    "uninvoiced": 283
+   }
+  },
+  {
+   "id": "G4_workbook_invoice_totals",
+   "pass": true,
+   "detail": {
+    "2026-002": 534757.1,
+    "2026-007": 60120.5,
+    "2026-003": 280802.25
+   }
+  },
+  {
+   "id": "G4_invoice_2026-002_total_matches_workbook",
+   "pass": true,
+   "detail": {
+    "pdf_sha256": "af399fea21ba2bca5c0381de2289a564e924e252553403c311c0486fa0723282",
+    "extracted_total": 534757.1,
+    "workbook_total": 534757.1,
+    "invoice_number": "2026-002"
+   }
+  },
+  {
+   "id": "G4_invoice_2026-003_total_matches_workbook",
+   "pass": true,
+   "detail": {
+    "pdf_sha256": "a530233b65956a5d267320bea2b43c248442e4ab98d762fba8b725549ab255c0",
+    "extracted_total": 280802.25,
+    "workbook_total": 280802.25,
+    "invoice_number": "2026-003"
+   }
+  },
+  {
+   "id": "G4_invoice_2026-007_pdf",
+   "pass": false,
+   "detail": {
+    "status": "source_unavailable",
+    "note": "invoice 2026-007 PDF is not in the corpus; workbook rows only"
+   }
+  },
+  {
+   "id": "G5_lineage_to_authoritative_fixture",
+   "pass": true,
+   "detail": {
+    "derived": {
+     "row_count": 5063,
+     "total_extended_cost": 815559.35,
+     "total_transaction_quantity": 216610,
+     "total_tickets": 2388,
+     "uninvoiced_row_count": 283,
+     "ticket_grain_cyd_excluding_void_and_out_of_scope": 74617
+    },
+    "manifest": {
+     "row_count": 5063,
+     "total_extended_cost": 815559.35,
+     "total_transaction_quantity": 216610,
+     "total_tickets": 2388,
+     "uninvoiced_row_count": 283,
+     "ticket_grain_cyd": 74617
+    }
+   }
+  },
+  {
+   "id": "G6_repeatable",
+   "pass": true,
+   "detail": {
+    "records_sha256": "0fc6980d15f567d10291066fc06d9fcc15060bbed001134d30d6fe963322015e",
+    "rollups_sha256": "854710575ac3eb4c5414fe50f7e8b034e144ac7d2c7f6d7cf6084217918c9a89"
+   }
+  }
+ ]
+}

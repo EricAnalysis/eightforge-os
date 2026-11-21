@@ -1,0 +1,11 @@
+"lib/extraction/claimEvidence/invoiceClaimSpans.ts -> @/lib/invoices/invoiceParser",
+"lib/projectFacts.ts -> @/lib/canonical/governedFacts",
+"lib/server/governedScopedFactRead.ts -> @/lib/canonical/governedFacts",
+"lib/validator/projectValidator.ts -> @/lib/canonical/d1ContractFields",
+"lib/validator/triggerProjectValidation.ts -> @/lib/canonical/publication/projectTruthPublicationIdentity",
+"missingFrozenEdge": [],
+"missingFrozenException": [],
+"scripts/sql/gate3-disposable-bootstrap.sql: duplicate_object path does not reassert BYPASSRLS",
+"unexpected": [
+"unexpected": [],
+identical to D1 baseline 4855e85 (diff empty)

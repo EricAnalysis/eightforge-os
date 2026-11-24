@@ -83,12 +83,20 @@ export async function readGovernedProjectAuthority(
     projectId: string;
     pricingDocumentIds?: readonly string[];
     requiredSources?: ReadonlyArray<{ family: string; documentIds: readonly string[] }>;
+    /**
+     * A-04: documents whose rate rows must not count toward the governing rate
+     * authority (reference-only without operator selection, superseded,
+     * archived). Their facts stay in the project read as evidence.
+     */
+    rateIneligibleDocumentIds?: readonly string[];
   },
 ): Promise<GovernedProjectAuthority> {
   const facts = await readScopedProjectFacts(admin, params.organizationId, params.projectId);
   const completeness = assessProjectCompleteness(facts, { requiredSources: params.requiredSources });
-  const contributing = facts.documents.filter((document) => document.duplicateOfDocumentId === null);
-  const pricing = new Set(params.pricingDocumentIds ?? []);
+  const rateIneligible = new Set(params.rateIneligibleDocumentIds ?? []);
+  const contributing = facts.documents.filter((document) => document.duplicateOfDocumentId === null
+    && !rateIneligible.has(document.documentId));
+  const pricing = new Set((params.pricingDocumentIds ?? []).filter((id) => !rateIneligible.has(id)));
   const reads = await Promise.all(contributing.map((document) =>
     readScopedContractRateRows(admin, params.organizationId, document.documentId)));
   const rateSchedules = reads.filter((schedule) => pricing.has(schedule.documentId) || schedule.status !== 'pending');

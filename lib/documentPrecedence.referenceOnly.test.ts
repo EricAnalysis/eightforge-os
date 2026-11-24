@@ -179,11 +179,19 @@ describe('reference_only authority (F-2)', () => {
     assert.equal(contractFamily([doc({ id: 'draft', authority_status: 'draft' })]).contract?.governing_document_id, 'draft');
   });
 
-  it('does not change other governing families', () => {
+  // [V1 authority remediation A-04] This was a characterization of the known
+  // residual risk (a lone reference-only rate sheet governed its family). The
+  // independent audit confirmed it as an authority defect: pricing now follows
+  // the same rule; other families are unchanged.
+  it('a lone reference-only rate sheet does not govern the rate_sheet family (A-04); other families unchanged', () => {
     const families = resolveDocumentPrecedence({
       documents: [doc({ id: 'rates-ref', document_type: 'price_sheet', authority_status: 'reference_only' })],
     });
-    assert.equal(families.find((family) => family.family === 'rate_sheet')?.governing_document_id, 'rates-ref');
+    assert.equal(families.find((family) => family.family === 'rate_sheet')?.governing_document_id ?? null, null);
+    const permits = resolveDocumentPrecedence({
+      documents: [doc({ id: 'permit-ref', document_type: 'permit', authority_status: 'reference_only' })],
+    });
+    assert.equal(permits.find((family) => family.family === 'permit')?.governing_document_id, 'permit-ref');
   });
 
   it('a supersedes relationship from another project does not elevate a reference document', () => {

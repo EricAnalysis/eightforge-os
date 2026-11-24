@@ -33,6 +33,7 @@ import {
 import {
   canonicalizeRelationshipType,
   inferGoverningDocumentFamily,
+  isReferenceOnlyWithoutOperatorAuthority,
   resolveDuplicateDocumentIdsForAuthority,
   resolveDuplicateResolutionEligibleIds,
   resolveDocumentTruthCategoryIds,
@@ -2632,10 +2633,14 @@ function prepareContractValidationContext(
   const documentRelationships = params.documentRelationships ?? [];
   const excludedDocumentIds = params.excludedValidationDocumentIds ?? new Set<string>();
   const documentById = new Map(params.documents.map((document) => [document.id, document] as const));
+  // A-04: reference-only documents without their own operator selection are
+  // pricing evidence (still listed as pricing context), never an eligible
+  // governing pricing source, including as the single remaining source.
   const inactiveDocumentIds = new Set(
     precedenceFamilies.flatMap((family) =>
       family.documents
-        .filter((document) => isInactiveAuthorityStatus(document.authority_status ?? null))
+        .filter((document) => isInactiveAuthorityStatus(document.authority_status ?? null)
+          || isReferenceOnlyWithoutOperatorAuthority(document))
         .map((document) => document.id),
     ),
   );

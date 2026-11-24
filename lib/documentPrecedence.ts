@@ -820,6 +820,12 @@ function selectGoverningDocument(params: {
   );
   if (eligibleDocuments.length === 0) return null;
 
+  // V1 authority remediation (A-04): pricing is governing authority too. A
+  // reference-only rate sheet is evidence, never the governing schedule by
+  // ranking, recency or elimination; only its own explicit operator selection.
+  if (family === 'rate_sheet') {
+    return eligibleDocuments.find((document) => !isReferenceOnlyWithoutOperatorAuthority(document)) ?? null;
+  }
   if (family !== 'contract') return eligibleDocuments[0] ?? null;
 
   const candidates = eligibleDocuments.filter((document) =>
@@ -848,6 +854,18 @@ export function isReferenceOnlyWithoutOperatorAuthority(
 ): boolean {
   return normalizeAuthorityStatus(document.authority_status ?? null) === 'reference_only'
     && !(document.operator_override_precedence === true && document.precedence_rank === 1);
+}
+
+/**
+ * A-04: may this document's verified rate rows count toward the governing rate
+ * authority? Not when it is superseded or archived, nor reference-only without
+ * its own operator selection. Its rows stay readable as evidence.
+ */
+export function isRateAuthorityEligibleDocument(
+  document: Pick<DocumentPrecedenceRecord, 'authority_status' | 'operator_override_precedence' | 'precedence_rank'>,
+): boolean {
+  const status = normalizeAuthorityStatus(document.authority_status ?? null);
+  return status !== 'superseded' && status !== 'archived' && !isReferenceOnlyWithoutOperatorAuthority(document);
 }
 
 function isInactiveAuthorityTier(
@@ -883,8 +901,12 @@ export function resolveDocumentTruthCategoryIds(params: {
       ),
     ),
   );
+  // A-04: a reference-only "amendment" (e.g. correspondence) is evidence; it
+  // never supplies amended contract terms (the Validator reads amendment NTE
+  // before the base contract's).
   const amendmentIds = orderedFamilyDocumentIds(
-    contractDocs.filter((document) => document.resolved_subtype === 'amendment'),
+    contractDocs.filter((document) =>
+      document.resolved_subtype === 'amendment' && !isReferenceOnlyWithoutOperatorAuthority(document)),
   );
   const complianceIds = orderedFamilyDocumentIds(
     contractDocs.filter((document) => document.resolved_subtype === 'compliance_requirements'),

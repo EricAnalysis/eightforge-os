@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
+import { isRateAuthorityEligibleDocument } from '@/lib/documentPrecedence';
 import { readGovernedProjectAuthority } from '@/lib/server/governedScopedFactRead';
 import { loadScopedProject } from '@/lib/server/projectAdmin';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
@@ -37,18 +38,23 @@ export async function GET(
   // pricing document with no published rate rows keeps the schedule incomplete.
   // This only ever adds documents to the fenced set; it never grants authority.
   const { data: pricingRows, error } = await admin.from('documents')
-    .select('id, document_type')
+    .select('id, document_type, authority_status, operator_override_precedence, precedence_rank')
     .eq('organization_id', ctx.actor.organizationId)
     .eq('project_id', projectId)
-    .is('deleted_at', null)
-    .in('document_type', ['contract', 'rate_sheet']);
+    .is('deleted_at', null);
   if (error) return jsonError('Governed facts unavailable', 503);
-  const rows = (pricingRows ?? []) as Array<{ id: string; document_type: string }>;
+  // Every live document is read for its authority fields (A-04: a document of
+  // any type can hold rate rows); only contracts and rate sheets are named.
+  const projectRows = (pricingRows ?? []) as Array<{ id: string; document_type: string | null; authority_status: string | null;
+    operator_override_precedence: boolean | null; precedence_rank: number | null }>;
+  const rows = projectRows.filter((row) => row.document_type === 'contract' || row.document_type === 'rate_sheet');
 
   const authority = await readGovernedProjectAuthority(admin, {
     organizationId: ctx.actor.organizationId,
     projectId,
     pricingDocumentIds: rows.map((row) => row.id),
+    // A-04: the same precedence eligibility as contract selection and the Validator.
+    rateIneligibleDocumentIds: projectRows.filter((row) => !isRateAuthorityEligibleDocument(row)).map((row) => row.id),
     // A contract is always required (the Validator's SOURCES_NO_CONTRACT). This
     // can only keep a project incomplete; phase-dependent families stay with
     // the Validator's own rules.

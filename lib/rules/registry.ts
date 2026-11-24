@@ -100,7 +100,7 @@ const OVERALL_CONTRACT_NTE_PATTERNS = [
 function scanOverallContractNte(text: string): number | null {
   // F-3: shared whole-expression reader (same policy as documentIntelligence).
   return monetaryValue(scanFirstMonetaryAmount(text, OVERALL_CONTRACT_NTE_PATTERNS, {
-    withholdQualified: true, withholdUnitRate: true,
+    withholdQualified: true, withholdUnitRate: true, strictCeiling: true,
   }));
 }
 

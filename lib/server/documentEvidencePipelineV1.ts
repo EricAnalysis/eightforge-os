@@ -1031,7 +1031,7 @@ function resolveNteAmount(scopePages: readonly PageTextEvidence[]): {
     hits.push({
       matchStart: m.index, matchEnd: m.index + m[0].length, capStart: range[0], capEnd: range[1],
       reading: readMonetaryExpressionAt(text, range[0], range[1], {
-        keywordStart: m.index, withholdQualified: true, withholdUnitRate: true,
+        keywordStart: m.index, withholdQualified: true, withholdUnitRate: true, strictCeiling: true,
       }),
     });
   }

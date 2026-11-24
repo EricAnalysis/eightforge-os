@@ -12,11 +12,18 @@
  * Version `monetary_expression@1`. Closed sets:
  *   - magnitudes: the words thousand / million / billion (any case), and the
  *     attached abbreviations "K" and "M" (upper case only: "$2.25M", "$750K");
- *   - unsupported (withheld): "trillion", "mm", "MM", "mil", "mill", "mln", "mn", "bn",
- *     "B", and attached lower-case "m"/"k";
- *   - currencies: "$" or "US$" (and a following "USD"); any other
- *     letter-prefixed dollar ("CA$", "C$", "A$", "NZ$", ...) or a following
- *     foreign code is ambiguous and withheld;
+ *   - unsupported (withheld): "trillion", "tn", "mm", "MM", "mil", "mill", "mln", "mn", "bn",
+ *     "B", "T", and attached lower-case "m"/"k";
+ *   - currencies: "$" or "US$" (and a following "USD"); any other upper-case
+ *     letter-prefixed dollar ("CA$", "C$", "A$", "NZ$", ...), a known currency
+ *     prefix in any case ("cad$", "ca$"), or a following foreign code in any
+ *     case is ambiguous and withheld;
+ *   - with `strictCeiling` (the NTE ceiling): any other letter attached to the
+ *     amount ("$1.5T", "$500,000X"; "USD" excepted) and a range
+ *     ("$10,000-$20,000", "$10,000 to $20,000", "between $10,000 and
+ *     $20,000", from either end) are withheld.
+ * The V1 authority remediation (M-02/M-03) additions are mirrored in
+ * supabase/migrations/20261117240000_gate3_semantic_applicability.sql.
  *   - qualifiers: proposed, estimated, approximate(ly), approx., anticipated,
  *     projected, requested, tentative (and about/around between the keyword
  *     and the amount); change statements (increase/decrease/reduce/revise/
@@ -45,7 +52,8 @@ export type MonetaryWithholdingReason =
   | 'unit_rate'
   | 'not_monetary'
   | 'qualified_amount'
-  | 'conflicting_amounts';
+  | 'conflicting_amounts'
+  | 'amount_range';
 
 export type MonetaryExpressionReading = Readonly<{
   status: 'exact' | 'scaled' | 'withheld';
@@ -67,6 +75,8 @@ export type MonetaryReadOptions = Readonly<{
   withholdQualified?: boolean;
   /** Withhold per-unit amounts ("$25 per hour", "$4/ton"). */
   withholdUnitRate?: boolean;
+  /** A governing ceiling: also withhold attached unread letters and ranges. */
+  strictCeiling?: boolean;
 }>;
 
 const WITHHOLDING_QUALIFIERS: ReadonlySet<MonetaryQualifier> = new Set([
@@ -84,10 +94,19 @@ const PLAIN_RE = /^\d+(?:\.\d+)?$/;
 const SUPPORTED_WORD_MAGNITUDE_RE = /^\s*(thousand|million|billion)(?![A-Za-z])/i;
 // Attached only, and not the start of a compound like "M/WBE" or "M&E".
 const SUPPORTED_ABBREVIATION_RE = /^(K|M)(?![A-Za-z0-9/&-])/;
-const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:trillion|mil|mill|mln|mn|bn|mm)\.?(?![A-Za-z])|(?:MM|BN|B|m|k)(?![A-Za-z0-9]))/i;
-const FOREIGN_CODE_AFTER_RE = /^\s*(?:CAD|AUD|NZD|MXN|EUR|GBP|CDN|HKD|SGD|JPY|CHF)\b/;
+const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:trillion|mil|mill|mln|mn|bn|mm|tn)\.?(?![A-Za-z])|(?:MM|BN|B|T|m|k)(?![A-Za-z0-9]))/i;
+const FOREIGN_CODE_AFTER_RE = /^\s*(?:CAD|AUD|NZD|MXN|EUR|GBP|CDN|HKD|SGD|JPY|CHF)\b/i;
+// Read in any case ("cad$"); any other upper-case prefix is ambiguous as well.
+const KNOWN_CURRENCY_PREFIXES: ReadonlySet<string> = new Set([
+  'CA', 'C', 'A', 'AU', 'NZ', 'HK', 'S', 'SG', 'MX', 'NT', 'R', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'CDN',
+]);
+const ATTACHED_LETTER_RE = /^[A-Za-z]/;
+const ATTACHED_USD_RE = /^usd(?![A-Za-z])/i;
+const RANGE_AFTER_RE = /^\s*(?:[-–—]|to\b|through\b|thru\b)\s*(?:us)?\$?\s*\d/i;
+const RANGE_BEFORE_RE = /(?:\b(?:between|from)\s+|\d\s*(?:[-–—]|\bto|\bthrough|\bthru)\s*|\bbetween\s+(?:(?:us)?\$)?\s*\d[\d,.]*\s+and\s+)(?:(?:us)?\$)?\s*$/i;
 const UNIT_RATE_AFTER_RE = /^\s*(?:per\b|\/\s*[A-Za-z]|each\b|hourly\b|an?\s+(?:hour|ton|load|mile|yard|day|week|month|unit)\b)/i;
-const NON_MONETARY_UNIT_AFTER_RE = /^\s*(?:(?:calendar|working|business)\s+)?(?:days?|weeks?|months?|years?|hours?|percent|%|tons?|cubic|cy\b|miles?|loads?)\b/i;
+// "%" stands alone: a "\b" right after it never matches (M-03).
+const NON_MONETARY_UNIT_AFTER_RE = /^\s*(?:%|(?:(?:calendar|working|business)\s+)?(?:days?|weeks?|months?|years?|hours?|percent|tons?|cubic|cy\b|miles?|loads?)\b)/i;
 const REFERENCE_BEFORE_RE = /\b(?:section|sec\.|§|article|art\.|exhibit|paragraph|para\.|page|item|clause|no\.)\s*$/i;
 
 const MAGNITUDE_EXPONENT: Record<MonetaryMagnitude, number> = { thousand: 3, million: 6, billion: 9 };
@@ -144,10 +163,11 @@ export function readMonetaryExpressionAt(
   }
   let prefixAmbiguous = false;
   if (dollarIndex !== null) {
-    const prefix = /(?:^|[^A-Za-z])([A-Z]{1,3})$/.exec(text.slice(Math.max(0, dollarIndex - 4), dollarIndex));
-    if (prefix) {
-      markerStart = dollarIndex - prefix[1]!.length;
-      prefixAmbiguous = prefix[1] !== 'US';
+    const prefix = /(?:^|[^A-Za-z])([A-Za-z]{1,3})$/.exec(text.slice(Math.max(0, dollarIndex - 4), dollarIndex));
+    const letters = prefix?.[1] ?? '';
+    if (prefix && (/^[A-Z]+$/.test(letters) || KNOWN_CURRENCY_PREFIXES.has(letters.toUpperCase()))) {
+      markerStart = dollarIndex - letters.length;
+      prefixAmbiguous = letters.toUpperCase() !== 'US';
     }
   }
 
@@ -187,6 +207,14 @@ export function readMonetaryExpressionAt(
 
   const after = text.slice(exprEnd);
   if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after)) return withheld('ambiguous_currency', exprEnd, magnitude);
+  if (options.strictCeiling) {
+    if (magnitude === null && ATTACHED_LETTER_RE.test(after) && !ATTACHED_USD_RE.test(after)) {
+      return withheld('unsupported_magnitude', exprEnd + 1);
+    }
+    if (RANGE_AFTER_RE.test(after) || RANGE_BEFORE_RE.test(text.slice(Math.max(0, markerStart - 48), markerStart))) {
+      return withheld('amount_range', exprEnd, magnitude);
+    }
+  }
   if (NON_MONETARY_UNIT_AFTER_RE.test(after)) return withheld('not_monetary', exprEnd, magnitude);
   if (options.withholdUnitRate && UNIT_RATE_AFTER_RE.test(after)) return withheld('unit_rate', exprEnd, magnitude);
   if (options.withholdQualified && qualifiers.some((q) => WITHHOLDING_QUALIFIERS.has(q))) {

@@ -298,7 +298,7 @@ function scanOverallContractNte(text: string): number | null {
   // F-3: the whole expression is read ("$1.5 million" is 1,500,000; a
   // truncated, ambiguous, qualified or per-unit amount is withheld).
   return monetaryValue(scanFirstMonetaryAmount(text, OVERALL_CONTRACT_NTE_PATTERNS, {
-    withholdQualified: true, withholdUnitRate: true,
+    withholdQualified: true, withholdUnitRate: true, strictCeiling: true,
   }));
 }
 

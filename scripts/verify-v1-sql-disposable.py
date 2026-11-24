@@ -9,6 +9,10 @@ connection; the container (prefix ef_v1_sql_) is always removed.
       every later migration, run post.
 
 V1_QUAL_MEMORY (default 1g) caps the container for memory-constrained hosts.
+V1_SQL_BACKEND=wsl uses a throwaway PostgreSQL cluster inside WSL (distro
+V1_WSL_DISTRO, default Ubuntu; binaries V1_WSL_PGBIN, default
+/usr/lib/postgresql/18/bin) when Docker is unavailable: initdb in /tmp, a
+private socket and port, removed afterwards. Never an existing cluster.
 """
 from pathlib import Path
 import os
@@ -21,6 +25,16 @@ ROOT = Path(__file__).resolve().parents[1]
 BOOTSTRAP = ROOT / "scripts" / "sql" / "gate3-disposable-bootstrap.sql"
 MEMORY = os.environ.get("V1_QUAL_MEMORY", "1g")
 NAME = "ef_v1_sql_" + uuid.uuid4().hex[:8]
+BACKEND = os.environ.get("V1_SQL_BACKEND", "docker")
+WSL_DISTRO = os.environ.get("V1_WSL_DISTRO", "Ubuntu")
+WSL_PGBIN = os.environ.get("V1_WSL_PGBIN", "/usr/lib/postgresql/18/bin")
+WSL_DIR = f"/tmp/{NAME}"
+WSL_PORT = str(56000 + uuid.uuid4().int % 2000)
+
+
+def wsl(script, data=None):
+    return subprocess.run(["wsl.exe", "-d", WSL_DISTRO, "--", "bash", "-c", script], input=data,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 
 
 def docker(*args, data=None, check=True):
@@ -32,8 +46,39 @@ def docker(*args, data=None, check=True):
 
 
 def psql(data):
+    if BACKEND == "wsl":
+        return wsl(f"{WSL_PGBIN}/psql -h {WSL_DIR} -p {WSL_PORT} -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres", data)
     return docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
                   "-U", "postgres", "-d", "postgres", data=data, check=False)
+
+
+def start_server():
+    if BACKEND == "wsl":
+        r = wsl(f"set -e; mkdir -p {WSL_DIR}; {WSL_PGBIN}/initdb -D {WSL_DIR}/data -U postgres --auth=trust -E UTF8 --no-sync >/dev/null; "
+                f"{WSL_PGBIN}/pg_ctl -D {WSL_DIR}/data -l {WSL_DIR}/log -w -o \"-p {WSL_PORT} -k {WSL_DIR} -c listen_addresses='' "
+                f"-c shared_buffers=64MB -c max_connections=20 -c fsync=off\" start >/dev/null; "
+                f"{WSL_PGBIN}/postgres --version")
+        if r.returncode:
+            raise RuntimeError(r.stdout.decode(errors="replace"))
+        print(f"WSL disposable cluster {WSL_DIR} port {WSL_PORT}: {r.stdout.decode().strip()}", flush=True)
+        return
+    docker("run", "-d", "--name", NAME, "--memory", MEMORY, "--memory-swap", MEMORY,
+           "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine",
+           "-c", "shared_buffers=64MB", "-c", "max_connections=20")
+    for _ in range(90):
+        if docker("exec", NAME, "pg_isready", "-U", "postgres", check=False).returncode == 0:
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("PG17 did not become ready")
+    time.sleep(2)
+
+
+def stop_server():
+    if BACKEND == "wsl":
+        wsl(f"{WSL_PGBIN}/pg_ctl -D {WSL_DIR}/data -m immediate stop >/dev/null 2>&1; rm -rf {WSL_DIR}")
+        return
+    docker("rm", "-f", NAME, check=False)
 
 
 def sql_file(path):
@@ -54,16 +99,7 @@ def report(path, out):
 def main():
     mode, args = sys.argv[1], sys.argv[2:]
     started = time.time()
-    docker("run", "-d", "--name", NAME, "--memory", MEMORY, "--memory-swap", MEMORY,
-           "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine",
-           "-c", "shared_buffers=64MB", "-c", "max_connections=20")
-    for _ in range(90):
-        if docker("exec", NAME, "pg_isready", "-U", "postgres", check=False).returncode == 0:
-            break
-        time.sleep(1)
-    else:
-        raise RuntimeError("PG17 did not become ready")
-    time.sleep(2)
+    start_server()
     result = psql(BOOTSTRAP.read_bytes())
     if result.returncode:
         raise RuntimeError(result.stdout.decode(errors="replace"))
@@ -99,4 +135,4 @@ def main():
 try:
     main()
 finally:
-    docker("rm", "-f", NAME, check=False)
+    stop_server()

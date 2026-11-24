@@ -33,7 +33,7 @@ import {
 import {
   canonicalizeRelationshipType,
   inferGoverningDocumentFamily,
-  isReferenceOnlyWithoutOperatorAuthority,
+  isCurrentGoverningEligibleDocument,
   resolveDuplicateDocumentIdsForAuthority,
   resolveDuplicateResolutionEligibleIds,
   resolveDocumentTruthCategoryIds,
@@ -1578,12 +1578,12 @@ export function buildDocumentIdsByFamily(
     for (const document of family.documents) {
       precedenceDocumentIds.add(document.id);
     }
-    const preferredDocuments = family.documents.filter(
+    // OD-1: superseded and archived documents are history, never a fallback
+    // family member when no active document exists (owner decision; the shared
+    // precedence boundary applies the same rule to governing selection).
+    const selectedDocuments = family.documents.filter(
       (document) => !isInactiveAuthorityStatus(document.authority_status ?? null),
     );
-    const selectedDocuments = preferredDocuments.length > 0
-      ? preferredDocuments
-      : family.documents;
 
     for (const document of selectedDocuments) {
       addFamilyDocument(familyDocumentIds, family.family, document.id);
@@ -2520,6 +2520,10 @@ function resolvePricingScheduleGovernance(params: {
   for (const family of params.precedenceFamilies) {
     const governingDocumentId = family.governing_document_id;
     if (!governingDocumentId || !eligible.has(governingDocumentId)) continue;
+    // V1 authority closure (pricing controls): upload recency is not authority
+    // (C3 §5.2; the duplicate-authority module refuses it for the same reason).
+    // Between competing eligible schedules it leaves governance unresolved.
+    if (family.governing_reason === 'upload_recency_fallback' && eligible.size > 1) continue;
     return {
       documentId: governingDocumentId,
       family: family.family,
@@ -2639,8 +2643,7 @@ function prepareContractValidationContext(
   const inactiveDocumentIds = new Set(
     precedenceFamilies.flatMap((family) =>
       family.documents
-        .filter((document) => isInactiveAuthorityStatus(document.authority_status ?? null)
-          || isReferenceOnlyWithoutOperatorAuthority(document))
+        .filter((document) => !isCurrentGoverningEligibleDocument(document))
         .map((document) => document.id),
     ),
   );

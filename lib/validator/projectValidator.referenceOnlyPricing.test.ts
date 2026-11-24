@@ -2,9 +2,10 @@
  * V1 authority remediation, Codex audit A-04: a reference-only pricing
  * document is evidence, never governing pricing. It must not become the
  * Validator's governing schedule through the rate_sheet family, by being the
- * only eligible source, or as an "amendment" that supplies the NTE first. Only
- * the document's own explicit operator selection (override and rank 1) gives it
- * authority. Families here come from the real precedence resolver.
+ * only eligible source, or as an "amendment" that supplies the NTE first.
+ * (A-03 closure: the former override-plus-rank-1 exception is withdrawn; no
+ * existing record makes that selection an authorized decision.) Families here
+ * come from the real precedence resolver.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
@@ -53,9 +54,13 @@ describe('reference-only pricing never governs the Validator schedule (A-04)', (
     assert.equal(g?.documentId, 'signed');
   });
 
-  it('an explicit operator selection (override, rank 1) of the reference-only sheet governs', () => {
+  // [V1 authority closure A-03] Formerly "an explicit operator selection
+  // (override, rank 1) of the reference-only sheet governs". Rank 1 is not an
+  // authorized, audited decision (generic reorder assigns it), so the flag and
+  // rank no longer give a reference-only document authority.
+  it('rank 1 with the override flag does not make a reference-only sheet govern (A-03)', () => {
     const g = governance([sheet('ref', { authority_status: 'reference_only', operator_override_precedence: true, precedence_rank: 1 })]);
-    assert.equal(g?.documentId, 'ref');
+    assert.equal(g, null);
   });
 
   it('a side-effect override flag (rank 2) does not authorize it', () => {
@@ -98,7 +103,8 @@ describe('governed rate authority eligibility (A-04, governed-facts route)', () 
     assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'active' }), true);
     assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'reference_only' }), false);
     assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'reference_only', operator_override_precedence: true, precedence_rank: 2 }), false);
-    assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'reference_only', operator_override_precedence: true, precedence_rank: 1 }), true);
+    // [A-03] formerly true: rank 1 is not an authorized decision.
+    assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'reference_only', operator_override_precedence: true, precedence_rank: 1 }), false);
     assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'superseded' }), false);
     assert.equal(isRateAuthorityEligibleDocument({ authority_status: 'archived' }), false);
   });

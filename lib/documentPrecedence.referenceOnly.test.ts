@@ -14,9 +14,9 @@ import type { DocumentIntelligenceOutput } from './types/documentIntelligence';
 /**
  * F-2 (EML Phase A audit, 2026-11-18): a document an operator explicitly
  * classified as `reference_only` must never become the governing contract
- * through ranking, upload recency, or the absence of a stronger contract. Only
- * an explicit operator override (a human authority decision) can make it
- * governing. It stays a considered evidence contributor.
+ * through ranking, upload recency, or the absence of a stronger contract. It
+ * stays a considered evidence contributor. (A-03 closure: the former override
+ * plus rank 1 exception is withdrawn; see documentPrecedence.ts.)
  */
 
 const PROJECT = 'project-ref';
@@ -109,14 +109,17 @@ describe('reference_only authority (F-2)', () => {
     assert.equal(contract?.governing_document_id, null);
   });
 
-  it('an explicit operator override on a reference-only document is preserved', () => {
+  // [V1 authority closure A-03] Formerly "an explicit operator override on a
+  // reference-only document is preserved" (it governed). The independent audit
+  // showed rank 1 is not an authorized, audited decision, so it now fails closed.
+  it('an override flag with rank 1 does not make a reference-only document govern (A-03)', () => {
     const { contract } = contractFamily([
       doc({ id: 'signed', created_at: '2026-01-01T00:00:00.000Z' }),
       doc({ id: 'operator-chosen', authority_status: 'reference_only', operator_override_precedence: true,
         precedence_rank: 1 }),
     ]);
-    assert.equal(contract?.governing_document_id, 'operator-chosen');
-    assert.equal(contract?.governing_reason, 'operator_override');
+    assert.equal(contract?.governing_document_id, 'signed');
+    assert.ok(contract?.considered_document_ids.includes('operator-chosen'));
   });
 
   // V1 integration: the document-precedence API's set_governing and manual
@@ -164,13 +167,15 @@ describe('reference_only authority (F-2)', () => {
     }
   });
 
-  it('records the existing fallback: a lone superseded or archived contract still resolves (not changed by F-2)', () => {
-    // Characterization only. F-2 is scoped to reference_only; the inactive
-    // fallback is deliberate legacy behaviour (orderedFamilyDocumentIds) and
-    // an owner decision, reported separately.
+  // [OD-1 owner decision] Formerly a characterization that a lone superseded
+  // or archived contract still resolved. It is now history, not current authority.
+  it('a lone superseded or archived contract does not become the current governing source (OD-1)', () => {
     for (const status of ['superseded', 'archived']) {
-      const { contract } = contractFamily([doc({ id: 'lone', authority_status: status })]);
-      assert.equal(contract?.governing_document_id, 'lone', status);
+      const { families, contract } = contractFamily([doc({ id: 'lone', authority_status: status })]);
+      assert.equal(contract?.governing_document_id, null, status);
+      assert.deepEqual(contract?.considered_document_ids, ['lone'], status);
+      assert.equal(contract?.documents[0]?.authority_status, status);
+      assert.deepEqual(resolveDocumentTruthCategoryIds({ families }).contract_identity, [], status);
     }
   });
 
@@ -183,7 +188,10 @@ describe('reference_only authority (F-2)', () => {
   // residual risk (a lone reference-only rate sheet governed its family). The
   // independent audit confirmed it as an authority defect: pricing now follows
   // the same rule; other families are unchanged.
-  it('a lone reference-only rate sheet does not govern the rate_sheet family (A-04); other families unchanged', () => {
+  // [A-03 closure] Formerly "other families unchanged" (a lone reference-only
+  // permit governed). Governing eligibility is now one shared predicate for
+  // every family.
+  it('a lone reference-only document governs no family (A-04, A-03)', () => {
     const families = resolveDocumentPrecedence({
       documents: [doc({ id: 'rates-ref', document_type: 'price_sheet', authority_status: 'reference_only' })],
     });
@@ -191,7 +199,7 @@ describe('reference_only authority (F-2)', () => {
     const permits = resolveDocumentPrecedence({
       documents: [doc({ id: 'permit-ref', document_type: 'permit', authority_status: 'reference_only' })],
     });
-    assert.equal(permits.find((family) => family.family === 'permit')?.governing_document_id, 'permit-ref');
+    assert.equal(permits.find((family) => family.family === 'permit')?.governing_document_id ?? null, null);
   });
 
   it('a supersedes relationship from another project does not elevate a reference document', () => {

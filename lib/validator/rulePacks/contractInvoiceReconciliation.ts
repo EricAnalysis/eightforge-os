@@ -1,3 +1,4 @@
+import { isCurrentGoverningEligibleDocument } from '@/lib/documentPrecedence';
 import {
   deriveBillingKeysForInvoiceLine,
   deriveInvoiceRateKey,
@@ -694,10 +695,19 @@ export function evaluateContractInvoiceReconciliation(
     input.factLookups.rateScheduleItems,
   );
 
+  // A-03 / OD-1: contract terms reconcile only against documents with current
+  // governing eligibility. A reference-only, superseded or archived contract-
+  // family document stays evidence for other packs, never a contract-term source.
+  const ineligibleContractDocumentIds = new Set(
+    (input.precedenceFamilies ?? [])
+      .flatMap((family) => family.documents)
+      .filter((document) => !isCurrentGoverningEligibleDocument(document))
+      .map((document) => document.id),
+  );
   const contractDocumentIds = uniqueStrings([
     ...input.governingDocumentIds.contract,
     ...input.familyDocumentIds.contract,
-  ]);
+  ]).filter((documentId) => !ineligibleContractDocumentIds.has(documentId));
   const contractVendorFacts = findFactRecords(
     input.factsByDocumentId,
     contractDocumentIds,

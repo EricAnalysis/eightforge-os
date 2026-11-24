@@ -23,7 +23,7 @@ import type {
 } from '@/lib/contracts/types';
 import {
   canonicalizeRelationshipType,
-  isReferenceOnlyWithoutOperatorAuthority,
+  isCurrentGoverningEligibleDocument,
   resolveDocumentPrecedence,
   resolveDocumentTruthCategoryIds,
   type DocumentRelationshipRecord,
@@ -2062,10 +2062,15 @@ function resolveContractRelationshipContextDocuments(
         documents.findIndex((candidate) => candidate.id === document.id) === index,
       );
 
+  // A-03 / OD-1: a rate sheet or amendment supplies current pricing or
+  // amended terms only with current governing eligibility, the same predicate
+  // the Validator's pricing scope uses; otherwise "rate schedule present"
+  // could rest on a reference-only or superseded sheet the Validator refuses.
+  // Requirements context is informational and keeps its existing membership.
   return {
-    pricing: resolveDocumentsForRelationshipType('attached_to'),
+    pricing: resolveDocumentsForRelationshipType('attached_to').filter(isCurrentGoverningEligibleDocument),
     compliance: resolveDocumentsForRelationshipType('supplements'),
-    amendments: resolveDocumentsForRelationshipType('amends'),
+    amendments: resolveDocumentsForRelationshipType('amends').filter(isCurrentGoverningEligibleDocument),
   };
 }
 
@@ -2237,13 +2242,13 @@ function selectContractTruthDocument(params: {
     const linkedDocument = params.documents.find(
       (candidate) => candidate.id === params.facts.contract_document_id,
     ) ?? null;
-    if (linkedDocument && !isReferenceOnlyWithoutOperatorAuthority(linkedDocument)) return linkedDocument;
+    if (linkedDocument && isCurrentGoverningEligibleDocument(linkedDocument)) return linkedDocument;
   }
 
-  // Legacy single-contract fallback; a reference-only document is never the
-  // contract by elimination (F-2).
+  // Legacy single-contract fallback; a reference-only (F-2, A-03) or a
+  // superseded/archived (OD-1) document is never the contract by elimination.
   const contractDocuments = params.documents.filter((document) =>
-    isContractTruthDocument(document) && !isReferenceOnlyWithoutOperatorAuthority(document));
+    isContractTruthDocument(document) && isCurrentGoverningEligibleDocument(document));
   return contractDocuments.length === 1 ? contractDocuments[0] ?? null : null;
 }
 

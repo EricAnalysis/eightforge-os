@@ -820,67 +820,97 @@ function selectGoverningDocument(params: {
   );
   if (eligibleDocuments.length === 0) return null;
 
-  // V1 authority remediation (A-04): pricing is governing authority too. A
-  // reference-only rate sheet is evidence, never the governing schedule by
-  // ranking, recency or elimination; only its own explicit operator selection.
-  if (family === 'rate_sheet') {
-    return eligibleDocuments.find((document) => !isReferenceOnlyWithoutOperatorAuthority(document)) ?? null;
-  }
-  if (family !== 'contract') return eligibleDocuments[0] ?? null;
+  // V1 authority closure (A-03, OD-1): every family selects only among
+  // documents with current governing eligibility. A reference-only document is
+  // evidence; a superseded or archived document is history. Neither becomes
+  // the current governing source by ranking, override flag, recency or the
+  // absence of an active document. Both stay listed and considered.
+  const currentDocuments = eligibleDocuments.filter(isCurrentGoverningEligibleDocument);
+  if (family !== 'contract') return currentDocuments[0] ?? null;
 
-  const candidates = eligibleDocuments.filter((document) =>
-    !isReferenceOnlyWithoutOperatorAuthority(document)
-    && isContractGoverningCandidate(document, relationshipStats),
+  const candidates = currentDocuments.filter((document) =>
+    isContractGoverningCandidate(document, relationshipStats),
   );
 
   return candidates[0] ?? null;
 }
 
 /**
- * F-2: an explicit `reference_only` classification is evidence, never contract
- * authority. Such a document can govern the contract family only through an
- * explicit operator override (a human authority decision); ranking, upload
- * recency, relationship weight, or the absence of a stronger contract never
- * make it governing. It stays listed and considered as a contributor.
+ * F-2 / A-03: an explicit `reference_only` classification is evidence, never
+ * governing authority, in every family.
  *
- * The operator decision is the document's own explicit selection: the
- * override flag AND manual rank 1. The precedence API's set_governing and
- * manual reorder flag every family document (chosen rank 1, the rest rank 2),
- * so the flag alone on a non-chosen document is a side effect of choosing
- * another document, not authority over this one (V1 integration).
+ * History: F-2 and A-04 let an operator's own selection (override flag plus
+ * manual rank 1) make a reference-only document governing. The independent V1
+ * audit (A-03) showed that rank 1 is not an authorized, auditable decision:
+ * generic reorder assigns rank 1 even when the order is unchanged, a
+ * reclassification to reference-only kept the old rank, the precedence route
+ * checks no actor permission, the audit event is written after the mutation and
+ * best-effort, and nothing binds the selection to the document's current
+ * source. No existing decision record can express an authorized governing
+ * selection of a reference-only document, so this fails closed: the override
+ * flag and rank are ignored here. An operator who decides a document governs
+ * reclassifies it out of `reference_only` (a separately audited status change)
+ * and it then competes under ordinary precedence.
+ *
+ * The parameter type still admits the override fields so existing callers are
+ * unchanged; they no longer affect the result.
  */
 export function isReferenceOnlyWithoutOperatorAuthority(
-  document: Pick<DocumentPrecedenceRecord, 'authority_status' | 'operator_override_precedence' | 'precedence_rank'>,
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>
+    & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,
 ): boolean {
-  return normalizeAuthorityStatus(document.authority_status ?? null) === 'reference_only'
-    && !(document.operator_override_precedence === true && document.precedence_rank === 1);
+  return normalizeAuthorityStatus(document.authority_status ?? null) === 'reference_only';
+}
+
+/**
+ * The single current-governing eligibility predicate (A-03, A-04, OD-1).
+ *
+ * Owner decision OD-1: a superseded or archived document is never selected as
+ * the current governing source merely because no active document exists. It
+ * remains evidence for history and diagnostics (listed, considered, readable),
+ * but every current consumer — precedence winners, truth categories, Project
+ * Truth contract selection, Validator pricing, and the governed rate authority —
+ * goes through this predicate. Draft and unclassified (legacy) documents keep
+ * their existing eligibility.
+ */
+export function isCurrentGoverningEligibleDocument(
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>
+    & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,
+): boolean {
+  return !isInactiveAuthorityTier(document) && !isReferenceOnlyWithoutOperatorAuthority(document);
 }
 
 /**
  * A-04: may this document's verified rate rows count toward the governing rate
- * authority? Not when it is superseded or archived, nor reference-only without
- * its own operator selection. Its rows stay readable as evidence.
+ * authority? Only with current governing eligibility. Verified rate rows are
+ * evidence of what a document says, never proof that the document governs; its
+ * rows stay readable as evidence.
  */
 export function isRateAuthorityEligibleDocument(
-  document: Pick<DocumentPrecedenceRecord, 'authority_status' | 'operator_override_precedence' | 'precedence_rank'>,
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>
+    & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,
 ): boolean {
-  const status = normalizeAuthorityStatus(document.authority_status ?? null);
-  return status !== 'superseded' && status !== 'archived' && !isReferenceOnlyWithoutOperatorAuthority(document);
+  return isCurrentGoverningEligibleDocument(document);
 }
 
 function isInactiveAuthorityTier(
-  document: Pick<ResolvedDocumentPrecedenceRecord, 'authority_status'>,
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>,
 ): boolean {
   return normalizeAuthorityStatus(document.authority_status ?? null) === 'superseded'
     || normalizeAuthorityStatus(document.authority_status ?? null) === 'archived';
 }
 
+/**
+ * Current truth-category membership. OD-1: inactive documents are never a
+ * fallback when no active document exists; the family's `documents` and
+ * `considered_document_ids` keep them as historical evidence.
+ */
 function orderedFamilyDocumentIds(
   documents: readonly ResolvedDocumentPrecedenceRecord[],
 ): string[] {
-  const active = documents.filter((document) => !isInactiveAuthorityTier(document));
-  const ordered = active.length > 0 ? active : [...documents];
-  return ordered.map((document) => document.id);
+  return documents
+    .filter((document) => !isInactiveAuthorityTier(document))
+    .map((document) => document.id);
 }
 
 export function resolveDocumentTruthCategoryIds(params: {

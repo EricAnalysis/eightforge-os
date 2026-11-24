@@ -287,6 +287,39 @@ async function clearManualFamilyOrder(params: {
   return { ok: true as const };
 }
 
+type PrecedenceColumnState = {
+  id: string;
+  authority_status?: string | null;
+  operator_override_precedence?: boolean | null;
+  precedence_rank?: number | null;
+};
+
+/**
+ * A-03: compensation for a governance mutation whose required audit event was
+ * not retained. Restores each affected document's prior authority status,
+ * override flag and rank exactly as read before the mutation.
+ */
+async function restorePrecedenceColumns(params: {
+  organizationId: string;
+  previous: readonly PrecedenceColumnState[];
+}): Promise<{ error: { message: string } | null }> {
+  const admin = getSupabaseAdmin();
+  if (!admin) return { error: { message: 'Server not configured' } };
+  for (const document of params.previous) {
+    const { error } = await admin
+      .from('documents')
+      .update({
+        authority_status: document.authority_status ?? null,
+        operator_override_precedence: document.operator_override_precedence ?? false,
+        precedence_rank: coercePrecedenceRank(document.precedence_rank ?? null),
+      })
+      .eq('id', document.id)
+      .eq('organization_id', params.organizationId);
+    if (error) return { error: { message: error.message } };
+  }
+  return { error: null };
+}
+
 async function logGoverningDocumentDiffs(params: {
   organizationId: string;
   projectId: string;
@@ -387,6 +420,8 @@ export async function PATCH(
   let shouldRefreshValidator = false;
   let proposalReview: RecordRelationshipProposalReviewResult | null = null;
   let duplicateAuditAlreadyLogged = false;
+  // A-03: the documents a governance mutation touched, for audit compensation.
+  let governanceAffectedDocumentIds: string[] = [];
   let truthMutationAuditPlan:
     | {
         kind: 'set_governing';
@@ -479,6 +514,7 @@ export async function PATCH(
         if (!contractDocumentIds.includes(documentId)) {
           return jsonError('Document not found in contract role', 404);
         }
+        governanceAffectedDocumentIds = contractDocumentIds;
 
         for (const contractDocumentId of contractDocumentIds) {
           const precedence_rank = coercePrecedenceRank(contractDocumentId === documentId ? 1 : 2);
@@ -503,6 +539,7 @@ export async function PATCH(
         }
       } else {
         const nextOrder = [documentId, ...orderedDocumentIds.filter((id) => id !== documentId)];
+        governanceAffectedDocumentIds = nextOrder;
         const updateResult = await persistManualFamilyOrder({
           organizationId: ctx.actor.organizationId,
           orderedDocumentIds: nextOrder,
@@ -537,6 +574,7 @@ export async function PATCH(
         nextOrder.splice(targetIndex, 0, moved);
       }
 
+      governanceAffectedDocumentIds = [...nextOrder];
       const updateResult = await persistManualFamilyOrder({
         organizationId: ctx.actor.organizationId,
         orderedDocumentIds: nextOrder,
@@ -557,6 +595,7 @@ export async function PATCH(
       const familySnapshot = snapshot.families.find((item) => item.family === family);
       if (!familySnapshot) return jsonError('Family not found', 404);
 
+      governanceAffectedDocumentIds = familySnapshot.documents.map((document) => document.id);
       const updateResult = await clearManualFamilyOrder({
         organizationId: ctx.actor.organizationId,
         documentIds: familySnapshot.documents.map((document) => document.id),
@@ -579,14 +618,22 @@ export async function PATCH(
       const projectDocument = snapshot.documents.find((document) => document.id === documentId);
       if (!projectDocument) return jsonError('Document not found', 404);
 
+      // A-03: a selection is bound to the classification it was made under.
+      // Any change of authority status retires this document's own override
+      // flag and rank, so a stale rank 1 never survives a reclassification
+      // (formerly only 'superseded' cleared them). An unchanged status keeps
+      // them. The operator re-selects explicitly under the new status.
+      const statusChanged = (projectDocument.authority_status ?? null) !== authorityStatus;
+      const retireSelection = statusChanged || authorityStatus === 'superseded';
       const precedence_rank = coercePrecedenceRank(
-        authorityStatus === 'superseded' ? null : projectDocument.precedence_rank ?? null,
+        retireSelection ? null : projectDocument.precedence_rank ?? null,
       );
       const payload = {
         authority_status: authorityStatus,
-        operator_override_precedence: authorityStatus === 'superseded' ? false : projectDocument.operator_override_precedence ?? false,
+        operator_override_precedence: retireSelection ? false : projectDocument.operator_override_precedence ?? false,
         precedence_rank,
       } as const;
+      governanceAffectedDocumentIds = [documentId];
 
       console.log('[document-precedence update]', {
         action,
@@ -952,6 +999,7 @@ export async function PATCH(
       projectId,
     });
 
+    let governanceAuditResult: Awaited<ReturnType<typeof logTruthMutationActivity>> | null = null;
     if (truthMutationAuditPlan) {
       const auditPlan = truthMutationAuditPlan;
       const documentById = new Map(refreshed.documents.map((document) => [document.id, document]));
@@ -966,7 +1014,7 @@ export async function PATCH(
           ? documentById.get(refreshedFamily.governing_document_id) ?? null
           : documentById.get(auditPlan.documentId) ?? null;
 
-        await logTruthMutationActivity({
+        governanceAuditResult = await logTruthMutationActivity({
           organizationId: ctx.actor.organizationId,
           projectId,
           entityType: 'document',
@@ -993,7 +1041,7 @@ export async function PATCH(
           ?? previousDocumentById.get(auditPlan.documentId)
           ?? null;
 
-        await logTruthMutationActivity({
+        governanceAuditResult = await logTruthMutationActivity({
           organizationId: ctx.actor.organizationId,
           projectId,
           entityType: 'document',
@@ -1025,7 +1073,7 @@ export async function PATCH(
           ? documentById.get(refreshedFamily.governing_document_id) ?? null
           : null;
 
-        await logTruthMutationActivity({
+        governanceAuditResult = await logTruthMutationActivity({
           organizationId: ctx.actor.organizationId,
           projectId,
           entityType: 'project',
@@ -1054,7 +1102,7 @@ export async function PATCH(
           ?? previousDocumentById.get(auditPlan.documentId)
           ?? null;
 
-        await logTruthMutationActivity({
+        governanceAuditResult = await logTruthMutationActivity({
           organizationId: ctx.actor.organizationId,
           projectId,
           entityType: 'document',
@@ -1162,6 +1210,31 @@ export async function PATCH(
             document_subtype: auditPlan.nextDocumentSubtype,
           },
         });
+      }
+
+      // A-03: a governing selection, reorder, revert or authority-status change
+      // stands only with its own audit event. If the event was not retained,
+      // the prior precedence state is restored and the request fails closed
+      // (the pattern duplicate dispositions already use). This is compensation,
+      // not one transaction; see the V1 authority closure report.
+      if (governanceAuditResult) {
+        const previousById = new Map(snapshot.documents.map((document) => [document.id, document]));
+        const previous = governanceAffectedDocumentIds
+          .map((id) => previousById.get(id))
+          .filter((document): document is NonNullable<typeof document> => document != null)
+          .map((document) => ({
+            id: document.id,
+            authority_status: document.authority_status ?? null,
+            operator_override_precedence: document.operator_override_precedence ?? false,
+            precedence_rank: document.precedence_rank ?? null,
+          }));
+        const requiredAudit = await enforceRequiredActivityEvent({
+          activityResult: governanceAuditResult,
+          rollback: () => restorePrecedenceColumns({ organizationId: ctx.actor.organizationId, previous }),
+          auditFailureMessage: 'Document precedence was not changed because its audit event could not be retained',
+          rollbackFailurePrefix: 'Document precedence audit failed and rollback failed',
+        });
+        if (!requiredAudit.ok) return jsonError(requiredAudit.error, requiredAudit.status);
       }
 
       if (auditPlan.kind !== 'set_governing') {

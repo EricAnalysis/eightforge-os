@@ -1005,6 +1005,88 @@ export function parseContractEvidenceV1(params: {
 const NTE_SOURCE_PATH = ['extraction', 'evidence_v1', 'structured_fields', 'nte_amount'] as const;
 const NTE_RULE = 'evidence_v1.nte_amount@1';
 const MAX_MONETARY_DIAGNOSTICS = 10;
+const NTE_READ_OPTIONS = { withholdQualified: true, withholdUnitRate: true, strictCeiling: true } as const;
+
+// Closure (M-03): TS mirror of the competing-ceiling classification in
+// supabase/migrations/20261117250000_gate3_semantic_closure.sql
+// (a2_nte_masked / a2_nte_long_pre / a2_nte_long_post /
+// a2_nte_sentence_disqualified / a2_nte_other_subject and the conflict scan
+// grammars). The database stays the authority; this only keeps the producer
+// from withholding (or proposing) on a different classification.
+const NTE_CONFLICT_RE = /\b(?:not[\s-]+(?:to[\s-]+)?exceed|nte|maximum\s+(?:amount|contract|price|of)|capped\s+at|cap\s+of|(?:not|no)\s+(?:more|greater)\s+than|exceed|limited\s+to|limit\s+of|ceiling\s+of)\b[^$]{0,120}\$\s*([\d,]+(?:\.\d{1,2})?)/gid;
+const NTE_ABBREVIATION_RE = /\b(secs?|nos?|arts?|inc|co|corp|ltd|llc|st|mr|mrs|ms|dr|vs|ord|res|paras?|ch|vol|figs?|ex|exh|approx|etc|jr|sr|dept|govt|ave|blvd|rd|[A-Za-z])\./gi;
+const NTE_DISQUALIFIER_RE = new RegExp(String.raw`\b(?:penalt[a-z]*|fines?|fined|punish[a-z]*|imprison[a-z]*|misdemeanor|felony|damages|liquidated`
+  + String.raw`|deductibles?|insurance|coverage|liabilit[a-z]*|indemn[a-z]*|retainage|interest|bids?|bidding`
+  + String.raw`|purchases?|procure[a-z]*|thresholds?|(?:change|task|work|purchase|delivery)\s+orders?`
+  + String.raw`|travel|expenses?|mobiliz[a-z]*|subcontract[a-z]*|statut[a-z]*|ordinances?`
+  + String.raw`|deposits?|bonds?|bonding|escrow|per\s+(?:day|diem|occurrence|claim|violation|incident|event))\b`, 'i');
+const NTE_STATUTE_RE = /§|F\.\s?S\.|U\.\s?S\.\s?C/;
+const NTE_INCLUSION_TAIL_RE = /\b(?:including|inclusive\s+of|includes|which\s+includes?)\b[\s\S]*$/i;
+const NTE_SUBJECT_TERM_RE = new RegExp(String.raw`\b(?:compensat[a-z]*|pay|pays|paid|payable|payments?|fees?|prices?|pricing|sums?|amounts?`
+  + String.raw`|costs?|values?|totals?|ceilings?|contract[a-z]*|agreements?|obligations?|budgets?|projects?|works?`
+  + String.raw`|services?|invoic[a-z]*|bill[a-z]*|charges?|consideration|maximum|limits?|nte|engagements?|scope`
+  + String.raw`|jobs?|orders?|expenditures?|spend[a-z]*|funds?|funding|money|monies|dollars?|reimburs[a-z]*`
+  + String.raw`|contractors?|consultants?|vendors?|owners?|clients?|part(?:y|ies)|count(?:y|ies)|city|state`
+  + String.raw`|departments?|agenc(?:y|ies)|compan(?:y|ies)|firms?)\b`, 'i');
+const NTE_SUBJECT_STOPWORD_RE = new RegExp(String.raw`\b(?:the|a|an|this|that|these|those|it|its|they|them|their|such|said|which|who`
+  + String.raw`|shall|will|may|must|can|could|would|should|is|are|be|been|being|was|were|has|have|had|do|does|did`
+  + String.raw`|not|no|never|in|on|at|of|for|to|by|with|from|into|under|upon|any|all|each|every|event|case|time`
+  + String.raw`|herein|hereunder|thereunder|hereof|then|also|only|however|so|than|as|if|other`
+  + String.raw`|sec|secs|section|sections|art|arts|article|articles|para|paras|paragraph|paragraphs|clause|clauses`
+  + String.raw`|exhibit|exh|schedule|appendix|attachment|item|nos?)\b`, 'gi');
+
+function maskNteAbbreviations(text: string): string {
+  return text.replace(NTE_ABBREVIATION_RE, (_m, word: string) => `${word}_`);
+}
+
+/** Start of the long sentence holding offset `at` (abbreviation periods masked). */
+function nteLongSentenceStart(masked: string, at: number): number {
+  const from = Math.max(0, at - 600);
+  const window = masked.slice(from, at);
+  let cut = 0;
+  for (const m of window.matchAll(/[.!?;]\s+(?=[A-Z"'“‘(\[])|\n\s*\n/g)) cut = m.index! + m[0].length;
+  return from + cut;
+}
+
+/** End (exclusive) of the long sentence after offset `at`. */
+function nteLongSentenceEnd(masked: string, at: number): number {
+  const rest = masked.slice(at);
+  const m = /^([\s\S]{0,255}?)(?:[.!?;](?:\s+(?=[A-Z"'“‘(\[])|\s*$)|\n\s*\n|$)/.exec(rest);
+  return at + (m ? m[1]!.length : Math.min(255, rest.length));
+}
+
+/** a2_nte_sentence_disqualified: the amount bounds something other than the compensation. */
+function nteSentenceDisqualified(text: string, masked: string, keywordStart: number, capStart: number, capEnd: number): boolean {
+  const from = Math.min(keywordStart, capStart);
+  const post = text.slice(capEnd, nteLongSentenceEnd(masked, capEnd)).replace(NTE_INCLUSION_TAIL_RE, '');
+  const sentence = text.slice(nteLongSentenceStart(masked, from), capEnd) + post;
+  return NTE_DISQUALIFIER_RE.test(sentence) || NTE_STATUTE_RE.test(sentence);
+}
+
+/** a2_nte_other_subject: the clause before the keyword names a non-compensation subject. */
+function nteOtherSubject(masked: string, keywordStart: number): boolean {
+  const window = masked.slice(Math.max(0, keywordStart - 300), keywordStart);
+  let cut = 0;
+  for (const m of window.matchAll(/[.!?;]\s|\n\s*\n|[,:(]|\b(?:and|but|or|whereas|while)\b/g)) cut = m.index! + m[0].length;
+  const subject = window.slice(cut).replace(/_/g, ' ');
+  return !NTE_SUBJECT_TERM_RE.test(subject) && /[A-Za-z]{2,}/.test(subject.replace(NTE_SUBJECT_STOPWORD_RE, ' '));
+}
+
+type NteHit = { matchStart: number; matchEnd: number; capStart: number; capEnd: number; reading: MonetaryExpressionReading };
+
+/** The database conflict scan's grammars ("capped at", "limited to", ...), for comparison only. */
+function conflictScanHits(text: string): NteHit[] {
+  const out: NteHit[] = [];
+  const re = new RegExp(NTE_CONFLICT_RE.source, NTE_CONFLICT_RE.flags);
+  for (let m = re.exec(text) as (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+    m; m = re.exec(text) as typeof m) {
+    const range = m.indices?.[1];
+    if (!range) continue;
+    out.push({ matchStart: m.index, matchEnd: m.index + m[0].length, capStart: range[0], capEnd: range[1],
+      reading: readMonetaryExpressionAt(text, range[0], range[1], { keywordStart: m.index, ...NTE_READ_OPTIONS }) });
+  }
+  return out;
+}
 
 /**
  * F-3: every NTE_RE match in scope, read as a whole monetary expression.
@@ -1054,7 +1136,17 @@ function resolveNteAmount(scopePages: readonly PageTextEvidence[]): {
   });
   if (!primary || primary.reading.status === 'withheld') return withheld();
 
-  const readable = new Set(ceilings
+  // Closure (M-03), mirroring 20261117250000: every competing ceiling in the
+  // database's grammars is classified before comparison. An amount whose long
+  // sentence bounds something else (penalty, bid, deposit, ...), or whose own
+  // clause names another subject ("Equipment rental is capped at"), is not a
+  // competing ceiling; every other readable amount must agree.
+  const masked = maskNteAbbreviations(text);
+  const competitors = [...ceilings, ...conflictScanHits(text)]
+    .filter((hit) => hit === primary
+      || (!nteSentenceDisqualified(text, masked, hit.matchStart, hit.capStart, hit.capEnd)
+        && !nteOtherSubject(masked, hit.matchStart)));
+  const readable = new Set(competitors
     .filter((hit) => hit.reading.status !== 'withheld')
     .map((hit) => hit.reading.value));
   if (readable.size > 1) return withheld([diagnostic(primary.reading, 'conflicting_amounts')]);

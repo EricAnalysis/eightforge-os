@@ -24,6 +24,25 @@
  *     $20,000", from either end) are withheld.
  * The V1 authority remediation (M-02/M-03) additions are mirrored in
  * supabase/migrations/20261117240000_gate3_semantic_applicability.sql.
+ * The V1 final closure (Codex re-audit M-02) reads the capture as one complete
+ * token with explicit boundaries, mirrored in
+ * supabase/migrations/20261117250000_gate3_semantic_closure.sql:
+ *   - grouping: a space-like separator (no-break, narrow no-break, thin,
+ *     figure) or an apostrophe before a digit, or a plain space and a
+ *     three-digit group after an integer ("$500 000", "$500'000") is a
+ *     malformed group, never the first group alone;
+ *   - sign: a minus, hyphen, dash or plus attached before the currency marker
+ *     ("-$500,000", "−$500,000") is a signed amount; with `strictCeiling` an
+ *     opening parenthesis attached before it ("($500,000)") is too, except the
+ *     restatement of an amount written in words ("... Dollars ($500,000)");
+ *   - currency: a known currency code attached in any case ("chf$"), a code or
+ *     currency name before the marker across spaces ("CAD $", "euro $") or
+ *     after the amount ("$500,000 SEK"), and "USD" glued to more letters or
+ *     digits ("$500,000USD0") are ambiguous;
+ *   - magnitude: a spaced single-letter magnitude ("$1.5 T", "$1.5 M") is
+ *     unsupported (only the attached "K" / "M" are supported);
+ *   - unit rate: "a" / "an" + noun, every, daily, weekly, monthly, annually
+ *     and yearly join per / slash / each / hourly ("$500 a cubic yard").
  *   - qualifiers: proposed, estimated, approximate(ly), approx., anticipated,
  *     projected, requested, tentative (and about/around between the keyword
  *     and the amount); change statements (increase/decrease/reduce/revise/
@@ -53,7 +72,8 @@ export type MonetaryWithholdingReason =
   | 'not_monetary'
   | 'qualified_amount'
   | 'conflicting_amounts'
-  | 'amount_range';
+  | 'amount_range'
+  | 'signed_amount';
 
 export type MonetaryExpressionReading = Readonly<{
   status: 'exact' | 'scaled' | 'withheld';
@@ -94,17 +114,35 @@ const PLAIN_RE = /^\d+(?:\.\d+)?$/;
 const SUPPORTED_WORD_MAGNITUDE_RE = /^\s*(thousand|million|billion)(?![A-Za-z])/i;
 // Attached only, and not the start of a compound like "M/WBE" or "M&E".
 const SUPPORTED_ABBREVIATION_RE = /^(K|M)(?![A-Za-z0-9/&-])/;
-const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:trillion|mil|mill|mln|mn|bn|mm|tn)\.?(?![A-Za-z])|(?:MM|BN|B|T|m|k)(?![A-Za-z0-9]))/i;
-const FOREIGN_CODE_AFTER_RE = /^\s*(?:CAD|AUD|NZD|MXN|EUR|GBP|CDN|HKD|SGD|JPY|CHF)\b/i;
+// Closure: a spaced single-letter magnitude ("$1.5 T") is unsupported as well.
+const UNSUPPORTED_MAGNITUDE_RE = /^(?:\s*(?:trillion|mil|mill|mln|mn|bn|mm|tn)\.?(?![A-Za-z])|(?:MM|BN|B|T|m|k)(?![A-Za-z0-9])|\s+(?:k|m|b|t)\.?(?![A-Za-z0-9/&'’-]))/i;
+// Currency codes (any case) and names: the database rule's closed sets.
+const CURRENCY_CODE = 'cad|aud|nzd|hkd|sgd|mxn|cdn|eur|gbp|chf|jpy|sek|nok|dkk|cny|rmb|inr|brl|zar|twd|ntd|krw|ars|clp|cop'
+  + '|bsd|bbd|bzd|bmd|kyd|xcd|fjd|jmd|ttd|lrd|nad|sbd|srd|gyd|bnd';
+const CURRENCY_NAME = String.raw`euros?|pounds?|sterling|yen|yuan|renminbi|francs?|pesos?|rupees?|reais|rand|kron(?:a|e|or|er)`
+  + String.raw`|canadian|australian|mexican|singapore|taiwan(?:ese)?|hong\s+kong|new\s+zealand`;
+const FOREIGN_CODE_AFTER_RE = new RegExp(String.raw`^\s*(?:\(\s*|in\s+)?(?:${CURRENCY_CODE}|${CURRENCY_NAME})\b`, 'i');
+const GLUED_USD_AFTER_RE = /^\s*usd[A-Za-z0-9]/i;
+const CURRENCY_ATTACHED_BEFORE_RE = new RegExp(`(?:^|[^A-Za-z])(?:${CURRENCY_CODE})$`, 'i');
+const CURRENCY_SPACED_BEFORE_RE = new RegExp(String.raw`(?:^|[^A-Za-z])(?:${CURRENCY_CODE}|${CURRENCY_NAME})\s+$`, 'i');
+// A sign attached before the marker (and any attached letter prefix); a digit
+// or letter before the sign makes it a range or a hyphenated word instead.
+const SIGN_BEFORE_RE = /(?:^|[^0-9A-Za-z])[-−–—+][A-Za-z]{0,3}$/;
+const PAREN_BEFORE_RE = /\([A-Za-z]{0,3}$/;
+const WRITTEN_AMOUNT_PAREN_RE = /\bdollars?\s*\([A-Za-z]{0,3}$/i;
+// A digit group continued past the capture.
+const GROUP_SEPARATOR_AFTER_RE = /^[    '’]\d/;
+const PLAIN_SPACE_GROUP_AFTER_RE = /^[ \t]\d{3}(?!\d)/;
+const GROUP_SEPARATOR_BEFORE_RE = /\d[    '’]\$?\s*$/;
 // Read in any case ("cad$"); any other upper-case prefix is ambiguous as well.
 const KNOWN_CURRENCY_PREFIXES: ReadonlySet<string> = new Set([
   'CA', 'C', 'A', 'AU', 'NZ', 'HK', 'S', 'SG', 'MX', 'NT', 'R', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'CDN',
 ]);
 const ATTACHED_LETTER_RE = /^[A-Za-z]/;
-const ATTACHED_USD_RE = /^usd(?![A-Za-z])/i;
+const ATTACHED_USD_RE = /^usd(?![A-Za-z0-9])/i;
 const RANGE_AFTER_RE = /^\s*(?:[-–—]|to\b|through\b|thru\b)\s*(?:us)?\$?\s*\d/i;
 const RANGE_BEFORE_RE = /(?:\b(?:between|from)\s+|\d\s*(?:[-–—]|\bto|\bthrough|\bthru)\s*|\bbetween\s+(?:(?:us)?\$)?\s*\d[\d,.]*\s+and\s+)(?:(?:us)?\$)?\s*$/i;
-const UNIT_RATE_AFTER_RE = /^\s*(?:per\b|\/\s*[A-Za-z]|each\b|hourly\b|an?\s+(?:hour|ton|load|mile|yard|day|week|month|unit)\b)/i;
+const UNIT_RATE_AFTER_RE = /^\s*(?:per\b|\/\s*[A-Za-z]|each\b|every\b|hourly\b|daily\b|weekly\b|monthly\b|annually\b|yearly\b|for\s+(?:each|every)\b|an?\s+[A-Za-z])/i;
 // "%" stands alone: a "\b" right after it never matches (M-03).
 const NON_MONETARY_UNIT_AFTER_RE = /^\s*(?:%|(?:(?:calendar|working|business)\s+)?(?:days?|weeks?|months?|years?|hours?|percent|tons?|cubic|cy\b|miles?|loads?)\b)/i;
 const REFERENCE_BEFORE_RE = /\b(?:section|sec\.|§|article|art\.|exhibit|paragraph|para\.|page|item|clause|no\.)\s*$/i;
@@ -186,6 +224,14 @@ export function readMonetaryExpressionAt(
   }
   const next = text.slice(end);
   if (/^\d/.test(next) || /^[.,]\d/.test(next)) return withheld('truncated_number');
+  // Closure: the digit group continues past the capture ("$500 000", "$500'000").
+  if (GROUP_SEPARATOR_AFTER_RE.test(next) || (!digits.includes('.') && PLAIN_SPACE_GROUP_AFTER_RE.test(next))
+    || GROUP_SEPARATOR_BEFORE_RE.test(text.slice(Math.max(0, captureStart - 8), captureStart))) {
+    return withheld('malformed_grouping');
+  }
+  // Closure: a sign attached before the marker ("-$500,000", "−$500,000").
+  const beforeMarker = text.slice(Math.max(0, markerStart - 48), markerStart);
+  if (dollarIndex !== null && SIGN_BEFORE_RE.test(beforeMarker)) return withheld('signed_amount');
   if (REFERENCE_BEFORE_RE.test(text.slice(Math.max(0, markerStart - 16), markerStart))) {
     return withheld('not_monetary');
   }
@@ -206,8 +252,23 @@ export function readMonetaryExpressionAt(
   }
 
   const after = text.slice(exprEnd);
-  if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after)) return withheld('ambiguous_currency', exprEnd, magnitude);
+  if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after) || GLUED_USD_AFTER_RE.test(after)) {
+    return withheld('ambiguous_currency', exprEnd, magnitude);
+  }
+  // Closure: a currency code attached in any case ("chf$"), or a code or name
+  // before the marker across spaces ("CAD $", "euro $").
+  if (dollarIndex !== null) {
+    const lead = text.slice(Math.max(0, dollarIndex - 24), dollarIndex);
+    if (CURRENCY_ATTACHED_BEFORE_RE.test(lead) || CURRENCY_SPACED_BEFORE_RE.test(lead)) {
+      return withheld('ambiguous_currency', exprEnd, magnitude);
+    }
+  }
   if (options.strictCeiling) {
+    // Closure: an accounting parenthesis ("($500,000)"), not the restatement
+    // of an amount written in words ("... Dollars ($500,000)").
+    if (dollarIndex !== null && PAREN_BEFORE_RE.test(beforeMarker) && !WRITTEN_AMOUNT_PAREN_RE.test(beforeMarker)) {
+      return withheld('signed_amount', exprEnd, magnitude);
+    }
     if (magnitude === null && ATTACHED_LETTER_RE.test(after) && !ATTACHED_USD_RE.test(after)) {
       return withheld('unsupported_magnitude', exprEnd + 1);
     }

@@ -27,17 +27,29 @@ type AuthorityCorrection = {
 const frozen = JSON.parse(readFileSync('scripts/evaluation/artifacts/operator-guidance-v1/freeze.json', 'utf8')) as Freeze;
 const frozenV2 = JSON.parse(readFileSync('scripts/evaluation/artifacts/operator-guidance-v2/freeze.json', 'utf8')) as Freeze;
 /**
- * V1 authority closure: the sealed freezes recorded a request that presented a
- * reference-only price sheet as governing (flagged-04). They are historical
- * evidence and are never regenerated. The correction record is a separately
- * versioned regression bound to the sealed digests: a listed case must still
- * match its sealed entry there, and main must send the corrected bytes. Any
- * other drift, in any case, still fails.
+ * V1 authority closure: the sealed freezes recorded requests built on two
+ * authority defects: a reference-only price sheet presented as governing
+ * (correction 1, flagged-04, A-04/A-03) and legacy transaction coverage
+ * counted while canonical assembly was blocked (correction 2, the
+ * ticket_conflict cases, T-01). The freezes are historical evidence and are
+ * never regenerated. Each correction record is a separately versioned
+ * regression bound to the sealed digests: a listed case must still match its
+ * sealed entry there, and main must send the corrected bytes. Any other drift,
+ * in any case, still fails.
  */
-const correction = JSON.parse(readFileSync(
-  'scripts/evaluation/artifacts/operator-guidance-authority-correction-1/correction.json', 'utf8',
-)) as AuthorityCorrection;
-const correctedByCaseId = new Map(correction.cases.map((entry) => [entry.caseId, entry] as const));
+const corrections = [1, 2].map((version) => JSON.parse(readFileSync(
+  `scripts/evaluation/artifacts/operator-guidance-authority-correction-${version}/correction.json`, 'utf8',
+)) as AuthorityCorrection);
+const correction = corrections[0]!;
+const correctedByCaseId = new Map(corrections.flatMap((record) => record.cases.map((entry) => [entry.caseId, entry] as const)));
+if (correctedByCaseId.size !== corrections.reduce((total, record) => total + record.cases.length, 0)) {
+  throw new Error('a case appears in more than one authority correction record');
+}
+for (const record of corrections) {
+  if (JSON.stringify(record.sealedFreezesUnchanged) !== JSON.stringify(correction.sealedFreezesUnchanged)) {
+    throw new Error(`${record.contract} names different sealed freezes`);
+  }
+}
 
 function digestsOf(built: Awaited<ReturnType<typeof materializeCase>>): RequestDigests {
   return {
@@ -103,7 +115,7 @@ describe('main still sends what the qualification froze', () => {
   });
 
   it.each(QUALIFICATION_CASES.map((item) => [item.caseId, item] as const))(
-    'authority correction 1: %s never presents a reference-only document as governing',
+    'authority corrections: %s never presents a reference-only document as governing',
     async (_caseId, item) => {
       const claims = governingClaims((await materializeCase(item)).request);
       expect(claims.referenceOnlyGoverning).toEqual([]);

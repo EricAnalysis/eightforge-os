@@ -1013,7 +1013,8 @@ const NTE_READ_OPTIONS = { withholdQualified: true, withholdUnitRate: true, stri
 // a2_nte_sentence_disqualified / a2_nte_other_subject and the conflict scan
 // grammars). The database stays the authority; this only keeps the producer
 // from withholding (or proposing) on a different classification.
-const NTE_CONFLICT_RE = /\b(?:not[\s-]+(?:to[\s-]+)?exceed|nte|maximum\s+(?:amount|contract|price|of)|capped\s+at|cap\s+of|(?:not|no)\s+(?:more|greater)\s+than|exceed|limited\s+to|limit\s+of|ceiling\s+of)\b[^$]{0,120}\$\s*([\d,]+(?:\.\d{1,2})?)/gid;
+// Built with the constructor: the `d` (match indices) flag is ES2022 syntax in a literal.
+const NTE_CONFLICT_RE = new RegExp(String.raw`\b(?:not[\s-]+(?:to[\s-]+)?exceed|nte|maximum\s+(?:amount|contract|price|of)|capped\s+at|cap\s+of|(?:not|no)\s+(?:more|greater)\s+than|exceed|limited\s+to|limit\s+of|ceiling\s+of)\b[^$]{0,120}\$\s*([\d,]+(?:\.\d{1,2})?)`, 'gid');
 const NTE_ABBREVIATION_RE = /\b(secs?|nos?|arts?|inc|co|corp|ltd|llc|st|mr|mrs|ms|dr|vs|ord|res|paras?|ch|vol|figs?|ex|exh|approx|etc|jr|sr|dept|govt|ave|blvd|rd|[A-Za-z])\./gi;
 const NTE_DISQUALIFIER_RE = new RegExp(String.raw`\b(?:penalt[a-z]*|fines?|fined|punish[a-z]*|imprison[a-z]*|misdemeanor|felony|damages|liquidated`
   + String.raw`|deductibles?|insurance|coverage|liabilit[a-z]*|indemn[a-z]*|retainage|interest|bids?|bidding`

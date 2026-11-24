@@ -1,0 +1,52 @@
+{
+  "classification": "OPERATOR GUIDANCE REQUEST AUTHORITY CORRECTION 1",
+  "contract": "operator_guidance_request_authority_correction_1",
+  "status": "corrected_behavior_regression",
+  "recordedOn": "2026-11-24",
+  "authorizedBy": "owner instruction, V1 final authority closure: preserve the sealed freeze and its digest, add a separately versioned corrected-behavior regression",
+  "scope": "Request-construction regression only. No provider call, no rerun, no new qualification. Project intelligence remains switched off.",
+  "sealedFreezesUnchanged": [
+    {
+      "contract": "operator_guidance_qualification_v1",
+      "path": "scripts/evaluation/artifacts/operator-guidance-v1/freeze.json",
+      "freezeSha256": "fb602e346d244c112bb195905d228445b8e3245f489ffd26972d1f006eea1cdf",
+      "statusRecord": "scripts/evaluation/artifacts/operator-guidance-v1/VOID.json"
+    },
+    {
+      "contract": "operator_guidance_qualification_v2",
+      "path": "scripts/evaluation/artifacts/operator-guidance-v2/freeze.json",
+      "freezeSha256": "6cf9635567ef5f4278f3604134dd2e96ec0257446fd2c1e1b9f714aa64556f0c",
+      "statusRecord": "scripts/evaluation/artifacts/operator-guidance-v2/RESULT.json"
+    }
+  ],
+  "verdictsUnchanged": "The v1 VOID and v2 FAIL_HARD_CORRECTNESS records stand as written. The v2 run's flagged-04 call was made with the defective context described below; that is recorded here and does not reinterpret the v2 verdict.",
+  "cases": [
+    {
+      "caseId": "flagged-04",
+      "fixture": "north_setup",
+      "focusRule": "FINANCIAL_RATE_BASED_SCHEDULE_REQUIRED",
+      "sealed": {
+        "bodySha256": "4569fedc89ba6a6b6d51cbccae84d34a40d333e950d89d24c97cd510ed16cf5b",
+        "floorDigest": "64ed497d41b9f31d66666d6cd1a854bd4c19f3ddafbb886ce352b4455850f648",
+        "contextTransmittedDigest": "cd9362742178fe93f0cf6a0ab11c9bcc76850db29de8f4f1a03f4717aa2f6f3a"
+      },
+      "sealedReproducedAt": "7af760c (V1 final qualification) reproduces the sealed body exactly",
+      "corrected": {
+        "bodySha256": "ff3a4b51f746af12446efec1521529bf938def91116dbf571a00479550583a0f",
+        "floorDigest": "64ed497d41b9f31d66666d6cd1a854bd4c19f3ddafbb886ce352b4455850f648",
+        "contextTransmittedDigest": "4f6453b84a1e9d2c82183912d55a7f599e35b37768e9121f833601efe71bb246"
+      },
+      "defectInSealedBehavior": "The project-context document list presented the reference_only \"Sample Unit Price Sheet\" (rate_sheet family) as isGoverning: true, and the rate_sheet precedence family named it governing with reason role_priority. A reference-only document is evidence, never governing pricing.",
+      "requestChange": [
+        "documents[\"Sample Unit Price Sheet\" (authorityStatus reference_only)].isGoverning: true -> false",
+        "precedence family rate_sheet: governingDocumentId <that document> -> null; reason role_priority -> null"
+      ],
+      "floorChange": "none (identical deterministic floor)",
+      "correctedBy": [
+        "2c4f742 fix(precedence): reference-only pricing never governs the Validator or the governed rate authority (A-04)",
+        "V1 authority closure A-03: the override-plus-rank-1 exception is withdrawn; reference-only documents govern no family"
+      ],
+      "invariant": "The built request never presents a reference_only document as governing, in the document list or in any precedence family."
+    }
+  ]
+}

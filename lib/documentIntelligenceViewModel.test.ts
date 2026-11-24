@@ -260,6 +260,7 @@ function makeFactOverride(params: {
     actionType: params.actionType,
     reason: params.reason ?? null,
     createdBy: 'user-1',
+    reviewedSourceSha256: null,
     createdAt: params.createdAt,
     isActive: params.isActive ?? true,
     supersedesOverrideId: params.supersedesOverrideId ?? null,

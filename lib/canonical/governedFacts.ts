@@ -17,8 +17,10 @@
  * corrections stay a read-time overlay (P-B) and never change coverage.
  */
 import {
+  correctionSourceBinding,
   displaySourceFromActionType,
   mapDocumentFactOverrideRow,
+  type CorrectionSourceBinding,
   type DocumentFactDisplaySource,
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
@@ -95,6 +97,11 @@ export type HumanCorrection = {
   displaySource: Exclude<DocumentFactDisplaySource, 'auto'>;
   /** What the machine record says underneath; never replaced, only overlaid. */
   machine: 'governing' | 'verified_scoped' | 'withheld' | 'absent';
+  /**
+   * V1 final closure: the correction against the document's current source.
+   * Only 'current' may serve; the others are history awaiting re-approval.
+   */
+  sourceBinding: CorrectionSourceBinding;
 };
 
 export type GovernedDocument = {
@@ -352,7 +359,8 @@ export function overlayHumanCorrections(
     const machine = fact ? fact.scope
       : document.withheld.some((candidate) => candidate.fieldKey === override.fieldKey) ? 'withheld' : 'absent';
     corrections.push({ documentId: override.documentId, fieldKey: override.fieldKey, overrideId: override.id,
-      value: override.valueJson, displaySource: displaySourceFromActionType(override.actionType), machine });
+      value: override.valueJson, displaySource: displaySourceFromActionType(override.actionType), machine,
+      sourceBinding: correctionSourceBinding(override.reviewedSourceSha256, document.sourceSha256) });
   }
   return corrections.sort((a, b) => a.documentId.localeCompare(b.documentId) || a.fieldKey.localeCompare(b.fieldKey));
 }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadCurrentSourceShaByDocumentId, sourceBoundDecisions } from '@/lib/server/currentSourceIdentity';
 import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
@@ -533,14 +534,14 @@ async function loadFactEnhancements(params: {
   const [overridesResult, reviewsResult, anchorsResult] = await Promise.all([
     params.admin
       .from('document_fact_overrides')
-      .select('id, document_id, field_key, value_json, raw_value, created_at, is_active')
+      .select('id, document_id, field_key, value_json, raw_value, created_at, is_active, reviewed_source_sha256')
       .eq('organization_id', params.orgId)
       .eq('is_active', true)
       .in('document_id', documentIds)
       .in('field_key', fieldKeys),
     params.admin
       .from('document_fact_reviews')
-      .select('id, document_id, field_key, review_status, reviewed_value_json, reviewed_at, notes')
+      .select('id, document_id, field_key, review_status, reviewed_value_json, reviewed_at, notes, reviewed_source_sha256')
       .eq('organization_id', params.orgId)
       .in('document_id', documentIds)
       .in('field_key', fieldKeys)
@@ -555,12 +556,14 @@ async function loadFactEnhancements(params: {
       .order('created_at', { ascending: false }),
   ]);
 
+  // V1 final closure (Audit B): only decisions bound to the document's current source are current.
+  const currentShaByDocumentId = await loadCurrentSourceShaByDocumentId(params.admin, params.orgId, documentIds);
   const overrides = isDocumentFactOverridesTableUnavailableError(overridesResult.error)
     ? []
-    : ((overridesResult.data ?? []) as DocumentFactOverrideRow[]);
+    : sourceBoundDecisions((overridesResult.data ?? []) as DocumentFactOverrideRow[], currentShaByDocumentId);
   const reviews = isDocumentFactReviewsTableUnavailableError(reviewsResult.error)
     ? []
-    : ((reviewsResult.data ?? []) as DocumentFactReviewRow[]);
+    : sourceBoundDecisions((reviewsResult.data ?? []) as DocumentFactReviewRow[], currentShaByDocumentId);
   const anchors = isDocumentFactAnchorsTableUnavailableError(anchorsResult.error)
     ? []
     : ((anchorsResult.data ?? []) as DocumentFactAnchorRow[]);

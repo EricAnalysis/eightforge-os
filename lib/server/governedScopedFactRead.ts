@@ -117,7 +117,7 @@ export async function readGovernedProjectAuthority(
   let overrides: DocumentFactOverrideRow[] = [];
   if (documentIds.length > 0) {
     const { data, error } = await admin.from('document_fact_overrides')
-      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id')
+      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256')
       .eq('organization_id', params.organizationId)
       .in('document_id', documentIds);
     if (error && !isDocumentFactOverridesTableUnavailableError(error)) {

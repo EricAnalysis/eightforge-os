@@ -1640,7 +1640,10 @@ function governedD1TruthValue(
   fieldKey: string,
 ): GovernedD1TruthValue | null {
   if (!documentId) return null;
-  const correction = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === fieldKey);
+  // V1 final closure: only a correction reviewed against the document's
+  // current source serves; a source-changed or unbound one is held (history).
+  const correction = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === fieldKey
+    && c.sourceBinding === 'current');
   // A-05: a correction is served only when its value is valid for the field
   // (a date field needs a calendar date); an invalid one serves nothing and
   // never falls through to the machine value it was meant to replace.
@@ -1671,7 +1674,8 @@ function governedCeilingTruthValue(
   documentId: string | null | undefined,
 ): { value: number; origin: GovernedD1TruthValue['origin'] } | null {
   if (!documentId) return null;
-  const corrections = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === 'nte_amount');
+  const corrections = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === 'nte_amount'
+    && c.sourceBinding === 'current');
   if (corrections.length === 1) {
     const raw = corrections[0].value;
     const value = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN;

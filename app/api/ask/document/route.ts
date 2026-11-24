@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { loadCurrentSourceShaByDocumentId, sourceBoundDecisions } from '@/lib/server/currentSourceIdentity';
 import { buildGuardedQueryPlan, sanitizeAskQuestion, sanitizeScopedIdentifier } from '@/lib/ask/sqlGuardrails';
 import { factLabel, factTerms, resolveDocumentTemplate, type AskFactKey } from '@/lib/ask/queryTemplates';
 import { getActorContext } from '@/lib/server/getActorContext';
@@ -281,13 +282,13 @@ export async function POST(request: Request) {
       .eq('document_id', documentId),
     admin
       .from('document_fact_overrides')
-      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id')
+      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256')
       .eq('organization_id', actor.actor.organizationId)
       .eq('document_id', documentId)
       .eq('is_active', true),
     admin
       .from('document_fact_reviews')
-      .select('id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes')
+      .select('id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes, reviewed_source_sha256')
       .eq('organization_id', actor.actor.organizationId)
       .eq('document_id', documentId)
       .order('reviewed_at', { ascending: false }),
@@ -307,12 +308,14 @@ export async function POST(request: Request) {
   const trace = parseTrace(document.intelligence_trace ?? null);
   const decisions = (decisionsResult.data ?? []) as DecisionRow[];
   const tasks = (tasksResult.data ?? []) as TaskRow[];
+  // V1 final closure (Audit B): only decisions bound to the document's current source are current.
+  const currentShaByDocumentId = await loadCurrentSourceShaByDocumentId(admin, actor.actor.organizationId, [documentId]);
   const overrides = isDocumentFactOverridesTableUnavailableError(overridesResult.error)
     ? []
-    : ((overridesResult.data ?? []) as DocumentFactOverrideRow[]);
+    : sourceBoundDecisions((overridesResult.data ?? []) as DocumentFactOverrideRow[], currentShaByDocumentId);
   const reviews = isDocumentFactReviewsTableUnavailableError(reviewsResult.error)
     ? []
-    : ((reviewsResult.data ?? []) as DocumentFactReviewRow[]);
+    : sourceBoundDecisions((reviewsResult.data ?? []) as DocumentFactReviewRow[], currentShaByDocumentId);
   const anchors = isDocumentFactAnchorsTableUnavailableError(anchorsResult.error)
     ? []
     : ((anchorsResult.data ?? []) as DocumentFactAnchorRow[]);

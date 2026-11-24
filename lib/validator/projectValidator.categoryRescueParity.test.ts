@@ -256,6 +256,24 @@ const contractStructuralExtraction = {
   },
 };
 
+// [V1 final closure, Audit B] Operator decisions are source-bound: each one
+// applies only while it is bound to its document's current source. The
+// fixture's decisions are therefore made against a verified source artifact of
+// the contract (the shape every new decision has).
+const CONTRACT_SOURCE_SHA256 = 'c'.repeat(64);
+const contractSourceArtifact = {
+  id: 'category-rescue-contract-artifact',
+  source_document_id: CONTRACT_DOCUMENT_ID,
+  source_sha256: CONTRACT_SOURCE_SHA256,
+  storage_object_version: 'v1',
+  storage_bucket: 'documents',
+  storage_path: 'category-rescue/contract.pdf',
+  identity_origin: 'upload',
+  media_type_sniffed: 'application/pdf',
+  byte_length: 1,
+  created_at: '2026-08-03T00:00:00.000Z',
+};
+
 const humanOverride = {
   id: 'category-rescue-override',
   organization_id: ORGANIZATION_ID,
@@ -269,6 +287,7 @@ const humanOverride = {
   created_at: '2026-08-03T00:03:00.000Z',
   is_active: true,
   supersedes_override_id: null,
+  reviewed_source_sha256: CONTRACT_SOURCE_SHA256,
 };
 
 const humanReview = {
@@ -281,6 +300,7 @@ const humanReview = {
   reviewed_by: 'test-reviewer',
   reviewed_at: '2026-08-03T00:03:00.000Z',
   notes: 'Synthetic reviewer confirmation for category-rescue regression coverage.',
+  reviewed_source_sha256: CONTRACT_SOURCE_SHA256,
 };
 
 function transactionRow(): ValidatorTransactionDataRow {
@@ -342,11 +362,15 @@ function rowsForTable(table: string, selectedColumns: string | null): unknown[] 
     case 'document_fact_reviews':
       return fixtureState.scenario === 'human_review' ? [humanReview] : [];
     case 'extraction_source_artifacts':
+      return [contractSourceArtifact];
     case 'project_validation_rule_state':
     case 'mobile_tickets':
     case 'load_tickets':
     case 'invoice_line_rate_links':
     case 'human_fact_assertions':
+    // No A1 publication in this fixture: decisions bind to the source artifact.
+    case 'document_extraction_authority':
+    case 'document_extraction_publications':
       return [];
     default:
       throw new Error(`Unexpected fixture table query: ${table}`);

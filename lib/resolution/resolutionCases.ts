@@ -444,6 +444,7 @@ const HELD_REASON_TEXT: Record<HeldRegionAssertion['reason'], string> = {
   ambiguous_competing_assertions: 'More than one reviewed value competes for this target.',
   source_observations_required: 'The review cites no source observation.',
   invalid_asserted_value: 'The reviewed value is incomplete.',
+  source_artifact_changed: 'The source document was replaced since this value was reviewed.',
 };
 
 /** Which case a resolution-case diagnostic opens. Every code with case attention has one. */

@@ -167,3 +167,38 @@ describe('Conflicting eligible schedules are not a governing schedule (P-C)', ()
     expect(String(row.value)).not.toMatch(/^Governing rate schedule verified/);
   });
 });
+
+describe('Audit B: the legacy Validator applies a human correction only while bound to the current source', () => {
+  const sha = (c: string) => c.repeat(64);
+  const override = (reviewed: string | null) => ({ id: 'o1', organization_id: 'org', document_id: 'base', field_key: 'nte_amount',
+    value_json: 250000, raw_value: null, action_type: 'correct', reason: 'qa', created_by: 'u', created_at: '2026-11-01T00:00:00Z',
+    is_active: true, supersedes_override_id: null, reviewed_source_sha256: reviewed });
+  const artifact = (s: string) => ({ state: 'read', digest: null, entries: [{ documentId: 'base', documentType: 'contract', documentRole: null,
+    storagePath: null, sourceArtifactId: 'art', sourceSha256: s, logicalSourceIdentity: null, storageObjectVersion: 'v1', storageBucket: null,
+    storageObjectPath: null, identityOrigin: null, mediaTypeSniffed: null, byteLength: null, artifactCreatedAt: null, exactSourceIdentity: null }] });
+  const nteOf = (reviewed: string | null, current: string) => snapshot([doc('base')], [], {
+    factRows: [nte('base', 10000)], overrideRows: [override(reviewed)], sourceArtifactSnapshotResult: artifact(current) })
+    .baseFactLookups.nteFact?.value;
+
+  it('bound to the current source: the correction applies', () => {
+    expect(nteOf(sha('a'), sha('a'))).toBe(250000);
+  });
+  it('source replaced since review: held, the machine value stands', () => {
+    expect(nteOf(sha('a'), sha('b'))).toBe(10000);
+  });
+  it('unbound: held until re-approved', () => {
+    expect(nteOf(null, sha('a'))).toBe(10000);
+  });
+  // The current source is the one the write RPCs bind to: the current A1
+  // publication before the latest artifact (document_current_source).
+  const nteWithPublication = (reviewed: string, publication: ReadonlyMap<string, string> | null) => snapshot([doc('base')], [], {
+    factRows: [nte('base', 10000)], overrideRows: [override(reviewed)], sourceArtifactSnapshotResult: artifact(sha('a')),
+    currentPublicationShaByDocumentId: publication }).baseFactLookups.nteFact?.value;
+  it('a current publication defines the current source before the latest artifact', () => {
+    expect(nteWithPublication(sha('c'), new Map([['base', sha('c')]]))).toBe(250000);
+    expect(nteWithPublication(sha('a'), new Map([['base', sha('c')]]))).toBe(10000);
+  });
+  it('an unreadable publication pointer holds every correction (fail closed)', () => {
+    expect(nteWithPublication(sha('a'), null)).toBe(10000);
+  });
+});

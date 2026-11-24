@@ -26,7 +26,7 @@ const governedDoc = (status: string, facts: GovernedFact[], duplicateOfDocumentI
   publicationId: 'p1', generationId: 'g1', sourceSha256: 'a'.repeat(64), duplicateOfDocumentId, coverageSource: 'a2_normalization', facts,
 } as unknown as GovernedDocument);
 const correction = (value: unknown): HumanCorrection => ({ documentId: CONTRACT, fieldKey: 'nte_amount', overrideId: 'o1', value,
-  displaySource: 'human_corrected', machine: 'withheld' } as HumanCorrection);
+  displaySource: 'human_corrected', machine: 'withheld', sourceBinding: 'current' } as HumanCorrection);
 const authority = (docs: GovernedDocument[], corrections: HumanCorrection[] = []) => ({
   rateAuthority: { state: 'none' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [] },
   completeness: completeness('incomplete'), documents: docs, corrections,

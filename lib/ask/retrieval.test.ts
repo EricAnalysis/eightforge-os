@@ -47,6 +47,11 @@ function createAdmin(tableData: Record<string, unknown[]> = {}) {
   };
 }
 
+// V1 final closure: a human decision is current only while it is bound to
+// its document's current source (publication, else latest source artifact).
+const CURRENT_SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const currentArtifact = { id: 'artifact-1', source_document_id: 'doc-1', source_sha256: CURRENT_SHA, created_at: '2026-04-01T00:00:00Z' };
+
 const vendorQuestion: ClassifiedQuestion = {
   intent: 'fact_question',
   confidence: 'high',
@@ -95,11 +100,34 @@ describe('ask project retrieval', () => {
   });
 
   it('allows existing corrected human review to resolve the key', async () => {
-    const resolved = await retrieveConflict(conflictRows, { document_fact_reviews: [{ id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z' }] });
+    const resolved = await retrieveConflict(conflictRows, { extraction_source_artifacts: [currentArtifact], document_fact_reviews: [{ id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z', reviewed_source_sha256: CURRENT_SHA }] });
     assert.equal(resolved.factConflicts?.length, 0);
     assert.equal(resolved.facts.length, 1);
     assert.equal(resolved.facts[0]?.sourceKind, 'human_review');
     assert.equal(resolved.facts[0]?.value, '2025-08-26');
+  });
+
+  it('holds a review bound to a replaced source, an unbound review, or one whose source cannot be read', async () => {
+    const review = { id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z' };
+    for (const extra of [
+      { extraction_source_artifacts: [currentArtifact], document_fact_reviews: [{ ...review, reviewed_source_sha256: 'b'.repeat(64) }] },
+      { extraction_source_artifacts: [currentArtifact], document_fact_reviews: [{ ...review, reviewed_source_sha256: null }] },
+      { extraction_source_artifacts: [], document_fact_reviews: [{ ...review, reviewed_source_sha256: CURRENT_SHA }] },
+    ]) {
+      const held = await retrieveConflict(conflictRows, extra);
+      assert.equal(held.factConflicts?.length, 1);
+      assert.equal(held.facts.length, 0);
+    }
+  });
+
+  it('binds a review to the current A1 publication source before the latest artifact', async () => {
+    const review = { id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z' };
+    const publication = { document_extraction_authority: [{ document_id: 'doc-1', current_publication_id: 'pub-1' }],
+      document_extraction_publications: [{ id: 'pub-1', document_id: 'doc-1', source_sha256: 'c'.repeat(64) }] };
+    const served = await retrieveConflict(conflictRows, { ...publication, extraction_source_artifacts: [currentArtifact], document_fact_reviews: [{ ...review, reviewed_source_sha256: 'c'.repeat(64) }] });
+    assert.equal(served.facts[0]?.sourceKind, 'human_review');
+    const held = await retrieveConflict(conflictRows, { ...publication, extraction_source_artifacts: [currentArtifact], document_fact_reviews: [{ ...review, reviewed_source_sha256: CURRENT_SHA }] });
+    assert.equal(held.facts.length, 0);
   });
 
   it('refuses an incomplete bounded extraction read instead of selecting a value', async () => {
@@ -221,8 +249,10 @@ describe('ask project retrieval', () => {
             created_at: '2026-05-02T00:00:00Z',
             is_active: true,
             supersedes_override_id: null,
+            reviewed_source_sha256: CURRENT_SHA,
           },
         ],
+        extraction_source_artifacts: [currentArtifact],
         document_fact_reviews: [],
         document_fact_anchors: [
           {

@@ -39,6 +39,7 @@ const HELD_LABEL: Record<HeldRegionAssertion['reason'], string> = {
   ambiguous_competing_assertions: 'Competing reviewed values — none applied',
   source_observations_required: 'Reviewed row cites no source observation — not applied',
   invalid_asserted_value: 'Reviewed value is incomplete — not applied',
+  source_artifact_changed: 'Source document replaced since review — review again',
 };
 
 async function authorizedFetch(input: string, init?: RequestInit): Promise<Response | null> {

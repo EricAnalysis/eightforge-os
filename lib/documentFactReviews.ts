@@ -14,6 +14,8 @@ export type DocumentFactReviewRow = {
   reviewed_by: string;
   reviewed_at: string;
   notes: string | null;
+  /** V1 final closure: the source this review was recorded against (null = unbound). */
+  reviewed_source_sha256?: string | null;
 };
 
 export type DocumentFactReviewRecord = {

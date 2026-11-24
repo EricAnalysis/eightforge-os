@@ -43,6 +43,7 @@ import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoice
 import { collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
 import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/contracts/types';
 import {
+  correctionSourceBinding,
   isDocumentFactOverridesTableUnavailableError,
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
@@ -52,6 +53,7 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { loadCurrentPublicationShaByDocumentId, resolveCurrentDecisionSourceSha } from '@/lib/server/currentSourceIdentity';
 import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
@@ -1336,7 +1338,7 @@ async function loadDocumentFactOverrides(
   const { data, error } = await admin
     .from('document_fact_overrides')
     .select(
-      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id',
+      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256',
     )
     .in('document_id', [...documentIds])
     .order('created_at', { ascending: false });
@@ -1511,7 +1513,7 @@ export async function loadDocumentFactReviews(
   const { data, error } = await admin
     .from('document_fact_reviews')
     .select(
-      'id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes',
+      'id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes, reviewed_source_sha256',
     )
     .in('document_id', [...documentIds])
     .order('reviewed_at', { ascending: false });
@@ -3704,6 +3706,13 @@ export type ValidatorSourceReads = {
   readonly loadTickets: unknown[];
   readonly transactionData: ProjectTransactionData | null | undefined;
   readonly sourceArtifactSnapshotResult: Awaited<ReturnType<typeof loadSourceArtifactSnapshot>>;
+  /**
+   * V1 final closure: each document's current A1 publication source SHA-256
+   * (absent: no publication; null: the read failed, so every human decision is
+   * held). Omitted only by callers that build reads by hand (tests), which then
+   * bind against the latest source artifact alone.
+   */
+  readonly currentPublicationShaByDocumentId?: ReadonlyMap<string, string> | null;
   readonly regionAssertionRows: readonly HumanFactAssertionRow[];
   readonly precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
   readonly documentRelationships: DocumentRelationshipRecord[];
@@ -3752,6 +3761,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     transactionData,
     sourceArtifactSnapshotResult,
     regionAssertionRead,
+    currentPublicationShaByDocumentId,
   ] =
     await Promise.all([
       loadExtractionFactRows(documentIds),
@@ -3767,6 +3777,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
       }),
       loadSourceArtifactSnapshot({ project, documents }),
       loadRegionAssertionRows(documentIds),
+      loadCurrentPublicationShaByDocumentId(getSupabaseAdmin()!, project.organization_id, documentIds),
     ]);
 
   const precedenceSnapshot = await loadProjectDocumentPrecedenceSnapshot(
@@ -3820,6 +3831,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     loadTickets,
     transactionData,
     sourceArtifactSnapshotResult,
+    currentPublicationShaByDocumentId,
     regionAssertionRows: regionAssertionRead.rows,
     precedenceFamilies,
     documentRelationships,
@@ -3873,9 +3885,30 @@ export function deriveValidatorSourceSnapshot(
       ? [...reads.regionAssertionRows, ...hypothesis.additionalRegionAssertionRows]
       : reads.regionAssertionRows,
     legacyRowsByDocumentId,
+    currentSourceArtifactIdByDocumentId: new Map(
+      sourceArtifactSnapshotResult.entries.map((entry) => [entry.documentId, entry.sourceArtifactId] as const)),
   });
 
   const sourceArtifactSnapshot = sourceArtifactSnapshotResult.entries;
+  // V1 final closure (Audit B): a human correction or fact review applies to
+  // this run only while it is bound to the document's current source (same
+  // SHA-256). Source-changed or unbound decisions stay as history and are held
+  // out of current facts until expressly re-approved.
+  // The current source is the one the write RPCs bind to: the current A1
+  // publication, else the latest source artifact (resolveCurrentDecisionSourceSha).
+  const currentSourceShaByDocumentId: ReadonlyMap<string, string> = reads.currentPublicationShaByDocumentId === null
+    ? new Map()
+    : resolveCurrentDecisionSourceSha({
+      documentIds: sourceArtifactSnapshot.map((entry) => entry.documentId),
+      publicationShaByDocumentId: reads.currentPublicationShaByDocumentId ?? new Map(),
+      latestArtifactShaByDocumentId: new Map(sourceArtifactSnapshot
+        .filter((entry) => entry.sourceSha256)
+        .map((entry) => [entry.documentId, entry.sourceSha256 as string] as const)),
+    });
+  const sourceBoundOverrideRows = overrideRows.filter((row) =>
+    correctionSourceBinding(row.reviewed_source_sha256, currentSourceShaByDocumentId.get(row.document_id)) === 'current');
+  const sourceBoundReviewRows = reviewRows.filter((row) =>
+    correctionSourceBinding(row.reviewed_source_sha256, currentSourceShaByDocumentId.get(row.document_id)) === 'current');
 
   const validationPhase = resolveProjectValidationPhase(project.validation_phase);
   const { familyDocumentIds, governingDocumentIds, truthCategoryDocumentIds } = buildDocumentIdsByFamily(
@@ -3904,8 +3937,8 @@ export function deriveValidatorSourceSnapshot(
     documents,
     factRows,
     legacyRowsByDocumentId,
-    overrideRows,
-    reviewRows,
+    overrideRows: sourceBoundOverrideRows,
+    reviewRows: sourceBoundReviewRows,
     regionAssertions: regionAssertionResolution.effective,
     injectLegacyBlobFacts: !guardedA2ServingEnabled(),
   });
@@ -4037,6 +4070,8 @@ export function buildDocumentPageText(
 export function resolveRegionAssertionsForSnapshot(params: {
   rows: readonly HumanFactAssertionRow[];
   legacyRowsByDocumentId: ReadonlyMap<string, ValidatorLegacyExtractionRow>;
+  /** V1 final closure: each document's current source artifact (the assertion must match it). */
+  currentSourceArtifactIdByDocumentId?: ReadonlyMap<string, string | null>;
 }): {
   effective: readonly EffectiveRegionAssertion[];
   held: readonly HeldRegionAssertion[];
@@ -4045,7 +4080,10 @@ export function resolveRegionAssertionsForSnapshot(params: {
   const currentEvidenceByDocumentId = new Map<string, CurrentDocumentEvidence>();
   if (params.rows.length === 0) return { effective: [], held: [], currentEvidenceByDocumentId };
   for (const [documentId, row] of params.legacyRowsByDocumentId) {
-    currentEvidenceByDocumentId.set(documentId, currentDocumentEvidenceFromExtractionData(row.data ?? null));
+    currentEvidenceByDocumentId.set(documentId, {
+      ...currentDocumentEvidenceFromExtractionData(row.data ?? null),
+      sourceArtifactId: params.currentSourceArtifactIdByDocumentId?.get(documentId) ?? null,
+    });
   }
   return { ...resolveRegionBoundAssertions({ rows: params.rows, currentEvidenceByDocumentId }), currentEvidenceByDocumentId };
 }

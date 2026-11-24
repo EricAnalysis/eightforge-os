@@ -18,6 +18,11 @@ export type DocumentFactOverrideRow = {
   created_at: string;
   is_active: boolean;
   supersedes_override_id: string | null;
+  /** V1 final closure: the source this correction was reviewed against (null = unbound). */
+  reviewed_source_sha256?: string | null;
+  reviewed_source_artifact_id?: string | null;
+  reviewed_publication_id?: string | null;
+  source_binding_origin?: string | null;
 };
 
 export type DocumentFactOverrideRecord = {
@@ -33,6 +38,8 @@ export type DocumentFactOverrideRecord = {
   createdAt: string;
   isActive: boolean;
   supersedesOverrideId: string | null;
+  /** V1 final closure: the source SHA-256 this correction was reviewed against (null = unbound). */
+  reviewedSourceSha256: string | null;
 };
 
 export const DOCUMENT_FACT_OVERRIDE_ACTION_TYPES = ['add', 'correct'] as const;
@@ -83,6 +90,26 @@ export function validateCorrectionValue(fieldKey: string, value: unknown): Corre
   return { ok: true };
 }
 
+/**
+ * V1 final closure (Audit B): a human decision is source-bound. It applies to
+ * current truth only while the document's current source has the SHA-256 it
+ * was reviewed against. Identical bytes (re-extraction, retry, re-upload of
+ * the same file) keep it current; changed contents make it 'source_changed';
+ * a decision recorded without a binding is 'unbound'; a document whose current
+ * source cannot be read is 'source_unavailable'. Only 'current' serves; the
+ * others stay as history until expressly re-approved.
+ */
+export type CorrectionSourceBinding = 'current' | 'source_changed' | 'unbound' | 'source_unavailable';
+
+export function correctionSourceBinding(
+  reviewedSourceSha256: string | null | undefined,
+  currentSourceSha256: string | null | undefined,
+): CorrectionSourceBinding {
+  if (!reviewedSourceSha256) return 'unbound';
+  if (!currentSourceSha256) return 'source_unavailable';
+  return reviewedSourceSha256 === currentSourceSha256 ? 'current' : 'source_changed';
+}
+
 export function displaySourceFromActionType(
   actionType: DocumentFactOverrideActionType,
 ): Exclude<DocumentFactDisplaySource, 'auto'> {
@@ -105,6 +132,7 @@ export function mapDocumentFactOverrideRow(
     createdAt: row.created_at,
     isActive: row.is_active,
     supersedesOverrideId: row.supersedes_override_id,
+    reviewedSourceSha256: row.reviewed_source_sha256 ?? null,
   };
 }
 

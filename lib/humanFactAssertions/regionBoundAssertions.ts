@@ -134,7 +134,13 @@ export type HeldRegionAssertionReason =
   /** A reviewed rate row cites no source observation, so its physical target cannot be bound. */
   | 'source_observations_required'
   /** The asserted value does not have the shape its fact key requires. */
-  | 'invalid_asserted_value';
+  | 'invalid_asserted_value'
+  /**
+   * V1 final closure: the assertion was made against a source artifact that is
+   * no longer the document's current one (two versions can share a page
+   * representation, so the page digest alone does not bind the source).
+   */
+  | 'source_artifact_changed';
 
 export type HeldRegionAssertion = Readonly<{
   reason: HeldRegionAssertionReason;
@@ -153,6 +159,8 @@ export type CurrentDocumentEvidence = Readonly<{
    * to the exact source observations it was built from.
    */
   reconstructionRowObservationIds: ReadonlyMap<string, readonly string[]>;
+  /** V1 final closure: the document's current source artifact, when known. */
+  sourceArtifactId?: string | null;
 }>;
 
 export type RegionAssertionResolution = Readonly<{
@@ -294,6 +302,10 @@ export function resolveRegionBoundAssertions(params: {
     const head = heads[0]!;
     if (head.row.status === 'withdrawn') continue;
     const evidence = params.currentEvidenceByDocumentId.get(head.documentId);
+    if (evidence?.sourceArtifactId && head.provenance.sourceArtifactId !== evidence.sourceArtifactId) {
+      held.push(holdOf('source_artifact_changed', head, [head.row.id]));
+      continue;
+    }
     const currentDigest = evidence?.pageRepresentationDigestByPage.get(head.provenance.physicalPageNumber) ?? null;
     if (currentDigest == null) {
       held.push(holdOf('page_representation_unverifiable', head, [head.row.id]));

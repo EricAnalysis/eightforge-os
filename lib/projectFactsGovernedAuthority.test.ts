@@ -137,9 +137,9 @@ describe('Gate 3 D1: contract dates under governed authority (20261117210000)', 
   it('an authorized human correction is shown through the existing overlay', () => {
     const { period } = dates({ ...base, documents: [governedDoc([])], corrections: [
       { documentId: 'contract-doc-1', fieldKey: 'effective_date', overrideId: 'o1', value: '2026-02-09',
-        displaySource: 'human_corrected', machine: 'withheld' },
+        displaySource: 'human_corrected', machine: 'withheld', sourceBinding: 'current' },
       { documentId: 'contract-doc-1', fieldKey: 'expiration_date', overrideId: 'o2', value: '2026-05-10',
-        displaySource: 'human_corrected', machine: 'withheld' }] });
+        displaySource: 'human_corrected', machine: 'withheld', sourceBinding: 'current' }] });
     expect(period).toMatchObject({ source_label: 'Human correction', state: 'resolved' });
   });
 

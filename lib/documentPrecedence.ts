@@ -1002,27 +1002,40 @@ export function resolveDocumentTruthCategoryIds(params: {
   );
   const withoutDuplicateRepresentations = (documentIds: readonly string[]): string[] =>
     documentIds.filter((documentId) => !duplicateDocumentIds.has(documentId));
+  // V1 final closure (re-audit A-04/OD-1): a relationship edge is evidence of
+  // how documents relate, never authority. The linked merges below prepend
+  // relationship endpoints, so current eligibility is re-applied to the merged
+  // pricing and amendment categories: a reference-only, superseded or archived
+  // endpoint stays in its family (history) but supplies no current pricing or
+  // amended terms, however it is linked.
+  const ineligibleDocumentIds = new Set(
+    families.flatMap((family) => family.documents)
+      .filter((document) => !isCurrentGoverningEligibleDocument(document))
+      .map((document) => document.id),
+  );
+  const currentlyEligible = (documentIds: readonly string[]): string[] =>
+    documentIds.filter((documentId) => !ineligibleDocumentIds.has(documentId));
 
   return {
     contract_identity: withoutDuplicateRepresentations(contractIdentity),
-    pricing: withoutDuplicateRepresentations(Array.from(new Set([
+    pricing: currentlyEligible(withoutDuplicateRepresentations(Array.from(new Set([
       ...linkedPricingIds,
       ...prioritizeByRelationship(pricingIds, ['attached_to']),
       ...pricingIds,
       ...contractIdentity,
-    ]))),
+    ])))),
     compliance: withoutDuplicateRepresentations(Array.from(new Set([
       ...linkedComplianceIds,
       ...prioritizeByRelationship(complianceIds, ['supplements']),
       ...complianceIds,
       ...contractIdentity,
     ]))),
-    amendments: withoutDuplicateRepresentations(Array.from(new Set([
+    amendments: currentlyEligible(withoutDuplicateRepresentations(Array.from(new Set([
       ...linkedAmendmentIds,
       ...prioritizeByRelationship(amendmentIds, ['amends']),
       ...amendmentIds,
       ...contractIdentity,
-    ]))),
+    ])))),
   };
 }
 

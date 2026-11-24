@@ -1703,6 +1703,16 @@ const GOVERNED_EVIDENCE_SOURCE_LABEL = 'Governed evidence authority';
  */
 function governedRateScheduleTruthRow(summary: GovernedRateAuthoritySummary): CanonicalProjectTruthRow {
   const total = summary.governingRows + summary.verifiedScopedRows + summary.reviewRequiredRows;
+  if (summary.state === 'conflicting') {
+    const count = summary.conflictingDocumentIds?.length ?? 0;
+    return truthRow({
+      key: 'rate_schedule',
+      label: 'Rate Schedule',
+      value: `Conflicting rate schedules: ${formatCount(count)} pricing document${count === 1 ? '' : 's'} disagree on a rate. Not a governing schedule.`,
+      source_label: GOVERNED_RATE_SOURCE_LABEL,
+      state: 'conflicted',
+    });
+  }
   if (summary.state === 'governing') {
     return truthRow({
       key: 'rate_schedule',
@@ -2250,7 +2260,16 @@ function selectContractTruthDocument(params: {
     const linkedDocument = params.documents.find(
       (candidate) => candidate.id === params.facts.contract_document_id,
     ) ?? null;
-    if (linkedDocument && isCurrentGoverningEligibleDocument(linkedDocument)) return linkedDocument;
+    // V1 final closure: the stored id must name a current, eligible document
+    // whose family is the contract family (or is not yet classified). A
+    // document the shared precedence resolver places in another family (an
+    // invoice, a rate sheet, ...) is never the governing contract because a
+    // previous run stored its id.
+    const storedFamily = linkedDocument ? precedenceContext.resolvedById.get(linkedDocument.id)?.family ?? null : null;
+    if (linkedDocument && isCurrentGoverningEligibleDocument(linkedDocument)
+      && (storedFamily === 'contract' || (storedFamily == null && !isInvoiceTruthDocument(linkedDocument)))) {
+      return linkedDocument;
+    }
   }
 
   // Legacy single-contract fallback; a reference-only (F-2, A-03) or a
@@ -3398,7 +3417,10 @@ function resolveContractTruthRows(params: {
               })
             : unavailableTruthRow('contract_ceiling', 'Contract Ceiling', GOVERNED_EVIDENCE_SOURCE_LABEL);
         })()
-      : params.facts.nte_amount != null
+      // V1 final closure: the stored Validator summary is a historical
+      // calculation. Its ceiling is presented as current only when the summary
+      // is about the currently selected contract.
+      : params.facts.nte_amount != null && storedContractMatches
       ? truthRow({
           key: 'contract_ceiling',
           label: 'Contract Ceiling',

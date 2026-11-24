@@ -90,16 +90,21 @@ describe('reference_only authority (F-2)', () => {
     assert.deepEqual(resolveDocumentTruthCategoryIds({ families }).contract_identity, []);
   });
 
-  it('reference-only amendment evidence stays an amendment contributor and never governs', () => {
+  // [V1 final closure, re-audit A-04/OD-1] Formerly "stays an amendment
+  // contributor": the amends link re-added it to the amendment category, which
+  // let it supply the NTE when the base had none. It stays a considered member
+  // of the contract family (evidence) but is no longer an amendment source.
+  it('reference-only amendment evidence is considered evidence, never an amendment source, and never governs', () => {
     const { families, contract } = contractFamily([
       doc({ id: 'base', created_at: '2026-01-01T00:00:00.000Z' }),
       doc({ id: 'amend-evidence', authority_status: 'reference_only', document_subtype: 'amendment',
         title: 'Agreement amendment correspondence', created_at: '2026-09-01T00:00:00.000Z' }),
     ], [rel('amend-evidence', 'base', 'amends')]);
     assert.equal(contract?.governing_document_id, 'base');
+    assert.ok(contract?.considered_document_ids.includes('amend-evidence'));
     const categories = resolveDocumentTruthCategoryIds({ families, relationships: [rel('amend-evidence', 'base', 'amends')] });
     assert.deepEqual(categories.contract_identity, ['base']);
-    assert.ok(categories.amendments.includes('amend-evidence'));
+    assert.equal(categories.amendments.includes('amend-evidence'), false);
   });
 
   it('a reference-only amendment with no base contract does not govern', () => {

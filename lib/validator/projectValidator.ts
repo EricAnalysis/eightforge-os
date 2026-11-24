@@ -723,10 +723,14 @@ export function buildExcludedValidationDocumentIds(params: {
 }): Set<string> {
   const excluded = new Set<string>();
 
+  // V1 final closure: a document without current governing eligibility
+  // (reference-only, superseded, archived; the shared predicate) is excluded
+  // from every current Validator input in every family: invoice synthesis and
+  // scope, pricing sources, reviewed rate rows and contract context. It stays
+  // in its precedence family as history. (Formerly only inactive invoices.)
   for (const family of params.precedenceFamilies) {
-    if (family.family !== 'invoice') continue;
     for (const document of family.documents) {
-      if (isInactiveAuthorityStatus(document.authority_status ?? null)) {
+      if (!isCurrentGoverningEligibleDocument(document)) {
         excluded.add(document.id);
       }
     }
@@ -1617,9 +1621,18 @@ export function buildDocumentIdsByFamily(
   // VALIDATION_EXCLUDED_RELATIONSHIP_TYPES — `voided` is not relationship
   // vocabulary, so canonicalizing it would return null and neutralize the
   // exclusion.
+  // V1 final closure: an attachment is a relationship, not authority. A price
+  // sheet without current governing eligibility is never re-added as pricing
+  // by its attachment (the shared predicate, read from its precedence record).
+  const ineligiblePrecedenceDocumentIds = new Set(
+    precedenceFamilies.flatMap((family) => family.documents)
+      .filter((document) => !isCurrentGoverningEligibleDocument(document))
+      .map((document) => document.id),
+  );
   const attachedPricingDocumentIds = uniqueDocumentIds(
     documentRelationships.flatMap((relationship) => {
       if (canonicalizeRelationshipType(relationship.relationship_type) !== 'attached_to') return [];
+      if (ineligiblePrecedenceDocumentIds.has(relationship.source_document_id)) return [];
       const sourceDocument = documentById.get(relationship.source_document_id) ?? null;
       return isPricingAuthorityDocument(sourceDocument) ? [relationship.source_document_id] : [];
     }),
@@ -2886,10 +2899,16 @@ function prepareContractValidationContext(
     }
   }
 
+  // V1 final closure (OD-1): a stored validation summary is a historical
+  // calculation. Its contract context serves the current run only when it is
+  // about the current, eligible contract identity; otherwise it stays history
+  // (persisted unchanged) and supplies no context, rows or rate-present state.
   const persistedProjectContext = buildPersistedContractValidationContextFromProjectSummary(
     params.projectValidationSummary,
   );
-  if (persistedProjectContext) {
+  if (persistedProjectContext && contractDocumentId != null
+    && persistedProjectContext.document_id === contractDocumentId
+    && !excludedDocumentIds.has(contractDocumentId)) {
     return {
       sourceScope,
       ...pricingScope,

@@ -332,6 +332,10 @@ describe('retained validator input state', () => {
   });
 
   it('keeps rescue disabled for the project-summary persisted path', () => {
+    // [V1 final closure, OD-1] The persisted summary path now serves only the
+    // summary's own current contract identity, so the fixture names it. The
+    // former shape (no current contract at all) is the re-audit's stored-
+    // summary bypass and is asserted separately below.
     const context = buildContractValidationContext({
       projectValidationSummary: {
         contract_validation_context: {
@@ -345,7 +349,7 @@ describe('retained validator input state', () => {
       factsByDocumentId: new Map(),
       legacyRowsByDocumentId: new Map(),
       truthCategoryDocumentIds: {
-        contract_identity: [],
+        contract_identity: ['project-summary-contract'],
         pricing: [],
         compliance: [],
         amendments: [],
@@ -366,6 +370,22 @@ describe('retained validator input state', () => {
       contractValidationContext: context,
       assembledContractPricingRows: assembly.selectedRows,
     }), []);
+  });
+
+  it('a persisted summary with no current contract identity supplies no context (V1 final closure)', () => {
+    const context = buildContractValidationContext({
+      projectValidationSummary: {
+        contract_validation_context: {
+          document_id: 'project-summary-contract',
+          analysis: { rate_schedule_rows: [unresolvedPersistedRateRow] },
+        },
+      },
+      documents: [],
+      factsByDocumentId: new Map(),
+      legacyRowsByDocumentId: new Map(),
+      truthCategoryDocumentIds: { contract_identity: [], pricing: [], compliance: [], amendments: [] },
+    });
+    assert.equal(context ?? null, null);
   });
 
   it.each([

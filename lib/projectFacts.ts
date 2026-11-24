@@ -31,6 +31,7 @@ import {
   type ResolvedDocumentPrecedenceFamily,
   type ResolvedDocumentPrecedenceRecord,
 } from '@/lib/documentPrecedence';
+import { validateCorrectionValue } from '@/lib/documentFactOverrides';
 import {
   blockerFindingCount,
   infoFindingCount,
@@ -1640,9 +1641,16 @@ function governedD1TruthValue(
 ): GovernedD1TruthValue | null {
   if (!documentId) return null;
   const correction = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === fieldKey);
-  if (correction.length === 1 && typeof correction[0].value === 'string' && correction[0].value.trim()) {
-    return { value: correction[0].value.trim(), origin: 'human_correction' };
+  // A-05: a correction is served only when its value is valid for the field
+  // (a date field needs a calendar date); an invalid one serves nothing and
+  // never falls through to the machine value it was meant to replace.
+  if (correction.length === 1) {
+    const value = correction[0].value;
+    return typeof value === 'string' && value.trim() && validateCorrectionValue(fieldKey, value.trim()).ok
+      ? { value: value.trim(), origin: 'human_correction' }
+      : null;
   }
+  if (correction.length > 1) return null;
   const document = (authority.documents ?? []).find((d) => d.documentId === documentId);
   if (!document || document.duplicateOfDocumentId !== null) return null;
   const facts = document.facts.filter((fact) => fact.fieldKey === fieldKey);

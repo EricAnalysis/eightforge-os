@@ -46,6 +46,43 @@ export function isDocumentFactOverrideActionType(
   );
 }
 
+/**
+ * A-05: governed fields whose human correction must carry a typed value.
+ * A correction overrides governed machine authority, so an unparseable value
+ * is refused at write and never served at read (the guarded date overlay used
+ * to accept any nonempty string as a date). Other fields keep their existing
+ * free-form behaviour.
+ */
+const CORRECTION_DATE_FIELD_KEYS: ReadonlySet<string> = new Set([
+  'contract_date', 'executed_date', 'effective_date', 'expiration_date', 'term_start_date', 'term_end_date',
+]);
+const CORRECTION_AMOUNT_FIELD_KEYS: ReadonlySet<string> = new Set(['nte_amount', 'contract_ceiling']);
+
+function isCalendarIsoDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export type CorrectionValueCheck = { ok: true } | { ok: false; error: string };
+
+export function validateCorrectionValue(fieldKey: string, value: unknown): CorrectionValueCheck {
+  if (value === null || value === undefined) return { ok: false, error: 'valueJson is required' };
+  if (CORRECTION_DATE_FIELD_KEYS.has(fieldKey)) {
+    return typeof value === 'string' && isCalendarIsoDate(value.trim())
+      ? { ok: true }
+      : { ok: false, error: `${fieldKey} must be a calendar date (YYYY-MM-DD)` };
+  }
+  if (CORRECTION_AMOUNT_FIELD_KEYS.has(fieldKey)) {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? { ok: true }
+      : { ok: false, error: `${fieldKey} must be a positive number` };
+  }
+  return { ok: true };
+}
+
 export function displaySourceFromActionType(
   actionType: DocumentFactOverrideActionType,
 ): Exclude<DocumentFactDisplaySource, 'auto'> {

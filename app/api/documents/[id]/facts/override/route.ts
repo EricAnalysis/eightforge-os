@@ -4,10 +4,12 @@ import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import {
   isDocumentFactOverrideActionType,
   mapDocumentFactOverrideRow,
+  validateCorrectionValue,
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
 import { buildDocumentOverrideActivityInput } from '@/lib/documentFactActivity';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
+import { enforceRequiredActivityEvent } from '@/lib/server/activity/requiredActivityEvent';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { requestFactOverrideRevalidation } from '@/lib/validator/revalidationRequests';
@@ -60,6 +62,11 @@ export async function POST(
     return jsonError('actionType must be add or correct', 400);
   }
 
+  // A-05: a governed field's correction must carry a value valid for that
+  // field, checked before any write.
+  const valueCheck = validateCorrectionValue(fieldKey, body.valueJson);
+  if (!valueCheck.ok) return jsonError(valueCheck.error, 400);
+
   const rawValue =
     typeof body.rawValue === 'string' && body.rawValue.trim().length > 0
       ? body.rawValue.trim()
@@ -110,13 +117,37 @@ export async function POST(
   const machineExtraction = machineResolution.conflicts.length > 0
     ? null : machineRows[0] ?? null;
 
-  if ((activeOverrides?.length ?? 0) > 0) {
+  // A-05: replacement never leaves the field without its active assertion.
+  // One active row per (org, document, field) is a unique index, so the old
+  // row is deactivated first; if the replacement or its required audit event
+  // then fails, this request's own row is removed and the rows it deactivated
+  // are reactivated by id. Compensation, not one transaction (an RPC would be
+  // a schema change). Superseded rows are never deleted.
+  const deactivatedOverrideIds = ((activeOverrides ?? []) as Array<{ id: string }>).map((row) => row.id);
+  const restorePrevious = async (insertedId: string | null): Promise<{ error: { message: string } | null }> => {
+    if (insertedId) {
+      const { error } = await admin
+        .from('document_fact_overrides')
+        .delete()
+        .eq('id', insertedId)
+        .eq('organization_id', organizationId);
+      if (error) return { error: { message: error.message } };
+    }
+    if (deactivatedOverrideIds.length === 0) return { error: null };
+    const { error } = await admin
+      .from('document_fact_overrides')
+      .update({ is_active: true })
+      .eq('organization_id', organizationId)
+      .in('id', deactivatedOverrideIds);
+    return { error: error ? { message: error.message } : null };
+  };
+
+  if (deactivatedOverrideIds.length > 0) {
     const { error: deactivateError } = await admin
       .from('document_fact_overrides')
       .update({ is_active: false })
       .eq('organization_id', organizationId)
-      .eq('document_id', documentId)
-      .eq('field_key', fieldKey)
+      .in('id', deactivatedOverrideIds)
       .eq('is_active', true);
 
     if (deactivateError) return jsonError(deactivateError.message, 500);
@@ -141,7 +172,13 @@ export async function POST(
     )
     .single();
 
-  if (insertError) return jsonError(insertError.message, 500);
+  if (insertError) {
+    const restored = await restorePrevious(null);
+    if (restored.error) {
+      return jsonError(`Correction was not saved and the previous correction could not be restored: ${restored.error.message}`, 500);
+    }
+    return jsonError(insertError.message, 500);
+  }
 
   const projectId =
     document && typeof document.project_id === 'string'
@@ -196,6 +233,14 @@ export async function POST(
         error: activityResult.error,
       });
     }
+    // A-05: a correction stands only with its audit event.
+    const requiredAudit = await enforceRequiredActivityEvent({
+      activityResult,
+      rollback: () => restorePrevious(inserted.id),
+      auditFailureMessage: 'Correction was not saved because its audit event could not be retained',
+      rollbackFailurePrefix: 'Correction audit failed and rollback failed',
+    });
+    if (!requiredAudit.ok) return jsonError(requiredAudit.error, requiredAudit.status);
   }
 
   if (projectId) {

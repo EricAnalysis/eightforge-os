@@ -7,6 +7,8 @@ import {
   GOVERNING_DOCUMENT_FAMILIES,
   canonicalizeRelationshipType,
   getDocumentRelationshipLabel,
+  isCurrentGoverningEligibleDocument,
+  resolveDocumentPrecedence,
   type AuthorityStatus,
   type DocumentRelationshipType,
   type DocumentSubtype,
@@ -221,105 +223,6 @@ type CanonicalRelationshipType =
     ? Exclude<T, null>
     : never;
 
-async function persistManualFamilyOrder(params: {
-  organizationId: string;
-  orderedDocumentIds: string[];
-}) {
-  const admin = getSupabaseAdmin();
-  if (!admin) return { ok: false as const, error: 'Server not configured', status: 503 as const };
-
-  for (const [index, documentId] of params.orderedDocumentIds.entries()) {
-    const precedence_rank = coercePrecedenceRank(index === 0 ? 1 : 2);
-    const payload = {
-      operator_override_precedence: true,
-      precedence_rank,
-    } as const;
-
-    console.log('[document-precedence update]', {
-      action: 'persist_manual_family_order',
-      documentId,
-      payload,
-    });
-    const { error } = await admin
-      .from('documents')
-      .update(payload)
-      .eq('id', documentId)
-      .eq('organization_id', params.organizationId);
-
-    if (error) {
-      return { ok: false as const, error: error.message, status: 500 as const };
-    }
-  }
-
-  return { ok: true as const };
-}
-
-async function clearManualFamilyOrder(params: {
-  organizationId: string;
-  documentIds: string[];
-}) {
-  const admin = getSupabaseAdmin();
-  if (!admin) return { ok: false as const, error: 'Server not configured', status: 503 as const };
-
-  for (const documentId of params.documentIds) {
-    const precedence_rank = coercePrecedenceRank(null);
-    const payload = {
-      operator_override_precedence: false,
-      precedence_rank,
-    } as const;
-
-    console.log('[document-precedence update]', {
-      action: 'clear_manual_family_order',
-      documentId,
-      payload,
-    });
-    const { error } = await admin
-      .from('documents')
-      .update(payload)
-      .eq('id', documentId)
-      .eq('organization_id', params.organizationId);
-
-    if (error) {
-      return { ok: false as const, error: error.message, status: 500 as const };
-    }
-  }
-
-  return { ok: true as const };
-}
-
-type PrecedenceColumnState = {
-  id: string;
-  authority_status?: string | null;
-  operator_override_precedence?: boolean | null;
-  precedence_rank?: number | null;
-};
-
-/**
- * A-03: compensation for a governance mutation whose required audit event was
- * not retained. Restores each affected document's prior authority status,
- * override flag and rank exactly as read before the mutation.
- */
-async function restorePrecedenceColumns(params: {
-  organizationId: string;
-  previous: readonly PrecedenceColumnState[];
-}): Promise<{ error: { message: string } | null }> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return { error: { message: 'Server not configured' } };
-  for (const document of params.previous) {
-    const { error } = await admin
-      .from('documents')
-      .update({
-        authority_status: document.authority_status ?? null,
-        operator_override_precedence: document.operator_override_precedence ?? false,
-        precedence_rank: coercePrecedenceRank(document.precedence_rank ?? null),
-      })
-      .eq('id', document.id)
-      .eq('organization_id', params.organizationId);
-    if (error) return { error: { message: error.message } };
-  }
-  return { error: null };
-}
-
 async function logGoverningDocumentDiffs(params: {
   organizationId: string;
   projectId: string;
@@ -364,6 +267,256 @@ async function logGoverningDocumentDiffs(params: {
       },
     });
   }
+}
+
+// ── V1 final closure: governance decisions are one atomic, journaled write ──
+// set_governing, move, revert_to_automatic, set_authority_status and
+// set_document_subtype compute the family update from the loaded snapshot,
+// resolve the resulting families in memory (so the journal names the actual
+// resulting governor), and commit the update with its journal through
+// apply_document_precedence_decision: one transaction that locks the project
+// and documents, refuses a concurrent change of any affected document, and
+// writes nothing on failure. An ineligible target (reference-only, superseded,
+// archived) is refused; a reorder that changes nothing writes nothing.
+const GOVERNANCE_ACTIONS = new Set([
+  'set_governing', 'move', 'revert_to_automatic', 'set_authority_status', 'set_document_subtype',
+]);
+
+type PrecedenceUpdate = {
+  id: string;
+  authority_status?: string | null;
+  operator_override_precedence?: boolean;
+  precedence_rank?: number | null;
+  document_subtype?: string | null;
+};
+
+type GovernanceEvent = {
+  entity_type: 'document' | 'project';
+  entity_id: string;
+  event_type: 'governing_document_changed' | 'document_precedence_changed' | 'document_subtype_updated';
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+};
+
+type PrecedenceSnapshot = Awaited<ReturnType<typeof loadProjectDocumentPrecedenceSnapshot>>;
+
+function manualOrderUpdates(
+  documents: readonly PrecedenceSnapshot['documents'][number][],
+  orderedDocumentIds: readonly string[],
+): PrecedenceUpdate[] {
+  const byId = new Map(documents.map((document) => [document.id, document]));
+  return orderedDocumentIds.flatMap((documentId, index) => {
+    const current = byId.get(documentId);
+    const rank = coercePrecedenceRank(index === 0 ? 1 : 2);
+    if (current && current.operator_override_precedence === true && (current.precedence_rank ?? null) === rank) return [];
+    return [{ id: documentId, operator_override_precedence: true, precedence_rank: rank }];
+  });
+}
+
+async function applyGovernanceDecision(params: {
+  admin: SupabaseClient;
+  organizationId: string;
+  projectId: string;
+  actorId: string;
+  action: string;
+  body: Record<string, unknown>;
+  snapshot: PrecedenceSnapshot;
+}): Promise<NextResponse> {
+  const { admin, organizationId, projectId, actorId, action, body, snapshot } = params;
+  const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
+  let updates: PrecedenceUpdate[] = [];
+  let primary: ((nextFamilies: PrecedenceSnapshot['families']) => GovernanceEvent) | null = null;
+  let familyScope: GoverningDocumentFamily | null = null;
+
+  if (action === 'set_governing') {
+    const family = body.family;
+    const documentId = typeof body.documentId === 'string' ? body.documentId : null;
+    if (!isValidFamily(family) || !documentId) return jsonError('family and documentId are required', 400);
+    const familySnapshot = snapshot.families.find((item) => item.family === family);
+    if (!familySnapshot) return jsonError('Family not found', 404);
+    if (!familySnapshot.documents.some((document) => document.id === documentId)) {
+      return jsonError('Document not found in family', 404);
+    }
+    const target = documentById.get(documentId);
+    if (!target || !isCurrentGoverningEligibleDocument(target)) {
+      return jsonError('A reference-only, superseded or archived document cannot be selected as governing. Change its authority status first.', 409);
+    }
+    familyScope = family;
+    if (family === 'contract') {
+      const selectedDocumentType = typeof target.document_type === 'string' ? target.document_type : null;
+      if (!selectedDocumentType) return jsonError('Document type is required to scope governing update', 400);
+      const scoped = snapshot.documents.filter((document) => document.document_type === selectedDocumentType).map((document) => document.id);
+      updates = manualOrderUpdates(snapshot.documents, [documentId, ...scoped.filter((id) => id !== documentId)]);
+    } else {
+      const ordered = familySnapshot.documents.map((document) => document.id);
+      updates = manualOrderUpdates(snapshot.documents, [documentId, ...ordered.filter((id) => id !== documentId)]);
+    }
+    primary = (nextFamilies) => {
+      const next = nextFamilies.find((item) => item.family === family);
+      const nextId = next?.governing_document_id ?? null;
+      return {
+        entity_type: 'document', entity_id: documentId, event_type: 'governing_document_changed',
+        old_value: { family, family_label: titleize(family), governing_document_id: familySnapshot.governing_document_id ?? null,
+          governing_document_title: familySnapshot.governing_document_id
+            ? documentLabel(documentById.get(familySnapshot.governing_document_id)) : null },
+        new_value: { family, family_label: titleize(family), requested_document_id: documentId, governing_document_id: nextId,
+          governing_document_title: nextId ? documentLabel(documentById.get(nextId)) : null,
+          ordered_document_ids: next?.documents.map((document) => document.id) ?? [] },
+      };
+    };
+  } else if (action === 'move') {
+    const family = body.family;
+    const documentId = typeof body.documentId === 'string' ? body.documentId : null;
+    const direction = body.direction === 'up' || body.direction === 'down' ? body.direction : null;
+    if (!isValidFamily(family) || !documentId || !direction) {
+      return jsonError('family, documentId, and direction are required', 400);
+    }
+    const familySnapshot = snapshot.families.find((item) => item.family === family);
+    if (!familySnapshot) return jsonError('Family not found', 404);
+    const previousOrder = familySnapshot.documents.map((document) => document.id);
+    const currentIndex = previousOrder.indexOf(documentId);
+    if (currentIndex === -1) return jsonError('Document not found in family', 404);
+    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+    familyScope = family;
+    if (targetIndex >= 0 && targetIndex < previousOrder.length) {
+      const nextOrder = [...previousOrder];
+      const [moved] = nextOrder.splice(currentIndex, 1);
+      nextOrder.splice(targetIndex, 0, moved!);
+      updates = manualOrderUpdates(snapshot.documents, nextOrder);
+    }
+    primary = (nextFamilies) => ({
+      entity_type: 'document', entity_id: documentId, event_type: 'document_precedence_changed',
+      old_value: { family, family_label: titleize(family), document_id: documentId,
+        document_title: documentLabel(documentById.get(documentId)), ordered_document_ids: previousOrder },
+      new_value: { family, family_label: titleize(family), document_id: documentId,
+        document_title: documentLabel(documentById.get(documentId)), direction,
+        ordered_document_ids: nextFamilies.find((item) => item.family === family)?.documents.map((document) => document.id) ?? previousOrder },
+    });
+  } else if (action === 'revert_to_automatic') {
+    const family = body.family;
+    if (!isValidFamily(family)) return jsonError('family is required', 400);
+    const familySnapshot = snapshot.families.find((item) => item.family === family);
+    if (!familySnapshot) return jsonError('Family not found', 404);
+    familyScope = family;
+    updates = familySnapshot.documents
+      .filter((document) => document.operator_override_precedence === true || document.precedence_rank != null)
+      .map((document) => ({ id: document.id, operator_override_precedence: false, precedence_rank: null }));
+    primary = (nextFamilies) => {
+      const next = nextFamilies.find((item) => item.family === family);
+      return {
+        entity_type: 'project', entity_id: projectId, event_type: 'document_precedence_changed',
+        old_value: { family, family_label: titleize(family), ordered_document_ids: familySnapshot.documents.map((document) => document.id),
+          governing_document_id: familySnapshot.governing_document_id ?? null, precedence_mode: 'manual' },
+        new_value: { family, family_label: titleize(family), ordered_document_ids: next?.documents.map((document) => document.id) ?? [],
+          governing_document_id: next?.governing_document_id ?? null, precedence_mode: 'automatic' },
+      };
+    };
+  } else if (action === 'set_authority_status') {
+    const documentId = typeof body.documentId === 'string' ? body.documentId : null;
+    const authorityStatus = body.authorityStatus;
+    if (!documentId || !isValidAuthorityStatus(authorityStatus)) {
+      return jsonError('documentId and authorityStatus are required', 400);
+    }
+    const current = documentById.get(documentId);
+    if (!current) return jsonError('Document not found', 404);
+    // A-03: a selection is bound to the classification it was made under; any
+    // status change retires this document's own override flag and rank.
+    const statusChanged = (current.authority_status ?? null) !== authorityStatus;
+    const retire = statusChanged || authorityStatus === 'superseded';
+    const next: PrecedenceUpdate = {
+      id: documentId,
+      authority_status: authorityStatus,
+      operator_override_precedence: retire ? false : current.operator_override_precedence ?? false,
+      precedence_rank: coercePrecedenceRank(retire ? null : current.precedence_rank ?? null),
+    };
+    const unchanged = !statusChanged && next.operator_override_precedence === (current.operator_override_precedence ?? false)
+      && next.precedence_rank === (current.precedence_rank ?? null);
+    updates = unchanged ? [] : [next];
+    primary = () => ({
+      entity_type: 'document', entity_id: documentId, event_type: 'document_precedence_changed',
+      old_value: { document_id: documentId, document_title: documentLabel(current), authority_status: current.authority_status ?? null },
+      new_value: { document_id: documentId, document_title: documentLabel(current), authority_status: authorityStatus },
+    });
+  } else {
+    const documentId = typeof body.documentId === 'string' ? body.documentId : null;
+    const rawDocumentSubtype = body.documentSubtype;
+    const documentSubtype = rawDocumentSubtype == null ? null : isValidDocumentSubtype(rawDocumentSubtype) ? rawDocumentSubtype : null;
+    if (!documentId || (rawDocumentSubtype != null && documentSubtype == null)) {
+      return jsonError('documentId and a valid documentSubtype are required', 400);
+    }
+    const current = documentById.get(documentId);
+    if (!current) return jsonError('Document not found', 404);
+    updates = (current.document_subtype ?? null) === documentSubtype ? [] : [{ id: documentId, document_subtype: documentSubtype }];
+    primary = () => ({
+      entity_type: 'document', entity_id: documentId, event_type: 'document_subtype_updated',
+      old_value: { document_id: documentId, document_title: documentLabel(current), document_subtype: current.document_subtype ?? null },
+      new_value: { document_id: documentId, document_title: documentLabel(current), document_subtype: documentSubtype },
+    });
+  }
+
+  if (updates.length === 0) {
+    return NextResponse.json({ ok: true, unchanged: true, documents: snapshot.documents,
+      relationships: snapshot.relationships, families: snapshot.families });
+  }
+
+  const updatesById = new Map(updates.map((update) => [update.id, update]));
+  const nextDocuments = snapshot.documents.map((document) => {
+    const update = updatesById.get(document.id);
+    if (!update) return document;
+    const { id: _id, ...fields } = update;
+    return { ...document, ...fields };
+  });
+  const nextFamilies = resolveDocumentPrecedence({ documents: nextDocuments, relationships: snapshot.relationships });
+  const events: GovernanceEvent[] = [primary!(nextFamilies)];
+  for (const nextFamily of nextFamilies) {
+    if (action === 'set_governing' && nextFamily.family === familyScope) continue;
+    const previousId = snapshot.families.find((item) => item.family === nextFamily.family)?.governing_document_id ?? null;
+    const nextId = nextFamily.governing_document_id ?? null;
+    if (previousId === nextId) continue;
+    events.push({
+      entity_type: nextId || previousId ? 'document' : 'project',
+      entity_id: nextId ?? previousId ?? projectId,
+      event_type: 'governing_document_changed',
+      old_value: { family: nextFamily.family, family_label: titleize(nextFamily.family), governing_document_id: previousId,
+        governing_document_title: previousId ? documentLabel(documentById.get(previousId)) : null },
+      new_value: { family: nextFamily.family, family_label: titleize(nextFamily.family), governing_document_id: nextId,
+        governing_document_title: nextId ? documentLabel(documentById.get(nextId)) : null },
+    });
+  }
+  const expected = updates.map((update) => {
+    const current = documentById.get(update.id)!;
+    return {
+      id: update.id,
+      authority_status: current.authority_status ?? null,
+      operator_override_precedence: current.operator_override_precedence ?? false,
+      precedence_rank: current.precedence_rank ?? null,
+      document_subtype: current.document_subtype ?? null,
+    };
+  });
+
+  console.log('[document-precedence decision]', { action, projectId, documentIds: updates.map((update) => update.id) });
+  const { error } = await admin.rpc('apply_document_precedence_decision', {
+    p_organization_id: organizationId,
+    p_project_id: projectId,
+    p_actor_id: actorId,
+    p_expected: expected,
+    p_updates: updates,
+    p_events: events,
+  });
+  if (error) {
+    if (error.code === '55000') {
+      return jsonError('Document precedence changed while this decision was being made. Reload and retry.', 409);
+    }
+    if (error.code === '42501') return jsonError('Document not found in project', 404);
+    if (error.code === '22023') return jsonError(error.message, 400);
+    return jsonError(error.message, 500);
+  }
+
+  const refreshed = await loadProjectDocumentPrecedenceSnapshot(admin, { organizationId, projectId });
+  // Revalidation is requested only after the decision and its journal committed.
+  void requestDocumentPrecedenceRevalidation({ projectId, actorId });
+  return NextResponse.json({ ok: true, documents: refreshed.documents, relationships: refreshed.relationships,
+    families: refreshed.families });
 }
 
 export async function GET(
@@ -417,11 +570,24 @@ export async function PATCH(
     organizationId: ctx.actor.organizationId,
     projectId,
   });
+  if (GOVERNANCE_ACTIONS.has(action)) {
+    try {
+      return await applyGovernanceDecision({
+        admin: projectResult.admin,
+        organizationId: ctx.actor.organizationId,
+        projectId,
+        actorId: ctx.actor.actorId,
+        action,
+        body: (body ?? {}) as Record<string, unknown>,
+        snapshot,
+      });
+    } catch (error) {
+      return jsonError(error instanceof Error ? error.message : 'Failed to update document precedence', 500);
+    }
+  }
   let shouldRefreshValidator = false;
   let proposalReview: RecordRelationshipProposalReviewResult | null = null;
   let duplicateAuditAlreadyLogged = false;
-  // A-03: the documents a governance mutation touched, for audit compensation.
-  let governanceAffectedDocumentIds: string[] = [];
   let truthMutationAuditPlan:
     | {
         kind: 'set_governing';
@@ -477,223 +643,7 @@ export async function PATCH(
     | null = null;
 
   try {
-    if (action === 'set_governing') {
-      const family = body.family;
-      const documentId = typeof body.documentId === 'string' ? body.documentId : null;
-      if (!isValidFamily(family) || !documentId) {
-        return jsonError('family and documentId are required', 400);
-      }
-
-      const familySnapshot = snapshot.families.find((item) => item.family === family);
-      if (!familySnapshot) return jsonError('Family not found', 404);
-
-      const orderedDocumentIds = familySnapshot.documents.map((document) => document.id);
-      if (!orderedDocumentIds.includes(documentId)) return jsonError('Document not found in family', 404);
-
-      if (family === 'contract') {
-        const selectedDocument = snapshot.documents.find((document) => document.id === documentId) ?? null;
-        const selectedDocumentType =
-          typeof selectedDocument?.document_type === 'string' ? selectedDocument.document_type : null;
-        if (!selectedDocumentType) {
-          return jsonError('Document type is required to scope governing update', 400);
-        }
-
-        const { data: documents, error: documentsError } = await projectResult.admin
-          .from('documents')
-          .select('id')
-          .eq('organization_id', ctx.actor.organizationId)
-          .eq('project_id', projectId)
-          .eq('document_type', selectedDocumentType);
-
-        if (documentsError) return jsonError(documentsError.message, 500);
-
-        const contractDocumentIds = (documents ?? [])
-          .map((doc) => doc.id as string)
-          .filter(Boolean);
-
-        if (!contractDocumentIds.includes(documentId)) {
-          return jsonError('Document not found in contract role', 404);
-        }
-        governanceAffectedDocumentIds = contractDocumentIds;
-
-        for (const contractDocumentId of contractDocumentIds) {
-          const precedence_rank = coercePrecedenceRank(contractDocumentId === documentId ? 1 : 2);
-          const payload = {
-            operator_override_precedence: true,
-            precedence_rank,
-          } as const;
-
-          console.log('[document-precedence update]', {
-            action,
-            documentId: contractDocumentId,
-            payload,
-          });
-
-          const { error } = await projectResult.admin
-            .from('documents')
-            .update(payload)
-            .eq('id', contractDocumentId)
-            .eq('organization_id', ctx.actor.organizationId);
-
-          if (error) return jsonError(error.message, 500);
-        }
-      } else {
-        const nextOrder = [documentId, ...orderedDocumentIds.filter((id) => id !== documentId)];
-        governanceAffectedDocumentIds = nextOrder;
-        const updateResult = await persistManualFamilyOrder({
-          organizationId: ctx.actor.organizationId,
-          orderedDocumentIds: nextOrder,
-        });
-        if (!updateResult.ok) return jsonError(updateResult.error, updateResult.status);
-      }
-      truthMutationAuditPlan = {
-        kind: 'set_governing',
-        family,
-        documentId,
-        previousGoverningDocumentId: familySnapshot.governing_document_id ?? null,
-      };
-      shouldRefreshValidator = true;
-    } else if (action === 'move') {
-      const family = body.family;
-      const documentId = typeof body.documentId === 'string' ? body.documentId : null;
-      const direction = body.direction === 'up' || body.direction === 'down' ? body.direction : null;
-      if (!isValidFamily(family) || !documentId || !direction) {
-        return jsonError('family, documentId, and direction are required', 400);
-      }
-
-      const familySnapshot = snapshot.families.find((item) => item.family === family);
-      if (!familySnapshot) return jsonError('Family not found', 404);
-
-      const nextOrder = familySnapshot.documents.map((document) => document.id);
-      const currentIndex = nextOrder.indexOf(documentId);
-      if (currentIndex === -1) return jsonError('Document not found in family', 404);
-
-      const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
-      if (targetIndex >= 0 && targetIndex < nextOrder.length) {
-        const [moved] = nextOrder.splice(currentIndex, 1);
-        nextOrder.splice(targetIndex, 0, moved);
-      }
-
-      governanceAffectedDocumentIds = [...nextOrder];
-      const updateResult = await persistManualFamilyOrder({
-        organizationId: ctx.actor.organizationId,
-        orderedDocumentIds: nextOrder,
-      });
-      if (!updateResult.ok) return jsonError(updateResult.error, updateResult.status);
-      truthMutationAuditPlan = {
-        kind: 'move',
-        family,
-        documentId,
-        direction,
-        previousOrder: familySnapshot.documents.map((document) => document.id),
-      };
-      shouldRefreshValidator = true;
-    } else if (action === 'revert_to_automatic') {
-      const family = body.family;
-      if (!isValidFamily(family)) return jsonError('family is required', 400);
-
-      const familySnapshot = snapshot.families.find((item) => item.family === family);
-      if (!familySnapshot) return jsonError('Family not found', 404);
-
-      governanceAffectedDocumentIds = familySnapshot.documents.map((document) => document.id);
-      const updateResult = await clearManualFamilyOrder({
-        organizationId: ctx.actor.organizationId,
-        documentIds: familySnapshot.documents.map((document) => document.id),
-      });
-      if (!updateResult.ok) return jsonError(updateResult.error, updateResult.status);
-      truthMutationAuditPlan = {
-        kind: 'revert_to_automatic',
-        family,
-        previousOrder: familySnapshot.documents.map((document) => document.id),
-        previousGoverningDocumentId: familySnapshot.governing_document_id ?? null,
-      };
-      shouldRefreshValidator = true;
-    } else if (action === 'set_authority_status') {
-      const documentId = typeof body.documentId === 'string' ? body.documentId : null;
-      const authorityStatus = body.authorityStatus;
-      if (!documentId || !isValidAuthorityStatus(authorityStatus)) {
-        return jsonError('documentId and authorityStatus are required', 400);
-      }
-
-      const projectDocument = snapshot.documents.find((document) => document.id === documentId);
-      if (!projectDocument) return jsonError('Document not found', 404);
-
-      // A-03: a selection is bound to the classification it was made under.
-      // Any change of authority status retires this document's own override
-      // flag and rank, so a stale rank 1 never survives a reclassification
-      // (formerly only 'superseded' cleared them). An unchanged status keeps
-      // them. The operator re-selects explicitly under the new status.
-      const statusChanged = (projectDocument.authority_status ?? null) !== authorityStatus;
-      const retireSelection = statusChanged || authorityStatus === 'superseded';
-      const precedence_rank = coercePrecedenceRank(
-        retireSelection ? null : projectDocument.precedence_rank ?? null,
-      );
-      const payload = {
-        authority_status: authorityStatus,
-        operator_override_precedence: retireSelection ? false : projectDocument.operator_override_precedence ?? false,
-        precedence_rank,
-      } as const;
-      governanceAffectedDocumentIds = [documentId];
-
-      console.log('[document-precedence update]', {
-        action,
-        documentId,
-        payload,
-      });
-
-      const { error } = await projectResult.admin
-        .from('documents')
-        .update(payload)
-        .eq('id', documentId)
-        .eq('organization_id', ctx.actor.organizationId);
-
-      if (error) return jsonError(error.message, 500);
-      truthMutationAuditPlan = {
-        kind: 'set_authority_status',
-        documentId,
-        previousAuthorityStatus: projectDocument.authority_status ?? null,
-        nextAuthorityStatus: authorityStatus,
-      };
-      shouldRefreshValidator = true;
-    } else if (action === 'set_document_subtype') {
-      const documentId = typeof body.documentId === 'string' ? body.documentId : null;
-      const rawDocumentSubtype = body.documentSubtype;
-      const documentSubtype =
-        rawDocumentSubtype == null
-          ? null
-          : isValidDocumentSubtype(rawDocumentSubtype)
-            ? rawDocumentSubtype
-            : null;
-      if (!documentId || (rawDocumentSubtype != null && documentSubtype == null)) {
-        return jsonError('documentId and a valid documentSubtype are required', 400);
-      }
-
-      const projectDocument = snapshot.documents.find((document) => document.id === documentId);
-      if (!projectDocument) return jsonError('Document not found', 404);
-
-      const { error } = await projectResult.admin
-        .from('documents')
-        .update(() => {
-          const payload = { document_subtype: documentSubtype } as const;
-          console.log('[document-precedence update]', {
-            action,
-            documentId,
-            payload,
-          });
-          return payload;
-        })
-        .eq('id', documentId)
-        .eq('organization_id', ctx.actor.organizationId);
-
-      if (error) return jsonError(error.message, 500);
-      truthMutationAuditPlan = {
-        kind: 'set_document_subtype',
-        documentId,
-        previousDocumentSubtype: projectDocument.document_subtype ?? null,
-        nextDocumentSubtype: documentSubtype,
-      };
-      shouldRefreshValidator = true;
-    } else if (action === 'link_relationship') {
+    if (action === 'link_relationship') {
       const sourceDocumentId = typeof body.sourceDocumentId === 'string' ? body.sourceDocumentId : null;
       const targetDocumentId = typeof body.targetDocumentId === 'string' ? body.targetDocumentId : null;
       const relationshipType = body.relationshipType;
@@ -999,128 +949,12 @@ export async function PATCH(
       projectId,
     });
 
-    let governanceAuditResult: Awaited<ReturnType<typeof logTruthMutationActivity>> | null = null;
     if (truthMutationAuditPlan) {
       const auditPlan = truthMutationAuditPlan;
       const documentById = new Map(refreshed.documents.map((document) => [document.id, document]));
       const previousDocumentById = new Map(snapshot.documents.map((document) => [document.id, document]));
 
-      if (auditPlan.kind === 'set_governing') {
-        const refreshedFamily = refreshed.families.find((item) => item.family === auditPlan.family);
-        const previousGoverningDocument = auditPlan.previousGoverningDocumentId
-          ? previousDocumentById.get(auditPlan.previousGoverningDocumentId) ?? null
-          : null;
-        const nextGoverningDocument = refreshedFamily?.governing_document_id
-          ? documentById.get(refreshedFamily.governing_document_id) ?? null
-          : documentById.get(auditPlan.documentId) ?? null;
-
-        governanceAuditResult = await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'document',
-          entityId: auditPlan.documentId,
-          eventType: 'governing_document_changed',
-          actorId: ctx.actor.actorId,
-          oldValue: {
-            family: auditPlan.family,
-            family_label: titleize(auditPlan.family),
-            governing_document_id: auditPlan.previousGoverningDocumentId,
-            governing_document_title: previousGoverningDocument ? documentLabel(previousGoverningDocument) : null,
-          },
-          newValue: {
-            family: auditPlan.family,
-            family_label: titleize(auditPlan.family),
-            governing_document_id: refreshedFamily?.governing_document_id ?? auditPlan.documentId,
-            governing_document_title: nextGoverningDocument ? documentLabel(nextGoverningDocument) : null,
-            ordered_document_ids: refreshedFamily?.documents.map((document) => document.id) ?? [],
-          },
-        });
-      } else if (auditPlan.kind === 'move') {
-        const refreshedFamily = refreshed.families.find((item) => item.family === auditPlan.family);
-        const movedDocument = documentById.get(auditPlan.documentId)
-          ?? previousDocumentById.get(auditPlan.documentId)
-          ?? null;
-
-        governanceAuditResult = await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'document',
-          entityId: auditPlan.documentId,
-          eventType: 'document_precedence_changed',
-          actorId: ctx.actor.actorId,
-          oldValue: {
-            family: auditPlan.family,
-            family_label: titleize(auditPlan.family),
-            document_id: auditPlan.documentId,
-            document_title: documentLabel(movedDocument),
-            ordered_document_ids: auditPlan.previousOrder,
-          },
-          newValue: {
-            family: auditPlan.family,
-            family_label: titleize(auditPlan.family),
-            document_id: auditPlan.documentId,
-            document_title: documentLabel(movedDocument),
-            ordered_document_ids: refreshedFamily?.documents.map((document) => document.id) ?? auditPlan.previousOrder,
-            direction: auditPlan.direction,
-          },
-        });
-      } else if (auditPlan.kind === 'revert_to_automatic') {
-        const refreshedFamily = refreshed.families.find((item) => item.family === auditPlan.family);
-        const previousGoverningDocument = auditPlan.previousGoverningDocumentId
-          ? previousDocumentById.get(auditPlan.previousGoverningDocumentId) ?? null
-          : null;
-        const nextGoverningDocument = refreshedFamily?.governing_document_id
-          ? documentById.get(refreshedFamily.governing_document_id) ?? null
-          : null;
-
-        governanceAuditResult = await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'project',
-          entityId: projectId,
-          eventType: 'document_precedence_changed',
-          actorId: ctx.actor.actorId,
-          oldValue: {
-            family: auditPlan.family,
-            family_label: titleize(auditPlan.family),
-            ordered_document_ids: auditPlan.previousOrder,
-            governing_document_id: auditPlan.previousGoverningDocumentId,
-            governing_document_title: previousGoverningDocument ? documentLabel(previousGoverningDocument) : null,
-            precedence_mode: 'manual',
-          },
-          newValue: {
-            family: auditPlan.family,
-            family_label: titleize(auditPlan.family),
-            ordered_document_ids: refreshedFamily?.documents.map((document) => document.id) ?? [],
-            governing_document_id: refreshedFamily?.governing_document_id ?? null,
-            governing_document_title: nextGoverningDocument ? documentLabel(nextGoverningDocument) : null,
-            precedence_mode: 'automatic',
-          },
-        });
-      } else if (auditPlan.kind === 'set_authority_status') {
-        const nextDocument = documentById.get(auditPlan.documentId)
-          ?? previousDocumentById.get(auditPlan.documentId)
-          ?? null;
-
-        governanceAuditResult = await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'document',
-          entityId: auditPlan.documentId,
-          eventType: 'document_precedence_changed',
-          actorId: ctx.actor.actorId,
-          oldValue: {
-            document_id: auditPlan.documentId,
-            document_title: documentLabel(nextDocument),
-            authority_status: auditPlan.previousAuthorityStatus,
-          },
-          newValue: {
-            document_id: auditPlan.documentId,
-            document_title: documentLabel(nextDocument),
-            authority_status: auditPlan.nextAuthorityStatus,
-          },
-        });
-      } else if (auditPlan.kind === 'link_relationship') {
+      if (auditPlan.kind === 'link_relationship') {
         const sourceDocument = documentById.get(auditPlan.sourceDocumentId)
           ?? previousDocumentById.get(auditPlan.sourceDocumentId)
           ?? null;
@@ -1187,57 +1021,9 @@ export async function PATCH(
             evidence_reference: auditPlan.evidenceReference,
           },
         });
-      } else if (auditPlan.kind === 'set_document_subtype') {
-        const nextDocument = documentById.get(auditPlan.documentId)
-          ?? previousDocumentById.get(auditPlan.documentId)
-          ?? null;
-
-        await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'document',
-          entityId: auditPlan.documentId,
-          eventType: 'document_subtype_updated',
-          actorId: ctx.actor.actorId,
-          oldValue: {
-            document_id: auditPlan.documentId,
-            document_title: documentLabel(nextDocument),
-            document_subtype: auditPlan.previousDocumentSubtype,
-          },
-          newValue: {
-            document_id: auditPlan.documentId,
-            document_title: documentLabel(nextDocument),
-            document_subtype: auditPlan.nextDocumentSubtype,
-          },
-        });
       }
 
-      // A-03: a governing selection, reorder, revert or authority-status change
-      // stands only with its own audit event. If the event was not retained,
-      // the prior precedence state is restored and the request fails closed
-      // (the pattern duplicate dispositions already use). This is compensation,
-      // not one transaction; see the V1 authority closure report.
-      if (governanceAuditResult) {
-        const previousById = new Map(snapshot.documents.map((document) => [document.id, document]));
-        const previous = governanceAffectedDocumentIds
-          .map((id) => previousById.get(id))
-          .filter((document): document is NonNullable<typeof document> => document != null)
-          .map((document) => ({
-            id: document.id,
-            authority_status: document.authority_status ?? null,
-            operator_override_precedence: document.operator_override_precedence ?? false,
-            precedence_rank: document.precedence_rank ?? null,
-          }));
-        const requiredAudit = await enforceRequiredActivityEvent({
-          activityResult: governanceAuditResult,
-          rollback: () => restorePrecedenceColumns({ organizationId: ctx.actor.organizationId, previous }),
-          auditFailureMessage: 'Document precedence was not changed because its audit event could not be retained',
-          rollbackFailurePrefix: 'Document precedence audit failed and rollback failed',
-        });
-        if (!requiredAudit.ok) return jsonError(requiredAudit.error, requiredAudit.status);
-      }
-
-      if (auditPlan.kind !== 'set_governing') {
+      {
         await logGoverningDocumentDiffs({
           organizationId: ctx.actor.organizationId,
           projectId,

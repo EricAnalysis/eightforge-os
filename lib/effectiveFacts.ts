@@ -112,6 +112,19 @@ export function canonicalEffectiveFactKey(fieldKey: string): string {
   return FIELD_KEY_ALIASES[normalized] ?? normalized;
 }
 
+/**
+ * Every raw field key that resolves to the same effective fact as `fieldKey`
+ * (the key itself, its canonical key and every alias of that canonical key).
+ * One active human correction exists across these keys.
+ */
+export function effectiveFactKeyAliases(fieldKey: string): string[] {
+  const canonical = canonicalEffectiveFactKey(fieldKey);
+  const aliases = Object.entries(FIELD_KEY_ALIASES)
+    .filter(([, target]) => target === canonical)
+    .map(([alias]) => alias);
+  return [...new Set([fieldKey, canonical, ...aliases])].sort();
+}
+
 export function effectiveFactValueIdentity(value: unknown): string {
   if (value instanceof Date) return `date:${Number.isNaN(value.getTime()) ? 'invalid' : value.toISOString()}`;
   return `${typeof value}:${JSON.stringify(value)}`;

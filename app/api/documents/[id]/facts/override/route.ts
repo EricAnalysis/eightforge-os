@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactRow } from '@/lib/extraction/activeFactConflicts';
-import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
+import { randomUUID } from 'node:crypto';
+import { canonicalEffectiveFactKey, effectiveFactKeyAliases } from '@/lib/effectiveFacts';
 import {
   isDocumentFactOverrideActionType,
   mapDocumentFactOverrideRow,
@@ -8,8 +9,6 @@ import {
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
 import { buildDocumentOverrideActivityInput } from '@/lib/documentFactActivity';
-import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
-import { enforceRequiredActivityEvent } from '@/lib/server/activity/requiredActivityEvent';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { requestFactOverrideRevalidation } from '@/lib/validator/revalidationRequests';
@@ -53,7 +52,11 @@ export async function POST(
     return jsonError('fieldKey is required', 400);
   }
 
-  if (!('valueJson' in body) || body.valueJson === undefined || body.valueJson === null) {
+  // V1 final closure: `reapprove: true` re-binds the active correction's value
+  // to the document's current source (explicit revalidation after a source
+  // change); no new value is supplied then.
+  const reapprove = body.reapprove === true;
+  if (!reapprove && (!('valueJson' in body) || body.valueJson === undefined || body.valueJson === null)) {
     return jsonError('valueJson is required', 400);
   }
 
@@ -64,7 +67,7 @@ export async function POST(
 
   // A-05: a governed field's correction must carry a value valid for that
   // field, checked before any write.
-  const valueCheck = validateCorrectionValue(fieldKey, body.valueJson);
+  const valueCheck = reapprove ? { ok: true as const } : validateCorrectionValue(fieldKey, body.valueJson);
   if (!valueCheck.ok) return jsonError(valueCheck.error, 400);
 
   const rawValue =
@@ -87,21 +90,28 @@ export async function POST(
     return jsonError('Document not found', 404);
   }
 
+  // V1 final closure (Audits B and D): the predecessors are every active
+  // correction across the field's aliases. The write itself is one database
+  // transaction (apply_document_fact_correction): it locks the document, binds
+  // the correction to the document's current verified source, refuses a
+  // changed predecessor set (a concurrent replacement), and appends the
+  // journal with the mutation. Retries with the same requestId are idempotent.
+  const aliasKeys = effectiveFactKeyAliases(fieldKey);
   const { data: activeOverrides, error: activeOverridesError } = await admin
     .from('document_fact_overrides')
-    .select('id, field_key, value_json, raw_value, action_type, reason')
+    .select('id, field_key, value_json, raw_value, action_type, reason, created_at')
     .eq('organization_id', organizationId)
     .eq('document_id', documentId)
-    .eq('field_key', fieldKey)
+    .in('field_key', aliasKeys)
     .eq('is_active', true)
     .order('created_at', { ascending: false });
 
   if (activeOverridesError) return jsonError(activeOverridesError.message, 500);
 
-  const supersedesOverrideId =
-    (activeOverrides as Array<Pick<DocumentFactOverrideRow, 'id' | 'field_key' | 'value_json' | 'raw_value' | 'action_type' | 'reason'>> | null)?.[0]?.id ?? null;
-  const previousOverride =
-    (activeOverrides as Array<Pick<DocumentFactOverrideRow, 'id' | 'field_key' | 'value_json' | 'raw_value' | 'action_type' | 'reason'>> | null)?.[0] ?? null;
+  type ActiveOverride = Pick<DocumentFactOverrideRow, 'id' | 'field_key' | 'value_json' | 'raw_value' | 'action_type' | 'reason'>;
+  const activeRows = (activeOverrides ?? []) as ActiveOverride[];
+  const previousOverride = activeRows[0] ?? null;
+  if (reapprove && !previousOverride) return jsonError('There is no active correction to re-approve', 409);
   const { data: machineExtractions, error: machineExtractionsError } = await admin
     .from('document_extractions')
     .select('id, document_id, source, field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, confidence, page_number')
@@ -117,143 +127,101 @@ export async function POST(
   const machineExtraction = machineResolution.conflicts.length > 0
     ? null : machineRows[0] ?? null;
 
-  // A-05: replacement never leaves the field without its active assertion.
-  // One active row per (org, document, field) is a unique index, so the old
-  // row is deactivated first; if the replacement or its required audit event
-  // then fails, this request's own row is removed and the rows it deactivated
-  // are reactivated by id. Compensation, not one transaction (an RPC would be
-  // a schema change). Superseded rows are never deleted.
-  const deactivatedOverrideIds = ((activeOverrides ?? []) as Array<{ id: string }>).map((row) => row.id);
-  const restorePrevious = async (insertedId: string | null): Promise<{ error: { message: string } | null }> => {
-    if (insertedId) {
-      const { error } = await admin
-        .from('document_fact_overrides')
-        .delete()
-        .eq('id', insertedId)
-        .eq('organization_id', organizationId);
-      if (error) return { error: { message: error.message } };
-    }
-    if (deactivatedOverrideIds.length === 0) return { error: null };
-    const { error } = await admin
-      .from('document_fact_overrides')
-      .update({ is_active: true })
-      .eq('organization_id', organizationId)
-      .in('id', deactivatedOverrideIds);
-    return { error: error ? { message: error.message } : null };
-  };
-
-  if (deactivatedOverrideIds.length > 0) {
-    const { error: deactivateError } = await admin
-      .from('document_fact_overrides')
-      .update({ is_active: false })
-      .eq('organization_id', organizationId)
-      .in('id', deactivatedOverrideIds)
-      .eq('is_active', true);
-
-    if (deactivateError) return jsonError(deactivateError.message, 500);
-  }
-
-  const { data: inserted, error: insertError } = await admin
-    .from('document_fact_overrides')
-    .insert({
-      organization_id: organizationId,
-      document_id: documentId,
+  const overrideId = randomUUID();
+  const requestId = typeof body.requestId === 'string' && body.requestId.trim().length > 0
+    ? body.requestId.trim().slice(0, 200)
+    : overrideId;
+  const effectiveValue = reapprove ? previousOverride!.value_json : body.valueJson;
+  const projectId = typeof document.project_id === 'string' ? document.project_id : null;
+  const activity = buildDocumentOverrideActivityInput({
+    organizationId,
+    actorId,
+    projectId: projectId ?? '',
+    document: { id: documentId, title: document.title, name: document.name },
+    previousOverride,
+    insertedOverride: {
+      id: overrideId,
       field_key: fieldKey,
-      value_json: body.valueJson,
-      raw_value: rawValue,
+      value_json: effectiveValue,
+      raw_value: reapprove ? previousOverride!.raw_value : rawValue,
       action_type: actionType,
       reason,
-      created_by: actorId,
-      is_active: true,
-      supersedes_override_id: supersedesOverrideId,
-    })
-    .select(
-      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id',
-    )
-    .single();
+      supersedes_override_id: previousOverride?.id ?? null,
+    },
+    originalMachineValue: machineResolution.conflicts.length > 0
+      ? { value: null, extraction_conflict: machineResolution.conflicts[0], source_label: 'document_extractions', field_key: fieldKey }
+      : machineExtraction
+      ? {
+          value: extractionValue(machineExtraction as Record<string, unknown>),
+          confidence: typeof machineExtraction.confidence === 'number' ? machineExtraction.confidence : null,
+          page: typeof machineExtraction.page_number === 'number' ? machineExtraction.page_number : null,
+          source_label: 'document_extractions',
+          field_key: fieldKey,
+        }
+      : null,
+  });
 
-  if (insertError) {
-    const restored = await restorePrevious(null);
-    if (restored.error) {
-      return jsonError(`Correction was not saved and the previous correction could not be restored: ${restored.error.message}`, 500);
-    }
-    return jsonError(insertError.message, 500);
+  const { data: applied, error: applyError } = await admin.rpc('apply_document_fact_correction', {
+    p_organization_id: organizationId,
+    p_document_id: documentId,
+    p_actor_id: actorId,
+    p_override_id: overrideId,
+    p_request_id: requestId,
+    p_field_key: fieldKey,
+    p_alias_keys: aliasKeys,
+    p_value_json: effectiveValue,
+    p_raw_value: rawValue,
+    p_action_type: actionType,
+    p_reason: reason,
+    p_reapprove: reapprove,
+    p_expected_active_ids: activeRows.map((row) => row.id),
+    p_old_value: activity.old_value ?? null,
+    p_new_value: activity.new_value ?? null,
+  });
+  if (applyError) {
+    const status = applyError.code === '55000' ? 409 : applyError.code === '42501' ? 404 : applyError.code === '22023' ? 400 : 500;
+    const message = applyError.code === '55000'
+      ? (applyError.message.includes('verified source')
+        ? 'A correction needs a current verified source document; process the document first.'
+        : 'The correction changed concurrently or the request was already used with a different value. Reload and retry.')
+      : applyError.message;
+    return jsonError(message, status);
   }
+  const result = (Array.isArray(applied) ? applied[0] : applied) as {
+    override_id: string; replayed: boolean; reviewed_source_sha256: string | null;
+    supersedes_override_id: string | null; value_json: unknown; created_at: string;
+  } | null;
+  if (!result?.override_id) return jsonError('Correction was not recorded', 500);
 
-  const projectId =
-    document && typeof document.project_id === 'string'
-      ? document.project_id
-      : null;
-  if (projectId) {
-    const activityResult = await logActivityEvent(
-      buildDocumentOverrideActivityInput({
-        organizationId,
-        actorId,
-        projectId,
-        document: {
-          id: documentId,
-          title: document.title,
-          name: document.name,
-        },
-        previousOverride,
-        insertedOverride: {
-          id: inserted.id,
-          field_key: inserted.field_key,
-          value_json: inserted.value_json,
-          raw_value: inserted.raw_value,
-          action_type: inserted.action_type,
-          reason: inserted.reason,
-          supersedes_override_id: inserted.supersedes_override_id,
-        },
-        originalMachineValue: machineResolution.conflicts.length > 0
-          ? { value: null, extraction_conflict: machineResolution.conflicts[0], source_label: 'document_extractions', field_key: fieldKey }
-          : machineExtraction
-          ? {
-              value: extractionValue(machineExtraction as Record<string, unknown>),
-              confidence:
-                typeof machineExtraction.confidence === 'number'
-                  ? machineExtraction.confidence
-                  : null,
-              page:
-                typeof machineExtraction.page_number === 'number'
-                  ? machineExtraction.page_number
-                  : null,
-              source_label: 'document_extractions',
-              field_key: fieldKey,
-            }
-          : null,
-      }),
-    );
-
-    if (!activityResult.ok) {
-      console.error('[document-fact-override] failed to log activity event', {
-        documentId,
-        projectId,
-        fieldKey,
-        error: activityResult.error,
-      });
-    }
-    // A-05: a correction stands only with its audit event.
-    const requiredAudit = await enforceRequiredActivityEvent({
-      activityResult,
-      rollback: () => restorePrevious(inserted.id),
-      auditFailureMessage: 'Correction was not saved because its audit event could not be retained',
-      rollbackFailurePrefix: 'Correction audit failed and rollback failed',
-    });
-    if (!requiredAudit.ok) return jsonError(requiredAudit.error, requiredAudit.status);
-  }
-
-  if (projectId) {
-    // Fire-and-forget so validation never blocks fact override saves.
+  if (projectId && !result.replayed) {
+    // Revalidation is requested only after the correction and its journal committed.
     void requestFactOverrideRevalidation({
       projectId,
       actorId,
-      factId: inserted.id,
+      factId: result.override_id,
     });
   }
 
+  const inserted = {
+    id: result.override_id,
+    organization_id: organizationId,
+    document_id: documentId,
+    field_key: fieldKey,
+    value_json: result.value_json,
+    raw_value: reapprove ? previousOverride!.raw_value : rawValue,
+    action_type: actionType,
+    reason,
+    created_by: actorId,
+    created_at: result.created_at,
+    is_active: true,
+    supersedes_override_id: result.supersedes_override_id,
+    reviewed_source_sha256: result.reviewed_source_sha256,
+  };
+
   return NextResponse.json({
     ok: true,
+    replayed: result.replayed,
+    reviewedSourceSha256: result.reviewed_source_sha256,
     override: mapDocumentFactOverrideRow(inserted as DocumentFactOverrideRow),
   });
 }

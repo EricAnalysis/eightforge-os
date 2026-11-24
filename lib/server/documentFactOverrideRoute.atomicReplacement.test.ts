@@ -1,23 +1,27 @@
 /**
- * V1 authority closure, A-05: a human correction replacement must never leave
- * the field without its active assertion, must carry a value valid for the
- * field, and must stand only with its audit event.
+ * V1 authority final closure — the correction route over the atomic,
+ * source-bound database mutation (apply_document_fact_correction).
  *
- * The fake enforces the production partial unique index (one active override
- * per organization, document and field).
+ * Atomicity, predecessor checking, journal rollback, idempotent retry, source
+ * binding and the closed direct-write boundary are proven against PostgreSQL
+ * in scripts/sql/verify-v1-atomic-authority.sql (AT1-AT15). This file proves
+ * the route's half: typed values are refused before any write, the route
+ * sends the predecessor set across aliases, a request id and the journal
+ * payload, maps refusals to honest statuses, and requests revalidation only
+ * after a committed (non-replayed) write. The guarded overlay serves only a
+ * correction bound to the current source.
  */
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it, vi } from 'vitest';
 
 const {
-  getActorContextMock, getSupabaseAdminMock, logActivityEventMock, requestRevalidationMock,
+  getActorContextMock, getSupabaseAdminMock, requestRevalidationMock,
 } = vi.hoisted(() => ({
-  getActorContextMock: vi.fn(), getSupabaseAdminMock: vi.fn(), logActivityEventMock: vi.fn(), requestRevalidationMock: vi.fn(),
+  getActorContextMock: vi.fn(), getSupabaseAdminMock: vi.fn(), requestRevalidationMock: vi.fn(),
 }));
 
 vi.mock('@/lib/server/getActorContext', () => ({ getActorContext: getActorContextMock }));
 vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: getSupabaseAdminMock }));
-vi.mock('@/lib/server/activity/logActivityEvent', () => ({ logActivityEvent: logActivityEventMock }));
 vi.mock('@/lib/validator/revalidationRequests', () => ({ requestFactOverrideRevalidation: requestRevalidationMock }));
 
 import { POST } from '@/app/api/documents/[id]/facts/override/route';
@@ -27,66 +31,40 @@ const DOC = 'doc-1';
 
 type Row = Record<string, unknown>;
 
-function createDb(seed: { overrides: Row[]; failInsert?: boolean }) {
+function createAdmin(seed: { overrides: Row[]; rpc?: (args: Row) => { data: unknown; error: { code: string; message: string } | null } }) {
+  const rpcCalls: Array<{ name: string; args: Row }> = [];
   const tables: Record<string, Row[]> = {
     documents: [{ id: DOC, organization_id: ORG, project_id: 'project-1', title: 'Contract', name: 'contract.pdf' }],
     document_fact_overrides: seed.overrides,
     document_extractions: [],
   };
-  let sequence = 0;
   const query = (table: string) => {
     const filters: Array<(row: Row) => boolean> = [];
-    let mode: 'select' | 'update' | 'delete' = 'select';
-    let patch: Row = {};
     const rows = () => tables[table]!.filter((row) => filters.every((filter) => filter(row)));
-    const run = () => {
-      if (mode === 'update') {
-        const targets = rows();
-        const after = tables[table]!.map((row) => (targets.includes(row) ? { ...row, ...patch } : row));
-        if (table === 'document_fact_overrides' && violatesOneActive(after)) {
-          return { data: null, error: { code: '23505', message: 'one active override per field' } };
-        }
-        for (const row of targets) Object.assign(row, patch);
-        return { data: targets, error: null };
-      }
-      if (mode === 'delete') {
-        const targets = rows();
-        tables[table] = tables[table]!.filter((row) => !targets.includes(row));
-        return { data: targets, error: null };
-      }
-      return { data: rows(), error: null };
-    };
     const builder: Record<string, unknown> = {
       select() { return builder; },
       eq(column: string, value: unknown) { filters.push((row) => row[column] === value); return builder; },
       in(column: string, values: unknown[]) { filters.push((row) => values.includes(row[column])); return builder; },
       not(column: string, _op: string, value: unknown) { filters.push((row) => row[column] !== value); return builder; },
       order() { return builder; },
-      update(values: Row) { mode = 'update'; patch = values; return builder; },
-      delete() { mode = 'delete'; return builder; },
-      maybeSingle: async () => { const result = run(); return { data: (result.data as Row[] | null)?.[0] ?? null, error: result.error }; },
-      then(resolve: (value: unknown) => unknown) { return Promise.resolve(run()).then(resolve); },
-      insert(values: Row) {
-        const single = async () => {
-          if (seed.failInsert) return { data: null, error: { code: 'XX000', message: 'insert failed' } };
-          sequence += 1;
-          const row = { id: `new-${sequence}`, created_at: '2026-11-24T00:00:00Z', ...values };
-          const after = [...tables[table]!, row];
-          if (violatesOneActive(after)) return { data: null, error: { code: '23505', message: 'one active override per field' } };
-          tables[table]!.push(row);
-          return { data: row, error: null };
-        };
-        return { select: () => ({ single }) };
-      },
+      maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+      then(resolve: (value: unknown) => unknown) { return Promise.resolve({ data: rows(), error: null }).then(resolve); },
+      insert() { throw new Error('direct insert: the route must write through the atomic RPC'); },
+      update() { throw new Error('direct update: the route must write through the atomic RPC'); },
+      delete() { throw new Error('direct delete: the route must write through the atomic RPC'); },
     };
     return builder;
   };
-  return { tables, admin: { from: (table: string) => query(table) } };
-}
-
-function violatesOneActive(rows: Row[]): boolean {
-  const keys = rows.filter((row) => row.is_active === true).map((row) => `${row.organization_id}|${row.document_id}|${row.field_key}`);
-  return new Set(keys).size !== keys.length;
+  const admin = {
+    from: (table: string) => query(table),
+    rpc: async (name: string, args: Row) => {
+      rpcCalls.push({ name, args });
+      return seed.rpc ? seed.rpc(args) : { data: [{ override_id: args.p_override_id, replayed: false,
+        reviewed_source_sha256: 'a'.repeat(64), supersedes_override_id: (args.p_expected_active_ids as string[])[0] ?? null,
+        value_json: args.p_value_json, created_at: '2026-11-24T00:00:00Z' }], error: null };
+    },
+  };
+  return { admin, rpcCalls };
 }
 
 const active = (id: string, field: string, value: unknown): Row => ({
@@ -100,74 +78,84 @@ function post(body: Record<string, unknown>) {
   }) as never, { params: Promise.resolve({ id: DOC }) });
 }
 
-let db: ReturnType<typeof createDb>;
-function install(seed: Parameters<typeof createDb>[0]) {
-  db = createDb(seed);
-  getSupabaseAdminMock.mockReturnValue(db.admin);
+let rpcCalls: Array<{ name: string; args: Row }>;
+function install(seed: Parameters<typeof createAdmin>[0]) {
+  const created = createAdmin(seed);
+  rpcCalls = created.rpcCalls;
+  getSupabaseAdminMock.mockReturnValue(created.admin);
 }
-const activeRows = () => db.tables.document_fact_overrides!.filter((row) => row.is_active === true);
 
 beforeEach(() => {
   vi.clearAllMocks();
   getActorContextMock.mockResolvedValue({ ok: true, actor: { actorId: 'actor-1', organizationId: ORG, role: 'member' } });
-  logActivityEventMock.mockResolvedValue({ ok: true });
 });
 
-describe('A-05: correction replacement keeps exactly one active assertion', () => {
-  it('a successful replacement supersedes the previous correction (history kept)', async () => {
-    install({ overrides: [active('old', 'nte_amount', 150000)] });
-    const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct', reason: 'amendment 1' });
+describe('correction route over the atomic source-bound mutation', () => {
+  it('sends one atomic call with the predecessor set across aliases, a request id and the journal payload', async () => {
+    install({ overrides: [active('old', 'vendor_name', 'Acme')] });
+    const response = await post({ fieldKey: 'contractor_name', valueJson: 'Acme Co', actionType: 'correct', requestId: 'req-1' });
     assert.equal(response.status, 200);
-    assert.deepEqual(activeRows().map((row) => [row.value_json, row.supersedes_override_id]), [[175000, 'old']]);
-    assert.equal(db.tables.document_fact_overrides!.length, 2);
+    assert.equal(rpcCalls.length, 1);
+    const args = rpcCalls[0]!.args;
+    assert.equal(rpcCalls[0]!.name, 'apply_document_fact_correction');
+    assert.deepEqual(args.p_expected_active_ids, ['old']);
+    assert.ok((args.p_alias_keys as string[]).includes('vendor_name'));
+    assert.equal(args.p_request_id, 'req-1');
+    assert.equal((args.p_old_value as Row).override_id, 'old');
+    assert.equal((args.p_new_value as Row).override_id, args.p_override_id);
+    const body = await response.json() as { reviewedSourceSha256: string };
+    assert.equal(body.reviewedSourceSha256, 'a'.repeat(64));
     assert.equal(requestRevalidationMock.mock.calls.length, 1);
   });
 
-  it('a failed replacement insert restores the previous active correction', async () => {
-    install({ overrides: [active('old', 'nte_amount', 150000)], failInsert: true });
+  it('a concurrent change (55000) is a 409 and requests no revalidation', async () => {
+    install({ overrides: [active('old', 'nte_amount', 150000)],
+      rpc: () => ({ data: null, error: { code: '55000', message: 'correction predecessor changed' } }) });
+    const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct' });
+    assert.equal(response.status, 409);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+  });
+
+  it('a document without a verified source cannot be corrected (409 with the reason)', async () => {
+    install({ overrides: [], rpc: () => ({ data: null, error: { code: '55000', message: 'correction requires a current verified source' } }) });
+    const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct' });
+    assert.equal(response.status, 409);
+    assert.match((await response.json() as { error: string }).error, /verified source/);
+  });
+
+  it('a database failure (journal or otherwise) is a 500 with nothing applied by the route', async () => {
+    install({ overrides: [], rpc: () => ({ data: null, error: { code: '58000', message: 'journal unavailable' } }) });
     const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct' });
     assert.equal(response.status, 500);
-    assert.deepEqual(activeRows().map((row) => row.id), ['old']);
     assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
 
-  it('a refused audit event removes the replacement and restores the previous correction', async () => {
-    install({ overrides: [active('old', 'effective_date', '2026-01-01')] });
-    logActivityEventMock.mockResolvedValue({ ok: false, error: 'audit store unavailable' });
-    const response = await post({ fieldKey: 'effective_date', valueJson: '2026-02-01', actionType: 'correct' });
-    assert.equal(response.status, 503);
-    assert.deepEqual(activeRows().map((row) => [row.id, row.value_json]), [['old', '2026-01-01']]);
-    assert.equal(db.tables.document_fact_overrides!.length, 1, 'the unaudited row does not persist');
+  it('a replayed request returns the recorded correction and does not revalidate twice', async () => {
+    install({ overrides: [], rpc: (args) => ({ data: [{ override_id: 'first', replayed: true, reviewed_source_sha256: 'a'.repeat(64),
+      supersedes_override_id: null, value_json: args.p_value_json, created_at: '2026-11-24T00:00:00Z' }], error: null }) });
+    const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct', requestId: 'req-1' });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as { replayed: boolean }).replayed, true);
     assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
-});
 
-describe('A-05: the guarded date overlay serves only a calendar date', () => {
-  const period = async (value: unknown) => {
-    const { resolveCanonicalProjectTruthSections } = await import('@/lib/projectFacts');
-    const contract = { id: DOC, title: 'Contract', name: 'contract.pdf', document_type: 'contract', created_at: '2026-01-01T00:00:00Z',
-      intelligence_trace: { classification: { family: 'contract' } } };
-    const governedAuthority = {
-      rateAuthority: { state: 'none' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [] },
-      completeness: { state: 'incomplete', reasons: [], counts: { documents: 1, contributing: 1, complete: 0, partial: 0, unproven: 0,
-        nonserving: 0, duplicates: 0, verifiedFacts: 0, withheldFacts: 0 } },
-      documents: [{ documentId: DOC, status: 'stale', coverage: 'nonserving', facts: [], withheld: [], duplicateOfDocumentId: null }],
-      corrections: [{ documentId: DOC, fieldKey: 'effective_date', overrideId: 'o1', value, displaySource: 'human_corrected', machine: 'withheld' }],
-    };
-    return resolveCanonicalProjectTruthSections({ documents: [contract] as never, governedAuthority: governedAuthority as never })
-      .flatMap((section) => section.rows).find((row) => row.key === 'contract_period') ?? null;
-  };
-
-  it('an authorized calendar-date correction is served', async () => {
-    assert.match(String((await period('2026-03-01'))?.value ?? ''), /2026/);
+  it('re-approval re-binds the active value without a new value', async () => {
+    install({ overrides: [active('old', 'nte_amount', 150000)] });
+    const response = await post({ fieldKey: 'nte_amount', actionType: 'correct', reapprove: true });
+    assert.equal(response.status, 200);
+    assert.equal(rpcCalls[0]!.args.p_reapprove, true);
+    assert.equal(rpcCalls[0]!.args.p_value_json, 150000);
   });
 
-  it('a stored non-date correction serves nothing', async () => {
-    assert.equal((await period('next tuesday'))?.value, 'Unavailable');
+  it('re-approval with nothing active is refused before any write', async () => {
+    install({ overrides: [] });
+    const response = await post({ fieldKey: 'nte_amount', actionType: 'correct', reapprove: true });
+    assert.equal(response.status, 409);
+    assert.equal(rpcCalls.length, 0);
   });
 });
 
-describe('A-05: rejected input never touches the active correction', () => {
+describe('rejected input never reaches the database', () => {
   for (const [fieldKey, valueJson] of [
     ['effective_date', 'next tuesday'], ['expiration_date', '2026-02-30'], ['contract_date', 20260101],
     ['nte_amount', 'about a million'], ['nte_amount', -5], ['nte_amount', 0],
@@ -176,14 +164,54 @@ describe('A-05: rejected input never touches the active correction', () => {
       install({ overrides: [active('old', fieldKey, fieldKey === 'nte_amount' ? 150000 : '2026-01-01')] });
       const response = await post({ fieldKey, valueJson, actionType: 'correct' });
       assert.equal(response.status, 400);
-      assert.deepEqual(activeRows().map((row) => row.id), ['old']);
-      assert.equal(logActivityEventMock.mock.calls.length, 0);
+      assert.equal(rpcCalls.length, 0);
     });
   }
+});
 
-  it('control: a free-form field keeps its existing behaviour', async () => {
-    install({ overrides: [] });
-    const response = await post({ fieldKey: 'owner_name', valueJson: 'City of Example', actionType: 'add' });
-    assert.equal(response.status, 200);
+describe('the guarded overlay serves only a correction bound to the current source', () => {
+  const sha = (c: string) => c.repeat(64);
+  const authority = async (overrides: Row[], currentSha: string | null) => {
+    const { overlayHumanCorrections } = await import('@/lib/canonical/governedFacts');
+    const read = { status: 'read', documents: [{ documentId: DOC, status: 'complete', coverage: 'complete', facts: [], withheld: [],
+      duplicateOfDocumentId: null, publicationId: 'p', generationId: 'g', sourceSha256: currentSha }] };
+    return overlayHumanCorrections(read as never, overrides as never);
+  };
+  const correction = (reviewed: string | null) => ({ ...active('o1', 'effective_date', '2026-03-01'), reviewed_source_sha256: reviewed });
+  const period = async (corrections: unknown[]) => {
+    const { resolveCanonicalProjectTruthSections } = await import('@/lib/projectFacts');
+    const governedAuthority = {
+      rateAuthority: { state: 'none' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [] },
+      completeness: { state: 'incomplete', reasons: [], counts: { documents: 1, contributing: 1, complete: 0, partial: 0, unproven: 0,
+        nonserving: 0, duplicates: 0, verifiedFacts: 0, withheldFacts: 0 } },
+      documents: [{ documentId: DOC, status: 'stale', coverage: 'nonserving', facts: [], withheld: [], duplicateOfDocumentId: null }],
+      corrections,
+    };
+    return resolveCanonicalProjectTruthSections({ documents: [{ id: DOC, title: 'Contract', name: 'contract.pdf',
+      document_type: 'contract', created_at: '2026-01-01T00:00:00Z' }] as never, governedAuthority: governedAuthority as never })
+      .flatMap((section) => section.rows).find((row) => row.key === 'contract_period') ?? null;
+  };
+
+  it('bound to the current source: served', async () => {
+    const corrections = await authority([correction(sha('a'))], sha('a'));
+    assert.equal(corrections[0]!.sourceBinding, 'current');
+    assert.match(String((await period(corrections))?.value ?? ''), /2026/);
+  });
+
+  it('source replaced since review: held (history kept, not served)', async () => {
+    const corrections = await authority([correction(sha('a'))], sha('b'));
+    assert.equal(corrections[0]!.sourceBinding, 'source_changed');
+    assert.equal((await period(corrections))?.value, 'Unavailable');
+  });
+
+  it('unbound (recorded before source binding): held', async () => {
+    const corrections = await authority([correction(null)], sha('a'));
+    assert.equal(corrections[0]!.sourceBinding, 'unbound');
+    assert.equal((await period(corrections))?.value, 'Unavailable');
+  });
+
+  it('a stored non-date correction serves nothing even when bound', async () => {
+    const corrections = await authority([{ ...correction(sha('a')), value_json: 'next tuesday' }], sha('a'));
+    assert.equal((await period(corrections))?.value, 'Unavailable');
   });
 });

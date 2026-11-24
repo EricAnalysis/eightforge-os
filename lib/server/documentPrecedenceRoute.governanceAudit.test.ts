@@ -1,12 +1,19 @@
 /**
- * V1 authority closure, A-03 (route half). The independent audit found that
- * a precedence decision was not bound to its classification (a reclassified
- * document kept its rank 1) and that the mutation preceded a best-effort audit
- * event. Now:
- *   - any authority-status change retires that document's own selection;
- *   - set_governing / move / revert / set_authority_status stand only with
- *     their audit event; otherwise the prior state is restored and the request
- *     fails closed, with no revalidation.
+ * V1 authority final closure — precedence decisions over the atomic database
+ * mutation (apply_document_precedence_decision).
+ *
+ * The database half (revision check, one transaction with the journal,
+ * rollback on journal failure, project scoping, the closed direct-write
+ * boundary) is proven in scripts/sql/verify-v1-atomic-authority.sql
+ * (AT12-AT14). This file proves the route's half:
+ *   - a selection is bound to its classification (reclassification retires
+ *     the document's own override and rank);
+ *   - an ineligible target is refused before any write;
+ *   - a reorder that changes nothing writes nothing;
+ *   - the journal names the RESULTING governor, computed from the proposed
+ *     state, and is written in the same call as the update;
+ *   - the expected state sent is the state the decision was computed on, and
+ *     a concurrent change is a 409 with no revalidation.
  */
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it, vi } from 'vitest';
@@ -32,47 +39,44 @@ const ORG = 'org-1';
 const PROJECT = 'project-1';
 
 type Row = DocumentPrecedenceRecord & { organization_id: string };
+type Decision = { p_expected: Array<Record<string, unknown>>; p_updates: Array<Record<string, unknown>>;
+  p_events: Array<{ event_type: string; new_value: Record<string, unknown> | null }> };
 
-function createAdmin(rows: Row[]) {
-  const updates: Array<{ id: string; payload: Record<string, unknown> }> = [];
-  const admin = {
+let rows: Row[];
+let decisions: Decision[];
+let rpcError: { code: string; message: string } | null;
+
+function install(seed: Row[]) {
+  rows = seed;
+  decisions = [];
+  rpcError = null;
+  getSupabaseAdminMock.mockReturnValue({
     from(table: string) {
-      if (table === 'projects') {
-        return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PROJECT }, error: null }) }) }) }) };
-      }
-      assert.equal(table, 'documents');
-      return {
-        update(payload: Record<string, unknown>) {
-          const predicates: Record<string, unknown> = {};
-          const builder = {
-            eq(column: string, value: unknown) { predicates[column] = value; return builder; },
-            then(resolve: (value: { error: null }) => unknown) {
-              const row = rows.find((candidate) => candidate.id === predicates.id
-                && candidate.organization_id === predicates.organization_id);
-              if (row) {
-                Object.assign(row, payload);
-                updates.push({ id: row.id, payload });
-              }
-              return Promise.resolve({ error: null }).then(resolve);
-            },
-          };
-          return builder;
-        },
-      };
+      assert.equal(table, 'projects', 'governance writes go through the atomic decision only');
+      return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PROJECT }, error: null }) }) }) }) };
     },
-  };
-  return { admin, updates };
+    async rpc(name: string, args: Decision) {
+      assert.equal(name, 'apply_document_precedence_decision');
+      decisions.push(args);
+      if (rpcError) return { data: null, error: rpcError };
+      for (const update of args.p_updates) {
+        const row = rows.find((candidate) => candidate.id === update.id)!;
+        Object.assign(row, Object.fromEntries(Object.entries(update).filter(([key]) => key !== 'id')));
+      }
+      return { data: args.p_updates.length, error: null };
+    },
+  });
 }
 
-function snapshotOf(rows: Row[]) {
-  const documents = rows.map((row) => ({ ...row }));
+function snapshotOf(current: Row[]) {
+  const documents = current.map((row) => ({ ...row }));
   return { documents, relationships: [], families: resolveDocumentPrecedence({ documents, relationships: [] }) };
 }
 
 function request(body: Record<string, unknown>) {
-  return new Request(`http://localhost/api/projects/${PROJECT}/document-precedence`, {
+  return PATCH(new Request(`http://localhost/api/projects/${PROJECT}/document-precedence`, {
     method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-  });
+  }), { params: Promise.resolve({ id: PROJECT }) });
 }
 
 const sheet = (id: string, extra: Partial<Row> = {}): Row => ({
@@ -81,94 +85,82 @@ const sheet = (id: string, extra: Partial<Row> = {}): Row => ({
   ...extra,
 });
 
-let rows: Row[];
-let updates: Array<{ id: string; payload: Record<string, unknown> }>;
-
 beforeEach(() => {
   vi.clearAllMocks();
   getActorContextMock.mockResolvedValue({ ok: true, actor: { actorId: 'actor-1', organizationId: ORG, role: 'member' } });
   loadSnapshotMock.mockImplementation(async () => snapshotOf(rows));
-  logActivityEventMock.mockResolvedValue({ ok: true });
 });
-
-function install(seed: Row[]) {
-  rows = seed;
-  const created = createAdmin(rows);
-  updates = created.updates;
-  getSupabaseAdminMock.mockReturnValue(created.admin);
-}
 
 describe('A-03: a precedence selection is bound to its classification', () => {
-  it('reclassifying the rank-1 document to reference_only retires its override and rank', async () => {
+  it('reclassifying the rank-1 document to reference_only retires its override and rank, atomically journaled', async () => {
     install([sheet('chosen', { operator_override_precedence: true, precedence_rank: 1 }),
       sheet('other', { operator_override_precedence: true, precedence_rank: 2 })]);
-    const response = await PATCH(request({ action: 'set_authority_status', documentId: 'chosen', authorityStatus: 'reference_only' }),
-      { params: Promise.resolve({ id: PROJECT }) });
+    const response = await request({ action: 'set_authority_status', documentId: 'chosen', authorityStatus: 'reference_only' });
     assert.equal(response.status, 200);
-    const chosen = rows.find((row) => row.id === 'chosen')!;
-    assert.equal(chosen.authority_status, 'reference_only');
-    assert.equal(chosen.operator_override_precedence, false);
-    assert.equal(chosen.precedence_rank, null);
+    assert.deepEqual(decisions[0]!.p_updates, [{ id: 'chosen', authority_status: 'reference_only',
+      operator_override_precedence: false, precedence_rank: null }]);
+    assert.deepEqual(decisions[0]!.p_expected, [{ id: 'chosen', authority_status: 'active', operator_override_precedence: true,
+      precedence_rank: 1, document_subtype: null }]);
     const body = await response.json() as { families: Array<{ family: string; governing_document_id: string | null }> };
     assert.equal(body.families.find((f) => f.family === 'rate_sheet')?.governing_document_id, 'other');
+    assert.equal(logActivityEventMock.mock.calls.length, 0, 'no separate best-effort journal write');
   });
 
-  it('archiving and reactivating also retire the selection; an unchanged status keeps it', async () => {
+  it('an unchanged status keeps the selection and writes nothing', async () => {
     install([sheet('chosen', { operator_override_precedence: true, precedence_rank: 1 })]);
-    await PATCH(request({ action: 'set_authority_status', documentId: 'chosen', authorityStatus: 'active' }),
-      { params: Promise.resolve({ id: PROJECT }) });
-    assert.equal(rows[0]!.precedence_rank, 1, 'unchanged status keeps the selection');
-    await PATCH(request({ action: 'set_authority_status', documentId: 'chosen', authorityStatus: 'archived' }),
-      { params: Promise.resolve({ id: PROJECT }) });
-    assert.equal(rows[0]!.precedence_rank, null);
-    assert.equal(rows[0]!.operator_override_precedence, false);
+    const response = await request({ action: 'set_authority_status', documentId: 'chosen', authorityStatus: 'active' });
+    assert.equal(response.status, 200);
+    assert.equal(decisions.length, 0);
   });
 });
 
-describe('A-03: governance mutations require their audit event', () => {
-  it('set_authority_status: a refused audit restores the prior state and fails closed without revalidation', async () => {
-    install([sheet('chosen', { operator_override_precedence: true, precedence_rank: 1 })]);
-    logActivityEventMock.mockResolvedValue({ ok: false, error: 'audit store unavailable' });
-    const response = await PATCH(request({ action: 'set_authority_status', documentId: 'chosen', authorityStatus: 'reference_only' }),
-      { params: Promise.resolve({ id: PROJECT }) });
-    assert.equal(response.status, 503);
-    assert.deepEqual(
-      { status: rows[0]!.authority_status, override: rows[0]!.operator_override_precedence, rank: rows[0]!.precedence_rank },
-      { status: 'active', override: true, rank: 1 },
-    );
+describe('A-03: governance decisions are atomic with a truthful journal', () => {
+  it('an ineligible governing target is refused before any write', async () => {
+    install([sheet('ref', { authority_status: 'reference_only' }), sheet('active', { created_at: '2026-01-01T00:00:00.000Z' })]);
+    const response = await request({ action: 'set_governing', family: 'rate_sheet', documentId: 'ref' });
+    assert.equal(response.status, 409);
+    assert.equal(decisions.length, 0);
     assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
 
-  it('set_governing: a refused audit restores every family document it reordered', async () => {
+  it('set_governing journals the resulting governor in the same call', async () => {
     install([sheet('a', { created_at: '2026-01-01T00:00:00.000Z' }), sheet('b', { created_at: '2026-02-01T00:00:00.000Z' })]);
-    logActivityEventMock.mockResolvedValue({ ok: false, error: 'audit store unavailable' });
-    const response = await PATCH(request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a' }),
-      { params: Promise.resolve({ id: PROJECT }) });
-    assert.equal(response.status, 503);
-    for (const row of rows) {
-      assert.equal(row.operator_override_precedence, false, row.id);
-      assert.equal(row.precedence_rank, null, row.id);
-    }
-    assert.ok(updates.length >= 4, 'mutation then compensation');
-    assert.equal(requestRevalidationMock.mock.calls.length, 0);
-  });
-
-  it('control: an audited set_governing stands and requests revalidation', async () => {
-    install([sheet('a', { created_at: '2026-01-01T00:00:00.000Z' }), sheet('b', { created_at: '2026-02-01T00:00:00.000Z' })]);
-    const response = await PATCH(request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a' }),
-      { params: Promise.resolve({ id: PROJECT }) });
+    const response = await request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a' });
     assert.equal(response.status, 200);
+    const event = decisions[0]!.p_events.find((candidate) => candidate.event_type === 'governing_document_changed')!;
+    assert.equal(event.new_value?.governing_document_id, 'a');
+    assert.equal(event.new_value?.requested_document_id, 'a');
     assert.equal(rows.find((row) => row.id === 'a')?.precedence_rank, 1);
     assert.equal(requestRevalidationMock.mock.calls.length, 1);
-    assert.ok(logActivityEventMock.mock.calls.some(([event]) => event.event_type === 'governing_document_changed'));
   });
 
-  it('a reference-only document chosen by set_governing still does not govern (shared predicate)', async () => {
-    install([sheet('ref', { authority_status: 'reference_only' }), sheet('active', { created_at: '2026-01-01T00:00:00.000Z' })]);
-    const response = await PATCH(request({ action: 'set_governing', family: 'rate_sheet', documentId: 'ref' }),
-      { params: Promise.resolve({ id: PROJECT }) });
-    const body = await response.json() as { families: Array<{ family: string; governing_document_id: string | null }> };
-    assert.equal(rows.find((row) => row.id === 'ref')?.precedence_rank, 1);
-    assert.equal(body.families.find((f) => f.family === 'rate_sheet')?.governing_document_id, 'active');
+  it('a no-op reorder (moving the first document up) writes nothing', async () => {
+    install([sheet('a', { operator_override_precedence: true, precedence_rank: 1, created_at: '2026-01-01T00:00:00.000Z' }),
+      sheet('b', { operator_override_precedence: true, precedence_rank: 2, created_at: '2026-02-01T00:00:00.000Z' })]);
+    const response = await request({ action: 'move', family: 'rate_sheet', documentId: 'a', direction: 'up' });
+    assert.equal(response.status, 200);
+    assert.equal(decisions.length, 0);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+  });
+
+  it('a concurrent change of an affected document is a 409 with no revalidation', async () => {
+    install([sheet('a', { created_at: '2026-01-01T00:00:00.000Z' }), sheet('b', { created_at: '2026-02-01T00:00:00.000Z' })]);
+    rpcError = { code: '55000', message: 'document precedence changed concurrently' };
+    const response = await request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a' });
+    assert.equal(response.status, 409);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+  });
+
+  it('a database failure (journal or otherwise) is a 500 and the route applies nothing itself', async () => {
+    install([sheet('a', { created_at: '2026-01-01T00:00:00.000Z' })]);
+    rpcError = { code: '58000', message: 'journal unavailable' };
+    const response = await request({ action: 'revert_to_automatic', family: 'rate_sheet' });
+    assert.equal(response.status, 200, 'nothing to revert: no write attempted');
+    install([sheet('a', { operator_override_precedence: true, precedence_rank: 1 })]);
+    rpcError = { code: '58000', message: 'journal unavailable' };
+    const failed = await request({ action: 'revert_to_automatic', family: 'rate_sheet' });
+    assert.equal(failed.status, 500);
+    assert.equal(rows[0]!.precedence_rank, 1);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
 });

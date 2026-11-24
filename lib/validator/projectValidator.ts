@@ -110,6 +110,7 @@ import {
   type ValidatorSourceIdentityStoreState,
   type ValidatorTruthCategoryDocumentIds,
   type ValidatorDocumentPageText,
+  type ValidatorProjectTransactionData,
 } from '@/lib/validator/shared';
 import {
   deriveBillingKeysForInvoiceLine,
@@ -4174,19 +4175,11 @@ export function buildValidatorInputFromSourceSnapshot(
     : isCanonicalAuthorityUnavailable(projectTruthAuthority)
       ? []
       : null;
-  const effectiveTransactionData = canonicalTransactionRows != null
-    ? { datasets: transactionData?.datasets ?? [], rows: canonicalTransactionRows }
-    : transactionData;
-  const validatorTransactionData = effectiveTransactionData
-    ? {
-      ...effectiveTransactionData,
-      rollups: buildValidatorTransactionRollups(effectiveTransactionData),
-    }
-    : {
-      datasets: [],
-      rows: [],
-      rollups: emptyValidatorTransactionRollups(),
-    };
+  const validatorTransactionData = resolveValidatorTransactionData({
+    legacy: transactionData,
+    canonicalRows: canonicalTransactionRows,
+    canonicalUnavailable: isCanonicalAuthorityUnavailable(projectTruthAuthority),
+  });
   const projectTotals = buildProjectTotals({
     invoiceLines: effectiveInvoiceLines,
     invoices: effectiveInvoices,
@@ -4232,6 +4225,29 @@ export function buildValidatorInputFromSourceSnapshot(
     ...baseInput,
     reconciliationContext,
   };
+}
+
+/**
+ * T-01: the transaction data every downstream consumer reads, gated as one
+ * unit. Datasets (row counts, coverage) and their summary rollups travel with
+ * the rows of the same authority. When canonical assembly is blocked or failed
+ * the rows are empty AND the legacy datasets and rollups are dropped, so a
+ * populated legacy dataset can neither suppress SOURCES_NO_TICKET_DATA nor
+ * supply reconciliation evidence. Legacy mode (canonicalRows null) and an
+ * established canonical run are unchanged.
+ */
+export function resolveValidatorTransactionData(params: {
+  legacy: ValidatorProjectTransactionData | null | undefined;
+  canonicalRows: ValidatorProjectTransactionData['rows'] | null;
+  canonicalUnavailable: boolean;
+}) {
+  const empty: ValidatorProjectTransactionData = { datasets: [], rows: [] };
+  const effective: ValidatorProjectTransactionData = params.canonicalUnavailable
+    ? empty
+    : params.canonicalRows != null
+      ? { datasets: params.legacy?.datasets ?? [], rows: params.canonicalRows }
+      : params.legacy ?? empty;
+  return { ...effective, rollups: buildValidatorTransactionRollups(effective) };
 }
 
 /**

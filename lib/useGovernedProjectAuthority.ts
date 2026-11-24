@@ -14,16 +14,31 @@ const UNAVAILABLE: CanonicalProjectGovernedAuthorityInput = {
   },
 };
 
+// V1 authority remediation (A-02): while the governed read is in flight the
+// project truth serves nothing (no legacy values), until the server says which
+// mode applies.
+const PENDING: CanonicalProjectGovernedAuthorityInput = {
+  ...UNAVAILABLE,
+  completeness: { ...UNAVAILABLE.completeness, reasons: ['governed_read_pending'] },
+};
+
 /**
  * Gate 3 P-C: the governed project authority for project truth. Returns null
- * outside guarded serving (legacy behaviour, unchanged) and while loading.
- * A failed read is reported as unavailable authority, never as legacy truth.
+ * only when the server reports legacy serving (legacy behaviour, unchanged).
+ * While a read is pending it is the PENDING authority, which serves nothing;
+ * a failed read is unavailable authority, never legacy truth. `revision`
+ * changes when documents are republished, revoked or re-ranked, and forces a
+ * fresh read (A-02).
  */
-export function useGovernedProjectAuthority(projectId: string | null): CanonicalProjectGovernedAuthorityInput | null {
-  const [authority, setAuthority] = useState<CanonicalProjectGovernedAuthorityInput | null>(null);
+export function useGovernedProjectAuthority(
+  projectId: string | null,
+  revision = '',
+): CanonicalProjectGovernedAuthorityInput | null {
+  const [authority, setAuthority] = useState<CanonicalProjectGovernedAuthorityInput | null>(PENDING);
   useEffect(() => {
     if (!projectId) return undefined;
     let cancelled = false;
+    setAuthority(PENDING);
     void (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       const headers: Record<string, string> = {};
@@ -49,6 +64,6 @@ export function useGovernedProjectAuthority(projectId: string | null): Canonical
       if (!cancelled) setAuthority(next);
     });
     return () => { cancelled = true; };
-  }, [projectId]);
+  }, [projectId, revision]);
   return authority;
 }

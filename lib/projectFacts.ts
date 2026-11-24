@@ -1651,6 +1651,32 @@ function governedD1TruthValue(
   return value && value.trim() ? { value: value.trim(), origin: facts[0].scope } : null;
 }
 
+/**
+ * V1 authority remediation (A-01): the governed contract ceiling. An
+ * authorized human correction with a finite numeric value wins; otherwise
+ * exactly one served `nte_amount` fact of the contract's own current,
+ * non-duplicate generation. Withheld, stale, revoked, conflicting or missing
+ * yields null; no trace, analysis blob or persisted Validator value is read.
+ */
+function governedCeilingTruthValue(
+  authority: CanonicalProjectGovernedAuthorityInput,
+  documentId: string | null | undefined,
+): { value: number; origin: GovernedD1TruthValue['origin'] } | null {
+  if (!documentId) return null;
+  const corrections = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === 'nte_amount');
+  if (corrections.length === 1) {
+    const raw = corrections[0].value;
+    const value = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN;
+    return Number.isFinite(value) && value > 0 ? { value, origin: 'human_correction' } : null;
+  }
+  if (corrections.length > 1) return null;
+  const document = (authority.documents ?? []).find((d) => d.documentId === documentId);
+  if (!document || document.duplicateOfDocumentId !== null) return null;
+  const facts = document.facts.filter((fact) => fact.fieldKey === 'nte_amount');
+  if (facts.length !== 1 || typeof facts[0].valueNumber !== 'number' || !Number.isFinite(facts[0].valueNumber)) return null;
+  return { value: facts[0].valueNumber, origin: facts[0].scope };
+}
+
 function governedD1TruthState(value: GovernedD1TruthValue | null): CanonicalProjectTruthState {
   return value?.origin === 'verified_scoped' ? 'derived' : 'resolved';
 }
@@ -2195,19 +2221,24 @@ function selectContractTruthDocument(params: {
   documents: readonly CanonicalProjectTruthDocumentInput[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
 }): CanonicalProjectTruthDocumentInput | null {
-  if (params.facts.contract_document_id) {
-    const linkedDocument = params.documents.find(
-      (candidate) => candidate.id === params.facts.contract_document_id,
-    ) ?? null;
-    if (linkedDocument) return linkedDocument;
-  }
-
+  // V1 authority remediation (A-02): the current precedence decision governs.
+  // A stored contract_document_id (the Validator's last run) is accepted only
+  // when it is that document, or when no governing contract resolves and the
+  // stored document is itself an eligible contract (never a reference-only
+  // document by recency or a stale selection).
   const precedenceContext = resolveProjectDocumentPrecedenceContext({
     documents: params.documents,
     documentRelationships: params.documentRelationships,
   });
   const governingDocument = governingFamilyDocument(precedenceContext, 'contract');
   if (governingDocument) return governingDocument;
+
+  if (params.facts.contract_document_id) {
+    const linkedDocument = params.documents.find(
+      (candidate) => candidate.id === params.facts.contract_document_id,
+    ) ?? null;
+    if (linkedDocument && !isReferenceOnlyWithoutOperatorAuthority(linkedDocument)) return linkedDocument;
+  }
 
   // Legacy single-contract fallback; a reference-only document is never the
   // contract by elimination (F-2).
@@ -3287,11 +3318,12 @@ function resolveContractTruthRows(params: {
         : representativeInvoiceDocumentsByNumber(invoiceDocumentContext.invoice_documents),
   });
 
-  const governingContractValue =
-    documentLabelById(params.facts.contract_document_id, params.documents)
-    ?? contractDocument?.title?.trim()
-    ?? contractDocument?.name
-    ?? (params.facts.contract_document_id ? 'Linked governing contract' : null);
+  // A-02: the displayed governing contract is the selected one; the stored id
+  // only labels it when they agree.
+  const storedContractMatches = !!contractDocument && params.facts.contract_document_id === contractDocument.id;
+  const governingContractValue = contractDocument
+    ? (contractDocument.title?.trim() || contractDocument.name || null)
+    : null;
   const contractFacts = readDocumentFacts(contractDocument);
   const contractExtracted = readDocumentExtracted(contractDocument);
   const contractCeilingFallback = readFirstNumberFromRecords(
@@ -3331,13 +3363,29 @@ function resolveContractTruthRows(params: {
           label: 'Governing Contract',
           value: governingContractValue,
           source_label:
-            params.facts.contract_document_id
+            storedContractMatches
               ? 'Validator-backed project facts'
               : documentSourceLabel(contractDocument, 'Project truth'),
-          state: params.facts.contract_document_id ? 'resolved' : 'derived',
+          state: storedContractMatches ? 'resolved' : 'derived',
         })
       : unavailableTruthRow('governing_contract', 'Governing Contract', 'Project truth'),
-    params.facts.nte_amount != null
+    params.governedAuthority
+      // A-01: under governed serving only the governed ceiling (or an
+      // authorized correction) resolves; the trace, analysis blob and the
+      // Validator's persisted value are never consulted.
+      ? (() => {
+          const governed = governedCeilingTruthValue(params.governedAuthority, contractDocument?.id);
+          return governed
+            ? truthRow({
+                key: 'contract_ceiling',
+                label: 'Contract Ceiling',
+                value: formatCurrency(governed.value),
+                source_label: governed.origin === 'human_correction' ? 'Human correction' : GOVERNED_EVIDENCE_SOURCE_LABEL,
+                state: governed.origin === 'verified_scoped' ? 'derived' : 'resolved',
+              })
+            : unavailableTruthRow('contract_ceiling', 'Contract Ceiling', GOVERNED_EVIDENCE_SOURCE_LABEL);
+        })()
+      : params.facts.nte_amount != null
       ? truthRow({
           key: 'contract_ceiling',
           label: 'Contract Ceiling',

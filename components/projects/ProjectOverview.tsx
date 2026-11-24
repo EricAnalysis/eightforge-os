@@ -1430,7 +1430,12 @@ export function ProjectOverview({
     intelligence_trace: document.intelligence_trace ?? null,
   }));
   const precomputedTransactionSummary = transactionSummary ?? null;
-  const governedAuthority = useGovernedProjectAuthority(model.project.id);
+  // A-02: re-read governed authority when a document is republished, revoked
+  // or re-ranked (its processing timestamp or precedence fields change).
+  const governedRevision = documents.map((document) => [document.id, document.processed_at ?? '', document.processing_status ?? '',
+    document.authority_status ?? '', document.precedence_rank ?? '', document.operator_override_precedence ?? '',
+    document.document_role ?? ''].join(':')).join('|');
+  const governedAuthority = useGovernedProjectAuthority(model.project.id, governedRevision);
   const truthSections = resolveCanonicalProjectTruthSections({
     validationStatus: model.project.validation_status ?? null,
     validationSummary: model.project.validation_summary_json,

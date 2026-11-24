@@ -110,7 +110,8 @@ export async function readGovernedProjectAuthority(
   rateSchedules.sort((a, b) => a.documentId.localeCompare(b.documentId));
   const rateAuthority = facts.status === 'read' || facts.status === 'no_documents'
     ? summarizeGovernedRateAuthority(rateSchedules)
-    : { state: 'nonserving' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [] };
+    : { state: 'nonserving' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [],
+      conflictingDocumentIds: [] };
 
   const documentIds = facts.documents.map((document) => document.documentId);
   let overrides: DocumentFactOverrideRow[] = [];

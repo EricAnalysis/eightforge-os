@@ -425,13 +425,57 @@ export function interpretScopedRateRows(documentId: string, rows: readonly Scope
 
 /** Project-truth summary of governed rate authority across the pricing documents. */
 export type GovernedRateAuthoritySummary = {
-  /** 'governing': at least one complete schedule; 'incomplete': rows exist but no complete schedule. */
-  state: 'governing' | 'incomplete' | 'none' | 'nonserving';
+  /**
+   * 'governing': every pricing document's schedule is complete and their rows
+   * agree; 'conflicting': complete schedules disagree on a rate for the same
+   * item (no governing conclusion; both stay readable); 'incomplete': rows
+   * exist but no complete schedule.
+   */
+  state: 'governing' | 'conflicting' | 'incomplete' | 'none' | 'nonserving';
   governingRows: number;
   verifiedScopedRows: number;
   reviewRequiredRows: number;
   incompleteDocumentIds: string[];
+  /** Documents whose served rows disagree on a rate for the same item. */
+  conflictingDocumentIds?: string[];
 };
+
+function rateItemKey(fact: Record<string, unknown>): string | null {
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '');
+  const item = text(fact.rate_code) || text(fact.description);
+  if (!item) return null;
+  return `${item}\u0000${text(fact.unit_type) || text(fact.unit)}`;
+}
+
+/**
+ * V1 final closure: served rows of different pricing documents that name the
+ * same item and unit with different rates. Upload order, recency or row
+ * agreement never settles this; the conflict withholds the governing
+ * conclusion instead of merging incompatible prices.
+ */
+export function findConflictingRateDocuments(schedules: readonly GovernedRateSchedule[]): string[] {
+  const ratesByItem = new Map<string, Map<string, Set<number>>>();
+  for (const schedule of schedules) {
+    for (const row of schedule.rows) {
+      if (row.scope === 'review_required') continue;
+      const key = rateItemKey(row.fact);
+      const rate = typeof row.fact.rate === 'number' ? row.fact.rate : Number(row.fact.rate);
+      if (key == null || !Number.isFinite(rate)) continue;
+      const byDocument = ratesByItem.get(key) ?? new Map<string, Set<number>>();
+      const rates = byDocument.get(schedule.documentId) ?? new Set<number>();
+      rates.add(rate);
+      byDocument.set(schedule.documentId, rates);
+      ratesByItem.set(key, byDocument);
+    }
+  }
+  const conflicting = new Set<string>();
+  for (const byDocument of ratesByItem.values()) {
+    if (byDocument.size < 2) continue;
+    const distinct = new Set([...byDocument.values()].flatMap((rates) => [...rates]));
+    if (distinct.size > 1) for (const documentId of byDocument.keys()) conflicting.add(documentId);
+  }
+  return [...conflicting].sort((left, right) => left.localeCompare(right));
+}
 
 export function summarizeGovernedRateAuthority(schedules: readonly GovernedRateSchedule[]): GovernedRateAuthoritySummary {
   let governingRows = 0;
@@ -454,9 +498,12 @@ export function summarizeGovernedRateAuthority(schedules: readonly GovernedRateS
   // one complete schedule beside an incomplete or unreadable one does not
   // establish which rates govern.
   const allComplete = schedules.every((schedule) => schedule.scheduleAuthority === 'complete');
+  const conflictingDocumentIds = findConflictingRateDocuments(schedules);
   const state = schedules.length === 0 ? 'none'
     : !anyServing ? 'nonserving'
-      : anyComplete && allComplete && governingRows > 0 ? 'governing'
-        : governingRows + verifiedScopedRows + reviewRequiredRows > 0 || incomplete.length > 0 ? 'incomplete' : 'none';
-  return { state, governingRows, verifiedScopedRows, reviewRequiredRows, incompleteDocumentIds: incomplete.sort() };
+      : conflictingDocumentIds.length > 0 ? 'conflicting'
+        : anyComplete && allComplete && governingRows > 0 ? 'governing'
+          : governingRows + verifiedScopedRows + reviewRequiredRows > 0 || incomplete.length > 0 ? 'incomplete' : 'none';
+  return { state, governingRows, verifiedScopedRows, reviewRequiredRows, incompleteDocumentIds: incomplete.sort(),
+    conflictingDocumentIds };
 }

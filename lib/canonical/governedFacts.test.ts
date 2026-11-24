@@ -177,7 +177,7 @@ describe('scoped rate rows', () => {
     expect(schedule.scheduleAuthority).toBe('incomplete');
     expect(schedule.rows.filter((row) => row.scope === 'verified_scoped')).toHaveLength(13);
     expect(summarizeGovernedRateAuthority([schedule])).toEqual({ state: 'incomplete', governingRows: 0,
-      verifiedScopedRows: 13, reviewRequiredRows: 2, incompleteDocumentIds: ['pd'] });
+      verifiedScopedRows: 13, reviewRequiredRows: 2, incompleteDocumentIds: ['pd'], conflictingDocumentIds: [] });
   });
 
   it('OCR candidates stay review-required with no rate (Goodlettsville shape)', () => {

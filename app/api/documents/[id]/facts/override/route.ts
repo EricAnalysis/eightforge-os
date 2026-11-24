@@ -112,6 +112,14 @@ export async function POST(
   const activeRows = (activeOverrides ?? []) as ActiveOverride[];
   const previousOverride = activeRows[0] ?? null;
   if (reapprove && !previousOverride) return jsonError('There is no active correction to re-approve', 409);
+  // Re-approval carries the prior value onto the current source, so that value
+  // must pass the same typed check a new correction does (it may predate A-05).
+  if (reapprove) {
+    const priorCheck = validateCorrectionValue(fieldKey, previousOverride!.value_json);
+    if (!priorCheck.ok) {
+      return jsonError(`The active correction cannot be re-approved: ${priorCheck.error}. Submit a corrected value.`, 409);
+    }
+  }
   const { data: machineExtractions, error: machineExtractionsError } = await admin
     .from('document_extractions')
     .select('id, document_id, source, field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, confidence, page_number')

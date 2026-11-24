@@ -147,6 +147,13 @@ describe('correction route over the atomic source-bound mutation', () => {
     assert.equal(rpcCalls[0]!.args.p_value_json, 150000);
   });
 
+  it('re-approval of a stored value that fails the typed check is refused before any write', async () => {
+    install({ overrides: [active('old', 'expiration_date', 'next tuesday')] });
+    const response = await post({ fieldKey: 'expiration_date', actionType: 'correct', reapprove: true });
+    assert.equal(response.status, 409);
+    assert.equal(rpcCalls.length, 0);
+  });
+
   it('re-approval with nothing active is refused before any write', async () => {
     install({ overrides: [] });
     const response = await post({ fieldKey: 'nte_amount', actionType: 'correct', reapprove: true });

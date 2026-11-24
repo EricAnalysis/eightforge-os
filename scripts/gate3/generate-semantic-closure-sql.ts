@@ -89,6 +89,8 @@ const CASES: Case[] = [
   { group: 'SC2', key: 'control_maximum_contract_amount', field: 'nte_amount', expect: 'verified', pages: ['The maximum contract amount is $750,000.'] },
   { group: 'SC2', key: 'control_including_travel_and_expenses', field: 'nte_amount', expect: 'verified', pages: [`${TC} $500,000 including travel and expenses.`] },
   { group: 'SC2', key: 'control_unrelated_next_sentence', field: 'nte_amount', expect: 'verified', pages: [`${TC} $500,000. The Contractor shall submit invoices monthly.`] },
+  { group: 'SC2', key: 'control_if_any', field: 'nte_amount', expect: 'verified', pages: [`${TC} $500,000, including reimbursable expenses, if any.`] },
+  { group: 'SC2', key: 'control_numbered_paragraph_after', field: 'nte_amount', expect: 'verified', pages: ['The payment obligation of the Owner under this Agreement shall not exceed $150,000 unless mutually agreed to in writing by\nboth parties.\n3.2 If the Contractor fails to submit invoices, payment may be delayed.'] },
   // SC3: M-03 competing ceilings and availability.
   { group: 'SC3', key: 'conflict_limited_to', field: 'nte_amount', expect: 'withheld', pages: [`${TC} $500,000.`, 'The compensation under this Agreement is limited to $600,000.'] },
   { group: 'SC3', key: 'conflict_capped_including_expenses', field: 'nte_amount', expect: 'withheld', pages: [`${TC} $500,000.`, 'The contract sum is capped at $600,000 including all expenses.'] },
@@ -97,6 +99,7 @@ const CASES: Case[] = [
   { group: 'SC3', key: 'conflict_owner_pays_no_more_than', field: 'nte_amount', expect: 'withheld', pages: [`${TC} $500,000.`, 'The Owner shall pay no more than $600,000.'] },
   { group: 'SC3', key: 'conflict_pronoun_subject', field: 'nte_amount', expect: 'withheld', pages: [`${TC} $500,000.`, 'It is capped at $600,000.'] },
   { group: 'SC3', key: 'conflict_bare_nte', field: 'nte_amount', expect: 'withheld', pages: [`${TC} $500,000.`, 'Not to exceed $600,000.'] },
+  { group: 'SC3', key: 'conflict_section_reference_subject', field: 'nte_amount', expect: 'withheld', pages: [`${TC} $500,000.`, 'Under Sec. 4 it is capped at $600,000.'] },
   { group: 'SC3', key: 'available_equipment_rental_cap', field: 'nte_amount', expect: 'verified', pages: [`${TC} $500,000.`, 'Equipment rental is capped at $600,000.'] },
   { group: 'SC3', key: 'available_statutory_penalty_page_two', field: 'nte_amount', expect: 'verified', pages: [`${TC} $500,000.`, 'Separate statutory penalty not to exceed $10,000.'] },
   { group: 'SC3', key: 'available_bid_responses', field: 'nte_amount', expect: 'verified', pages: [`${TC} $500,000.`, 'Bid responses may propose compensation not to exceed $10,000.'] },

@@ -1,10 +1,14 @@
 """Replay this local Gate 3 tree and focused SQL in an isolated PG17 container.
 
 Run from the repository root. This never opens a production connection.
+V1_SQL_BACKEND=wsl uses a throwaway PostgreSQL cluster inside WSL instead
+(same contract as scripts/verify-v1-sql-disposable.py: initdb in /tmp, a
+private socket and port, removed afterwards; never an existing cluster).
 """
 from pathlib import Path
 import os
 import re
+import shlex
 import subprocess
 import sys
 import uuid
@@ -14,6 +18,16 @@ AUDIT = Path(os.environ.get("GATE3_AUDIT_SQL_DIR", str(
     ROOT.parent / "eightforge-os" / "docs" / "audits"
     / "gate3-independent-audit-2026-11-16" / "sql")))
 NAME = "ef_g3_verify_" + uuid.uuid4().hex[:8]
+BACKEND = os.environ.get("V1_SQL_BACKEND", "docker")
+WSL_DISTRO = os.environ.get("V1_WSL_DISTRO", "Ubuntu")
+WSL_PGBIN = os.environ.get("V1_WSL_PGBIN", "/usr/lib/postgresql/18/bin")
+WSL_DIR = f"/tmp/{NAME}"
+WSL_PORT = str(58000 + uuid.uuid4().int % 2000)
+
+
+def wsl(script, data=None):
+    return subprocess.run(["wsl.exe", "-d", WSL_DISTRO, "--", "bash", "-c", script], input=data,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
 
 
 def docker(*args, data=None, check=True):
@@ -24,8 +38,17 @@ def docker(*args, data=None, check=True):
     return result
 
 
+def psql(*args, data=None, check=True):
+    if BACKEND == "wsl":
+        result = wsl(f"{WSL_PGBIN}/psql -h {WSL_DIR} -p {WSL_PORT} " + shlex.join(args), data)
+        if check and result.returncode:
+            raise RuntimeError(result.stdout.decode(errors="replace"))
+        return result
+    return docker("exec", *(["-i"] if data is not None else []), NAME, "psql", *args, data=data, check=check)
+
+
 def sql_file(path):
-    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+    result = psql("-X", "-q", "-v", "ON_ERROR_STOP=1",
                     "-U", "postgres", "-d", "postgres", data=path.read_bytes(), check=False)
     if result.returncode:
         print(f"FAIL {path}\n{result.stdout.decode(errors='replace')[-5000:]}", flush=True)
@@ -34,19 +57,27 @@ def sql_file(path):
 
 
 try:
-    docker("run", "-d", "--name", NAME, "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine")
-    for _ in range(90):
-        if docker("exec", NAME, "pg_isready", "-U", "postgres", check=False).returncode == 0:
-            break
-        import time
-        time.sleep(1)
+    if BACKEND == "wsl":
+        started = wsl(f"set -e; mkdir -p {WSL_DIR}; {WSL_PGBIN}/initdb -D {WSL_DIR}/data -U postgres --auth=trust -E UTF8 --no-sync >/dev/null; "
+                      f"{WSL_PGBIN}/pg_ctl -D {WSL_DIR}/data -l {WSL_DIR}/log -w -o \"-p {WSL_PORT} -k {WSL_DIR} -c listen_addresses='' "
+                      f"-c shared_buffers=64MB -c max_connections=20 -c fsync=off\" start >/dev/null; {WSL_PGBIN}/postgres --version")
+        if started.returncode:
+            raise RuntimeError(started.stdout.decode(errors="replace"))
+        print(f"WSL disposable cluster {WSL_DIR} port {WSL_PORT}: {started.stdout.decode().strip()}", flush=True)
     else:
-        raise RuntimeError("PG17 did not become ready")
+        docker("run", "-d", "--name", NAME, "-e", "POSTGRES_PASSWORD=postgres", "postgres:17-alpine")
+        for _ in range(90):
+            if docker("exec", NAME, "pg_isready", "-U", "postgres", check=False).returncode == 0:
+                break
+            import time
+            time.sleep(1)
+        else:
+            raise RuntimeError("PG17 did not become ready")
     up = (AUDIT / "up.sh").read_text()
     bootstrap = re.search(r"p <<'SQL'\n(.*?)\nSQL", up, re.S)
     if not bootstrap:
         raise RuntimeError("Audit bootstrap SQL not found")
-    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+    result = psql("-X", "-q", "-v", "ON_ERROR_STOP=1",
                     "-U", "postgres", "-d", "postgres", data=bootstrap.group(1).encode())
     migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
     for i, migration in enumerate(migrations, 1):
@@ -81,7 +112,7 @@ try:
                 "EXCEPTION WHEN others THEN PERFORM qa.ok('A2-5 binding enforced', "
                 "SQLSTATE||' '||left(SQLERRM,100)); END $$;")
         if name == "t4.sql":
-            docker("exec", NAME, "psql", "-X", "-q", "-U", "postgres", "-d", "postgres",
+            psql("-X", "-q", "-U", "postgres", "-d", "postgres",
                    "-c", "GRANT INSERT ON qa.ids TO service_role")
             source = source.replace(
                 "UPDATE document_processing_admissions SET closed_at=now() WHERE id=qa.id('admH4');",
@@ -92,14 +123,14 @@ try:
             source = source.replace(
                 "UPDATE document_processing_control SET held=false;",
                 "UPDATE document_processing_control SET held=false, held_since=NULL;")
-        result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+        result = psql("-X", "-q", "-v", "ON_ERROR_STOP=1",
                         "-U", "postgres", "-d", "postgres", data=source.encode(), check=False)
         print(f"AUDIT {name} exit={result.returncode}\n"
               + result.stdout.decode(errors="replace")[-2500:], flush=True)
         if result.returncode and name != "inv2.sql":
             raise RuntimeError(f"Adapted audit {name} failed")
     closed_admission = (AUDIT / "t4d.sql").read_text().split("-- INT-1", 1)[0]
-    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+    result = psql("-X", "-q", "-v", "ON_ERROR_STOP=1",
                     "-U", "postgres", "-d", "postgres", data=closed_admission.encode(),
                     check=False)
     print(f"AUDIT t4d closed-admission control exit={result.returncode}\n"
@@ -113,14 +144,17 @@ try:
         print(name + " PASS\n" + output[-4000:], flush=True)
     generated = subprocess.run(["node", str(ROOT / "scripts" / "generate-a2-inventory-parity-sql.mjs")],
                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-    result = docker("exec", "-i", NAME, "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1",
+    result = psql("-X", "-q", "-v", "ON_ERROR_STOP=1",
                     "-U", "postgres", "-d", "postgres", data=generated.stdout)
     print("A3 SQL PARITY PASS\n" + result.stdout.decode(errors="replace")[-2000:], flush=True)
-    result = docker("exec", NAME, "psql", "-X", "-At", "-U", "postgres", "-d", "postgres",
+    result = psql("-X", "-At", "-U", "postgres", "-d", "postgres",
                     "-c", "select name||'|'||verdict||'|'||coalesce(detail,'') from qa.log order by n",
                     check=False)
     print("AUDIT VERDICTS\n" + result.stdout.decode(errors="replace")[-12000:], flush=True)
     if "|BAD|" in result.stdout.decode(errors="replace"):
         raise RuntimeError("Audit recorded a BAD verdict")
 finally:
-    docker("rm", "-f", NAME, check=False)
+    if BACKEND == "wsl":
+        wsl(f"{WSL_PGBIN}/pg_ctl -D {WSL_DIR}/data -m immediate stop >/dev/null 2>&1; rm -rf {WSL_DIR}")
+    else:
+        docker("rm", "-f", NAME, check=False)

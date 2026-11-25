@@ -33,7 +33,7 @@ BEGIN
 
   -- B-02: a fresh rank on a source-less document is refused.
   IF NOT pg_temp.expect_error(format($q$SELECT public.apply_document_precedence_decision(%L, %L, %L, 'rsr-b02-post',
-      '[]'::jsonb, %L::jsonb, %L::jsonb, %L::jsonb, %L::uuid[], %L::jsonb)$q$,
+      '{"action":"set_governing"}'::jsonb, '[]'::jsonb, %L::jsonb, %L::jsonb, %L::jsonb, %L::uuid[], %L::jsonb)$q$,
       pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
       jsonb_build_array(jsonb_build_object('id', pg_temp.id('sourceless'), 'operator_override_precedence', true, 'precedence_rank', 1)),
       jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id('sourceless'),

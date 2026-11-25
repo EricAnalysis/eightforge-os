@@ -81,7 +81,8 @@ CREATE FUNCTION pg_temp.precedence(p_org uuid, p_project uuid, p_actor uuid, p_e
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE v jsonb;
 BEGIN
-  v := public.apply_document_precedence_decision(p_org, p_project, p_actor, gen_random_uuid()::text, p_expected, p_updates, p_events,
+  v := public.apply_document_precedence_decision(p_org, p_project, p_actor, gen_random_uuid()::text,
+    jsonb_build_object('updates', p_updates), p_expected, p_updates, p_events,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'authority_status', d.authority_status,
        'operator_override_precedence', coalesce(d.operator_override_precedence, false), 'precedence_rank', d.precedence_rank,
        'document_subtype', d.document_subtype)), '[]') FROM public.documents d WHERE d.project_id = p_project),

@@ -84,8 +84,9 @@ CREATE FUNCTION pg_temp.view_relationships(p_project text DEFAULT 'project') RET
   SELECT coalesce(array_agg(r.id ORDER BY r.id), '{}') FROM public.document_relationships r WHERE r.project_id = pg_temp.id(p_project) $$;
 CREATE FUNCTION pg_temp.rank_sql(p_k text, p_request text, p_reviewed jsonb, p_documents jsonb DEFAULT NULL,
   p_relationships uuid[] DEFAULT NULL) RETURNS text LANGUAGE sql STABLE AS $$
-  SELECT format($q$SELECT public.apply_document_precedence_decision(%L, %L, %L, %L, '[]'::jsonb, %L::jsonb, %L::jsonb,
+  SELECT format($q$SELECT public.apply_document_precedence_decision(%L, %L, %L, %L, %L::jsonb, '[]'::jsonb, %L::jsonb, %L::jsonb,
     %L::jsonb, %L::uuid[], %L::jsonb)$q$, pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'), p_request,
+    jsonb_build_object('action', 'set_governing', 'documentId', pg_temp.id(p_k)),
     jsonb_build_array(jsonb_build_object('id', pg_temp.id(p_k), 'operator_override_precedence', true, 'precedence_rank', 1)),
     jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id(p_k), 'event_type',
       'governing_document_changed', 'old_value', NULL, 'new_value', '{}'::jsonb)),
@@ -190,8 +191,9 @@ BEGIN
     RAISE EXCEPTION 'RS4 apply %', v; END IF;
   SELECT count(*) INTO v_events FROM public.activity_events WHERE project_id = pg_temp.id('project') AND event_type = 'governing_document_changed';
   -- Same request replays its receipt; nothing is applied twice.
-  EXECUTE format($q$SELECT public.apply_document_precedence_decision(%L, %L, %L, 'rs4-1', '[]'::jsonb, %L::jsonb, %L::jsonb,
+  EXECUTE format($q$SELECT public.apply_document_precedence_decision(%L, %L, %L, 'rs4-1', %L::jsonb, '[]'::jsonb, %L::jsonb, %L::jsonb,
     %L::jsonb, %L::uuid[], %L::jsonb)$q$, pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
+    jsonb_build_object('action', 'set_governing', 'documentId', pg_temp.id('p')),
     jsonb_build_array(jsonb_build_object('id', pg_temp.id('p'), 'operator_override_precedence', true, 'precedence_rank', 1)),
     jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id('p'), 'event_type',
       'governing_document_changed', 'old_value', NULL, 'new_value', '{}'::jsonb)),

@@ -358,13 +358,17 @@ ALTER FUNCTION extraction_authority_private.apply_document_precedence_decision(u
 REVOKE ALL ON FUNCTION extraction_authority_private.apply_document_precedence_decision_bound(uuid, uuid, uuid, jsonb, jsonb, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
--- p_reviewed_sources: {document_id: reviewed sha256} for every document the
--- decision leaves with a manual rank or override.
+-- p_intent: the operator's request as sent (action and its arguments); the
+-- receipt is keyed on it and the caller's view, never on the server-computed
+-- update, so a retried move replays instead of moving again.
+-- p_reviewed_sources: {document_id: reviewed sha256}; required for every
+-- document the decision leaves with a manual rank or override.
 CREATE FUNCTION public.apply_document_precedence_decision(
   p_organization_id uuid,
   p_project_id uuid,
   p_actor_id uuid,
   p_request_id text,
+  p_intent jsonb,
   p_expected jsonb,
   p_updates jsonb,
   p_events jsonb,
@@ -386,10 +390,11 @@ DECLARE
   v_result jsonb;
 BEGIN
   IF p_actor_id IS NULL OR p_request_id IS NULL OR btrim(p_request_id) = ''
+     OR jsonb_typeof(p_intent) IS DISTINCT FROM 'object'
      OR jsonb_typeof(p_updates) IS DISTINCT FROM 'array' OR jsonb_typeof(coalesce(p_reviewed_sources, '{}'::jsonb)) <> 'object' THEN
     RAISE EXCEPTION 'invalid precedence decision' USING ERRCODE = '22023';
   END IF;
-  v_digest := md5(jsonb_build_array(p_project_id, p_expected, p_updates, p_expected_documents,
+  v_digest := md5(jsonb_build_array(p_project_id, p_intent, p_expected_documents,
     to_jsonb(array(SELECT x FROM unnest(p_expected_relationship_ids) x ORDER BY x)), p_reviewed_sources)::text);
   -- Same project ordering as the decision body: project, then documents by id.
   PERFORM 1 FROM public.projects p WHERE p.id = p_project_id AND p.organization_id = p_organization_id FOR UPDATE;
@@ -567,9 +572,9 @@ REVOKE ALL ON FUNCTION public.record_document_fact_review(uuid, uuid, uuid, uuid
   uuid, text, jsonb, jsonb, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_document_fact_review(uuid, uuid, uuid, uuid, text, text, text, jsonb, text,
   uuid, text, jsonb, jsonb, text) TO service_role;
-REVOKE ALL ON FUNCTION public.apply_document_precedence_decision(uuid, uuid, uuid, text, jsonb, jsonb, jsonb, jsonb, uuid[], jsonb)
+REVOKE ALL ON FUNCTION public.apply_document_precedence_decision(uuid, uuid, uuid, text, jsonb, jsonb, jsonb, jsonb, jsonb, uuid[], jsonb)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.apply_document_precedence_decision(uuid, uuid, uuid, text, jsonb, jsonb, jsonb, jsonb, uuid[], jsonb)
+GRANT EXECUTE ON FUNCTION public.apply_document_precedence_decision(uuid, uuid, uuid, text, jsonb, jsonb, jsonb, jsonb, jsonb, uuid[], jsonb)
   TO service_role;
 REVOKE ALL ON FUNCTION public.apply_document_relationship_decision(uuid, uuid, uuid, text, text, jsonb, jsonb, uuid[], jsonb, jsonb)
   FROM PUBLIC, anon, authenticated;

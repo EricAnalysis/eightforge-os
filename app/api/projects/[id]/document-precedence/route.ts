@@ -264,6 +264,37 @@ function decisionIntent(action: string, body: Record<string, unknown>): Record<s
   return intent;
 }
 
+// V1-R1: the relationship decision's RPC arguments come from the request
+// alone, so the original and an exact retry send byte-identical arguments and
+// the receipt digest covers the operator's whole intent (reason, evidence
+// reference and confirmed proposal included); a changed intent under the same
+// request id is refused by the database.
+function relationshipDecisionRequest(action: string, body: Record<string, unknown>):
+  { rpcAction: 'link' | 'unlink'; rpcRelationship: Record<string, unknown> } | string {
+  const reason = optionalText(body.reason);
+  const evidenceReference = optionalText(body.evidenceReference);
+  if (action === 'link_relationship') {
+    const sourceDocumentId = typeof body.sourceDocumentId === 'string' ? body.sourceDocumentId : null;
+    const targetDocumentId = typeof body.targetDocumentId === 'string' ? body.targetDocumentId : null;
+    const relationshipType = typeof body.relationshipType === 'string' ? body.relationshipType : null;
+    const canonicalRelationshipType = canonicalizeRelationshipType(relationshipType);
+    if (!sourceDocumentId || !targetDocumentId || !isValidRelationshipType(relationshipType) || !canonicalRelationshipType) {
+      return 'sourceDocumentId, targetDocumentId, and relationshipType are required';
+    }
+    const forgewingProposalId = typeof body.forgewingProposalId === 'string' && body.forgewingProposalId.trim()
+      ? body.forgewingProposalId.trim() : null;
+    return {
+      rpcAction: 'link',
+      rpcRelationship: { source_document_id: sourceDocumentId, target_document_id: targetDocumentId,
+        relationship_type: canonicalRelationshipType, reason, evidence_reference: evidenceReference,
+        forgewing_proposal_id: forgewingProposalId },
+    };
+  }
+  const relationshipId = typeof body.relationshipId === 'string' ? body.relationshipId : null;
+  if (!relationshipId) return 'relationshipId is required';
+  return { rpcAction: 'unlink', rpcRelationship: { id: relationshipId, reason, evidence_reference: evidenceReference } };
+}
+
 function decisionErrorResponse(error: { code?: string; message: string }): NextResponse {
   if (error.code === '55000') {
     if (error.message.includes('reviewed source changed')) {
@@ -595,10 +626,53 @@ export async function PATCH(
   // The events (the relationship event and every resulting governing change)
   // are computed in memory from the resolved next families and committed with
   // the edge by apply_document_relationship_decision. Nothing is compensated.
+  const intent = relationshipDecisionRequest(action, (body ?? {}) as Record<string, unknown>);
+  if (typeof intent === 'string') return jsonError(intent, 400);
   try {
+    // V1-R1: an exact retry goes straight to the receipt. The original request
+    // may already have removed the edge or decided the proposal, so the state
+    // checks below would refuse it; the RPC replays the committed outcome (or
+    // refuses a changed intent under the same request id) before any of them.
+    const { data: receiptKind, error: receiptError } = await projectResult.admin.rpc('authority_decision_receipt_kind', {
+      p_organization_id: ctx.actor.organizationId,
+      p_request_id: view.requestId,
+    });
+    if (receiptError) return jsonError('Failed to read the decision receipt', 500);
+    if (receiptKind) {
+      const { data: replayedDecision, error: replayError } = await projectResult.admin.rpc('apply_document_relationship_decision', {
+        p_organization_id: ctx.actor.organizationId,
+        p_project_id: projectId,
+        p_actor_id: ctx.actor.actorId,
+        p_request_id: view.requestId,
+        p_action: intent.rpcAction,
+        p_relationship: intent.rpcRelationship,
+        p_expected_documents: view.expectedDocuments,
+        p_expected_relationship_ids: view.expectedRelationshipIds,
+        p_reviewed_sources: view.reviewedSources,
+        p_events: [],
+      });
+      if (replayError) return decisionErrorResponse(replayError);
+      const replayed = (replayedDecision ?? {}) as { relationship_id?: string; changed?: boolean; replayed?: boolean };
+      if (!replayed.replayed) {
+        // A receipt exists, so the RPC must replay; anything else is not this request's outcome.
+        return jsonError('The decision receipt could not be replayed. Reload and retry.', 409);
+      }
+      const current = await loadProjectDocumentPrecedenceSnapshot(projectResult.admin, {
+        organizationId: ctx.actor.organizationId,
+        projectId,
+      });
+      return NextResponse.json({
+        ok: true,
+        ...(replayed.changed === false ? { unchanged: true } : {}),
+        replayed: true,
+        documents: current.documents,
+        relationships: current.relationships,
+        families: current.families,
+      });
+    }
+
+    const { rpcAction, rpcRelationship } = intent;
     const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
-    let rpcRelationship: Record<string, unknown>;
-    let rpcAction: 'link' | 'unlink';
     let nextRelationships: PrecedenceSnapshot['relationships'];
     let relationshipEvent: Record<string, unknown>;
     let forgewingProposalId: string | null = null;
@@ -670,9 +744,6 @@ export async function PATCH(
         }
       }
       linkReason = reason;
-      rpcAction = 'link';
-      rpcRelationship = { source_document_id: sourceDocumentId, target_document_id: targetDocumentId,
-        relationship_type: canonicalRelationshipType };
       nextRelationships = [...snapshot.relationships, {
         id: 'pending', project_id: projectId, source_document_id: sourceDocumentId, target_document_id: targetDocumentId,
         relationship_type: canonicalRelationshipType,
@@ -715,8 +786,6 @@ export async function PATCH(
         return jsonError('Duplicate disposition history is incomplete and cannot be reversed safely', 500);
       }
 
-      rpcAction = 'unlink';
-      rpcRelationship = { id: relationshipId };
       nextRelationships = snapshot.relationships.filter((candidate) => candidate.id !== relationshipId);
       relationshipEvent = {
         entity_type: 'document', entity_id: relationship.source_document_id, event_type: 'document_relationship_changed',
@@ -759,7 +828,7 @@ export async function PATCH(
     // P3.2: the operator's link is the human decision; the proposal's review
     // record is written after it committed and never changes it.
     let proposalReview: RecordRelationshipProposalReviewResult | null = null;
-    if (forgewingProposalId && outcome.relationship_id) {
+    if (forgewingProposalId && outcome.relationship_id && !outcome.replayed) {
       proposalReview = await recordRelationshipProposalReview(projectResult.admin, {
         organizationId: ctx.actor.organizationId, proposalId: forgewingProposalId,
         disposition: outcome.changed ? 'accepted' : 'already_linked',

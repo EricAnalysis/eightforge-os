@@ -62,6 +62,7 @@ function setup(existing: Array<{ id: string; source_document_id: string; target_
       throw new Error(`unexpected table ${name}`);
     },
     async rpc(name: string, args: Record<string, unknown>) {
+      if (name === 'authority_decision_receipt_kind') return { data: null, error: null };
       expect(name).toBe('apply_document_relationship_decision');
       const relationship = args.p_relationship as Record<string, unknown>;
       const match = existing.find((row) => row.source_document_id === relationship.source_document_id

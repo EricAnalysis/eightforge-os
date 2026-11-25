@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
+import { currentContractSummaryEvidence, summaryEvidenceOver } from '@/lib/__fixtures__/storedSummaryEvidence';
 
 import type { ValidationFinding } from '@/types/validator';
 import {
@@ -74,9 +75,10 @@ describe('resolveCanonicalProjectFacts', () => {
   it('normalizes the validator-backed project truth snapshot into one shared facts object', () => {
     const facts = resolveCanonicalProjectFacts({
       validationStatus: 'FINDINGS_OPEN',
-      currentSourceShaByDocumentId: new Map([['contract-doc-1', '5'.repeat(64)]]),
+      currentEvidence: currentContractSummaryEvidence({ contractDocumentId: 'contract-doc-1', sha256: '5'.repeat(64) }).currentEvidence,
       validationSummary: {
         source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '5'.repeat(64) } },
+        evidence_set: currentContractSummaryEvidence({ contractDocumentId: 'contract-doc-1', sha256: '5'.repeat(64) }).evidence_set,
         last_run_at: '2026-04-20T15:30:00Z',
         critical_count: 2,
         warning_count: 3,
@@ -488,6 +490,8 @@ describe('resolveCanonicalProjectFacts', () => {
         open_count: 3,
         nte_amount: 250000,
         source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '5'.repeat(64) } },
+        // V1 final authority acceptance: the evidence set the run recorded.
+        evidence_set: summaryEvidenceOver([{ id: 'contract-doc-1', title: 'Golden Project Governing Contract', name: 'golden-contract.pdf', document_type: 'contract', current_source_sha256: '5'.repeat(64) }], 'contract-doc-1'),
         contract_validation_context: {
           document_id: 'contract-doc-1',
           analysis: {
@@ -548,6 +552,8 @@ describe('resolveCanonicalProjectFacts', () => {
       documents: [{
         id: 'contract-doc-1',
         current_source_sha256: '5'.repeat(64),
+        // The summary's contract is a contract document (V1 final authority acceptance).
+        document_type: 'contract',
         title: 'Golden Project Governing Contract',
         name: 'golden-contract.pdf',
       }],
@@ -1492,6 +1498,8 @@ describe('resolveCanonicalProjectFacts', () => {
         title: 'Golden Project Contract',
         name: 'golden-contract.pdf',
         document_type: 'contract',
+        // V1 final authority acceptance: the summary's contract on its current source.
+        current_source_sha256: '6'.repeat(64),
         intelligence_trace: {
           classification: { family: 'contract' },
         },
@@ -1528,9 +1536,16 @@ describe('resolveCanonicalProjectFacts', () => {
       },
     ];
 
+    // V1 final authority acceptance (V1-A2): the stored analysis is display truth
+    // only while the run that wrote it recorded evidence that is still current.
+    const currentSummary = {
+      ...validationSummary,
+      source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '6'.repeat(64) } },
+      evidence_set: summaryEvidenceOver(documents, 'contract-doc-1'),
+    };
     const sections = resolveCanonicalProjectTruthSections({
       validationStatus: 'VALIDATED',
-      validationSummary,
+      validationSummary: currentSummary,
       documents,
     });
     const contractRows = sections.find((section) => section.key === 'contract')?.rows ?? [];
@@ -1553,7 +1568,7 @@ describe('resolveCanonicalProjectFacts', () => {
 
     const briefing = resolveCanonicalProjectOverviewBriefing({
       validationStatus: 'VALIDATED',
-      validationSummary,
+      validationSummary: currentSummary,
       documents,
     });
     assert.equal(
@@ -1697,6 +1712,8 @@ describe('resolveCanonicalProjectFacts', () => {
         blocked_reasons: ['Invoice support is missing'],
         nte_amount: 250000,
         source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '5'.repeat(64) } },
+        // V1 final authority acceptance: the evidence set the run recorded.
+        evidence_set: summaryEvidenceOver([{ id: 'contract-doc-1', title: 'Golden Project Governing Contract', name: 'golden-contract.pdf', document_type: 'contract', current_source_sha256: '5'.repeat(64) }], 'contract-doc-1'),
         contract_validation_context: {
           document_id: 'contract-doc-1',
           analysis: {
@@ -1752,6 +1769,9 @@ describe('resolveCanonicalProjectFacts', () => {
       documents: [
         {
           id: 'contract-doc-1',
+          // The summary describes the contract's current source (V1 final closure / acceptance).
+          current_source_sha256: '5'.repeat(64),
+          document_type: 'contract',
           title: 'Golden Project Governing Contract',
           name: 'golden-contract.pdf',
         },

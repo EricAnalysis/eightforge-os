@@ -23,6 +23,7 @@ import {
   resolveProjectValidatorSummary,
   type ProjectDecisionRow,
   type ProjectDocumentReviewRow,
+  type ProjectDocumentRelationshipRow,
   type ProjectDocumentRow,
   type ProjectOperationalRollup,
   type ProjectOverviewActionItem,
@@ -852,6 +853,12 @@ export function buildOperationalQueueModel(params: {
   validatorFindingActionsByProjectId?: Map<string, ProjectOverviewActionItem[]>;
   recentDocumentsCount?: number | null;
   warnings?: string[];
+  /**
+   * V1 final authority acceptance: the organization's relationships. With the
+   * documents they are the current evidence each stored summary is compared
+   * with; null (unreadable) holds every summary's contract-derived values.
+   */
+  documentRelationships?: readonly ProjectDocumentRelationshipRow[] | null;
 }): OperationalQueueModel {
   const {
     projects,
@@ -1524,7 +1531,10 @@ export function buildOperationalQueueModel(params: {
       tasks: scopedTasks,
       documentReviews: scopedDocumentReviews,
     });
-    const validatorSummary = resolveProjectValidatorSummary(project, scopedDocuments, undefined, scopedDecisions);
+    const validatorSummary = resolveProjectValidatorSummary(project, scopedDocuments, undefined, scopedDecisions,
+      params.documentRelationships
+        ? params.documentRelationships.filter((relationship) => relationship.project_id === project.id)
+        : null);
     const canonicalStatus = resolveProjectStatus(
       project,
       baseRollup,
@@ -1655,6 +1665,7 @@ export async function loadOperationalQueueModel(params: {
     reviewsResult,
     feedbackResult,
     recentDocumentsResult,
+    relationshipsResult,
   ] = await Promise.all([
     admin
       .from('decisions')
@@ -1680,7 +1691,7 @@ export async function loadOperationalQueueModel(params: {
     admin
       .from('documents')
       .select(
-        'id, title, name, document_type, domain, processing_status, operational_status, processing_error, created_at, processed_at, project_id, intelligence_trace, current_source_sha256',
+        'id, title, name, document_type, domain, processing_status, operational_status, processing_error, created_at, processed_at, project_id, intelligence_trace, current_source_sha256, document_role, document_subtype, authority_status, effective_date, precedence_rank, operator_override_precedence',
       )
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false }),
@@ -1709,6 +1720,10 @@ export async function loadOperationalQueueModel(params: {
       .select('id', { count: 'exact', head: true })
       .eq('organization_id', organizationId)
       .gte('created_at', sevenDaysAgo.toISOString()),
+    admin
+      .from('document_relationships')
+      .select('id, project_id, source_document_id, target_document_id, relationship_type, created_by, created_at')
+      .eq('organization_id', organizationId),
   ]);
 
   if (decisionsResult.error) {
@@ -1735,6 +1750,9 @@ export async function loadOperationalQueueModel(params: {
   }
   if (recentDocumentsResult.error) {
     console.warn('[operationalQueue] recent documents unavailable:', recentDocumentsResult.error.message);
+  }
+  if (relationshipsResult.error) {
+    console.warn('[operationalQueue] document relationships unavailable; stored contract facts held:', relationshipsResult.error.message);
   }
 
   const rawDecisions = (decisionsResult.data ?? []) as ProjectDecisionRow[];
@@ -1788,6 +1806,9 @@ export async function loadOperationalQueueModel(params: {
   const legacyModel = buildOperationalQueueModel({
     projects,
     documents: (documentsResult.data ?? []) as ProjectDocumentRow[],
+    documentRelationships: relationshipsResult.error
+      ? null
+      : ((relationshipsResult.data ?? []) as ProjectDocumentRelationshipRow[]),
     decisions: currentDecisions,
     tasks: currentTasks,
     documentReviews: reviewsResult.error

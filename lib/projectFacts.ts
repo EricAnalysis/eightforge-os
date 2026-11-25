@@ -71,7 +71,7 @@ import {
   type NormalizedTransactionDataRecord,
 } from '@/lib/extraction/xlsx/normalizeTransactionData';
 import { normalizeInvoiceNumber } from '@/lib/validator/billingKeys';
-import { currentSourceShaByDocumentIdFrom, storedSummaryDocumentIsCurrent } from '@/lib/validationSummarySource';
+import { storedContractEvidenceState, type CurrentSummaryEvidence } from '@/lib/validationSummarySource';
 
 /**
  * Consumer-facing normalized project truth snapshot.
@@ -1104,10 +1104,12 @@ export function resolveCanonicalProjectFacts(params: {
   decisions?: readonly CanonicalProjectDecisionInput[] | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[] | null;
   /**
-   * V1 final closure: each document's current source (documents.current_source_sha256).
-   * Without it the summary's contract facts are held (fail closed).
+   * V1 final authority acceptance: the project's current documents (precedence
+   * fields and current source), relationships and, under guarded serving, the
+   * current generations. The summary's contract-derived values are served only
+   * while its recorded evidence set matches; without it they are held (fail closed).
    */
-  currentSourceShaByDocumentId?: ReadonlyMap<string, string> | null;
+  currentEvidence?: CurrentSummaryEvidence | null;
 }): CanonicalProjectFacts {
   const raw = isRecord(params.validationSummary) ? params.validationSummary : null;
   const rawExposure =
@@ -1131,10 +1133,12 @@ export function resolveCanonicalProjectFacts(params: {
         ? raw.contract_validation_context
         : null;
 
-  // V1 final closure (Codex G-01/G-02): the stored contract ceiling and contract
-  // identity are a past run's reading of the contract's source. They describe
-  // current truth only while the contract is still on the source that run
-  // recorded; otherwise they are history and are not served here.
+  // V1 final closure (Codex G-01/G-02) and acceptance (V1-A1/A3): the stored
+  // contract ceiling and contract identity are a past run's reading of its
+  // evidence. They describe current truth only while that whole evidence set is
+  // current (governor, contributing contract and amendments, relationships,
+  // sources and, under guarded serving, generations); otherwise they are
+  // history and are not served here.
   const recordedContractDocumentId =
     readString(raw?.contract_document_id)
     ?? readString(raw?.contractDocumentId)
@@ -1145,8 +1149,7 @@ export function resolveCanonicalProjectFacts(params: {
   const storedContractFacts: CanonicalProjectFacts['stored_contract_facts'] =
     recordedContractDocumentId == null && recordedNte == null
       ? 'absent'
-      : storedSummaryDocumentIsCurrent(raw, recordedContractDocumentId,
-        recordedContractDocumentId ? params.currentSourceShaByDocumentId?.get(recordedContractDocumentId) : null)
+      : storedContractEvidenceState(raw, params.currentEvidence).state === 'current'
         ? 'current'
         : 'historical';
   const storedContractDocumentId = storedContractFacts === 'current' ? recordedContractDocumentId : null;
@@ -1284,7 +1287,7 @@ export function resolveCanonicalProjectValidationSnapshot(params: {
   validationFindings?: readonly ValidationFinding[] | null;
   decisions?: readonly CanonicalProjectDecisionInput[] | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[] | null;
-  currentSourceShaByDocumentId?: ReadonlyMap<string, string> | null;
+  currentEvidence?: CurrentSummaryEvidence | null;
 }): CanonicalProjectValidationSnapshot {
   const facts = resolveCanonicalProjectFacts(params);
   const baseInvoiceSummaries = (facts.exposure?.invoices ?? []).map((invoice) => {
@@ -3345,6 +3348,37 @@ function resolveCanonicalTransactionMetric<T>(params: {
   };
 }
 
+/**
+ * V1 final authority acceptance: the current evidence a stored validation
+ * summary is compared against, from the documents and relationships a Project
+ * Truth caller already holds (and, under governed serving, the governed
+ * documents' publication and generation).
+ */
+export function canonicalSummaryEvidence(params: {
+  documents?: readonly CanonicalProjectTruthDocumentInput[];
+  documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+}): CurrentSummaryEvidence {
+  const governedDocuments = params.governedAuthority?.documents ?? null;
+  return {
+    documents: (params.documents ?? []).map((document) => ({
+      ...document,
+      project_id: document.project_id ?? null,
+      document_type: document.document_type ?? null,
+      created_at: document.created_at ?? '',
+    })),
+    relationships: (params.documentRelationships ?? []).map((relationship) => ({
+      ...relationship,
+      project_id: relationship.project_id ?? null,
+    })),
+    guardedServing: params.governedAuthority != null,
+    generations: governedDocuments
+      ? new Map(governedDocuments.map((document) => [document.documentId,
+        { status: document.status, publicationId: document.publicationId, generationId: document.generationId }] as const))
+      : null,
+  };
+}
+
 function resolveContractTruthRows(params: {
   facts: CanonicalProjectFacts;
   snapshot: CanonicalProjectValidationSnapshot;
@@ -3368,7 +3402,15 @@ function resolveContractTruthRows(params: {
   const pricingContextTruth = resolvePricingContextTruth(
     relationshipContextDocuments.pricing,
   );
-  const analysis = readContractAnalysis(params.validationSummary) ?? readDocumentContractAnalysis(contractDocument);
+  // V1 final authority acceptance (V1-A2): the stored analysis (contract
+  // period, rate schedule, ceiling classification, pricing applicability) is a
+  // past run's reading; it serves only while that run's evidence is current
+  // and it describes the selected contract. Otherwise the document's own
+  // analysis applies and the stored one stays history.
+  const storedAnalysisCurrent = params.facts.stored_contract_facts === 'current'
+    && !!contractDocument && params.facts.contract_document_id === contractDocument.id;
+  const analysis = (storedAnalysisCurrent ? readContractAnalysis(params.validationSummary) : null)
+    ?? readDocumentContractAnalysis(contractDocument);
   const ceilingTypeField = readContractField(analysis, 'pricing_model', 'contract_ceiling_type');
   const rateScheduleField = readContractField(analysis, 'pricing_model', 'rate_schedule_present');
   const pricingApplicabilityField = readContractField(analysis, 'pricing_model', 'pricing_applicability');
@@ -4111,7 +4153,7 @@ export function resolveCanonicalProjectTruthSections(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
-    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(params.documents ?? []),
+    currentEvidence: canonicalSummaryEvidence(params),
   });
   const facts = snapshot.facts;
   const approvalStatus = approvalStatusLabelForProjectFacts(facts);
@@ -4262,7 +4304,7 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
-    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(params.documents ?? []),
+    currentEvidence: canonicalSummaryEvidence(params),
   });
   const facts = snapshot.facts;
   const approvalStatus = approvalStatusLabelForProjectFacts(facts);
@@ -4890,7 +4932,7 @@ export function resolveCanonicalProjectValidatorWorkspace(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
-    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(params.documents ?? []),
+    currentEvidence: canonicalSummaryEvidence(params),
   });
   const facts = snapshot.facts;
   const approvalStatus = approvalStatusLabelForProjectFacts(facts);

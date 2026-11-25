@@ -143,6 +143,9 @@ const SPACED_SIGN_BEFORE_RE = /(?:^|[^0-9A-Za-z])[-\u2212\u2013\u2014]\s+$/;
 // the range check.
 const TRAILING_SIGN_AFTER_RE = /^[-\u2212\u2013\u2014](?![0-9]|\s*(?:[A-Za-z]{0,3}\$|usd\b))/i;
 const SPACED_DIGIT_AFTER_RE = /^[ \t\u00a0\u202f\u2009\u2007]+\d/;
+// Acceptance V1-S1: "$410,000+" is an open lower bound, not a ceiling. The
+// database mirror is 20261117300000_v1_acceptance_closure.sql.
+const TRAILING_PLUS_AFTER_RE = /^[ \t\u00a0\u202f\u2009\u2007]*[+\uff0b]/;
 const CURRENCY_ATTACHED_BEFORE_RE = new RegExp(`(?:^|[^A-Za-z])(?:${CURRENCY_CODE})$`, 'i');
 const CURRENCY_SPACED_BEFORE_RE = new RegExp(String.raw`(?:^|[^A-Za-z])(?:${CURRENCY_CODE}|${CURRENCY_NAME})\s+$`, 'i');
 // A sign attached before the marker (and any attached letter prefix); a digit
@@ -257,6 +260,7 @@ export function readMonetaryExpressionAt(
     if (!digits.includes('.') && SPACED_DIGIT_AFTER_RE.test(next)) return withheld('malformed_grouping');
     if (dollarIndex !== null && SPACED_SIGN_BEFORE_RE.test(beforeMarker)) return withheld('signed_amount');
     if (TRAILING_SIGN_AFTER_RE.test(next)) return withheld('signed_amount');
+    if (TRAILING_PLUS_AFTER_RE.test(next)) return withheld('qualified_amount');
   }
   if (REFERENCE_BEFORE_RE.test(text.slice(Math.max(0, markerStart - 16), markerStart))) {
     return withheld('not_monetary');

@@ -95,6 +95,7 @@ beforeEach(() => {
       return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PROJECT_ID }, error: null }) }) }) }) };
     },
     async rpc(name: string, args: Record<string, unknown>) {
+      if (name === 'authority_decision_receipt_kind') return { data: null, error: null };
       calls.push({ name, args });
       return rpcResult;
     },
@@ -114,8 +115,9 @@ describe('a duplicate disposition is one atomic, journaled decision', () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0]!.name, 'apply_document_relationship_decision');
     assert.equal(calls[0]!.args.p_action, 'link');
+    // The whole intent is in the receipt digest (V1-R1); the RPC reads the endpoints and type.
     assert.deepEqual(calls[0]!.args.p_relationship, { source_document_id: DUPLICATE_ID, target_document_id: ORIGINAL_ID,
-      relationship_type: 'duplicate_of' });
+      relationship_type: 'duplicate_of', reason: 'same scan uploaded twice', evidence_reference: null, forgewing_proposal_id: null });
     const [event] = calls[0]!.args.p_events as Array<{ event_type: string; new_value: Record<string, unknown> }>;
     assert.equal(event!.event_type, 'document_relationship_created');
     assert.equal(event!.new_value.reason, 'same scan uploaded twice');
@@ -149,7 +151,7 @@ describe('a duplicate disposition is one atomic, journaled decision', () => {
     const response = await patch({ action: 'delete_relationship', relationshipId: 'rel-dup', reason: 'not a duplicate' });
     assert.equal(response.status, 200);
     assert.equal(calls[0]!.args.p_action, 'unlink');
-    assert.deepEqual(calls[0]!.args.p_relationship, { id: 'rel-dup' });
+    assert.deepEqual(calls[0]!.args.p_relationship, { id: 'rel-dup', reason: 'not a duplicate', evidence_reference: null });
     const [event] = calls[0]!.args.p_events as Array<{ event_type: string; new_value: Record<string, unknown> }>;
     assert.equal(event!.event_type, 'document_relationship_changed');
     assert.deepEqual(event!.new_value, { action: 'removed', reason: 'not a duplicate', evidence_reference: null });

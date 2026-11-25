@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GovernedDocument, GovernedFact, HumanCorrection, ProjectCompleteness } from '@/lib/canonical/governedFacts';
+import { summaryEvidenceOver } from '@/lib/__fixtures__/storedSummaryEvidence';
 import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 
 // V1 authority remediation, Codex audit A-01: under governed serving the
@@ -17,7 +18,9 @@ const contractDocument = {
 // current source, which its run recorded.
 const SOURCE = '5'.repeat(64);
 const summaryWithPersistedNte = { nte_amount: 999999, contract_document_id: CONTRACT,
-  source_identity: { version: 'validator_source_identity_v1', documents: { [CONTRACT]: SOURCE } } };
+  source_identity: { version: 'validator_source_identity_v1', documents: { [CONTRACT]: SOURCE } },
+  // V1 final authority acceptance: and the evidence set that run recorded.
+  evidence_set: summaryEvidenceOver([contractDocument], CONTRACT) };
 const completeness = (state: ProjectCompleteness['state']): ProjectCompleteness => ({
   state, reasons: [], counts: { documents: 1, contributing: 1, complete: 0, partial: 0, unproven: 0, nonserving: 0,
     duplicates: 0, verifiedFacts: 0, withheldFacts: 0 },
@@ -104,7 +107,9 @@ describe('governing contract selection follows current precedence (A-02)', () =>
 
   it('a stored id that agrees with precedence keeps its Validator-backed label', () => {
     expect(governing([doc('signed', { current_source_sha256: '5'.repeat(64) })], { contract_document_id: 'signed',
-      source_identity: { version: 'validator_source_identity_v1', documents: { signed: '5'.repeat(64) } } })).toMatchObject({ value: 'signed', state: 'resolved',
+      source_identity: { version: 'validator_source_identity_v1', documents: { signed: '5'.repeat(64) } },
+      evidence_set: summaryEvidenceOver([doc('signed', { current_source_sha256: '5'.repeat(64) })], 'signed') }))
+      .toMatchObject({ value: 'signed', state: 'resolved',
       source_label: 'Validator-backed project facts' });
   });
 

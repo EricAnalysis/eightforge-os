@@ -53,7 +53,7 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
+import { guardedA2ServingEnabled, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
   governContractRateRows,
@@ -197,7 +197,13 @@ import {
 } from '@/lib/humanFactAssertions/humanReviewSupersession';
 import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReviewReceipt';
 import { D1_CONTRACT_FACT_KEYS, governContractAnalysisD1, type GovernedD1Value } from '@/lib/canonical/d1ContractFields';
-import { storedSummaryDocumentIsCurrent, validationSummarySourceIdentity, type ValidationSummarySourceIdentity } from '@/lib/validationSummarySource';
+import {
+  storedContractEvidenceState,
+  validationSummaryEvidenceSet,
+  validationSummarySourceIdentity,
+  type ValidationSummaryEvidenceSet,
+  type ValidationSummarySourceIdentity,
+} from '@/lib/validationSummarySource';
 
 const PACK_REQUIRED_SOURCES = 'required_sources';
 const PACK_IDENTITY_CONSISTENCY = 'identity_consistency';
@@ -1262,14 +1268,21 @@ export async function loadSourceArtifactSnapshot(params: {
   });
 }
 
+/** The A1 publication and A2 generation a guarded read pinned, per document. */
+export type ValidatorA2Generations = ReadonlyMap<string, { publicationId: string | null; generationId: string | null }>;
+
 async function loadExtractionFactRows(
   documentIds: readonly string[],
-): Promise<ValidatorExtractionFactRow[]> {
-  if (documentIds.length === 0) return [];
+): Promise<{ rows: ValidatorExtractionFactRow[]; a2Generations: ValidatorA2Generations | null }> {
+  if (documentIds.length === 0) return { rows: [], a2Generations: guardedA2ServingEnabled() ? new Map() : null };
 
   if (guardedA2ServingEnabled()) {
-    const rows = await Promise.all(documentIds.map(readGuardedA2DocumentFacts));
-    return rows.flat() as ValidatorExtractionFactRow[];
+    const reads = await Promise.all(documentIds.map(readGuardedA2DocumentRead));
+    return {
+      rows: reads.flatMap((read) => read.facts) as ValidatorExtractionFactRow[],
+      a2Generations: new Map(documentIds.map((documentId, index) => [documentId,
+        { publicationId: reads[index]!.publicationId, generationId: reads[index]!.generationId }] as const)),
+    };
   }
 
   const admin = getSupabaseAdmin();
@@ -1283,7 +1296,7 @@ async function loadExtractionFactRows(
     .not('field_key', 'is', null);
 
   if (error) throw new Error(error.message);
-  return (data ?? []) as ValidatorExtractionFactRow[];
+  return { rows: (data ?? []) as ValidatorExtractionFactRow[], a2Generations: null };
 }
 
 async function loadLegacyExtractionRows(
@@ -2474,6 +2487,8 @@ type ContractValidationContextParams = {
   contractUploadGuidance?: ContractUploadGuidanceRow | null;
   /** Guarded rate-row reads; null/absent when guarded A2 serving is off. */
   guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  /** V1 acceptance: the generation each guarded fact read pinned; null/absent outside guarded serving. */
+  a2Generations?: ValidatorA2Generations | null;
 };
 
 function pricingReconstructionParity(
@@ -2908,16 +2923,23 @@ function prepareContractValidationContext(
   const persistedProjectContext = buildPersistedContractValidationContextFromProjectSummary(
     params.projectValidationSummary,
   );
-  // V1 final closure (Codex G-02): and only while the contract is still on the
-  // source the summary's run read. After a same-document source replacement
-  // its stored rows are history, never current priceable rows.
-  const contractCurrentSource = contractDocumentId != null
-    ? params.documents.find((document) => document.id === contractDocumentId)?.current_source_sha256 ?? null
-    : null;
+  // V1 final closure (Codex G-02) and acceptance (V1-A1): and only while the
+  // summary's whole evidence set is current — the same governor, contributors,
+  // relationships and sources (and, under guarded serving, generations). After
+  // a replacement, a detached or replaced amendment or a governing change its
+  // stored rows are history, never current priceable rows.
+  const storedEvidence = storedContractEvidenceState(params.projectValidationSummary, {
+    documents: params.documents,
+    relationships: params.documentRelationships ?? [],
+    guardedServing: guardedA2ServingEnabled(),
+    generations: params.a2Generations
+      ? new Map([...params.a2Generations].map(([id, read]) => [id, { status: 'complete', ...read }] as const))
+      : null,
+  });
   if (persistedProjectContext && contractDocumentId != null
     && persistedProjectContext.document_id === contractDocumentId
     && !excludedDocumentIds.has(contractDocumentId)
-    && storedSummaryDocumentIsCurrent(params.projectValidationSummary, contractDocumentId, contractCurrentSource)) {
+    && storedEvidence.state === 'current') {
     return {
       sourceScope,
       ...pricingScope,
@@ -3669,6 +3691,8 @@ export type ValidatorSourceSnapshot = {
   readonly sourceIdentityReadError: SourceIdentityReadFailure | null;
   readonly precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
   readonly documentRelationships: DocumentRelationshipRecord[];
+  /** V1 acceptance: see ValidatorSourceReads.a2Generations. */
+  readonly a2Generations?: ValidatorA2Generations | null;
   readonly familyDocumentIds: ValidatorDocumentIdsByFamily;
   readonly governingDocumentIds: ValidatorDocumentIdsByFamily;
   readonly truthCategoryDocumentIds: ValidatorTruthCategoryDocumentIds;
@@ -3704,7 +3728,7 @@ export type ValidatorSourceSnapshot = {
 export type ValidatorSourceReads = {
   readonly project: ValidatorProjectRow;
   readonly documents: ValidatorDocumentRow[];
-  readonly factRows: Awaited<ReturnType<typeof loadExtractionFactRows>>;
+  readonly factRows: Awaited<ReturnType<typeof loadExtractionFactRows>>['rows'];
   readonly legacyRowsByDocumentId: Awaited<ReturnType<typeof loadLegacyExtractionRows>>;
   readonly overrideRows: DocumentFactOverrideRow[];
   readonly reviewRows: Awaited<ReturnType<typeof loadDocumentFactReviews>>;
@@ -3720,6 +3744,8 @@ export type ValidatorSourceReads = {
   readonly invoiceLineRateLinkRows: InvoiceLineRateLinkRow[];
   /** Guarded rate-row reads for the rate-source documents; null when guarded serving is off. */
   readonly guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  /** V1 acceptance: the publication/generation each guarded fact read pinned; null when guarded serving is off. */
+  readonly a2Generations?: ValidatorA2Generations | null;
 };
 
 /**
@@ -3751,7 +3777,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
   const documents = await loadProjectDocuments(project);
   const documentIds = documents.map((document) => document.id);
   const [
-    factRows,
+    factRead,
     legacyRowsByDocumentId,
     overrideRows,
     reviewRows,
@@ -3820,7 +3846,8 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
   return {
     project,
     documents,
-    factRows,
+    factRows: factRead.rows,
+    a2Generations: factRead.a2Generations,
     legacyRowsByDocumentId,
     overrideRows,
     reviewRows,
@@ -3963,6 +3990,7 @@ export function deriveValidatorSourceSnapshot(
     sourceIdentityReadError: sourceArtifactSnapshotResult.readError,
     contractUploadGuidance,
     guardedContractRateRows: reads.guardedContractRateRows ?? null,
+    a2Generations: reads.a2Generations ?? null,
   });
   const contractPricingExecution = executePreparedContractPricingAssembly(
     preparedContractValidationContext,
@@ -4010,6 +4038,7 @@ export function deriveValidatorSourceSnapshot(
     sourceIdentityReadError: sourceArtifactSnapshotResult.readError,
     precedenceFamilies,
     documentRelationships,
+    a2Generations: reads.a2Generations ?? null,
     familyDocumentIds,
     governingDocumentIds,
     truthCategoryDocumentIds,
@@ -4269,6 +4298,7 @@ export function buildValidatorInputFromSourceSnapshot(
     humanReviewDiagnostics,
     guardedRateRowWithheld: snapshot.guardedRateRowWithheld,
     documentPageText: snapshot.documentPageText,
+    a2Generations: snapshot.a2Generations ?? null,
   } satisfies ProjectValidatorInput;
   const reconciliationContext = buildValidatorReconciliationContext(baseInput);
 
@@ -4349,6 +4379,7 @@ function finalizeResult(
     contractValidationContext?: ValidatorContractAnalysisContext | null;
     validationPhase?: ProjectValidationPhase;
     sourceIdentity?: ValidationSummarySourceIdentity | null;
+    evidenceSet?: ValidationSummaryEvidenceSet | null;
   } = {},
 ): ValidatorResult {
   const orderedFindings = sortFindings(findings);
@@ -4374,6 +4405,7 @@ function finalizeResult(
     contractValidationContext: options.contractValidationContext ?? null,
     validationPhase: options.validationPhase ?? 'contract_setup',
     sourceIdentity: options.sourceIdentity ?? null,
+    evidenceSet: options.evidenceSet ?? null,
   });
 
   return {
@@ -4476,6 +4508,7 @@ export function executeProjectValidation(
           contractValidationContext: input.contractValidationContext,
           validationPhase: input.validationPhase,
           sourceIdentity: validationSummarySourceIdentity(input.documents),
+          evidenceSet: summaryEvidenceSet(input),
         }),
       };
     }
@@ -4565,8 +4598,29 @@ export function executeProjectValidation(
       contractValidationContext: input.contractValidationContext,
       validationPhase: input.validationPhase,
       sourceIdentity: validationSummarySourceIdentity(input.documents),
+      evidenceSet: summaryEvidenceSet(input),
     }),
   };
+}
+
+/**
+ * V1 final authority acceptance (V1-A1): the evidence the summary's
+ * contract-derived values depend on — the winners, the truth categories, the
+ * documents the ceiling, its classification and the contract identity actually
+ * came from, the relationships read, and (guarded runs) the generation each
+ * dependent document was read on.
+ */
+function summaryEvidenceSet(input: ProjectValidatorInput): ValidationSummaryEvidenceSet {
+  return validationSummaryEvidenceSet({
+    precedenceFamilies: input.precedenceFamilies,
+    relationships: input.documentRelationships,
+    contributors: {
+      nte_amount: input.factLookups.nteFact?.document_id ?? null,
+      contract_ceiling_type: input.factLookups.contractCeilingTypeFact?.document_id ?? null,
+      contract_document_id: input.factLookups.contractDocumentId ?? input.contractValidationContext?.document_id ?? null,
+    },
+    generations: input.a2Generations ?? null,
+  });
 }
 
 export async function validateProject(projectId: string): Promise<ValidatorResult> {

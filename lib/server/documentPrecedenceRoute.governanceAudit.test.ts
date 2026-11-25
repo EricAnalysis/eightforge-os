@@ -195,6 +195,7 @@ function installRelationships(seed: Row[], relationships: Array<Record<string, u
       return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PROJECT }, error: null }) }) }) }) };
     },
     async rpc(name: string, args: RelationshipDecision) {
+      if (name === 'authority_decision_receipt_kind') return { data: null, error: null };
       calls.push({ name, args });
       return { data: outcome.data ?? { relationship_id: 'rel-new', changed: true, replayed: false }, error: outcome.error ?? null };
     },
@@ -243,7 +244,8 @@ describe('V1 final closure D-01A: relationship decisions are one atomic, journal
     const args = calls[0]!.args;
     assert.equal(args.p_action, 'link');
     assert.equal(args.p_request_id, 'link-1');
-    assert.deepEqual(args.p_relationship, { source_document_id: 'sched', target_document_id: 'base', relationship_type: 'attached_to' });
+    assert.deepEqual(args.p_relationship, { source_document_id: 'sched', target_document_id: 'base', relationship_type: 'attached_to',
+      reason: null, evidence_reference: null, forgewing_proposal_id: null });
     assert.equal(args.p_events[0]!.event_type, 'document_relationship_created');
     assert.deepEqual(args.p_reviewed_sources, { base: sheet('base').current_source_sha256, sched: sheet('sched').current_source_sha256 });
     assert.equal(requestRevalidationMock.mock.calls.length, 1);
@@ -260,7 +262,7 @@ describe('V1 final closure D-01A: relationship decisions are one atomic, journal
     }), { params: Promise.resolve({ id: PROJECT }) });
     assert.equal(response.status, 200);
     assert.equal(calls[0]!.args.p_action, 'unlink');
-    assert.deepEqual(calls[0]!.args.p_relationship, { id: 'rel-1' });
+    assert.deepEqual(calls[0]!.args.p_relationship, { id: 'rel-1', reason: null, evidence_reference: null });
     assert.deepEqual(calls[0]!.args.p_expected_relationship_ids, ['rel-1']);
     assert.equal(calls[0]!.args.p_events[0]!.event_type, 'document_relationship_changed');
   });

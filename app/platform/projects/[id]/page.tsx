@@ -26,8 +26,10 @@ export default function ProjectDetailPage({
       activityEvents: data.activityEvents,
       members: data.members,
       validationFindings: data.validationFindings,
+      documentRelationships: data.documentRelationships,
     });
   }, [
+    data.documentRelationships,
     data.activityEvents,
     data.decisions,
     data.documentReviews,

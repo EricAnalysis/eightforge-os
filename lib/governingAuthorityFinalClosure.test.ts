@@ -19,6 +19,7 @@ import { rateDocumentsSetAsideByOperatorSelection, resolveDocumentPrecedence, re
 import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 import { deriveValidatorSourceSnapshot } from '@/lib/validator/projectValidator';
 import { interpretScopedRateRows, summarizeGovernedRateAuthority } from '@/lib/canonical/governedFacts';
+import { validationSummaryEvidenceSet } from '@/lib/validationSummarySource';
 
 const P = 'test-project';
 const INELIGIBLE = ['reference_only', 'superseded', 'archived'] as const;
@@ -49,6 +50,14 @@ function snapshot(documents: Doc[], documentRelationships: ReturnType<typeof edg
 const SHA_A = 'a'.repeat(64);
 const SHA_B = 'b'.repeat(64);
 const identityOf = (documents: Record<string, string | null>) => ({ version: 'validator_source_identity_v1', documents });
+// V1 final authority acceptance: the evidence set a run over these documents records
+// (the contract both supplied the ceiling and is the contract identity).
+const evidenceFor = (documents: Doc[], relationships: ReturnType<typeof edge>[] = [], contributor = 'base') =>
+  validationSummaryEvidenceSet({
+    precedenceFamilies: resolveDocumentPrecedence({ documents: documents as never, relationships }),
+    relationships,
+    contributors: { nte_amount: contributor, contract_ceiling_type: null, contract_document_id: contributor },
+  });
 
 describe('A-02: a stored id names the governing contract only if it is a current eligible contract', () => {
   it('a lone invoice in the stored contract slot is never the governing contract', () => {
@@ -65,7 +74,8 @@ describe('A-02: a stored id names the governing contract only if it is a current
 
   it('control: a stored summary about the selected contract, on its current source, supplies its ceiling', () => {
     const row = truth('contract_ceiling', { documents: [{ ...base, current_source_sha256: SHA_A }],
-      validationSummary: { contract_document_id: 'base', nte_amount: 55555, source_identity: identityOf({ base: SHA_A }) } });
+      validationSummary: { contract_document_id: 'base', nte_amount: 55555, source_identity: identityOf({ base: SHA_A }),
+        evidence_set: evidenceFor([base]) } });
     expect(row).toMatchObject({ value: '$55,555', state: 'resolved' });
   });
 });
@@ -218,7 +228,7 @@ describe('G-02: a stored summary after a same-document source replacement', () =
     material_type: 'Vegetative Collect, Remove & Haul', unit_type: 'Cubic Yard', rate_amount: 27 };
   const summary = (identity: Record<string, string | null> | null) => ({
     contract_document_id: 'base', nte_amount: 55555,
-    ...(identity ? { source_identity: identityOf(identity) } : {}),
+    ...(identity ? { source_identity: identityOf(identity), evidence_set: evidenceFor([base]) } : {}),
     contract_validation_context: { document_id: 'base', analysis: { rate_schedule_rows: [rateRow],
       pricing_model: { contract_ceiling_type: { value: 'rate_based' }, rate_schedule_present: { value: true } } } } });
   const validatorRows = (identity: Record<string, string | null> | null, current: string | null) => {

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
+const CURRENT = currentContractSummaryEvidence({ contractDocumentId: 'contract-1', sha256: '5'.repeat(64) });
 import { describe, it } from 'vitest';
 
 import {
@@ -32,12 +34,13 @@ describe('buildDecisionContextRows', () => {
       primaryAction,
       projectValidation: {
         validationStatus: 'FINDINGS_OPEN',
-        // V1 final closure (Codex G-01): the summary's ceiling is current while its
-        // contract is on the source the run recorded.
-        currentSourceShaByDocumentId: new Map([['contract-1', '5'.repeat(64)]]),
+        // V1 final closure (Codex G-01) and acceptance: the summary's ceiling is
+        // current while the evidence its run recorded is current.
+        currentEvidence: CURRENT.currentEvidence,
         validationSummary: {
           contract_document_id: 'contract-1',
-          source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-1': '5'.repeat(64) } },
+          source_identity: CURRENT.source_identity,
+          evidence_set: CURRENT.evidence_set,
           nte_amount: 100000,
           total_billed: 65000,
           requires_verification_amount: 1200,

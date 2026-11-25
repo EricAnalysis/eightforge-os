@@ -142,13 +142,14 @@ describe.skipIf(!url || !secret)(`atomic authority mutations end to end (${mode}
   it.skipIf(mode !== 'authoritative')('a relationship link and its journal are one call; the same request replays (D-01A)', async () => {
     const view = await projectView();
     const requestId = randomUUID();
-    const link = () => service.rpc('apply_document_relationship_decision', {
+    const events = [{ entity_type: 'document', entity_id: DOC_B, event_type: 'document_relationship_created', old_value: null,
+      new_value: { relationship_type: 'attached_to' } }];
+    const link = (journal: unknown[] = events) => service.rpc('apply_document_relationship_decision', {
       p_organization_id: ORG, p_project_id: PROJECT, p_actor_id: ACTOR, p_request_id: requestId, p_action: 'link',
       p_relationship: { source_document_id: DOC_B, target_document_id: DOC_A, relationship_type: 'attached_to' },
       p_expected_documents: view.documents, p_expected_relationship_ids: view.relationshipIds,
       p_reviewed_sources: { [DOC_A]: SHA_A, [DOC_B]: SHA_B },
-      p_events: [{ entity_type: 'document', entity_id: DOC_B, event_type: 'document_relationship_created', old_value: null,
-        new_value: { relationship_type: 'attached_to' } }],
+      p_events: journal,
     });
     const first = await link();
     expect(first.error).toBeNull();
@@ -160,6 +161,41 @@ describe.skipIf(!url || !secret)(`atomic authority mutations end to end (${mode}
       .eq('event_type', 'document_relationship_created');
     expect(journal.data).toHaveLength(1);
     expect(journal.data![0]!.new_value).toMatchObject({ request_id: requestId });
+    // V1-R1: the route finds the receipt (service role only) and replays an exact
+    // retry with no journal entries of its own; nothing new is written.
+    const kind = await service.rpc('authority_decision_receipt_kind', { p_organization_id: ORG, p_request_id: requestId });
+    expect(kind).toMatchObject({ error: null, data: 'relationship' });
+    const memberLookup = await member.rpc('authority_decision_receipt_kind', { p_organization_id: ORG, p_request_id: requestId });
+    expect(memberLookup.error).not.toBeNull();
+    const routeRetry = await link([]);
+    expect(routeRetry.error).toBeNull();
+    expect(routeRetry.data).toMatchObject({ relationship_id: (first.data as { relationship_id: string }).relationship_id, replayed: true });
+    const after = await service.from('activity_events').select('id').eq('entity_id', DOC_B).eq('event_type', 'document_relationship_created');
+    expect(after.data).toHaveLength(1);
+  });
+
+  it.skipIf(mode !== 'authoritative')('V1-R1: an exact unlink retry after the edge is gone replays its receipt', async () => {
+    const view = await projectView();
+    const edgeId = view.relationshipIds[0]!;
+    const requestId = randomUUID();
+    const unlink = (journal: unknown[]) => service.rpc('apply_document_relationship_decision', {
+      p_organization_id: ORG, p_project_id: PROJECT, p_actor_id: ACTOR, p_request_id: requestId, p_action: 'unlink',
+      p_relationship: { id: edgeId, reason: null, evidence_reference: null },
+      p_expected_documents: view.documents, p_expected_relationship_ids: view.relationshipIds,
+      p_reviewed_sources: { [DOC_A]: SHA_A, [DOC_B]: SHA_B }, p_events: journal,
+    });
+    const first = await unlink([{ entity_type: 'document', entity_id: DOC_B, event_type: 'document_relationship_changed',
+      old_value: { relationship_id: edgeId }, new_value: { action: 'removed' } }]);
+    expect(first.error).toBeNull();
+    expect(first.data).toMatchObject({ relationship_id: edgeId, changed: true, replayed: false });
+    const retry = await unlink([]);
+    expect(retry.error).toBeNull();
+    expect(retry.data).toMatchObject({ relationship_id: edgeId, replayed: true });
+    const edges = await service.from('document_relationships').select('id').eq('id', edgeId);
+    expect(edges.data).toHaveLength(0);
+    const journal = await service.from('activity_events').select('new_value').eq('entity_id', DOC_B)
+      .eq('event_type', 'document_relationship_changed');
+    expect(journal.data!.filter((row) => (row.new_value as { request_id?: string }).request_id === requestId)).toHaveLength(1);
   });
 
   it.skipIf(mode !== 'authoritative')('a manual rank binds to the current source, survives an identical re-upload, is retired by changed bytes, and re-ranks', async () => {

@@ -4,6 +4,9 @@ import { describe, it } from 'vitest';
 import { loadFactsByFieldKeys, retrieveProjectTruth } from './retrieval';
 import { buildAskResponse } from './answerBuilder';
 import type { ClassifiedQuestion } from './types';
+import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
+import { resolveDocumentPrecedence } from '@/lib/documentPrecedence';
+import { validationSummaryEvidenceSet } from '@/lib/validationSummarySource';
 
 type TableResult = { data: unknown; error: null };
 
@@ -320,10 +323,64 @@ describe('G-01: Ask never offers an obsolete stored contract ceiling as the gove
       source_identity: { version: 'validator_source_identity_v1', documents: { old: B } } },
     { id: 'old', current_source_sha256: B, authority_status: 'reference_only' }), undefined);
   });
-  it('control: an eligible contract on the recorded source is served', async () => {
+  it('control: an eligible contract on the recorded source, with the current evidence set of its run, is served', async () => {
+    const current = currentContractSummaryEvidence({ contractDocumentId: 'old', sha256: B });
     const fact = await ceilingFact({ contract_document_id: 'old', nte_amount: 55555,
-      source_identity: { version: 'validator_source_identity_v1', documents: { old: B } } },
-    { id: 'old', current_source_sha256: B, authority_status: null });
+      source_identity: current.source_identity, evidence_set: current.evidence_set }, current.documents[0]!);
     assert.equal(fact?.value, 55555);
+  });
+});
+
+// V1 final authority acceptance (V1-A3, the acceptance audit's Ask winner
+// fixture): eligibility and SHA are not enough; the summary's contract must
+// still be the precedence resolver's winner, with the same contributors.
+describe('V1-A3: Ask binds the stored ceiling to the current winning evidence', () => {
+  const old = { id: 'old', title: 'Prior contract', name: 'prior.pdf', project_id: 'project-1',
+    document_type: 'contract', document_subtype: 'base_contract', authority_status: 'active',
+    created_at: '2026-10-01T00:00:00Z', current_source_sha256: 'a'.repeat(64) };
+  const next = { ...old, id: 'next', title: 'Selected replacement', name: 'next.pdf',
+    created_at: '2026-11-01T00:00:00Z', current_source_sha256: 'b'.repeat(64) };
+  const ranked = (row: typeof old, rank: boolean) => ({ ...row, operator_override_precedence: rank, precedence_rank: rank ? 1 : null });
+  // The summary a run wrote while `governor` won the family.
+  const summaryFrom = (documents: Array<Record<string, unknown>>, governor: string) => ({
+    contract_document_id: governor, nte_amount: 58800,
+    source_identity: { version: 'validator_source_identity_v1',
+      documents: Object.fromEntries(documents.map((row) => [row.id as string, row.current_source_sha256 as string])) },
+    evidence_set: validationSummaryEvidenceSet({
+      precedenceFamilies: resolveDocumentPrecedence({ documents: documents as never, relationships: [] }), relationships: [],
+      contributors: { nte_amount: governor, contract_ceiling_type: null, contract_document_id: governor } }),
+  });
+  const storedCeiling = async (summary: Record<string, unknown>, documents: Array<Record<string, unknown>>) =>
+    (await loadFactsByFieldKeys({
+      admin: createAdmin({ documents, document_relationships: [] }) as never, projectId: 'project-1', orgId: 'org-1',
+      fieldKeys: ['nte_amount'],
+      project: { id: 'project-1', name: 'Synthetic governed project', validationStatus: 'valid', validationSummary: summary } as never,
+    })).facts.find((fact) => fact.fieldKey === 'nte_amount' && fact.sourceKind === 'canonical_project_fact');
+
+  it('the ceiling of a still-eligible former governor is held after an explicit new selection', async () => {
+    const before = [ranked(old, true), next];
+    const winner = resolveDocumentPrecedence({ documents: before as never, relationships: [] })
+      .find((family) => family.family === 'contract')?.governing_document_id;
+    assert.equal(winner, 'old');
+    assert.equal(await storedCeiling(summaryFrom(before, 'old'), [old, ranked(next, true)]), undefined);
+  });
+  it('a rank retirement that changes the winner holds the ceiling', async () => {
+    // The ranked contract is the older upload: once its rank is retired, recency picks the other one.
+    const earlier = { ...next, created_at: '2026-09-01T00:00:00Z' };
+    const before = [old, ranked(earlier, true)];
+    assert.equal(resolveDocumentPrecedence({ documents: before as never, relationships: [] })
+      .find((family) => family.family === 'contract')?.governing_document_id, 'next');
+    assert.equal(resolveDocumentPrecedence({ documents: [old, earlier] as never, relationships: [] })
+      .find((family) => family.family === 'contract')?.governing_document_id, 'old');
+    assert.equal(await storedCeiling(summaryFrom(before, 'next'), [old, earlier]), undefined);
+  });
+  it('the audit reproduction (a summary with no evidence set) is held', async () => {
+    assert.equal(await storedCeiling({ contract_document_id: old.id, nte_amount: 58800,
+      source_identity: { version: 'validator_source_identity_v1', documents: { old: old.current_source_sha256 } } },
+    [old, ranked(next, true)]), undefined);
+  });
+  it('control: the same winner on the same evidence serves the stored ceiling', async () => {
+    const documents = [old, ranked(next, true)];
+    assert.equal((await storedCeiling(summaryFrom(documents, 'next'), documents))?.value, 58800);
   });
 });

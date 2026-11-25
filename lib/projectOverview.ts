@@ -18,6 +18,7 @@ import {
 } from '@/lib/projectTerminology';
 import {
   approvalBlockerCountForProjectFacts,
+  canonicalSummaryEvidence,
   approvalStatusLabelForProjectFacts,
   blockedAmountForProjectFacts,
   deriveCanonicalProjectInvoiceFallbackSummary,
@@ -40,7 +41,6 @@ import type {
   ValidatorStatus,
 } from '@/types/validator';
 import type { IssueObject } from '@/lib/issueObjects';
-import { currentSourceShaByDocumentIdFrom } from '@/lib/validationSummarySource';
 
 type Relation<T> = T | T[] | null | undefined;
 
@@ -533,18 +533,51 @@ function formatCompactNumber(value: number): string {
   }).format(value);
 }
 
+/**
+ * The documents Project Overview hands to the Project Truth resolver. V1 final
+ * authority acceptance: they carry each document's current source and subtype,
+ * which the resolver compares with a stored summary's recorded evidence (without
+ * them every stored contract value is held).
+ */
+export function projectOverviewTruthDocuments(documents: readonly ProjectDocumentRow[]) {
+  return documents.map((document) => ({
+    id: document.id,
+    title: document.title,
+    name: document.name,
+    created_at: document.created_at,
+    project_id: document.project_id,
+    document_type: document.document_type,
+    document_role: document.document_role ?? null,
+    document_subtype: document.document_subtype ?? null,
+    current_source_sha256: document.current_source_sha256 ?? null,
+    authority_status: document.authority_status ?? null,
+    effective_date: document.effective_date ?? null,
+    precedence_rank: document.precedence_rank ?? null,
+    operator_override_precedence: document.operator_override_precedence ?? null,
+    intelligence_trace: document.intelligence_trace ?? null,
+  }));
+}
+
 export function resolveProjectValidatorSummary(
   project: ProjectRecord,
   documents: readonly ProjectDocumentRow[] = [],
   validationFindings?: readonly ValidationFinding[],
   decisions: readonly ProjectDecisionRow[] = [],
+  /**
+   * V1 final authority acceptance: the project's relationships. With the
+   * documents they are the current evidence the stored summary is compared
+   * with; without them its contract-derived values are held (fail closed).
+   */
+  documentRelationships: readonly ProjectDocumentRelationshipRow[] | null = null,
 ): ProjectValidatorSummarySnapshot {
   const projectPrimaryDecision = resolveProjectPrimaryApprovalDecision(decisions);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
     validationStatus: project.validation_status ?? null,
     validationSummary: project.validation_summary_json,
     validationFindings,
-    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(documents),
+    currentEvidence: documentRelationships
+      ? canonicalSummaryEvidence({ documents, documentRelationships })
+      : null,
   });
   const facts = snapshot.facts;
   const documentInvoiceFallback = deriveCanonicalProjectInvoiceFallbackSummary({
@@ -3268,6 +3301,7 @@ export function buildProjectOverviewModel(params: {
   activityEvents: ProjectActivityEventRow[];
   members: ProjectMember[];
   validationFindings?: readonly ValidationFinding[];
+  documentRelationships?: readonly ProjectDocumentRelationshipRow[] | null;
 }): ProjectOverviewModel {
   const {
     project,
@@ -3279,7 +3313,8 @@ export function buildProjectOverviewModel(params: {
     members,
     validationFindings,
   } = params;
-  const validatorSummary = resolveProjectValidatorSummary(project, documents, validationFindings, decisions);
+  const validatorSummary = resolveProjectValidatorSummary(project, documents, validationFindings, decisions,
+    params.documentRelationships ?? null);
   const forgeDecisions = resolveForgeDecisions(decisions);
   const openDecisionCount = countOpenForgeDecisions(forgeDecisions);
   const rollup = buildProjectOperationalRollup({

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, it, vi } from 'vitest';
 
@@ -338,9 +339,12 @@ describe('retained validator input state', () => {
     // summary bypass and is asserted separately below.
     // [V1 final closure, Codex G-02] and only while that contract is on the
     // source the summary's run recorded.
+    // [V1 final authority acceptance] and only while the run's whole evidence set is current.
+    const current = currentContractSummaryEvidence({ contractDocumentId: 'project-summary-contract', sha256: '5'.repeat(64) });
     const context = buildContractValidationContext({
       projectValidationSummary: {
-        source_identity: { version: 'validator_source_identity_v1', documents: { 'project-summary-contract': '5'.repeat(64) } },
+        source_identity: current.source_identity,
+        evidence_set: current.evidence_set,
         contract_validation_context: {
           document_id: 'project-summary-contract',
           analysis: {
@@ -348,7 +352,8 @@ describe('retained validator input state', () => {
           },
         },
       },
-      documents: [{ id: 'project-summary-contract', current_source_sha256: '5'.repeat(64) } as never],
+      documents: current.documents as never,
+      documentRelationships: [],
       factsByDocumentId: new Map(),
       legacyRowsByDocumentId: new Map(),
       truthCategoryDocumentIds: {

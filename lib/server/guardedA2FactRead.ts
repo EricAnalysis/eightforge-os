@@ -35,22 +35,20 @@ export function guardedA2ServingEnabled(): boolean {
  * in a single database snapshot. A nonserving state is an error, never an
  * apparently clean empty fact set.
  */
-export async function readGuardedA2DocumentFacts(documentId: string): Promise<Array<{
-  id: string;
-  created_at: string;
-  document_id: string;
-  status: 'active';
-  field_key: string;
-  field_type: string;
-  field_value_text: string | null;
-  field_value_number: number | null;
-  field_value_date: string | null;
-  field_value_boolean: boolean | null;
-  source: string | null;
-  confidence: number | null;
-  data: Record<string, unknown> | null;
-  created_by: string | null;
-}>> {
+export async function readGuardedA2DocumentFacts(documentId: string): Promise<GuardedA2DocumentFact[]> {
+  return (await readGuardedA2DocumentRead(documentId)).facts;
+}
+
+/**
+ * V1 final authority acceptance: the same read, keeping the A1 publication and
+ * A2 generation it pinned, so a stored summary can record which generation its
+ * values came from.
+ */
+export async function readGuardedA2DocumentRead(documentId: string): Promise<{
+  facts: GuardedA2DocumentFact[];
+  publicationId: string | null;
+  generationId: string | null;
+}> {
   const admin = getSupabaseAdmin();
   if (!admin) throw new A2AuthorityUnavailable(documentId, 'not_configured');
   const { data: document, error: documentError } = await admin.from('documents')
@@ -71,7 +69,7 @@ export async function readGuardedA2DocumentFacts(documentId: string): Promise<Ar
     || row.generation_id !== rows[0].generation_id)) {
     throw new A2AuthorityUnavailable(documentId, rows[0]?.publication_status ?? 'inconsistent');
   }
-  return rows.filter((row) => row.fact_id !== null).map((row) => {
+  const facts = rows.filter((row) => row.fact_id !== null).map((row) => {
     if (!row.fact_id || !row.field_key || !row.field_type || !row.fact_created_at) {
       throw new A2AuthorityUnavailable(documentId, 'invalid_fact');
     }
@@ -92,4 +90,22 @@ export async function readGuardedA2DocumentFacts(documentId: string): Promise<Ar
       created_by: row.created_by,
     };
   });
+  return { facts, publicationId: rows[0].publication_id, generationId: rows[0].generation_id };
 }
+
+type GuardedA2DocumentFact = {
+  id: string;
+  created_at: string;
+  document_id: string;
+  status: 'active';
+  field_key: string;
+  field_type: string;
+  field_value_text: string | null;
+  field_value_number: number | null;
+  field_value_date: string | null;
+  field_value_boolean: boolean | null;
+  source: string | null;
+  confidence: number | null;
+  data: Record<string, unknown> | null;
+  created_by: string | null;
+};

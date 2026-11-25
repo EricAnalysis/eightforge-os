@@ -32,7 +32,8 @@ import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { useOrgMembers } from '@/lib/useOrgMembers';
 import { buildValidatorFindingAction } from '@/lib/validator/queueFindingActions';
 import type { ValidationEvidence, ValidationFinding } from '@/types/validator';
-import { currentSourceShaByDocumentIdFrom } from '@/lib/validationSummarySource';
+import { canonicalSummaryEvidence } from '@/lib/projectFacts';
+import type { CurrentSummaryEvidence } from '@/lib/validationSummarySource';
 
 type DecisionDetail = {
   id: string;
@@ -61,7 +62,7 @@ type DecisionProjectValidationRow = {
   id: string;
   validation_status: string | null;
   validation_summary_json: unknown;
-  source_sha_by_document?: ReadonlyMap<string, string> | null;
+  current_evidence?: CurrentSummaryEvidence | null;
 } | null;
 
 type WorkflowOutcomesResponse = {
@@ -221,27 +222,37 @@ export default function DecisionDetailPage({
             : [];
 
       if (decisionProjectId) {
-        const [{ data: projectData }, { data: sourceRows }] = await Promise.all([
+        const [{ data: projectData }, { data: sourceRows, error: sourceError },
+          { data: relationshipRows, error: relationshipError }] = await Promise.all([
           supabase
             .from('projects')
             .select('id, validation_status, validation_summary_json')
             .eq('organization_id', organizationId)
             .eq('id', decisionProjectId)
             .maybeSingle(),
-          // V1 final closure (Codex G-01): the stored ceiling is shown only while
-          // its contract is still on the source the summary was computed on.
+          // V1 final closure (Codex G-01) and acceptance (V1-A1/A3): the stored
+          // ceiling is shown only while the evidence its run recorded is current
+          // (same governor, contributors, relationships and sources).
           supabase
             .from('documents')
-            .select('id, current_source_sha256')
+            .select('id, project_id, title, name, document_type, created_at, document_role, document_subtype, authority_status, effective_date, precedence_rank, operator_override_precedence, current_source_sha256')
             .eq('organization_id', organizationId)
             .eq('project_id', decisionProjectId)
+            .is('deleted_at', null)
             .limit(1000),
+          supabase
+            .from('document_relationships')
+            .select('id, project_id, source_document_id, target_document_id, relationship_type, created_by, created_at')
+            .eq('organization_id', organizationId)
+            .eq('project_id', decisionProjectId),
         ]);
 
         setProjectValidation(projectData
           ? { ...(projectData as Exclude<DecisionProjectValidationRow, null>),
-            source_sha_by_document: currentSourceShaByDocumentIdFrom(
-              (sourceRows ?? []) as Array<{ id: string; current_source_sha256: string | null }>) }
+            current_evidence: sourceError || relationshipError ? null : canonicalSummaryEvidence({
+              documents: (sourceRows ?? []) as never,
+              documentRelationships: (relationshipRows ?? []) as never,
+            }) }
           : null);
       }
 
@@ -606,7 +617,7 @@ export default function DecisionDetailPage({
           ? {
               validationStatus: projectValidation.validation_status,
               validationSummary: projectValidation.validation_summary_json,
-              currentSourceShaByDocumentId: projectValidation.source_sha_by_document ?? null,
+              currentEvidence: projectValidation.current_evidence ?? null,
             }
           : null
       }

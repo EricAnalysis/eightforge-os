@@ -33,7 +33,7 @@ import {
   type CanonicalProjectTruthState,
 } from '@/lib/projectFacts';
 import { resolveProjectIssueObjects } from '@/lib/resolveProjectIssueObjects';
-import { resolveProjectIssueObjectDecisionSummary } from '@/lib/projectOverview';
+import { projectOverviewTruthDocuments, resolveProjectIssueObjectDecisionSummary } from '@/lib/projectOverview';
 import {
   isIssueRequiringReview,
   type IssueObject,
@@ -1415,20 +1415,7 @@ export function ProjectOverview({
     }
   }, [bulkReprocessing, processProjectDocument, refreshProject, reprocessingDocumentIds.size, selectedOrderedDocumentIds]);
 
-  const truthDocuments = documents.map((document) => ({
-    id: document.id,
-    title: document.title,
-    name: document.name,
-    created_at: document.created_at,
-    project_id: document.project_id,
-    document_type: document.document_type,
-    document_role: document.document_role ?? null,
-    authority_status: document.authority_status ?? null,
-    effective_date: document.effective_date ?? null,
-    precedence_rank: document.precedence_rank ?? null,
-    operator_override_precedence: document.operator_override_precedence ?? null,
-    intelligence_trace: document.intelligence_trace ?? null,
-  }));
+  const truthDocuments = projectOverviewTruthDocuments(documents);
   const precomputedTransactionSummary = transactionSummary ?? null;
   // A-02: re-read governed authority when a document is republished, revoked
   // or re-ranked (its processing timestamp or precedence fields change).

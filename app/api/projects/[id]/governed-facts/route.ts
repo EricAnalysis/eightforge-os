@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
-import { isRateAuthorityEligibleDocument } from '@/lib/documentPrecedence';
+import { isRateAuthorityEligibleDocument, rateDocumentsSetAsideByOperatorSelection } from '@/lib/documentPrecedence';
 import { readGovernedProjectAuthority } from '@/lib/server/governedScopedFactRead';
 import { loadScopedProject } from '@/lib/server/projectAdmin';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 
 function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -49,12 +50,18 @@ export async function GET(
     operator_override_precedence: boolean | null; precedence_rank: number | null }>;
   const rows = projectRows.filter((row) => row.document_type === 'contract' || row.document_type === 'rate_sheet');
 
+  // V1 final closure (Codex G-03): the same project decision the Validator
+  // honours. An explicit operator selection in the rate-sheet family sets its
+  // other members aside as rate sources (their rows remain evidence).
+  const precedence = await loadProjectDocumentPrecedenceSnapshot(admin, { organizationId: ctx.actor.organizationId, projectId });
+  const setAsideByDecision = new Set(rateDocumentsSetAsideByOperatorSelection(precedence.families));
   const authority = await readGovernedProjectAuthority(admin, {
     organizationId: ctx.actor.organizationId,
     projectId,
     pricingDocumentIds: rows.map((row) => row.id),
     // A-04: the same precedence eligibility as contract selection and the Validator.
-    rateIneligibleDocumentIds: projectRows.filter((row) => !isRateAuthorityEligibleDocument(row)).map((row) => row.id),
+    rateIneligibleDocumentIds: projectRows
+      .filter((row) => !isRateAuthorityEligibleDocument(row) || setAsideByDecision.has(row.id)).map((row) => row.id),
     // A contract is always required (the Validator's SOURCES_NO_CONTRACT). This
     // can only keep a project incomplete; phase-dependent families stay with
     // the Validator's own rules.

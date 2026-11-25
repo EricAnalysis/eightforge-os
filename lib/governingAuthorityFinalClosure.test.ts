@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 
-import { resolveDocumentPrecedence, resolveDocumentTruthCategoryIds } from '@/lib/documentPrecedence';
+import { rateDocumentsSetAsideByOperatorSelection, resolveDocumentPrecedence, resolveDocumentTruthCategoryIds } from '@/lib/documentPrecedence';
 import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 import { deriveValidatorSourceSnapshot } from '@/lib/validator/projectValidator';
 import { interpretScopedRateRows, summarizeGovernedRateAuthority } from '@/lib/canonical/governedFacts';
@@ -246,5 +246,46 @@ describe('G-02: a stored summary after a same-document source replacement', () =
   });
   it('Project Truth control: on the recorded source the stored ceiling is the current ceiling', () => {
     expect(ceiling({ base: SHA_A }, SHA_A)).toMatchObject({ value: '$55,555', state: 'resolved' });
+  });
+});
+
+// ── V1 final closure (Codex G-03): rate overlap is judged at billing grain ──
+describe('G-03: rate conflicts use the shared billing grain and the project decision', () => {
+  // Codex's fixture: one served row per document.
+  const pc = (id: string, unit: string, rate: number, route: string | null = null, category: string | null = null) =>
+    interpretScopedRateRows(id, [{ publication_status: 'complete', publication_id: `${id}-pub`, generation_id: `${id}-gen`,
+      schedule_authority: 'complete', candidate_count: 1, eligible_count: 1, candidate_ordinal: 1, row_scope: 'governing',
+      evidence_verdict: 'verified', withholding_reason: null,
+      row_fact: { description: 'Truck with operator', unit, rate, origin_destination: route, category } }] as never);
+  const state = (...schedules: ReturnType<typeof pc>[]) => summarizeGovernedRateAuthority(schedules as never);
+
+  it('Hour $50 and HR $100 for the same item are one contractual unit: conflicting, not governing', () => {
+    expect(state(pc('doc-A', 'Hour', 50), pc('doc-B', 'HR', 100))).toMatchObject({ state: 'conflicting',
+      conflictingDocumentIds: ['doc-A', 'doc-B'] });
+  });
+  it('distinct route bands with the same label and unit are distinct items: no conflict', () => {
+    expect(state(pc('doc-A', 'Hour', 50, '0–15 miles'), pc('doc-B', 'Hour', 100, '16–30 miles')).state).toBe('governing');
+  });
+  it('a band known on one side only cannot prove the rows distinct: the differing rates withhold', () => {
+    expect(state(pc('doc-A', 'Hour', 50, '0–15 miles'), pc('doc-B', 'Hour', 100)).state).toBe('conflicting');
+  });
+  it('the same price under unit aliases agrees', () => {
+    expect(state(pc('doc-A', 'Hour', 50), pc('doc-B', 'HRS', 50)).state).toBe('governing');
+  });
+  it('different unit classes (Hour, Each) are different items, not a conflict', () => {
+    expect(state(pc('doc-A', 'Hour', 50), pc('doc-B', 'Each', 100)).state).toBe('governing');
+  });
+  it('different categories are different items', () => {
+    expect(state(pc('doc-A', 'Hour', 50, null, 'vegetative'), pc('doc-B', 'Hour', 100, null, 'c&d')).state).toBe('governing');
+  });
+
+  const family = (reason: string, governing: string | null) => ({ family: 'rate_sheet' as const, governing_document_id: governing,
+    governing_reason: reason as never, documents: [{ id: 'sheet-1' }, { id: 'sheet-2' }] as never });
+  it('an explicit operator selection sets the family\'s other sheets aside as rate sources (as the Validator does)', () => {
+    expect(rateDocumentsSetAsideByOperatorSelection([family('operator_override', 'sheet-1')])).toEqual(['sheet-2']);
+  });
+  it('an automatic ordering sets nothing aside: recency never settles a rate conflict', () => {
+    expect(rateDocumentsSetAsideByOperatorSelection([family('upload_recency_fallback', 'sheet-1')])).toEqual([]);
+    expect(rateDocumentsSetAsideByOperatorSelection([{ ...family('operator_override', 'c1'), family: 'contract' as never }])).toEqual([]);
   });
 });

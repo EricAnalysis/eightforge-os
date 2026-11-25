@@ -875,6 +875,27 @@ export function isReferenceOnlyWithoutOperatorAuthority(
  * goes through this predicate. Draft and unclassified (legacy) documents keep
  * their existing eligibility.
  */
+/**
+ * V1 final closure (Codex G-03): the pricing documents an explicit operator
+ * selection set aside. When the rate-sheet family's governor was chosen by the
+ * operator (a source-bound manual rank), its other members are not governing
+ * rate sources, exactly as the Validator's family selection treats them; their
+ * rows stay readable as evidence. An automatic ordering (recency, status)
+ * never settles a rate conflict and sets nothing aside.
+ */
+export function rateDocumentsSetAsideByOperatorSelection(
+  families: readonly Pick<ResolvedDocumentPrecedenceFamily, 'family' | 'governing_document_id' | 'governing_reason' | 'documents'>[],
+): string[] {
+  const setAside: string[] = [];
+  for (const family of families) {
+    if (family.family !== 'rate_sheet' || family.governing_reason !== 'operator_override' || !family.governing_document_id) continue;
+    for (const document of family.documents) {
+      if (document.id !== family.governing_document_id) setAside.push(document.id);
+    }
+  }
+  return setAside.sort((left, right) => left.localeCompare(right));
+}
+
 export function isCurrentGoverningEligibleDocument(
   document: Pick<DocumentPrecedenceRecord, 'authority_status'>
     & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,

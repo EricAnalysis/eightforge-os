@@ -24,6 +24,7 @@ import {
   type DocumentFactDisplaySource,
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
+import { deriveBillingRateKey, normalizeUnitEquivalenceClass } from '@/lib/validator/billingKeys';
 
 export type ScopedProjectReadRow = {
   project_status: string;
@@ -448,11 +449,41 @@ export type GovernedRateAuthoritySummary = {
   conflictingDocumentIds?: string[];
 };
 
-function rateItemKey(fact: Record<string, unknown>): string | null {
-  const text = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '');
-  const item = text(fact.rate_code) || text(fact.description);
+/**
+ * V1 final closure (Codex G-03): the billing grain of a served rate row, with
+ * the shared billing keys (lib/validator/billingKeys): the item is the billing
+ * rate key (rate code, else normalized description), the unit is its approved
+ * equivalence class ('Hour' and 'HR' are one unit; an unlisted unit equals only
+ * itself), and the route band and category are grain dimensions too.
+ */
+type RateGrain = { item: string; unit: string | null; band: string | null; category: string | null };
+
+function rateGrain(fact: Record<string, unknown>): RateGrain | null {
+  const text = (value: unknown) => (typeof value === 'string' && value.trim()
+    ? value.trim().toLowerCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ') : null);
+  const item = deriveBillingRateKey({
+    rate_code: typeof fact.rate_code === 'string' ? fact.rate_code : null,
+    description: typeof fact.description === 'string' ? fact.description : null,
+  });
   if (!item) return null;
-  return `${item}\u0000${text(fact.unit_type) || text(fact.unit)}`;
+  return {
+    item,
+    unit: normalizeUnitEquivalenceClass(fact.unit_type ?? fact.unit),
+    band: text(fact.origin_destination ?? fact.route ?? fact.distance_band),
+    category: text(fact.category),
+  };
+}
+
+/**
+ * Two rows overlap (price the same contractual item) unless a grain dimension
+ * proves them distinct: a different unit class, route band or category on both
+ * sides. A dimension present on one side only cannot prove the rows distinct,
+ * so it overlaps (the conflict withholds rather than assuming they differ).
+ */
+function grainsOverlap(left: RateGrain, right: RateGrain): boolean {
+  if (left.item !== right.item) return false;
+  const distinct = (a: string | null, b: string | null) => a != null && b != null && a !== b;
+  return !distinct(left.unit, right.unit) && !distinct(left.band, right.band) && !distinct(left.category, right.category);
 }
 
 /**
@@ -462,25 +493,27 @@ function rateItemKey(fact: Record<string, unknown>): string | null {
  * conclusion instead of merging incompatible prices.
  */
 export function findConflictingRateDocuments(schedules: readonly GovernedRateSchedule[]): string[] {
-  const ratesByItem = new Map<string, Map<string, Set<number>>>();
+  const served: Array<{ documentId: string; grain: RateGrain; rate: number }> = [];
   for (const schedule of schedules) {
     for (const row of schedule.rows) {
       if (row.scope === 'review_required') continue;
-      const key = rateItemKey(row.fact);
+      const grain = rateGrain(row.fact);
       const rate = typeof row.fact.rate === 'number' ? row.fact.rate : Number(row.fact.rate);
-      if (key == null || !Number.isFinite(rate)) continue;
-      const byDocument = ratesByItem.get(key) ?? new Map<string, Set<number>>();
-      const rates = byDocument.get(schedule.documentId) ?? new Set<number>();
-      rates.add(rate);
-      byDocument.set(schedule.documentId, rates);
-      ratesByItem.set(key, byDocument);
+      if (grain == null || !Number.isFinite(rate)) continue;
+      served.push({ documentId: schedule.documentId, grain, rate });
     }
   }
   const conflicting = new Set<string>();
-  for (const byDocument of ratesByItem.values()) {
-    if (byDocument.size < 2) continue;
-    const distinct = new Set([...byDocument.values()].flatMap((rates) => [...rates]));
-    if (distinct.size > 1) for (const documentId of byDocument.keys()) conflicting.add(documentId);
+  for (let i = 0; i < served.length; i += 1) {
+    for (let j = i + 1; j < served.length; j += 1) {
+      const left = served[i]!;
+      const right = served[j]!;
+      if (left.documentId === right.documentId || left.rate === right.rate) continue;
+      if (grainsOverlap(left.grain, right.grain)) {
+        conflicting.add(left.documentId);
+        conflicting.add(right.documentId);
+      }
+    }
   }
   return [...conflicting].sort((left, right) => left.localeCompare(right));
 }

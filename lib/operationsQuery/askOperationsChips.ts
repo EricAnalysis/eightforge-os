@@ -57,7 +57,7 @@ export function computeAskOperationsPortfolioSignals(
   const hasHighRiskProjects = model.intelligence.high_risk_count > 0;
 
   const hasNteRisk = rollups.some((r) => {
-    const s = resolveProjectValidatorSummary(r.project);
+    const s = r.validator_summary ?? resolveProjectValidatorSummary(r.project);
     const nte = s.nte_amount;
     const billed = s.total_billed;
     const util =

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
-import { retrieveProjectTruth } from './retrieval';
+import { loadFactsByFieldKeys, retrieveProjectTruth } from './retrieval';
 import { buildAskResponse } from './answerBuilder';
 import type { ClassifiedQuestion } from './types';
 
@@ -289,5 +289,41 @@ describe('ask project retrieval', () => {
     assert.equal(retrieval.facts[0]?.sourceKind, 'human_override');
     assert.equal(retrieval.facts[0]?.page, 2);
     assert.equal(retrieval.facts[0]?.anchorId, 'anchor-1');
+  });
+});
+
+// V1 final closure (Codex G-01): Ask's stored project ceiling is current
+// evidence only while the summary's contract is governing-eligible and on the
+// source the summary's run read.
+describe('G-01: Ask never offers an obsolete stored contract ceiling as the governing contract', () => {
+  const B = 'b'.repeat(64);
+  const ask = (summary: Record<string, unknown>, documentRow: Record<string, unknown> | null) => loadFactsByFieldKeys({
+    admin: createAdmin({ documents: documentRow ? [documentRow] : [] }) as never,
+    projectId: 'project-1', orgId: 'org-1', fieldKeys: ['nte_amount'],
+    project: { id: 'project-1', name: 'Example', validationStatus: 'valid', validationSummary: summary } as never,
+  });
+  const ceilingFact = async (...args: Parameters<typeof ask>) =>
+    (await ask(...args)).facts.find((fact) => fact.fieldKey === 'nte_amount' && fact.sourceKind === 'canonical_project_fact');
+
+  it('the document moved to source B since the summary was computed: not served', async () => {
+    const fact = await ceilingFact({ contract_document_id: 'old', nte_amount: 55555,
+      source_identity: { version: 'validator_source_identity_v1', documents: { old: 'a'.repeat(64) } } },
+    { id: 'old', current_source_sha256: B, authority_status: null });
+    assert.equal(fact, undefined);
+  });
+  it('a summary without a source record (the Codex reproduction): not served', async () => {
+    assert.equal(await ceilingFact({ contract_document_id: 'old', nte_amount: 55555 },
+      { id: 'old', current_source_sha256: B, authority_status: null }), undefined);
+  });
+  it('an ineligible (reference-only) contract: not served even on its recorded source', async () => {
+    assert.equal(await ceilingFact({ contract_document_id: 'old', nte_amount: 55555,
+      source_identity: { version: 'validator_source_identity_v1', documents: { old: B } } },
+    { id: 'old', current_source_sha256: B, authority_status: 'reference_only' }), undefined);
+  });
+  it('control: an eligible contract on the recorded source is served', async () => {
+    const fact = await ceilingFact({ contract_document_id: 'old', nte_amount: 55555,
+      source_identity: { version: 'validator_source_identity_v1', documents: { old: B } } },
+    { id: 'old', current_source_sha256: B, authority_status: null });
+    assert.equal(fact?.value, 55555);
   });
 });

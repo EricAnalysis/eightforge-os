@@ -117,6 +117,13 @@ export type OperationalProjectRollupItem = {
   project: ProjectRecord;
   rollup: ProjectOperationalRollup;
   href: string;
+  /**
+   * V1 final closure (Codex G-01): the project's validator summary resolved with
+   * its documents' current sources, so a stored contract ceiling that is no
+   * longer current is not used. Consumers read this, not a document-less
+   * re-resolution.
+   */
+  validator_summary?: ReturnType<typeof resolveProjectValidatorSummary>;
 };
 
 export type OperationalDocumentSignal = {
@@ -1537,6 +1544,7 @@ export function buildOperationalQueueModel(params: {
         validatorFindingActionsByProjectId.get(project.id) ?? [],
       ),
       href: `/platform/projects/${project.id}`,
+      validator_summary: validatorSummary,
     };
   });
 
@@ -1672,7 +1680,7 @@ export async function loadOperationalQueueModel(params: {
     admin
       .from('documents')
       .select(
-        'id, title, name, document_type, domain, processing_status, operational_status, processing_error, created_at, processed_at, project_id, intelligence_trace',
+        'id, title, name, document_type, domain, processing_status, operational_status, processing_error, created_at, processed_at, project_id, intelligence_trace, current_source_sha256',
       )
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false }),

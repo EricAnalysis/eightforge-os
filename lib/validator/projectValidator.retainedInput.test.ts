@@ -336,8 +336,11 @@ describe('retained validator input state', () => {
     // summary's own current contract identity, so the fixture names it. The
     // former shape (no current contract at all) is the re-audit's stored-
     // summary bypass and is asserted separately below.
+    // [V1 final closure, Codex G-02] and only while that contract is on the
+    // source the summary's run recorded.
     const context = buildContractValidationContext({
       projectValidationSummary: {
+        source_identity: { version: 'validator_source_identity_v1', documents: { 'project-summary-contract': '5'.repeat(64) } },
         contract_validation_context: {
           document_id: 'project-summary-contract',
           analysis: {
@@ -345,7 +348,7 @@ describe('retained validator input state', () => {
           },
         },
       },
-      documents: [],
+      documents: [{ id: 'project-summary-contract', current_source_sha256: '5'.repeat(64) } as never],
       factsByDocumentId: new Map(),
       legacyRowsByDocumentId: new Map(),
       truthCategoryDocumentIds: {

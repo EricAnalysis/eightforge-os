@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { correctionSourceBinding } from '@/lib/documentFactOverrides';
+import { isCurrentGoverningEligibleDocument } from '@/lib/documentPrecedence';
 
 /**
  * V1 final closure: each document's current source identity, read from
@@ -46,6 +47,33 @@ export async function loadCurrentSourceShaByDocumentId(
   const current = new Map<string, string>();
   for (const [documentId, identity] of identities ?? []) {
     if (identity.sha256) current.set(documentId, identity.sha256);
+  }
+  return current;
+}
+
+/**
+ * V1 final closure (Codex G-01): the current source of the documents that are
+ * still governing-eligible (the shared family predicate). A reference-only,
+ * superseded or archived document, or one whose read fails, is absent, so a
+ * stored fact about it is never presented as current governing truth.
+ */
+export async function loadCurrentEligibleSourceShaByDocumentId(
+  admin: SupabaseClient,
+  organizationId: string,
+  documentIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(documentIds.filter(Boolean))];
+  if (ids.length === 0) return new Map();
+  const { data, error } = await admin
+    .from('documents')
+    .select('id, current_source_sha256, authority_status, operator_override_precedence, precedence_rank')
+    .eq('organization_id', organizationId)
+    .in('id', ids);
+  if (error || !Array.isArray(data)) return new Map();
+  const current = new Map<string, string>();
+  for (const row of data as Array<{ id: string; current_source_sha256: string | null; authority_status: string | null;
+    operator_override_precedence: boolean | null; precedence_rank: number | null }>) {
+    if (row.current_source_sha256 && isCurrentGoverningEligibleDocument(row)) current.set(row.id, row.current_source_sha256);
   }
   return current;
 }

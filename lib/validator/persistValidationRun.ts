@@ -867,6 +867,7 @@ function buildEffectiveValidatorResult(params: {
     contractValidationContext:
       (params.result.summary.contract_validation_context as never) ?? null,
     validationPhase: params.result.summary.validation_phase ?? null,
+    sourceIdentity: params.result.summary.source_identity ?? null,
   });
 
   return {

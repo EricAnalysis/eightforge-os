@@ -71,6 +71,7 @@ import {
   type NormalizedTransactionDataRecord,
 } from '@/lib/extraction/xlsx/normalizeTransactionData';
 import { normalizeInvoiceNumber } from '@/lib/validator/billingKeys';
+import { currentSourceShaByDocumentIdFrom, storedSummaryDocumentIsCurrent } from '@/lib/validationSummarySource';
 
 /**
  * Consumer-facing normalized project truth snapshot.
@@ -116,6 +117,14 @@ export type CanonicalProjectFacts = {
   reviewed_documents_with_warnings: ReviewedDocumentWithWarnings[];
   first_document_to_inspect: FirstDocumentToInspect | null;
   contract_document_id: string | null;
+  /**
+   * V1 final closure (Codex G-01/G-02): whether the summary's document-sourced
+   * contract facts (nte_amount, contract_document_id) describe the contract's
+   * current source. 'historical': the contract moved on, or the summary
+   * predates source recording, or the caller supplied no current identity;
+   * those facts are then null here and stay only in the persisted summary.
+   */
+  stored_contract_facts: 'current' | 'historical' | 'absent';
 };
 
 export type CanonicalProjectInvoiceApprovalStatus =
@@ -201,6 +210,8 @@ export type CanonicalProjectOverviewBriefing = {
 
 export type CanonicalProjectTruthDocumentInput = {
   id: string;
+  /** V1 final closure: documents.current_source_sha256 (publication first). */
+  current_source_sha256?: string | null;
   title: string | null;
   name: string;
   project_id?: string | null;
@@ -1092,6 +1103,11 @@ export function resolveCanonicalProjectFacts(params: {
   validationFindings?: readonly ValidationFinding[] | null;
   decisions?: readonly CanonicalProjectDecisionInput[] | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[] | null;
+  /**
+   * V1 final closure: each document's current source (documents.current_source_sha256).
+   * Without it the summary's contract facts are held (fail closed).
+   */
+  currentSourceShaByDocumentId?: ReadonlyMap<string, string> | null;
 }): CanonicalProjectFacts {
   const raw = isRecord(params.validationSummary) ? params.validationSummary : null;
   const rawExposure =
@@ -1115,6 +1131,25 @@ export function resolveCanonicalProjectFacts(params: {
         ? raw.contract_validation_context
         : null;
 
+  // V1 final closure (Codex G-01/G-02): the stored contract ceiling and contract
+  // identity are a past run's reading of the contract's source. They describe
+  // current truth only while the contract is still on the source that run
+  // recorded; otherwise they are history and are not served here.
+  const recordedContractDocumentId =
+    readString(raw?.contract_document_id)
+    ?? readString(raw?.contractDocumentId)
+    ?? readString(contractContext?.document_id)
+    ?? readString(contractContext?.documentId)
+    ?? null;
+  const recordedNte = readNumber(raw?.nte_amount ?? raw?.nteAmount) ?? null;
+  const storedContractFacts: CanonicalProjectFacts['stored_contract_facts'] =
+    recordedContractDocumentId == null && recordedNte == null
+      ? 'absent'
+      : storedSummaryDocumentIsCurrent(raw, recordedContractDocumentId,
+        recordedContractDocumentId ? params.currentSourceShaByDocumentId?.get(recordedContractDocumentId) : null)
+        ? 'current'
+        : 'historical';
+  const storedContractDocumentId = storedContractFacts === 'current' ? recordedContractDocumentId : null;
   const resolvedFacts: CanonicalProjectFacts = {
     status,
     validation_phase: isProjectValidationPhase(raw?.validation_phase)
@@ -1160,7 +1195,7 @@ export function resolveCanonicalProjectFacts(params: {
     ),
     reconciliation: readProjectReconciliationSummary(raw?.reconciliation),
     exposure,
-    nte_amount: readNumber(raw?.nte_amount ?? raw?.nteAmount) ?? null,
+    nte_amount: storedContractFacts === 'current' ? recordedNte : null,
     total_billed:
       readNumber(raw?.total_billed ?? raw?.totalBilled)
       ?? readNumber(rawExposure?.total_billed_amount)
@@ -1214,12 +1249,8 @@ export function resolveCanonicalProjectFacts(params: {
       raw?.reviewed_documents_with_warnings,
     ),
     first_document_to_inspect: readFirstDocumentToInspect(raw?.first_document_to_inspect),
-    contract_document_id:
-      readString(raw?.contract_document_id)
-      ?? readString(raw?.contractDocumentId)
-      ?? readString(contractContext?.document_id)
-      ?? readString(contractContext?.documentId)
-      ?? null,
+    contract_document_id: storedContractDocumentId,
+    stored_contract_facts: storedContractFacts,
   };
 
   return overlayCanonicalProjectFactsWithPrimaryApprovalDecision(
@@ -1253,6 +1284,7 @@ export function resolveCanonicalProjectValidationSnapshot(params: {
   validationFindings?: readonly ValidationFinding[] | null;
   decisions?: readonly CanonicalProjectDecisionInput[] | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[] | null;
+  currentSourceShaByDocumentId?: ReadonlyMap<string, string> | null;
 }): CanonicalProjectValidationSnapshot {
   const facts = resolveCanonicalProjectFacts(params);
   const baseInvoiceSummaries = (facts.exposure?.invoices ?? []).map((invoice) => {
@@ -4079,6 +4111,7 @@ export function resolveCanonicalProjectTruthSections(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
+    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(params.documents ?? []),
   });
   const facts = snapshot.facts;
   const approvalStatus = approvalStatusLabelForProjectFacts(facts);
@@ -4229,6 +4262,7 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
+    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(params.documents ?? []),
   });
   const facts = snapshot.facts;
   const approvalStatus = approvalStatusLabelForProjectFacts(facts);
@@ -4856,6 +4890,7 @@ export function resolveCanonicalProjectValidatorWorkspace(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
+    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(params.documents ?? []),
   });
   const facts = snapshot.facts;
   const approvalStatus = approvalStatusLabelForProjectFacts(facts);

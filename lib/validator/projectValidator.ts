@@ -197,6 +197,7 @@ import {
 } from '@/lib/humanFactAssertions/humanReviewSupersession';
 import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReviewReceipt';
 import { D1_CONTRACT_FACT_KEYS, governContractAnalysisD1, type GovernedD1Value } from '@/lib/canonical/d1ContractFields';
+import { storedSummaryDocumentIsCurrent, validationSummarySourceIdentity, type ValidationSummarySourceIdentity } from '@/lib/validationSummarySource';
 
 const PACK_REQUIRED_SOURCES = 'required_sources';
 const PACK_IDENTITY_CONSISTENCY = 'identity_consistency';
@@ -2907,9 +2908,16 @@ function prepareContractValidationContext(
   const persistedProjectContext = buildPersistedContractValidationContextFromProjectSummary(
     params.projectValidationSummary,
   );
+  // V1 final closure (Codex G-02): and only while the contract is still on the
+  // source the summary's run read. After a same-document source replacement
+  // its stored rows are history, never current priceable rows.
+  const contractCurrentSource = contractDocumentId != null
+    ? params.documents.find((document) => document.id === contractDocumentId)?.current_source_sha256 ?? null
+    : null;
   if (persistedProjectContext && contractDocumentId != null
     && persistedProjectContext.document_id === contractDocumentId
-    && !excludedDocumentIds.has(contractDocumentId)) {
+    && !excludedDocumentIds.has(contractDocumentId)
+    && storedSummaryDocumentIsCurrent(params.projectValidationSummary, contractDocumentId, contractCurrentSource)) {
     return {
       sourceScope,
       ...pricingScope,
@@ -4340,6 +4348,7 @@ function finalizeResult(
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
     validationPhase?: ProjectValidationPhase;
+    sourceIdentity?: ValidationSummarySourceIdentity | null;
   } = {},
 ): ValidatorResult {
   const orderedFindings = sortFindings(findings);
@@ -4364,6 +4373,7 @@ function finalizeResult(
     contractDocumentId: options.contractDocumentId ?? null,
     contractValidationContext: options.contractValidationContext ?? null,
     validationPhase: options.validationPhase ?? 'contract_setup',
+    sourceIdentity: options.sourceIdentity ?? null,
   });
 
   return {
@@ -4465,6 +4475,7 @@ export function executeProjectValidation(
           contractDocumentId: input.factLookups.contractDocumentId,
           contractValidationContext: input.contractValidationContext,
           validationPhase: input.validationPhase,
+          sourceIdentity: validationSummarySourceIdentity(input.documents),
         }),
       };
     }
@@ -4553,6 +4564,7 @@ export function executeProjectValidation(
       contractDocumentId: input.factLookups.contractDocumentId,
       contractValidationContext: input.contractValidationContext,
       validationPhase: input.validationPhase,
+      sourceIdentity: validationSummarySourceIdentity(input.documents),
     }),
   };
 }

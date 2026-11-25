@@ -46,6 +46,10 @@ function snapshot(documents: Doc[], documentRelationships: ReturnType<typeof edg
   } as never);
 }
 
+const SHA_A = 'a'.repeat(64);
+const SHA_B = 'b'.repeat(64);
+const identityOf = (documents: Record<string, string | null>) => ({ version: 'validator_source_identity_v1', documents });
+
 describe('A-02: a stored id names the governing contract only if it is a current eligible contract', () => {
   it('a lone invoice in the stored contract slot is never the governing contract', () => {
     const row = truth('governing_contract', { documents: [doc('invoice', { document_type: 'invoice' })],
@@ -59,8 +63,9 @@ describe('A-02: a stored id names the governing contract only if it is a current
     assert.notEqual(row.value, '$55,555');
   });
 
-  it('control: a stored summary about the selected contract still supplies its ceiling', () => {
-    const row = truth('contract_ceiling', { documents: [base], validationSummary: { contract_document_id: 'base', nte_amount: 55555 } });
+  it('control: a stored summary about the selected contract, on its current source, supplies its ceiling', () => {
+    const row = truth('contract_ceiling', { documents: [{ ...base, current_source_sha256: SHA_A }],
+      validationSummary: { contract_document_id: 'base', nte_amount: 55555, source_identity: identityOf({ base: SHA_A }) } });
     expect(row).toMatchObject({ value: '$55,555', state: 'resolved' });
   });
 });
@@ -199,5 +204,47 @@ describe('Audit B: the legacy Validator applies a human correction only while bo
   });
   it('a document whose current source is unknown holds every correction (fail closed)', () => {
     expect(nteOf(sha('a'), null, sha('a'))).toBe(10000);
+  });
+});
+
+// ── V1 final closure (Codex G-01 / G-02): a stored summary describes the
+// source its run read. After a same-document source replacement its contract
+// facts are history; they never become current ceiling or priceable rows.
+describe('G-02: a stored summary after a same-document source replacement', () => {
+  const rateRow = { row_id: 'structural_table:pdf:table:p2:t3:r1', description: 'Vegetative Collect, Remove & Haul ROW to DMS 0 to 15 Miles',
+    unit: 'Cubic Yard', rate: 27, category: 'Vegetative Collect, Remove & Haul', source_category: 'Vegetative Collect, Remove & Haul',
+    canonical_category: 'vegetative', category_confidence: 0.92, page: 2, source_anchor_ids: ['anchor:p2:t3:r1'],
+    rate_raw: 'Vegetative Collect, Remove & Haul | ROW to DMS 0 to 15 Miles | Cubic Yard | $27.00',
+    material_type: 'Vegetative Collect, Remove & Haul', unit_type: 'Cubic Yard', rate_amount: 27 };
+  const summary = (identity: Record<string, string | null> | null) => ({
+    contract_document_id: 'base', nte_amount: 55555,
+    ...(identity ? { source_identity: identityOf(identity) } : {}),
+    contract_validation_context: { document_id: 'base', analysis: { rate_schedule_rows: [rateRow],
+      pricing_model: { contract_ceiling_type: { value: 'rate_based' }, rate_schedule_present: { value: true } } } } });
+  const validatorRows = (identity: Record<string, string | null> | null, current: string | null) => {
+    const snap = snapshot([doc('base', { authority_status: 'active', ...(current ? { current_source_sha256: current } : {}) })], [], {
+      project: { id: P, organization_id: 'org', name: 'P', validation_phase: 'contract_setup', validation_summary_json: summary(identity) } });
+    return { assembled: snap.assembledContractPricingRows.map((row) => row.rate),
+      priceable: snap.baseFactLookups.rateScheduleItems.map((row) => row.rate_amount) };
+  };
+  const ceiling = (identity: Record<string, string | null> | null, current: string | null) => truth('contract_ceiling', {
+    documents: [{ ...base, ...(current ? { current_source_sha256: current } : {}) }], validationSummary: summary(identity) });
+
+  it('Validator: the old $27 row is not priceable after the contract was republished on a different SHA', () => {
+    expect(validatorRows({ base: SHA_A }, SHA_B)).toEqual({ assembled: [], priceable: [] });
+  });
+  it('Validator: a summary that predates source recording supplies no rows', () => {
+    expect(validatorRows(null, SHA_B)).toEqual({ assembled: [], priceable: [] });
+  });
+  it('Validator control: the stored row still serves while the contract is on the recorded source', () => {
+    expect(validatorRows({ base: SHA_A }, SHA_A).assembled).toEqual([27]);
+  });
+  it('Project Truth (flag-off): the stored $55,555 is not the current ceiling after replacement or without a record', () => {
+    expect(ceiling({ base: SHA_A }, SHA_B).value).not.toBe('$55,555');
+    expect(ceiling(null, SHA_A).value).not.toBe('$55,555');
+    expect(ceiling({ base: SHA_A }, null).value).not.toBe('$55,555');
+  });
+  it('Project Truth control: on the recorded source the stored ceiling is the current ceiling', () => {
+    expect(ceiling({ base: SHA_A }, SHA_A)).toMatchObject({ value: '$55,555', state: 'resolved' });
   });
 });

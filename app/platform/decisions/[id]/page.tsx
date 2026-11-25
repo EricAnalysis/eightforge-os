@@ -32,6 +32,7 @@ import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { useOrgMembers } from '@/lib/useOrgMembers';
 import { buildValidatorFindingAction } from '@/lib/validator/queueFindingActions';
 import type { ValidationEvidence, ValidationFinding } from '@/types/validator';
+import { currentSourceShaByDocumentIdFrom } from '@/lib/validationSummarySource';
 
 type DecisionDetail = {
   id: string;
@@ -60,6 +61,7 @@ type DecisionProjectValidationRow = {
   id: string;
   validation_status: string | null;
   validation_summary_json: unknown;
+  source_sha_by_document?: ReadonlyMap<string, string> | null;
 } | null;
 
 type WorkflowOutcomesResponse = {
@@ -219,14 +221,28 @@ export default function DecisionDetailPage({
             : [];
 
       if (decisionProjectId) {
-        const { data: projectData } = await supabase
-          .from('projects')
-          .select('id, validation_status, validation_summary_json')
-          .eq('organization_id', organizationId)
-          .eq('id', decisionProjectId)
-          .maybeSingle();
+        const [{ data: projectData }, { data: sourceRows }] = await Promise.all([
+          supabase
+            .from('projects')
+            .select('id, validation_status, validation_summary_json')
+            .eq('organization_id', organizationId)
+            .eq('id', decisionProjectId)
+            .maybeSingle(),
+          // V1 final closure (Codex G-01): the stored ceiling is shown only while
+          // its contract is still on the source the summary was computed on.
+          supabase
+            .from('documents')
+            .select('id, current_source_sha256')
+            .eq('organization_id', organizationId)
+            .eq('project_id', decisionProjectId)
+            .limit(1000),
+        ]);
 
-        setProjectValidation((projectData ?? null) as DecisionProjectValidationRow);
+        setProjectValidation(projectData
+          ? { ...(projectData as Exclude<DecisionProjectValidationRow, null>),
+            source_sha_by_document: currentSourceShaByDocumentIdFrom(
+              (sourceRows ?? []) as Array<{ id: string; current_source_sha256: string | null }>) }
+          : null);
       }
 
       if (linkedValidatorFindingIds.length > 0) {
@@ -590,6 +606,7 @@ export default function DecisionDetailPage({
           ? {
               validationStatus: projectValidation.validation_status,
               validationSummary: projectValidation.validation_summary_json,
+              currentSourceShaByDocumentId: projectValidation.source_sha_by_document ?? null,
             }
           : null
       }

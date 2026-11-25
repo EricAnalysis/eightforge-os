@@ -5,12 +5,17 @@ import type { ProjectSelectorParams } from './index';
 import { selectProjectInvoiceSupport } from './projectInvoiceSupport';
 import { project as fixture } from '../../../scripts/ask/diagnosticFixture';
 
-function input(question: string, summary: unknown): ProjectSelectorParams {
+// V1 final closure (Codex G-01): Ask retrieval supplies the stored ceiling as a
+// canonical fact only while its contract is on the recorded source; `ceiling`
+// models that retrieval output.
+function input(question: string, summary: unknown, ceiling?: number): ProjectSelectorParams {
   return {
     question: classifyQuestion(question), projectId: 'p',
     project: { id: 'p', name: 'P', validationStatus: 'VALIDATED', validationSummary: summary },
     retrieval: { facts: [{ id: 'total', label: 'Total billed', fieldKey: 'total_billed', value: 100,
-      extractedFrom: 'project:p', sourceKind: 'canonical_project_fact', confidence: 96, timestamp: '2026-01-01' }],
+      extractedFrom: 'project:p', sourceKind: 'canonical_project_fact', confidence: 96, timestamp: '2026-01-01' },
+      ...(ceiling != null ? [{ id: 'project:p:nte_amount', label: 'Contract ceiling (NTE)', fieldKey: 'nte_amount', value: ceiling,
+        extractedFrom: 'contract-1', sourceKind: 'canonical_project_fact' as const, confidence: 96, timestamp: '2026-01-01' }] : [])],
       validatorFindings: [], decisions: [], documents: [], relationships: [], rawData: { matchedLayer: 'facts' } },
   };
 }
@@ -54,7 +59,7 @@ describe('invoice support requires requested canonical values', () => {
   });
 
   it('reads ceiling and billed amounts without inventing remaining or proximity values', () => {
-    const result = selectProjectInvoiceSupport(input('Is the project approaching contract ceiling?', { nte_amount: 1000 }));
+    const result = selectProjectInvoiceSupport(input('Is the project approaching contract ceiling?', { nte_amount: 1000 }, 1000));
     expect(result.confidence).toBe('verified');
     expect(result.value).toContain('NTE ceiling $1,000');
     expect(result.value).toContain('billed total $100.00');
@@ -66,5 +71,12 @@ describe('invoice support requires requested canonical values', () => {
     expect(result.confidence).toBe('not_found');
     expect(result.value).toContain('ticket-specific unsupported cost amounts');
     expect(result.sources).toEqual([]);
+  });
+});
+
+describe('G-01: a stored ceiling the retrieval did not serve is not the contract ceiling', () => {
+  it('a summary-only ceiling (no current contract source) is withheld, not read', () => {
+    const result = selectProjectInvoiceSupport(input('Is the project approaching contract ceiling?', { nte_amount: 1000 }));
+    expect(result.confidence).toBe('not_found');
   });
 });

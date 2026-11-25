@@ -6,6 +6,7 @@ import {
   computeAskOperationsPortfolioSignals,
 } from '@/lib/operationsQuery/askOperationsChips';
 import type { OperationalQueueModel } from '@/lib/server/operationalQueue';
+import { resolveProjectValidatorSummary } from '@/lib/projectOverview';
 
 function emptyIntel(overrides: Partial<OperationalQueueModel['intelligence']> = {}) {
   return {
@@ -67,8 +68,16 @@ describe('askOperationsChips', () => {
           validation_summary_json: {
             nte_amount: 100,
             total_billed: 90,
+            contract_document_id: 'c1',
+            source_identity: { version: 'validator_source_identity_v1', documents: { c1: '5'.repeat(64) } },
           },
         },
+        // V1 final closure (Codex G-01): the queue's summary, resolved with the
+        // project's documents' current sources.
+        validator_summary: resolveProjectValidatorSummary({ id: 'p1', name: 'P', code: 'P', status: 'active',
+          created_at: '2024-01-01T00:00:00.000Z', validation_summary_json: { nte_amount: 100, total_billed: 90,
+            contract_document_id: 'c1', source_identity: { version: 'validator_source_identity_v1', documents: { c1: '5'.repeat(64) } } } } as never,
+          [{ id: 'c1', current_source_sha256: '5'.repeat(64) } as never]),
         href: '/platform/projects/p1',
         rollup: {
           status: {

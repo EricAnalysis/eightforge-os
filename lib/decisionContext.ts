@@ -15,6 +15,11 @@ import {
 export type DecisionProjectValidationContext = {
   validationStatus: string | null;
   validationSummary: unknown;
+  /**
+   * V1 final closure (Codex G-01): documents.current_source_sha256 by document.
+   * Without it the stored summary's contract ceiling is held (fail closed).
+   */
+  currentSourceShaByDocumentId?: ReadonlyMap<string, string> | null;
 } | null;
 
 export type DecisionContextRow = {
@@ -201,6 +206,7 @@ function parseProjectValidationSnapshot(
   const snapshot = resolveCanonicalProjectValidationSnapshot({
     validationStatus: projectValidation?.validationStatus ?? null,
     validationSummary: projectValidation?.validationSummary,
+    currentSourceShaByDocumentId: projectValidation?.currentSourceShaByDocumentId ?? null,
   });
   const facts = snapshot.facts;
   const exposureInvoices = snapshot.invoice_summaries.map((invoice) => ({

@@ -55,6 +55,7 @@ import type {
   ValidatorStatus,
   ValidatorSummaryItem,
 } from '@/types/validator';
+import type { ValidationSummarySourceIdentity } from '@/lib/validationSummarySource';
 
 export const PURE_VALIDATOR_RUN_ID = 'pure-validator';
 export const PURE_VALIDATOR_TIMESTAMP = '1970-01-01T00:00:00.000Z';
@@ -1252,6 +1253,8 @@ export function buildValidationSummary(
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
     validationPhase?: ProjectValidationPhase | null;
+    /** V1 final closure: the source each document was on when this run read it. */
+    sourceIdentity?: ValidationSummarySourceIdentity | null;
   } = {},
 ): ValidationSummary {
   const normalizedFindings = findings.map((finding) => normalizeValidationFinding(finding));
@@ -1352,6 +1355,7 @@ export function buildValidationSummary(
       options.contractDocumentId
       ?? options.contractValidationContext?.document_id
       ?? null,
+    source_identity: options.sourceIdentity ?? null,
     contract_validation_context: options.contractValidationContext
       ? {
         document_id: options.contractValidationContext.document_id,

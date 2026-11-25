@@ -9,10 +9,15 @@ import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 // resolve the ceiling while the governed authority withholds it.
 const CONTRACT = 'contract-doc-1';
 const contractDocument = {
+  current_source_sha256: '5'.repeat(64),
   id: CONTRACT, title: 'Governing Contract', name: 'contract.pdf', created_at: '2026-02-09T10:00:00Z', document_type: 'contract',
   intelligence_trace: { classification: { family: 'contract' }, facts: { nte_amount: 10000, contract_ceiling: 10000 } },
 };
-const summaryWithPersistedNte = { nte_amount: 999999, contract_document_id: CONTRACT };
+// V1 final closure (Codex G-01/G-02): the summary was computed on the contract's
+// current source, which its run recorded.
+const SOURCE = '5'.repeat(64);
+const summaryWithPersistedNte = { nte_amount: 999999, contract_document_id: CONTRACT,
+  source_identity: { version: 'validator_source_identity_v1', documents: { [CONTRACT]: SOURCE } } };
 const completeness = (state: ProjectCompleteness['state']): ProjectCompleteness => ({
   state, reasons: [], counts: { documents: 1, contributing: 1, complete: 0, partial: 0, unproven: 0, nonserving: 0,
     duplicates: 0, verifiedFacts: 0, withheldFacts: 0 },
@@ -98,7 +103,8 @@ describe('governing contract selection follows current precedence (A-02)', () =>
   });
 
   it('a stored id that agrees with precedence keeps its Validator-backed label', () => {
-    expect(governing([doc('signed')], { contract_document_id: 'signed' })).toMatchObject({ value: 'signed', state: 'resolved',
+    expect(governing([doc('signed', { current_source_sha256: '5'.repeat(64) })], { contract_document_id: 'signed',
+      source_identity: { version: 'validator_source_identity_v1', documents: { signed: '5'.repeat(64) } } })).toMatchObject({ value: 'signed', state: 'resolved',
       source_label: 'Validator-backed project facts' });
   });
 

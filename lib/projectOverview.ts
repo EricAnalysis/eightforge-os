@@ -40,6 +40,7 @@ import type {
   ValidatorStatus,
 } from '@/types/validator';
 import type { IssueObject } from '@/lib/issueObjects';
+import { currentSourceShaByDocumentIdFrom } from '@/lib/validationSummarySource';
 
 type Relation<T> = T | T[] | null | undefined;
 
@@ -75,6 +76,8 @@ export type ProjectAssigneeRelation = {
 
 export type ProjectDocumentRow = {
   id: string;
+  /** V1 final closure: documents.current_source_sha256 (publication first). */
+  current_source_sha256?: string | null;
   title: string | null;
   name: string;
   document_type: string | null;
@@ -541,6 +544,7 @@ export function resolveProjectValidatorSummary(
     validationStatus: project.validation_status ?? null,
     validationSummary: project.validation_summary_json,
     validationFindings,
+    currentSourceShaByDocumentId: currentSourceShaByDocumentIdFrom(documents),
   });
   const facts = snapshot.facts;
   const documentInvoiceFallback = deriveCanonicalProjectInvoiceFallbackSummary({

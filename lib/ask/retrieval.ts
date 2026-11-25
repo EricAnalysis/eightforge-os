@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { loadCurrentSourceShaByDocumentId, sourceBoundDecisions } from '@/lib/server/currentSourceIdentity';
+import {
+  loadCurrentEligibleSourceShaByDocumentId, loadCurrentSourceShaByDocumentId, sourceBoundDecisions,
+} from '@/lib/server/currentSourceIdentity';
 import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
@@ -414,10 +416,29 @@ function mapDocumentFactsRows(rows: DocumentFactsViewRow[]): StructuredFact[] {
     .filter((row): row is StructuredFact => row != null);
 }
 
-function buildCanonicalProjectFacts(project: AskProjectRecord): StructuredFact[] {
+/**
+ * V1 final closure (Codex G-01): the stored summary's contract ceiling is
+ * current evidence only while its contract document is still governing-eligible
+ * and on the source the summary's run read; otherwise it is history and is not
+ * offered as the governing contract's value.
+ */
+async function currentSummarySources(admin: SupabaseClient, orgId: string, project: AskProjectRecord) {
+  const summary = project.validationSummary && typeof project.validationSummary === 'object'
+    ? project.validationSummary as Record<string, unknown> : null;
+  const context = summary?.contract_validation_context && typeof summary.contract_validation_context === 'object'
+    ? summary.contract_validation_context as Record<string, unknown> : null;
+  const contractDocumentId = [summary?.contract_document_id, summary?.contractDocumentId, context?.document_id]
+    .find((value): value is string => typeof value === 'string' && value.length > 0) ?? null;
+  return contractDocumentId
+    ? loadCurrentEligibleSourceShaByDocumentId(admin, orgId, [contractDocumentId])
+    : new Map<string, string>();
+}
+
+function buildCanonicalProjectFacts(project: AskProjectRecord, currentSourceShaByDocumentId: ReadonlyMap<string, string>): StructuredFact[] {
   const snapshot = resolveCanonicalProjectValidationSnapshot({
     validationStatus: project.validationStatus,
     validationSummary: project.validationSummary,
+    currentSourceShaByDocumentId,
   });
   const timestamp = snapshot.facts.last_run_at ?? new Date(0).toISOString();
   const projectSourceId = `project:${project.id}`;
@@ -670,7 +691,8 @@ async function loadStructuredFacts(params: {
   conflicts: ActiveExtractionFactConflict[];
 }> {
   const alias = selectFactAlias(params.question);
-  const canonicalFacts = buildCanonicalProjectFacts(params.project);
+  const canonicalFacts = buildCanonicalProjectFacts(params.project,
+    await currentSummarySources(params.admin, params.orgId, params.project));
   const documentFactsResult = await params.admin
     .from('document_facts')
     .select('*')
@@ -775,7 +797,8 @@ export async function loadFactsByFieldKeys(params: {
       conflicts: [],
     };
   }
-  const canonicalFacts = buildCanonicalProjectFacts(params.project)
+  const canonicalFacts = buildCanonicalProjectFacts(params.project,
+    await currentSummarySources(params.admin, params.orgId, params.project))
     .filter((fact) => params.fieldKeys.includes(fact.fieldKey ?? ''));
   const documentFactsResult = await params.admin
     .from('document_facts')

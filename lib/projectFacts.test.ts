@@ -74,7 +74,9 @@ describe('resolveCanonicalProjectFacts', () => {
   it('normalizes the validator-backed project truth snapshot into one shared facts object', () => {
     const facts = resolveCanonicalProjectFacts({
       validationStatus: 'FINDINGS_OPEN',
+      currentSourceShaByDocumentId: new Map([['contract-doc-1', '5'.repeat(64)]]),
       validationSummary: {
+        source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '5'.repeat(64) } },
         last_run_at: '2026-04-20T15:30:00Z',
         critical_count: 2,
         warning_count: 3,
@@ -485,6 +487,7 @@ describe('resolveCanonicalProjectFacts', () => {
         warning_count: 1,
         open_count: 3,
         nte_amount: 250000,
+        source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '5'.repeat(64) } },
         contract_validation_context: {
           document_id: 'contract-doc-1',
           analysis: {
@@ -544,6 +547,7 @@ describe('resolveCanonicalProjectFacts', () => {
       },
       documents: [{
         id: 'contract-doc-1',
+        current_source_sha256: '5'.repeat(64),
         title: 'Golden Project Governing Contract',
         name: 'golden-contract.pdf',
       }],
@@ -1692,6 +1696,7 @@ describe('resolveCanonicalProjectFacts', () => {
         open_count: 3,
         blocked_reasons: ['Invoice support is missing'],
         nte_amount: 250000,
+        source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '5'.repeat(64) } },
         contract_validation_context: {
           document_id: 'contract-doc-1',
           analysis: {

@@ -32,7 +32,12 @@ describe('buildDecisionContextRows', () => {
       primaryAction,
       projectValidation: {
         validationStatus: 'FINDINGS_OPEN',
+        // V1 final closure (Codex G-01): the summary's ceiling is current while its
+        // contract is on the source the run recorded.
+        currentSourceShaByDocumentId: new Map([['contract-1', '5'.repeat(64)]]),
         validationSummary: {
+          contract_document_id: 'contract-1',
+          source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-1': '5'.repeat(64) } },
           nte_amount: 100000,
           total_billed: 65000,
           requires_verification_amount: 1200,

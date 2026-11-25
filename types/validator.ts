@@ -367,6 +367,8 @@ export type ValidationSummary = {
   first_document_to_inspect?: FirstDocumentToInspect | null;
   contract_document_id?: string | null;
   contract_validation_context?: unknown | null;
+  /** V1 final closure (Codex G-01/G-02): the source each document was on when the run read it. */
+  source_identity?: import('@/lib/validationSummarySource').ValidationSummarySourceIdentity | null;
   activation_gate_status?: 'satisfied' | 'in_review' | 'unknown' | null;
   activation_gate_status_reason?: string | null;
   pricing_applicability_status?: 'confirmed' | 'in_review' | 'not_applicable' | 'unknown' | null;

@@ -138,7 +138,9 @@ RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   v_claim_role text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role';
   -- coalesce: with no JWT claims v_claim_role is NULL, and NULL IN (...) is NULL, not false.
-  v_member boolean := current_user IN ('anon', 'authenticated') OR coalesce(v_claim_role IN ('anon', 'authenticated'), false);
+  v_direct boolean := current_user IN ('anon', 'authenticated');
+  v_member boolean := v_direct OR coalesce(v_claim_role IN ('anon', 'authenticated'), false);
+  v_source record;
 BEGIN
   IF NOT v_member THEN RETURN NEW; END IF;
   IF TG_OP = 'INSERT' THEN
@@ -155,6 +157,27 @@ BEGIN
       NEW.precedence_source_sha256, NEW.current_source_sha256, NEW.current_source_artifact_id)
        IS DISTINCT FROM (OLD.authority_status, OLD.operator_override_precedence, OLD.precedence_rank, OLD.document_subtype,
       OLD.precedence_source_sha256, OLD.current_source_sha256, OLD.current_source_artifact_id) THEN
+    -- A member's request reaching the database's own SECURITY DEFINER source
+    -- triggers (an upload, a publication) may do exactly two things, each
+    -- checked against the derived current source so no caller supplies a
+    -- value: record the derived current source, and retire a rank that the
+    -- current source no longer matches. A direct member write changes nothing.
+    IF NOT v_direct THEN
+      SELECT c.source_sha256, c.source_artifact_id INTO v_source
+        FROM extraction_authority_private.document_current_source(NEW.organization_id, NEW.id) c;
+      IF (NEW.authority_status, NEW.document_subtype) IS NOT DISTINCT FROM (OLD.authority_status, OLD.document_subtype)
+         AND ((NEW.current_source_sha256, NEW.current_source_artifact_id)
+                IS NOT DISTINCT FROM (OLD.current_source_sha256, OLD.current_source_artifact_id)
+              OR (NEW.current_source_sha256, NEW.current_source_artifact_id)
+                IS NOT DISTINCT FROM (v_source.source_sha256, v_source.source_artifact_id))
+         AND ((NEW.operator_override_precedence, NEW.precedence_rank, NEW.precedence_source_sha256)
+                IS NOT DISTINCT FROM (OLD.operator_override_precedence, OLD.precedence_rank, OLD.precedence_source_sha256)
+              OR (NOT coalesce(NEW.operator_override_precedence, false) AND NEW.precedence_rank IS NULL
+                  AND NEW.precedence_source_sha256 IS NULL
+                  AND OLD.precedence_source_sha256 IS DISTINCT FROM v_source.source_sha256)) THEN
+        RETURN NEW;
+      END IF;
+    END IF;
     RAISE EXCEPTION 'document authority fields change only through the audited precedence decision'
       USING ERRCODE = '42501';
   END IF;

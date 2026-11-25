@@ -330,4 +330,43 @@ BEGIN
   PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
   RAISE NOTICE 'RS6_AUTHORITY_FIELDS_GUARDED_ON_INSERT_AND_UPDATE=PASS';
 END $$;
+
+-- RS7 an upload on a member's request (JWT role authenticated reaching the
+-- SECURITY DEFINER artifact trigger) records the derived current source and
+-- retires a stale rank; the same bytes keep the rank; a forged value is still
+-- refused in that context.
+DO $$
+DECLARE v_doc uuid := gen_random_uuid(); v_doc2 uuid := gen_random_uuid(); v_art uuid; v record;
+BEGIN
+  INSERT INTO rs_ids VALUES ('rs7', v_doc), ('rs7b', v_doc2);
+  INSERT INTO public.documents(id, organization_id, project_id, name, storage_path, document_type)
+    VALUES (v_doc, pg_temp.id('org'), pg_temp.id('project'), 'rs7', 'rs/rs7', 'contract'),
+           (v_doc2, pg_temp.id('org'), pg_temp.id('project'), 'rs7b', 'rs/rs7b', 'contract');
+  PERFORM pg_temp.add_artifact('rs7', repeat('a', 64), 'v1');
+  PERFORM pg_temp.add_artifact('rs7b', repeat('b', 64), 'v1');
+  UPDATE public.documents SET operator_override_precedence = true, precedence_rank = 1,
+      precedence_source_sha256 = current_source_sha256 WHERE id IN (v_doc, v_doc2);
+  PERFORM set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  v_art := pg_temp.add_artifact('rs7', repeat('c', 64), 'v2');
+  PERFORM pg_temp.add_artifact('rs7b', repeat('b', 64), 'v2');
+  SELECT * INTO v FROM public.documents WHERE id = v_doc;
+  IF v.current_source_sha256 IS DISTINCT FROM repeat('c', 64) OR v.current_source_artifact_id IS DISTINCT FROM v_art
+     OR v.precedence_rank IS NOT NULL OR v.operator_override_precedence OR v.precedence_source_sha256 IS NOT NULL THEN
+    RAISE EXCEPTION 'RS7 replacement on a member request: %', row_to_json(v);
+  END IF;
+  SELECT * INTO v FROM public.documents WHERE id = v_doc2;
+  IF v.precedence_rank IS DISTINCT FROM 1 OR v.precedence_source_sha256 IS DISTINCT FROM repeat('b', 64) THEN
+    RAISE EXCEPTION 'RS7 same bytes kept the rank: %', row_to_json(v);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.activity_events WHERE entity_id = v_doc AND event_type = 'document_precedence_changed'
+      AND new_value->>'reason' = 'source_replaced') THEN RAISE EXCEPTION 'RS7 retirement journal'; END IF;
+  IF NOT pg_temp.expect_error(format($q$UPDATE public.documents SET current_source_sha256 = %L WHERE id = %L$q$,
+      repeat('d', 64), v_doc), '42501') THEN RAISE EXCEPTION 'RS7 forged current source in definer context'; END IF;
+  IF NOT pg_temp.expect_error(format($q$UPDATE public.documents SET precedence_rank = NULL, operator_override_precedence = false,
+      precedence_source_sha256 = NULL WHERE id = %L$q$, v_doc2), '42501') THEN RAISE EXCEPTION 'RS7 retirement of a current rank'; END IF;
+  IF NOT pg_temp.expect_error(format($q$UPDATE public.documents SET precedence_rank = 2 WHERE id = %L$q$, v_doc2), '42501') THEN
+    RAISE EXCEPTION 'RS7 rank change in definer context'; END IF;
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  RAISE NOTICE 'RS7_MEMBER_UPLOAD_SYNCS_SOURCE_AND_RETIRES_STALE_RANK_ONLY=PASS';
+END $$;
 ROLLBACK;

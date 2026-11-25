@@ -49,13 +49,32 @@ BEGIN
     v_target.id, v_art, p_sha, p_version, 'at:' || p_k || ':' || p_version, 'source_replacement');
   RETURN v_p.publication_id;
 END $$;
+-- 20261117280000 entry points: the caller sends the source it reviewed and its
+-- complete view of the project. These controls are about atomicity, so the
+-- shims send what a caller that read the current state sends; the reviewed-
+-- source and stale-view refusals are verify-v1-reviewed-source-authority.sql.
+CREATE FUNCTION pg_temp.current_sha(p_document uuid) RETURNS text LANGUAGE sql STABLE AS $$
+  SELECT current_source_sha256 FROM public.documents WHERE id = p_document $$;
+CREATE FUNCTION pg_temp.precedence(p_org uuid, p_project uuid, p_actor uuid, p_expected jsonb, p_updates jsonb, p_events jsonb)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE v jsonb;
+BEGIN
+  v := public.apply_document_precedence_decision(p_org, p_project, p_actor, gen_random_uuid()::text, p_expected, p_updates, p_events,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'authority_status', d.authority_status,
+       'operator_override_precedence', coalesce(d.operator_override_precedence, false), 'precedence_rank', d.precedence_rank,
+       'document_subtype', d.document_subtype)), '[]') FROM public.documents d WHERE d.project_id = p_project),
+    (SELECT coalesce(array_agg(r.id ORDER BY r.id), '{}') FROM public.document_relationships r WHERE r.project_id = p_project),
+    (SELECT coalesce(jsonb_object_agg(u->>'id', pg_temp.current_sha((u->>'id')::uuid)) FILTER (WHERE pg_temp.current_sha((u->>'id')::uuid) IS NOT NULL), '{}')
+       FROM jsonb_array_elements(p_updates) u));
+  RETURN (v->>'updated')::integer;
+END $$;
 CREATE FUNCTION pg_temp.correct(p_k text, p_field text, p_value jsonb, p_request text, p_expected uuid[],
   p_reapprove boolean DEFAULT false, p_aliases text[] DEFAULT '{}') RETURNS record LANGUAGE plpgsql AS $$
 DECLARE v record;
 BEGIN
   SELECT * INTO v FROM public.apply_document_fact_correction(pg_temp.id('org'), pg_temp.id(p_k), pg_temp.id('actor'),
     gen_random_uuid(), p_request, p_field, p_aliases, p_value, NULL, 'correct', 'qa', p_reapprove, p_expected,
-    NULL, '{"source":"qa"}'::jsonb);
+    NULL, '{"source":"qa"}'::jsonb, pg_temp.current_sha(pg_temp.id(p_k)));
   RETURN v;
 END $$;
 CREATE FUNCTION pg_temp.active(p_k text, p_field text) RETURNS jsonb LANGUAGE sql STABLE AS $$
@@ -174,15 +193,18 @@ DO $$
 DECLARE v record; v2 record;
 BEGIN
   SELECT * INTO v FROM public.record_document_fact_review(pg_temp.id('org'), pg_temp.id('c1'), pg_temp.id('actor'),
-    gen_random_uuid(), 'rv1', 'owner_name', 'confirmed', NULL, NULL, NULL, 'review_recorded', NULL, '{}'::jsonb);
+    gen_random_uuid(), 'rv1', 'owner_name', 'confirmed', NULL, NULL, NULL, 'review_recorded', NULL, '{}'::jsonb,
+    pg_temp.current_sha(pg_temp.id('c1')));
   IF v.reviewed_source_sha256 <> repeat('b', 64) OR NOT EXISTS (SELECT 1 FROM public.activity_events
       WHERE entity_id = pg_temp.id('c1') AND event_type = 'review_recorded' AND new_value->>'review_id' = v.review_id::text) THEN
     RAISE EXCEPTION 'AT11 bind'; END IF;
   SELECT * INTO v2 FROM public.record_document_fact_review(pg_temp.id('org'), pg_temp.id('c1'), pg_temp.id('actor'),
-    gen_random_uuid(), 'rv1', 'owner_name', 'confirmed', NULL, NULL, NULL, 'review_recorded', NULL, '{}'::jsonb);
+    gen_random_uuid(), 'rv1', 'owner_name', 'confirmed', NULL, NULL, NULL, 'review_recorded', NULL, '{}'::jsonb,
+    pg_temp.current_sha(pg_temp.id('c1')));
   IF NOT v2.replayed OR v2.review_id <> v.review_id THEN RAISE EXCEPTION 'AT11 replay'; END IF;
   IF NOT pg_temp.expect_error(format($q$SELECT public.record_document_fact_review(%L,%L,%L,gen_random_uuid(),'rv2','owner_name',
-      'confirmed',NULL,NULL,NULL,'review_recorded',NULL,'{}'::jsonb)$q$, pg_temp.id('org'), pg_temp.id('c1'), pg_temp.id('actor')),
+      'confirmed',NULL,NULL,NULL,'review_recorded',NULL,'{}'::jsonb,%L)$q$, pg_temp.id('org'), pg_temp.id('c1'), pg_temp.id('actor'),
+      pg_temp.current_sha(pg_temp.id('c1'))),
       '55000') THEN RAISE EXCEPTION 'AT11 stale predecessor accepted'; END IF;
   RAISE NOTICE 'AT11_REVIEW_SOURCE_BOUND_ATOMIC_IDEMPOTENT=PASS';
 END $$;
@@ -197,7 +219,7 @@ BEGIN
     jsonb_build_object('id', pg_temp.id('p1'), 'authority_status', NULL, 'operator_override_precedence', false, 'precedence_rank', NULL, 'document_subtype', NULL),
     jsonb_build_object('id', pg_temp.id('p2'), 'authority_status', NULL, 'operator_override_precedence', false, 'precedence_rank', NULL, 'document_subtype', NULL));
   SELECT count(*) INTO v_events_before FROM public.activity_events WHERE project_id = pg_temp.id('project') AND event_type = 'governing_document_changed';
-  v_n := public.apply_document_precedence_decision(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'), v_expected,
+  v_n := pg_temp.precedence(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'), v_expected,
     jsonb_build_array(jsonb_build_object('id', pg_temp.id('p1'), 'operator_override_precedence', true, 'precedence_rank', 1),
                       jsonb_build_object('id', pg_temp.id('p2'), 'operator_override_precedence', true, 'precedence_rank', 2)),
     jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id('p1'), 'event_type', 'governing_document_changed',
@@ -206,14 +228,14 @@ BEGIN
      OR (SELECT count(*) FROM public.activity_events WHERE project_id = pg_temp.id('project') AND event_type = 'governing_document_changed')
         <> v_events_before + 1 THEN RAISE EXCEPTION 'AT12 apply'; END IF;
   -- The same decision against the now-stale state is refused and writes nothing.
-  IF NOT pg_temp.expect_error(format('SELECT public.apply_document_precedence_decision(%L,%L,%L,%L::jsonb,%L::jsonb,%L::jsonb)',
+  IF NOT pg_temp.expect_error(format('SELECT pg_temp.precedence(%L,%L,%L,%L::jsonb,%L::jsonb,%L::jsonb)',
       pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'), v_expected,
       jsonb_build_array(jsonb_build_object('id', pg_temp.id('p2'), 'operator_override_precedence', true, 'precedence_rank', 1)),
       jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id('p2'), 'event_type', 'governing_document_changed',
         'old_value', NULL, 'new_value', '{}'::jsonb))), '55000') THEN RAISE EXCEPTION 'AT12 stale accepted'; END IF;
   IF (SELECT precedence_rank FROM public.documents WHERE id = pg_temp.id('p2')) <> 2 THEN RAISE EXCEPTION 'AT12 partial'; END IF;
   -- A document outside the project is refused.
-  IF NOT pg_temp.expect_error(format('SELECT public.apply_document_precedence_decision(%L,%L,%L,%L::jsonb,%L::jsonb,%L::jsonb)',
+  IF NOT pg_temp.expect_error(format('SELECT pg_temp.precedence(%L,%L,%L,%L::jsonb,%L::jsonb,%L::jsonb)',
       pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'), '[]',
       jsonb_build_array(jsonb_build_object('id', pg_temp.id('foreign'), 'precedence_rank', 1)),
       jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id('foreign'), 'event_type', 'document_precedence_changed',
@@ -225,7 +247,7 @@ END $$;
 CREATE TRIGGER at_fail_journal2 BEFORE INSERT ON public.activity_events FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_journal();
 DO $$
 BEGIN
-  IF NOT pg_temp.expect_error(format('SELECT public.apply_document_precedence_decision(%L,%L,%L,%L::jsonb,%L::jsonb,%L::jsonb)',
+  IF NOT pg_temp.expect_error(format('SELECT pg_temp.precedence(%L,%L,%L,%L::jsonb,%L::jsonb,%L::jsonb)',
       pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
       jsonb_build_array(jsonb_build_object('id', pg_temp.id('p1'), 'authority_status', NULL, 'operator_override_precedence', true,
         'precedence_rank', 1, 'document_subtype', NULL)),

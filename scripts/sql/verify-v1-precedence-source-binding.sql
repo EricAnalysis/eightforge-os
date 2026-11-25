@@ -71,6 +71,25 @@ BEGIN
     v_target.id, v_art, p_sha, p_version, 'pb:' || p_k || ':' || p_version, 'republication');
   RETURN v_p.publication_id;
 END $$;
+-- 20261117280000 entry points: the caller sends the source it reviewed and its
+-- complete view of the project. These controls are about atomicity, so the
+-- shims send what a caller that read the current state sends; the reviewed-
+-- source and stale-view refusals are verify-v1-reviewed-source-authority.sql.
+CREATE FUNCTION pg_temp.current_sha(p_document uuid) RETURNS text LANGUAGE sql STABLE AS $$
+  SELECT current_source_sha256 FROM public.documents WHERE id = p_document $$;
+CREATE FUNCTION pg_temp.precedence(p_org uuid, p_project uuid, p_actor uuid, p_expected jsonb, p_updates jsonb, p_events jsonb)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE v jsonb;
+BEGIN
+  v := public.apply_document_precedence_decision(p_org, p_project, p_actor, gen_random_uuid()::text, p_expected, p_updates, p_events,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'authority_status', d.authority_status,
+       'operator_override_precedence', coalesce(d.operator_override_precedence, false), 'precedence_rank', d.precedence_rank,
+       'document_subtype', d.document_subtype)), '[]') FROM public.documents d WHERE d.project_id = p_project),
+    (SELECT coalesce(array_agg(r.id ORDER BY r.id), '{}') FROM public.document_relationships r WHERE r.project_id = p_project),
+    (SELECT coalesce(jsonb_object_agg(u->>'id', pg_temp.current_sha((u->>'id')::uuid)) FILTER (WHERE pg_temp.current_sha((u->>'id')::uuid) IS NOT NULL), '{}')
+       FROM jsonb_array_elements(p_updates) u));
+  RETURN (v->>'updated')::integer;
+END $$;
 -- Rank documents through the audited decision RPC (the only binding writer).
 CREATE FUNCTION pg_temp.rank(p_keys text[]) RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE v_expected jsonb := '[]'; v_updates jsonb := '[]'; v_k text; v_i integer := 0; v_d record;
@@ -85,7 +104,7 @@ BEGIN
     v_updates := v_updates || jsonb_build_array(jsonb_build_object('id', pg_temp.id(v_k),
       'operator_override_precedence', true, 'precedence_rank', CASE WHEN v_i = 1 THEN 1 ELSE 2 END));
   END LOOP;
-  RETURN public.apply_document_precedence_decision(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
+  RETURN pg_temp.precedence(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
     v_expected, v_updates, jsonb_build_array(jsonb_build_object('entity_type', 'document', 'entity_id', pg_temp.id(p_keys[1]),
       'event_type', 'governing_document_changed', 'old_value', NULL,
       'new_value', jsonb_build_object('governing_document_id', pg_temp.id(p_keys[1])))));
@@ -209,7 +228,7 @@ DROP TRIGGER pb_fail_journal ON public.activity_events;
 -- PB9 clearing a rank through the decision clears its binding; unranked documents carry none.
 DO $$
 BEGIN
-  PERFORM public.apply_document_precedence_decision(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
+  PERFORM pg_temp.precedence(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('actor'),
     jsonb_build_array(jsonb_build_object('id', pg_temp.id('peer'), 'authority_status', NULL, 'operator_override_precedence', true,
       'precedence_rank', 2, 'document_subtype', NULL)),
     jsonb_build_array(jsonb_build_object('id', pg_temp.id('peer'), 'operator_override_precedence', false, 'precedence_rank', NULL)),

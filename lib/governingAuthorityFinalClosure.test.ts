@@ -176,9 +176,13 @@ describe('Audit B: the legacy Validator applies a human correction only while bo
   const artifact = (s: string) => ({ state: 'read', digest: null, entries: [{ documentId: 'base', documentType: 'contract', documentRole: null,
     storagePath: null, sourceArtifactId: 'art', sourceSha256: s, logicalSourceIdentity: null, storageObjectVersion: 'v1', storageBucket: null,
     storageObjectPath: null, identityOrigin: null, mediaTypeSniffed: null, byteLength: null, artifactCreatedAt: null, exactSourceIdentity: null }] });
-  const nteOf = (reviewed: string | null, current: string) => snapshot([doc('base')], [], {
-    factRows: [nte('base', 10000)], overrideRows: [override(reviewed)], sourceArtifactSnapshotResult: artifact(current) })
-    .baseFactLookups.nteFact?.value;
+  // The current source is the document's own current_source_sha256: the
+  // identity the write RPCs bind to, maintained by the database publication
+  // first (document_current_source). The artifact snapshot is not consulted.
+  const nteOf = (reviewed: string | null, current: string | null, latestArtifact = current ?? sha('f')) =>
+    snapshot([doc('base', current ? { current_source_sha256: current } : {})], [], {
+      factRows: [nte('base', 10000)], overrideRows: [override(reviewed)], sourceArtifactSnapshotResult: artifact(latestArtifact) })
+      .baseFactLookups.nteFact?.value;
 
   it('bound to the current source: the correction applies', () => {
     expect(nteOf(sha('a'), sha('a'))).toBe(250000);
@@ -189,16 +193,11 @@ describe('Audit B: the legacy Validator applies a human correction only while bo
   it('unbound: held until re-approved', () => {
     expect(nteOf(null, sha('a'))).toBe(10000);
   });
-  // The current source is the one the write RPCs bind to: the current A1
-  // publication before the latest artifact (document_current_source).
-  const nteWithPublication = (reviewed: string, publication: ReadonlyMap<string, string> | null) => snapshot([doc('base')], [], {
-    factRows: [nte('base', 10000)], overrideRows: [override(reviewed)], sourceArtifactSnapshotResult: artifact(sha('a')),
-    currentPublicationShaByDocumentId: publication }).baseFactLookups.nteFact?.value;
-  it('a current publication defines the current source before the latest artifact', () => {
-    expect(nteWithPublication(sha('c'), new Map([['base', sha('c')]]))).toBe(250000);
-    expect(nteWithPublication(sha('a'), new Map([['base', sha('c')]]))).toBe(10000);
+  it('the current source is the document\'s published identity, not a newer unpublished artifact', () => {
+    expect(nteOf(sha('c'), sha('c'), sha('a'))).toBe(250000);
+    expect(nteOf(sha('a'), sha('c'), sha('a'))).toBe(10000);
   });
-  it('an unreadable publication pointer holds every correction (fail closed)', () => {
-    expect(nteWithPublication(sha('a'), null)).toBe(10000);
+  it('a document whose current source is unknown holds every correction (fail closed)', () => {
+    expect(nteOf(sha('a'), null, sha('a'))).toBe(10000);
   });
 });

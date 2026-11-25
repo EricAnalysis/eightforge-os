@@ -347,7 +347,10 @@ function transactionRow(): ValidatorTransactionDataRow {
 function rowsForTable(table: string, selectedColumns: string | null): unknown[] {
   switch (table) {
     case 'documents':
-      return [contractDocumentForFixture(), invoiceDocument];
+      // V1 final closure: the contract's current source (documents.current_source_*)
+      // is the one its human decisions were reviewed on.
+      return [{ ...contractDocumentForFixture(), current_source_sha256: CONTRACT_SOURCE_SHA256,
+        current_source_artifact_id: contractSourceArtifact.id }, invoiceDocument];
     case 'document_extractions':
       return selectedColumns === 'document_id, created_at, data'
         ? [
@@ -368,9 +371,6 @@ function rowsForTable(table: string, selectedColumns: string | null): unknown[] 
     case 'load_tickets':
     case 'invoice_line_rate_links':
     case 'human_fact_assertions':
-    // No A1 publication in this fixture: decisions bind to the source artifact.
-    case 'document_extraction_authority':
-    case 'document_extraction_publications':
       return [];
     default:
       throw new Error(`Unexpected fixture table query: ${table}`);

@@ -94,21 +94,39 @@ function extraction(documentId: string, digest: string | null): ValidatorLegacyE
   };
 }
 
+// V1 final closure (Codex G-05): the contract's current source artifact (the
+// assertions' own). Every resolution receives it, as the Validator does.
+const CURRENT_ARTIFACT = new Map([[CONTRACT, 'artifact-b3']]);
+
 function currentFor(digest: string | null) {
   return new Map([[CONTRACT, extraction(CONTRACT, digest)]]);
 }
 
 const DOCUMENTS: ValidatorDocumentRow[] = [
   { id: CONTRACT, project_id: 'project-b3', organization_id: ORG, title: 'Contract', name: 'contract.pdf',
-    document_type: 'contract', created_at: '2026-10-01T00:00:00.000Z' },
+    document_type: 'contract', created_at: '2026-10-01T00:00:00.000Z', current_source_artifact_id: 'artifact-b3' },
   { id: INVOICE, project_id: 'project-b3', organization_id: ORG, title: 'Invoice', name: 'invoice.pdf',
     document_type: 'invoice', created_at: '2026-10-01T00:00:00.000Z' },
 ];
 
 describe('B3 upstream: region-bound assertions against the current extraction', () => {
+  // V1 final closure (Codex G-05): an unchanged page digest is not enough. The
+  // reviewed value is effective only on the document's current source artifact,
+  // and is held when that identity is unavailable or replaced.
+  it('G-05: is held when the current source identity is unavailable (page digest unchanged)', () => {
+    const result = resolveRegionAssertionsForSnapshot({ rows: [assertion()], legacyRowsByDocumentId: currentFor(DIGEST) });
+    expect(result.effective).toEqual([]);
+    expect(result.held.map((entry) => entry.reason)).toEqual(['source_identity_unavailable']);
+  });
+  it('G-05: is held after a material source replacement even when the page digest is unchanged', () => {
+    const result = resolveRegionAssertionsForSnapshot({ rows: [assertion()], legacyRowsByDocumentId: currentFor(DIGEST),
+      currentSourceArtifactIdByDocumentId: new Map([[CONTRACT, 'artifact-replacement']]) });
+    expect(result.effective).toEqual([]);
+    expect(result.held.map((entry) => entry.reason)).toEqual(['source_artifact_changed']);
+  });
   it('is found when the reviewed page representation is unchanged after reprocessing', () => {
     const row = assertion();
-    const result = resolveRegionAssertionsForSnapshot({ rows: [row], legacyRowsByDocumentId: currentFor(DIGEST) });
+    const result = resolveRegionAssertionsForSnapshot({ rows: [row], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST) });
     expect(result.held).toEqual([]);
     expect(result.effective).toHaveLength(1);
     expect(result.effective[0]!.provenance).toMatchObject({
@@ -119,13 +137,13 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
 
   it('fails closed when the page representation changed: held for re-review, never reapplied', () => {
     const row = assertion();
-    const result = resolveRegionAssertionsForSnapshot({ rows: [row], legacyRowsByDocumentId: currentFor(OTHER_DIGEST) });
+    const result = resolveRegionAssertionsForSnapshot({ rows: [row], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(OTHER_DIGEST) });
     expect(result.effective).toEqual([]);
     expect(result.held).toMatchObject([{ reason: 'page_representation_changed', assertionIds: [row.id] }]);
   });
 
   it('fails closed when the current page representation is unknown', () => {
-    const result = resolveRegionAssertionsForSnapshot({ rows: [assertion()], legacyRowsByDocumentId: currentFor(null) });
+    const result = resolveRegionAssertionsForSnapshot({ rows: [assertion()], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(null) });
     expect(result.effective).toEqual([]);
     expect(result.held[0]!.reason).toBe('page_representation_unverifiable');
   });
@@ -135,7 +153,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
     const rereview = assertion({ supersedes_assertion_id: first.id, page_representation_digest: OTHER_DIGEST,
       asserted_value: { description: 'Debris removal', unit_type: 'CY', rate_amount: 14.75 } });
     const result = resolveRegionAssertionsForSnapshot({
-      rows: [rereview, first], legacyRowsByDocumentId: currentFor(OTHER_DIGEST),
+      rows: [rereview, first], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(OTHER_DIGEST),
     });
     expect(result.held).toEqual([]);
     expect(result.effective[0]!.value).toMatchObject({ rate_amount: 14.75 });
@@ -146,7 +164,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
     const first = assertion();
     const withdrawal = assertion({ supersedes_assertion_id: first.id, status: 'withdrawn', asserted_value: null });
     const rows = [first, withdrawal];
-    const result = resolveRegionAssertionsForSnapshot({ rows, legacyRowsByDocumentId: currentFor(DIGEST) });
+    const result = resolveRegionAssertionsForSnapshot({ rows, currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST) });
     expect(result.effective).toEqual([]);
     expect(result.held).toEqual([]);
     expect(rows).toHaveLength(2);
@@ -155,7 +173,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
   it('fails closed on competing active assertions for one target', () => {
     const left = assertion();
     const right = assertion({ asserted_value: { description: 'Debris removal', unit_type: 'CY', rate_amount: 99 } });
-    const result = resolveRegionAssertionsForSnapshot({ rows: [left, right], legacyRowsByDocumentId: currentFor(DIGEST) });
+    const result = resolveRegionAssertionsForSnapshot({ rows: [left, right], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST) });
     expect(result.effective).toEqual([]);
     expect(result.held).toMatchObject([{ reason: 'ambiguous_competing_assertions', assertionIds: [left.id, right.id] }]);
   });
@@ -163,7 +181,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
   it('fails closed when two reviewed rows claim the same source observation', () => {
     const left = assertion({ anchor_key: 'p8:line:300' });
     const right = assertion({ anchor_key: 'p8:line:301', source_observation_ids: ['obs-unpriced-2'] });
-    const result = resolveRegionAssertionsForSnapshot({ rows: [left, right], legacyRowsByDocumentId: currentFor(DIGEST) });
+    const result = resolveRegionAssertionsForSnapshot({ rows: [left, right], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST) });
     expect(result.effective).toEqual([]);
     expect(result.held.map((entry) => entry.reason)).toEqual(['ambiguous_competing_assertions', 'ambiguous_competing_assertions']);
   });
@@ -174,7 +192,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
     });
     const result = resolveRegionAssertionsForSnapshot({
       rows: [fieldRow('p8:total', '1200.00'), fieldRow('p8:footer', '1250.00')],
-      legacyRowsByDocumentId: currentFor(DIGEST),
+      currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST),
     });
     expect(result.effective).toEqual([]);
     expect(result.held[0]!.reason).toBe('ambiguous_competing_assertions');
@@ -182,7 +200,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
 
   it('holds a reviewed rate row that cites no source observation: its target cannot be bound', () => {
     const result = resolveRegionAssertionsForSnapshot({
-      rows: [assertion({ source_observation_ids: [] })], legacyRowsByDocumentId: currentFor(DIGEST),
+      rows: [assertion({ source_observation_ids: [] })], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST),
     });
     expect(result.effective).toEqual([]);
     expect(result.held[0]!.reason).toBe('source_observations_required');
@@ -203,7 +221,7 @@ describe('B3 upstream: region-bound assertions against the current extraction', 
 
 describe('B3 downstream: the human-reviewed value reaches every consumer with its provenance', () => {
   const row = assertion();
-  const { effective } = resolveRegionAssertionsForSnapshot({ rows: [row], legacyRowsByDocumentId: currentFor(DIGEST) });
+  const { effective } = resolveRegionAssertionsForSnapshot({ rows: [row], currentSourceArtifactIdByDocumentId: CURRENT_ARTIFACT, legacyRowsByDocumentId: currentFor(DIGEST) });
   const assembled = reviewedContractPricingRows({ effective, rateDocumentIds: new Set([CONTRACT]) });
 
   it('enters pricing assembly as a human-reviewed row, keeping the original OCR as observed raw', () => {
@@ -273,6 +291,7 @@ describe('B3 downstream: the human-reviewed value reaches every consumer with it
       anchor_key: 'p8:total', source_observation_ids: [], original_source_text: '1,2S0.00' });
     const resolution = resolveRegionAssertionsForSnapshot({
       rows: [fieldRow], legacyRowsByDocumentId: new Map([[INVOICE, extraction(INVOICE, DIGEST)]]),
+      currentSourceArtifactIdByDocumentId: new Map([[INVOICE, 'artifact-b3']]),
     });
     const { factsByDocumentId } = buildFactsByDocumentId({
       documents: DOCUMENTS,

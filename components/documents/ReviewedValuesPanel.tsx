@@ -40,6 +40,7 @@ const HELD_LABEL: Record<HeldRegionAssertion['reason'], string> = {
   source_observations_required: 'Reviewed row cites no source observation — not applied',
   invalid_asserted_value: 'Reviewed value is incomplete — not applied',
   source_artifact_changed: 'Source document replaced since review — review again',
+  source_identity_unavailable: 'Current source unconfirmed — held',
 };
 
 async function authorizedFetch(input: string, init?: RequestInit): Promise<Response | null> {

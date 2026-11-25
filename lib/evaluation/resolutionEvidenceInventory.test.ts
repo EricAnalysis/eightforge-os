@@ -49,7 +49,7 @@ describe('resolution evidence inventory', () => {
       projectId: 'x', documents: [{ id: DOC, title: 'Contract' }], issues: [], evidence: [], recoveryProposals: [],
       forgewingEnabled: false,
       reviewedValuesByDocument: new Map([[DOC, documentReviewedValueState({ documentId: DOC,
-        organizationId: '00000000-0000-0000-0000-000000000000', rows: [], extractionData: data })]]),
+        organizationId: '00000000-0000-0000-0000-000000000000', rows: [], extractionData: data, currentSourceArtifactId: null })]]),
       evidenceAttentionByDocument: new Map([[DOC, documentEvidenceAttention({
         organizationId: '00000000-0000-0000-0000-000000000000', documentId: DOC,
         extraction: { id: 'extraction-a', created_at: '2026-10-07T00:00:00Z', data } })]]),

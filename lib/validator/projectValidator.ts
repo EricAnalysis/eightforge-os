@@ -53,7 +53,6 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { loadCurrentPublicationShaByDocumentId, resolveCurrentDecisionSourceSha } from '@/lib/server/currentSourceIdentity';
 import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
@@ -211,7 +210,7 @@ const PACK_TICKET_INTEGRITY = 'ticket_integrity';
 const PROJECT_SELECT =
   'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase';
 export const VALIDATOR_DOCUMENT_SELECT =
-  'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace';
+  'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace, current_source_sha256, current_source_artifact_id';
 const SOURCE_ARTIFACT_SELECT =
   'id, source_document_id, source_sha256, storage_object_version, storage_bucket, storage_path, identity_origin, media_type_sniffed, byte_length, created_at';
 const EXTRACTION_FACT_SELECT =
@@ -3706,13 +3705,6 @@ export type ValidatorSourceReads = {
   readonly loadTickets: unknown[];
   readonly transactionData: ProjectTransactionData | null | undefined;
   readonly sourceArtifactSnapshotResult: Awaited<ReturnType<typeof loadSourceArtifactSnapshot>>;
-  /**
-   * V1 final closure: each document's current A1 publication source SHA-256
-   * (absent: no publication; null: the read failed, so every human decision is
-   * held). Omitted only by callers that build reads by hand (tests), which then
-   * bind against the latest source artifact alone.
-   */
-  readonly currentPublicationShaByDocumentId?: ReadonlyMap<string, string> | null;
   readonly regionAssertionRows: readonly HumanFactAssertionRow[];
   readonly precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
   readonly documentRelationships: DocumentRelationshipRecord[];
@@ -3761,7 +3753,6 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     transactionData,
     sourceArtifactSnapshotResult,
     regionAssertionRead,
-    currentPublicationShaByDocumentId,
   ] =
     await Promise.all([
       loadExtractionFactRows(documentIds),
@@ -3777,7 +3768,6 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
       }),
       loadSourceArtifactSnapshot({ project, documents }),
       loadRegionAssertionRows(documentIds),
-      loadCurrentPublicationShaByDocumentId(getSupabaseAdmin()!, project.organization_id, documentIds),
     ]);
 
   const precedenceSnapshot = await loadProjectDocumentPrecedenceSnapshot(
@@ -3831,7 +3821,6 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     loadTickets,
     transactionData,
     sourceArtifactSnapshotResult,
-    currentPublicationShaByDocumentId,
     regionAssertionRows: regionAssertionRead.rows,
     precedenceFamilies,
     documentRelationships,
@@ -3885,8 +3874,11 @@ export function deriveValidatorSourceSnapshot(
       ? [...reads.regionAssertionRows, ...hypothesis.additionalRegionAssertionRows]
       : reads.regionAssertionRows,
     legacyRowsByDocumentId,
+    // V1 final closure (Codex G-05): the current source artifact, publication
+    // first (documents.current_source_artifact_id), the same identity
+    // corrections and ranks bind to.
     currentSourceArtifactIdByDocumentId: new Map(
-      sourceArtifactSnapshotResult.entries.map((entry) => [entry.documentId, entry.sourceArtifactId] as const)),
+      documents.map((document) => [document.id, document.current_source_artifact_id ?? null] as const)),
   });
 
   const sourceArtifactSnapshot = sourceArtifactSnapshotResult.entries;
@@ -3894,17 +3886,11 @@ export function deriveValidatorSourceSnapshot(
   // this run only while it is bound to the document's current source (same
   // SHA-256). Source-changed or unbound decisions stay as history and are held
   // out of current facts until expressly re-approved.
-  // The current source is the one the write RPCs bind to: the current A1
-  // publication, else the latest source artifact (resolveCurrentDecisionSourceSha).
-  const currentSourceShaByDocumentId: ReadonlyMap<string, string> = reads.currentPublicationShaByDocumentId === null
-    ? new Map()
-    : resolveCurrentDecisionSourceSha({
-      documentIds: sourceArtifactSnapshot.map((entry) => entry.documentId),
-      publicationShaByDocumentId: reads.currentPublicationShaByDocumentId ?? new Map(),
-      latestArtifactShaByDocumentId: new Map(sourceArtifactSnapshot
-        .filter((entry) => entry.sourceSha256)
-        .map((entry) => [entry.documentId, entry.sourceSha256 as string] as const)),
-    });
+  // The current source is the one the write RPCs bind to:
+  // documents.current_source_sha256 (current A1 publication, else latest artifact).
+  const currentSourceShaByDocumentId: ReadonlyMap<string, string> = new Map(documents
+    .filter((document) => document.current_source_sha256)
+    .map((document) => [document.id, document.current_source_sha256 as string] as const));
   const sourceBoundOverrideRows = overrideRows.filter((row) =>
     correctionSourceBinding(row.reviewed_source_sha256, currentSourceShaByDocumentId.get(row.document_id)) === 'current');
   const sourceBoundReviewRows = reviewRows.filter((row) =>

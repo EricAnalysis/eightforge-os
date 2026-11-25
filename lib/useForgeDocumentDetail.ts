@@ -216,6 +216,7 @@ export function useForgeDocumentDetail(
     try {
       return buildDocumentIntelligenceViewModel({
         documentId: doc.id,
+        currentSourceSha256: (doc as { current_source_sha256?: string | null }).current_source_sha256 ?? null,
         documentType: doc.document_type,
         documentName: doc.name,
         documentTitle: doc.title,

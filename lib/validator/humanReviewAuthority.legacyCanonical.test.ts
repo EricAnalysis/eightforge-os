@@ -43,7 +43,11 @@ const PAGE = 8;
 const DIGEST = 'a'.repeat(64);
 const REVIEWED_OBSERVATIONS = ['obs-p8-desc', 'obs-p8-rate'];
 
+// V1 final closure (Codex G-05): a reviewed region value is effective only on
+// the document's current source artifact; the fixture's assertions were made on it.
+const CURRENT_ARTIFACT = 'artifact-b31';
 const EVIDENCE: ReadonlyMap<string, CurrentDocumentEvidence> = new Map([[CONTRACT_DOCUMENT_ID, {
+  sourceArtifactId: CURRENT_ARTIFACT,
   pageRepresentationDigestByPage: new Map([[PAGE, DIGEST], [9, 'c'.repeat(64)]]),
   reconstructionRowObservationIds: new Map([
     [`${PAGE}:0`, REVIEWED_OBSERVATIONS],
@@ -82,7 +86,8 @@ function assertion(overrides: Partial<HumanFactAssertionRow> = {}): HumanFactAss
     reason: 'OCR misread the rate cell; read 12.50 from the source page',
     asserted_at: `2026-10-04T12:00:${String(sequence).padStart(2, '0')}.000Z`,
     status: 'active',
-    source_artifact_id: null,
+    // V1 final closure: asserted on the contract's current source artifact.
+    source_artifact_id: CURRENT_ARTIFACT,
     physical_page_number: PAGE,
     source_region: { coordinate_space: 'source', boxes: [{ x_min: 40, x_max: 520, y_min: 300, y_max: 312 }] },
     page_representation_digest: DIGEST,

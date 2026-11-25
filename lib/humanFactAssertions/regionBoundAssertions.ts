@@ -129,6 +129,8 @@ export type HeldRegionAssertionReason =
   | 'page_representation_changed'
   /** The current page representation is unknown, so equivalence cannot be proven. */
   | 'page_representation_unverifiable'
+  /** V1 final closure (Codex G-05): the document's current source identity is unavailable. */
+  | 'source_identity_unavailable'
   /** More than one active value competes for the same target. None is chosen. */
   | 'ambiguous_competing_assertions'
   /** A reviewed rate row cites no source observation, so its physical target cannot be bound. */
@@ -302,7 +304,14 @@ export function resolveRegionBoundAssertions(params: {
     const head = heads[0]!;
     if (head.row.status === 'withdrawn') continue;
     const evidence = params.currentEvidenceByDocumentId.get(head.documentId);
-    if (evidence?.sourceArtifactId && head.provenance.sourceArtifactId !== evidence.sourceArtifactId) {
+    // V1 final closure (Codex G-05): a reviewed value is effective only on the
+    // document's current source artifact. Without that identity, two source
+    // versions can share a page digest, so the value is held (fail closed).
+    if (!evidence?.sourceArtifactId) {
+      held.push(holdOf('source_identity_unavailable', head, [head.row.id]));
+      continue;
+    }
+    if (head.provenance.sourceArtifactId !== evidence.sourceArtifactId) {
       held.push(holdOf('source_artifact_changed', head, [head.row.id]));
       continue;
     }
@@ -803,6 +812,8 @@ export function documentReviewedValueState(params: {
   organizationId: string;
   rows: readonly HumanFactAssertionRow[];
   extractionData: unknown;
+  /** documents.current_source_artifact_id (publication first); null holds every reviewed value. */
+  currentSourceArtifactId: string | null;
 }): Readonly<{
   history: readonly HumanFactAssertionRow[];
   effective: readonly EffectiveRegionAssertion[];
@@ -813,7 +824,10 @@ export function documentReviewedValueState(params: {
     row.organization_id === params.organizationId && row.source_document_id === params.documentId);
   const resolution = resolveRegionBoundAssertions({
     rows: history,
-    currentEvidenceByDocumentId: new Map([[params.documentId, currentDocumentEvidenceFromExtractionData(params.extractionData)]]),
+    currentEvidenceByDocumentId: new Map([[params.documentId, {
+      ...currentDocumentEvidenceFromExtractionData(params.extractionData),
+      sourceArtifactId: params.currentSourceArtifactId,
+    }]]),
   });
   return {
     history,

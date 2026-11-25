@@ -43,6 +43,10 @@ type MockFindingRow = {
   updated_at: string;
 };
 
+// V1 final closure (Codex G-04): the document's current source; a decision counts as
+// evidence only while bound to it.
+const CURRENT_SOURCE = 'c'.repeat(64);
+
 function createExecutionItem(): ProjectExecutionItemRow {
   return {
     id: 'execution-1',
@@ -201,6 +205,20 @@ function createAdminMock(params: {
           return query;
         }
 
+        if (table === 'documents') {
+          // V1 final closure: the document's current source identity (documents.current_source_*).
+          const query = {
+            select() { return query; },
+            eq() { return query; },
+            in() { return query; },
+            then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
+              return Promise.resolve({ data: [{ id: 'doc-1', current_source_sha256: CURRENT_SOURCE,
+                current_source_artifact_id: 'artifact-1' }], error: null }).then(resolve, reject);
+            },
+          };
+          return query;
+        }
+
         throw new Error(`Unexpected table: ${table}`);
       },
     },
@@ -303,6 +321,7 @@ describe('execution item outcome route', () => {
         field_key: 'contract_rate',
         is_active: true,
         created_at: '2026-05-06T01:00:00.000Z',
+        reviewed_source_sha256: CURRENT_SOURCE,
       }],
     });
 
@@ -350,6 +369,70 @@ describe('execution item outcome route', () => {
         canonical_truth_mutation_verified: true,
       }),
     }));
+  });
+
+  // V1 final closure (Codex G-04): a correction reviewed on a replaced source is
+  // history, not evidence that the current truth changed; the item stays open.
+  it('G-04: an active correction bound to a replaced source does not finalize correct', async () => {
+    const executionItem = {
+      ...createExecutionItem(),
+      evidence_refs: ['document:doc-1:field:contract_rate'],
+      fact_refs: ['fact:doc-1:contract_rate'],
+    };
+    const adminMock = createAdminMock({
+      executionItem,
+      finding: {
+        id: 'finding-1',
+        project_id: 'project-1',
+        status: 'open',
+        resolved_by_user_id: null,
+        resolved_at: null,
+        updated_at: TS,
+      },
+      overrides: [{
+        id: 'override-1',
+        organization_id: 'org-1',
+        document_id: 'doc-1',
+        field_key: 'contract_rate',
+        is_active: true,
+        created_at: '2026-05-06T01:00:00.000Z',
+        reviewed_source_sha256: 'a'.repeat(64),
+      }],
+    });
+
+    getActorContextMock.mockResolvedValue({
+      ok: true,
+      actor: {
+        actorId: 'user-1',
+        organizationId: 'org-1',
+        displayName: 'Operator',
+        role: 'admin',
+      },
+    });
+    getSupabaseAdminMock.mockReturnValue(adminMock.admin);
+
+    const response = await PATCH(
+      new Request('http://localhost/api/execution-items/execution-1/outcome', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          action: 'correct',
+          canonicalMutation: {
+            documentId: 'doc-1',
+            fieldKey: 'contract_rate',
+          },
+        }),
+        headers: {
+          'content-type': 'application/json',
+        },
+      }),
+      { params: Promise.resolve({ id: 'execution-1' }) },
+    );
+
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.status, 'resolvable');
+    assert.equal(body.outcome, null);
+    assert.equal(adminMock.state.finding.status, 'open');
   });
 
   it('persists override reason, suppression signature, and override audit metadata', async () => {

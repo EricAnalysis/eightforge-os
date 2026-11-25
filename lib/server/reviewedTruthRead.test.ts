@@ -12,7 +12,7 @@ function assertion(overrides: Record<string, unknown> = {}) {
     id: 'a1', organization_id: ORG, source_document_id: 'doc-1', fact_key: 'contract_rate_row',
     asserted_value: { description: 'Haul', unit_type: 'TON', rate_amount: 8.75 }, source_binding: 'region_bound',
     supersedes_assertion_id: null, actor_id: 'op', reason: 'read it', asserted_at: '2026-10-06T00:00:00Z', status: 'active',
-    source_artifact_id: null, physical_page_number: 2,
+    source_artifact_id: 'artifact-1', physical_page_number: 2,
     source_region: { coordinate_space: 'source', boxes: [{ x_min: 1, x_max: 2, y_min: 3, y_max: 4 }] },
     page_representation_digest: DIGEST, parser_version: null, source_observation_ids: ['o1'], original_source_text: 'Haul $8.7S',
     anchor_key: 'p2:priced_line:x', review_origin: 'operator_entered', forgewing_proposal_id: null, ...overrides,
@@ -22,8 +22,11 @@ function assertion(overrides: Record<string, unknown> = {}) {
 function client(params: { assertions: unknown[]; extractionDigest?: string; assertionError?: { code: string } }) {
   const reads: string[] = [];
   const query = (table: string) => {
+    // V1 final closure (Codex G-05): the document's current source artifact is the reviewed one.
     const result = table === 'human_fact_assertions'
       ? { data: params.assertionError ? null : params.assertions, error: params.assertionError ?? null }
+      : table === 'documents'
+      ? { data: [{ id: 'doc-1', current_source_sha256: 'c'.repeat(64), current_source_artifact_id: 'artifact-1' }], error: null }
       : { data: [{ document_id: 'doc-1', created_at: 'now', data: { extraction: { content_layers_v1: { pdf: {
         page_extraction_coverage_v1: { pages: [{ page_number: 2, page_representation_digest: params.extractionDigest ?? DIGEST }] },
         layout_observations_v1: { observations: [{ id: 'o1', raw_text: 'Haul', physical_page_number: 2 }] },

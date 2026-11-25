@@ -70,6 +70,9 @@ export type ValidatorProjectRow = {
 };
 
 export type ValidatorDocumentRow = {
+  /** V1 final closure: documents.current_source_sha256 / current_source_artifact_id (publication first). */
+  current_source_sha256?: string | null;
+  current_source_artifact_id?: string | null;
   id: string;
   project_id: string | null;
   organization_id: string;

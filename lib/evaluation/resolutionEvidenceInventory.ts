@@ -155,7 +155,7 @@ export function buildResolutionEvidenceInventory(
     // Unreviewed by construction: no assertion rows.
     reviewedValuesByDocument.set(document.documentId, documentReviewedValueState({
       documentId: document.documentId, organizationId: OFFLINE_ORGANIZATION_ID, rows: [],
-      extractionData: document.extraction.data,
+      extractionData: document.extraction.data, currentSourceArtifactId: null,
     }));
   }
   const queue = buildResolutionQueue({

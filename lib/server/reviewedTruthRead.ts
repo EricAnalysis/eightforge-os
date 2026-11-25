@@ -7,6 +7,7 @@ import {
   loadRegionBoundAssertionRows,
   type RegionAssertionClient,
 } from '@/lib/server/regionBoundHumanAssertions';
+import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
 
 /**
  * The current human-reviewed truth of a set of documents, for any surface that
@@ -73,12 +74,15 @@ export async function readProjectReviewedTruth(
 
   const effective: ReviewedTruthValue[] = [];
   const held: ReviewedTruthHeld[] = [];
+  // V1 final closure (Codex G-05): reviewed values are effective only on the current source artifact.
+  const currentSources = await loadCurrentSourceIdentityByDocumentId(admin as never, params.organizationId, reviewedDocumentIds);
   for (const documentId of reviewedDocumentIds) {
     const state = documentReviewedValueState({
       documentId,
       organizationId: params.organizationId,
       rows,
       extractionData: pickPreferredExtractionBlob(byDocument.get(documentId) ?? [])?.data ?? null,
+      currentSourceArtifactId: currentSources?.get(documentId)?.artifactId ?? null,
     });
     for (const entry of state.effective) {
       effective.push({

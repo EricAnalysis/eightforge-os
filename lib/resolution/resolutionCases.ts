@@ -445,6 +445,7 @@ const HELD_REASON_TEXT: Record<HeldRegionAssertion['reason'], string> = {
   source_observations_required: 'The review cites no source observation.',
   invalid_asserted_value: 'The reviewed value is incomplete.',
   source_artifact_changed: 'The source document was replaced since this value was reviewed.',
+  source_identity_unavailable: 'The document\'s current source could not be confirmed, so this reviewed value is held.',
 };
 
 /** Which case a resolution-case diagnostic opens. Every code with case attention has one. */

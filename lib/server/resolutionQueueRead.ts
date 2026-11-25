@@ -28,6 +28,7 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { resolveValueReadingEligibility } from '@/lib/server/forgewingGates';
 import { addValueReadingsToResolutionQueue } from '@/lib/server/valueReadingWorkspace';
 import type { ValidationEvidence, ValidationFinding } from '@/types/validator';
+import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
 
 /**
  * Server read for the resolution queue (B5-A). Read-only: it loads existing
@@ -169,6 +170,8 @@ export async function readResolutionQueue(
   const reviewedValuesByDocument = new Map<string, DocumentReviewedValueState>();
   const extractionDataByDocument = new Map<string, unknown>();
   const documentPages = new Map<string, DocumentPageFrames>();
+  // V1 final closure (Codex G-05): reviewed values are effective only on the current source artifact.
+  const currentSources = await loadCurrentSourceIdentityByDocumentId(admin as never, query.organizationId, documentIds);
   for (const documentId of documentIds) {
     const preferred = pickPreferredExtractionBlob(extractionsByDocument.get(documentId) ?? []);
     preferredExtractionByDocument.set(documentId, preferred ?? null);
@@ -185,6 +188,7 @@ export async function readResolutionQueue(
       organizationId: query.organizationId,
       rows: assertionRead.rows,
       extractionData: preferred?.data ?? null,
+      currentSourceArtifactId: currentSources?.get(documentId)?.artifactId ?? null,
     }));
   }
 

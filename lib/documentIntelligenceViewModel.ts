@@ -13,6 +13,7 @@ import {
   type DocumentFactReviewStatus,
 } from '@/lib/documentFactReviews';
 import {
+  correctionSourceBinding,
   displaySourceFromActionType,
   type DocumentFactDisplaySource,
   type DocumentFactOverrideActionType,
@@ -528,6 +529,12 @@ type GeometryCandidate = {
 };
 
 type BuildParams = {
+  /**
+   * V1 final closure (Codex G-04): documents.current_source_sha256. A
+   * correction or review takes effect only while bound to it; others stay in
+   * the field's history. Absent: nothing takes effect (fail closed).
+   */
+  currentSourceSha256?: string | null;
   documentId: string;
   documentType: string | null;
   documentName: string;
@@ -5814,8 +5821,18 @@ export function buildDocumentIntelligenceViewModel(params: BuildParams): Documen
   });
   const { byId: geometryById, byPage: geometryByPage } = buildGeometryCandidates(extractionData);
   const decisionMeta = buildDecisionMeta(family, params.normalizedDecisions);
-  const reviewsByField = groupFactReviews(params.factReviews ?? [], family);
-  const overridesByField = groupFactOverrides(params.factOverrides ?? [], family);
+  // V1 final closure (Codex G-04): a correction reviewed against another
+  // source is history, not the current human value; it stays in the override
+  // history as inactive. Only reviews bound to the current source apply.
+  const currentSourceSha256 = params.currentSourceSha256 ?? null;
+  const sourceBoundOverrides = (params.factOverrides ?? []).map((override) =>
+    override.isActive && correctionSourceBinding(override.reviewedSourceSha256, currentSourceSha256) !== 'current'
+      ? { ...override, isActive: false }
+      : override);
+  const sourceBoundReviews = (params.factReviews ?? []).filter((review) =>
+    correctionSourceBinding(review.reviewedSourceSha256, currentSourceSha256) === 'current');
+  const reviewsByField = groupFactReviews(sourceBoundReviews, family);
+  const overridesByField = groupFactOverrides(sourceBoundOverrides, family);
   const persistedAnchorsByField = groupFactAnchors(params.factAnchors ?? [], family);
   const humanRateScheduleAnchorRecord =
     (persistedAnchorsByField.get(RATE_SCHEDULE_CONTROL_FIELD_KEY) ?? []).find(

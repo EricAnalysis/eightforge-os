@@ -9,6 +9,7 @@ import { loadRegionBoundAssertionRows, type RegionAssertionClient } from '@/lib/
 import { recordRegionBoundAssertion } from '@/lib/server/regionBoundHumanAssertionWriter';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { requestFactOverrideRevalidation } from '@/lib/validator/revalidationRequests';
+import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
 
 /**
  * Region-bound human-reviewed values for one document (Forgewing resolution
@@ -58,8 +59,10 @@ export async function GET(
     return jsonError('Document not found', 404);
   }
   const read = await loadRegionBoundAssertionRows(admin as unknown as RegionAssertionClient, [documentId]);
+  const identities = await loadCurrentSourceIdentityByDocumentId(admin, ctx.actor.organizationId, [documentId]);
   const state = documentReviewedValueState({
     documentId, organizationId: ctx.actor.organizationId, rows: read.rows, extractionData: context.extractionData,
+    currentSourceArtifactId: identities?.get(documentId)?.artifactId ?? null,
   });
   // Full history, oldest first: nothing superseded or withdrawn is hidden.
   return NextResponse.json({ available: read.status === 'ok', ...state });

@@ -47,6 +47,7 @@ import {
   type ValueReadingRegionImage,
   type ValueReadingTextExcerpts,
 } from '@/lib/valueReadingContract';
+import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
 
 export {
   VALUE_READING_EXECUTION,
@@ -355,9 +356,11 @@ export async function resolveValueReadingTarget(
     Array<{ id: string | null; document_id: string; created_at: string | null; data: Record<string, unknown> | null }>);
   if (!preferred?.data || typeof preferred.id !== 'string' || !preferred.id) return { ok: false, reason: 'case_not_found' };
   const assertions = await loadRegionBoundAssertionRows(admin as never, [parsed.documentId]);
+  const currentSources = await loadCurrentSourceIdentityByDocumentId(admin as never, query.organizationId, [parsed.documentId]);
   const state = documentReviewedValueState({
     documentId: parsed.documentId, organizationId: query.organizationId,
     rows: assertions.rows, extractionData: preferred.data,
+    currentSourceArtifactId: currentSources?.get(parsed.documentId)?.artifactId ?? null,
   });
   const familyTargets = familyEntryTargets(parsed.family, preferred.data, parsed.documentId, state);
   const entryTarget = openRegionAssertionEntryTargets({ ...state, entryTargets: familyTargets })

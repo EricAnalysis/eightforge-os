@@ -18,6 +18,11 @@ import type { EvidenceObject } from '@/lib/extraction/types';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import type { NormalizedDecision } from '@/lib/types/documentIntelligence';
 
+// V1 final closure (Codex G-04): a correction or review takes effect only while
+// bound to the document's current source. The fixture document's decisions
+// were reviewed on its current source unless a test says otherwise.
+const CURRENT_SOURCE = 'c'.repeat(64);
+
 function makeEvidence(params: {
   id: string;
   documentId: string;
@@ -201,8 +206,10 @@ function buildModel(params: {
   transactionDatasets?: Array<Record<string, unknown>>;
   transactionRows?: Array<Record<string, unknown>>;
   reviewedDecisionIds?: string[];
+  currentSourceSha256?: string | null;
 }) {
   return buildDocumentIntelligenceViewModel({
+    currentSourceSha256: params.currentSourceSha256 === undefined ? CURRENT_SOURCE : params.currentSourceSha256,
     documentId: params.documentId,
     documentType: params.documentType,
     documentName: params.documentName,
@@ -249,6 +256,7 @@ function makeFactOverride(params: {
   rawValue?: string | null;
   reason?: string | null;
   supersedesOverrideId?: string | null;
+  reviewedSourceSha256?: string | null;
 }): DocumentFactOverrideRecord {
   return {
     id: params.id,
@@ -260,7 +268,7 @@ function makeFactOverride(params: {
     actionType: params.actionType,
     reason: params.reason ?? null,
     createdBy: 'user-1',
-    reviewedSourceSha256: null,
+    reviewedSourceSha256: params.reviewedSourceSha256 === undefined ? CURRENT_SOURCE : params.reviewedSourceSha256,
     createdAt: params.createdAt,
     isActive: params.isActive ?? true,
     supersedesOverrideId: params.supersedesOverrideId ?? null,
@@ -311,6 +319,7 @@ function makeFactReview(params: {
   reviewedAt: string;
   reviewedValueJson?: unknown;
   notes?: string | null;
+  reviewedSourceSha256?: string | null;
 }): DocumentFactReviewRecord {
   return {
     id: params.id,
@@ -325,6 +334,7 @@ function makeFactReview(params: {
     reviewedBy: 'user-1',
     reviewedAt: params.reviewedAt,
     notes: params.notes ?? null,
+    reviewedSourceSha256: params.reviewedSourceSha256 === undefined ? CURRENT_SOURCE : params.reviewedSourceSha256,
   };
 }
 
@@ -1074,6 +1084,46 @@ describe('document intelligence view model', () => {
     assert.equal(billedAmount.reviewHistory[0]?.reviewStatus, 'corrected');
     assert.equal(billedAmount.reviewHistory[0]?.reviewedValueDisplay, '$10,050');
   });
+
+  // V1 final closure (Codex G-04): a decision reviewed on another source is
+  // history. The machine value of the current source displays; the
+  // correction stays in the override history, inactive.
+  for (const [label, reviewed, current] of [
+    ['reviewed on a replaced source', 'a'.repeat(64), CURRENT_SOURCE],
+    ['recorded before source binding', null, CURRENT_SOURCE],
+    ['current source unknown', CURRENT_SOURCE, null],
+  ] as const) {
+    it(`G-04: an active correction ${label} is history, not the displayed value`, () => {
+      const documentId = 'invoice-prior-source-doc';
+      const model = buildModel({
+        documentId,
+        documentType: 'invoice',
+        documentName: 'invoice.pdf',
+        documentTitle: 'Invoice',
+        currentSourceSha256: current,
+        preferredExtraction: {
+          fields: { typed_fields: { current_amount_due: 9800 } },
+          extraction: { evidence_v1: { structured_fields: { current_amount_due: 9800 } } },
+        },
+        executionTrace: {
+          facts: { billed_amount: 9800 }, decisions: [], flow_tasks: [], generated_at: '2026-03-23T16:00:00Z',
+          engine_version: 'document_intelligence:v2', extracted: { currentPaymentDue: '$9,800.00' },
+        },
+        factOverrides: [makeFactOverride({ id: 'old-correction', documentId, fieldKey: 'billed_amount', valueJson: 10100,
+          actionType: 'correct', createdAt: '2026-01-01T00:00:00Z', reviewedSourceSha256: reviewed })],
+        factReviews: [makeFactReview({ id: 'old-review', documentId, fieldKey: 'billed_amount', reviewStatus: 'corrected',
+          reviewedValueJson: 10050, reviewedAt: '2026-01-01T00:00:00Z', reviewedSourceSha256: reviewed })],
+      });
+      const billedAmount = getFact(model, 'billed_amount');
+      assert.notEqual(billedAmount.displaySource, 'human_corrected');
+      assert.equal(billedAmount.displayValue, '$9,800');
+      assert.notEqual(billedAmount.reviewState, 'overridden');
+      assert.notEqual(billedAmount.reviewStatus, 'corrected');
+      // The correction is kept as history, not deleted.
+      assert.equal(billedAmount.overrideHistory.length, 1);
+      assert.equal(billedAmount.overrideHistory[0]?.isActive, false);
+    });
+  }
 
   it('marks facts confirmed without replacing the extracted value', () => {
     const documentId = 'invoice-review-confirmed-doc';
@@ -2490,6 +2540,7 @@ describe('document intelligence view model', () => {
 
   it('builds spreadsheet review data from canonical transaction rows when the persisted trace is compacted', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -2582,6 +2633,7 @@ describe('document intelligence view model', () => {
 
   it('keeps spreadsheet review KPIs and grouped rollups canonical when stale extraction summary data is also present', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-canonical-precedence-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -2752,6 +2804,7 @@ describe('document intelligence view model', () => {
 
   it('does not derive final spreadsheet readiness from legacy extraction when normalized rows exist', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-readiness-normalized-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -2839,6 +2892,7 @@ describe('document intelligence view model', () => {
 
   it('uses canonical grouped eligibility counts when persisted group record ids no longer resolve', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-canonical-group-counts-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -3099,6 +3153,7 @@ describe('document intelligence view model', () => {
 
   it('folds legacy unknown eligibility counts into ineligible and strips the third bucket from the spreadsheet review dataset', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-legacy-eligibility-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',

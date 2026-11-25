@@ -1,0 +1,22 @@
+WSL disposable cluster /tmp/ef_v1_sql_3404d505 port 56297: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PRE-FIX REPLAY PASS 188 migrations (last 20261117240000_gate3_semantic_applicability.sql)
+PASS verify-gate3-semantic-closure-upgrade-pre.sql (1 PASS lines)
+NOTICE:  SCU0_PRE_CLOSURE_VALUES_SERVED=PASS (14 generations complete and served)
+UPGRADE APPLIED 5 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-gate3-semantic-closure-upgrade-post.sql (4 PASS lines)
+NOTICE:  SCU1_UPGRADE_REVOKES_COUNTEREXAMPLE_GENERATIONS_HISTORY_KEPT=PASS scu_contractor_disregard=contractor_name@20261117250000_gate3_semantic_closure,scu_effective_reference_only=term_start_date@20261117250000_gate3_semantic_closure,scu_expiration_no_force=expiration_date@20261117250000_gate3_semantic_closure,scu_nte_component_cap=nte_amount@20261117250000_gate3_semantic_closure,scu_nte_conditional=nte_amount@20261117250000_gate3_semantic_closure,scu_nte_conflict_limited_to=nte_amount@20261117250000_gate3_semantic_closure,scu_nte_currency_spaced=nte_amount@20261117250000_gate3_semantic_closure,scu_nte_group_space=nte_amount@20261117250000_gate3_semantic_closure,scu_nte_next_sentence_nonbinding=nte_amount@20261117250000_gate3_semantic_closure,scu_nte_signed=nte_amount@20261117250000_gate3_semantic_closure
+NOTICE:  SCU2_REVOKED_NONSERVING_CONTROLS_KEEP_AUTHORITY=PASS
+NOTICE:  SCU3 scu_contractor_disregard regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SCU3 scu_effective_reference_only regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SCU3 scu_expiration_no_force regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_component_cap regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_conditional regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_conflict_limited_to regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_currency_spaced regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_group_space regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_next_sentence_nonbinding regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SCU3 scu_nte_signed regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SCU3_REGENERATION_WITHHOLDS=PASS (10 regenerated)
+NOTICE:  SCU4_LEDGER_STABLE_AFTER_UPGRADE=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 56s

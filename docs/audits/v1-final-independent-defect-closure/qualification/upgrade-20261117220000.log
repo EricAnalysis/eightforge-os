@@ -1,0 +1,10 @@
+WSL disposable cluster /tmp/ef_v1_sql_49f6f337 port 57157: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PRE-FIX REPLAY PASS 186 migrations (last 20261117220000_gate3_monetary_claim_completeness.sql)
+PASS verify-gate3-nte-role-upgrade-pre.sql (1 PASS lines)
+NOTICE:  NRU0_PRE_RULE_BARE_NTE_SERVED=PASS (bare complete, bound complete)
+UPGRADE APPLIED 7 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-gate3-nte-role-upgrade-post.sql (2 PASS lines)
+NOTICE:  NRU1_UPGRADE_REVOKES_UNBOUND_NTE_HISTORY_KEPT=PASS nr_bare=nte_amount@20261117230000_gate3_nte_semantic_role
+NOTICE:  NRU2_UNBOUND_NONSERVING_BOUND_KEEPS_AUTHORITY=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 50s

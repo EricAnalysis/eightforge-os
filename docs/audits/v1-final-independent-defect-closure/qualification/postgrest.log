@@ -1,0 +1,14 @@
+PostgREST tarball verified: sha256 3fb8d83b10b964d0258cf47d3b1775d8c38e4b8fae791f9efb0e7550973c6960 (official v14.7 linux-static-x86-64)
+WSL disposable cluster /tmp/ef_pgrst_94977245 port 57885: postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+PostgREST 14.7
+FRESH REPLAY: PASS (193 migrations, last 20261117290000_v1_semantic_final_closure.sql)
+PASS authoritative: lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts [10 passed | 4 skipped (14)]
+PASS authoritative: lib/server/governedScopedFactRead.postgrest.test.ts [3 passed | 2 skipped (5)]
+PASS authoritative: lib/server/authorityMutations.postgrest.test.ts [6 passed (6)]
+PASS hold: lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts [2 passed | 12 skipped (14)]
+PASS hold: lib/server/governedScopedFactRead.postgrest.test.ts [1 passed | 4 skipped (5)]
+PASS shadow: lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts [2 passed | 12 skipped (14)]
+PASS shadow: lib/server/governedScopedFactRead.postgrest.test.ts [1 passed | 4 skipped (5)]
+Logs: C:\Dev\eightforge-os-v1-build\docs\audits\v1-final-independent-defect-closure\qualification\postgrest-logs\ef_pgrst_94977245-postgrest-vitest.log ; C:\Dev\eightforge-os-v1-build\docs\audits\v1-final-independent-defect-closure\qualification\postgrest-logs\ef_pgrst_94977245-postgrest-server.log
+GATE3 POSTGREST (WSL): PASS
+rc 0

@@ -1,0 +1,24 @@
+WSL disposable cluster /tmp/ef_v1_sql_7709d7c8 port 56373: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PRE-FIX REPLAY PASS 192 migrations (last 20261117280000_v1_reviewed_source_authority.sql)
+PASS verify-gate3-semantic-final-upgrade-pre.sql (1 PASS lines)
+NOTICE:  SFU0_PRE_CLOSURE_VALUES_SERVED=PASS (16 generations complete and served)
+UPGRADE APPLIED 1 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-gate3-semantic-final-upgrade-post.sql (4 PASS lines)
+NOTICE:  SFU1_UPGRADE_REVOKES_COUNTEREXAMPLE_GENERATIONS_HISTORY_KEPT=PASS sfu_expiration_council_effect=expiration_date@20261117290000_v1_semantic_final_closure,sfu_expiration_working_assumption=expiration_date@20261117290000_v1_semantic_final_closure,sfu_nte_aed_after=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_board_approval_forward=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_council_next=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_discussion_heading=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_four_position=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_maximum_payable=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_sign_spaced=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_subject_to_board=nte_amount@20261117290000_v1_semantic_final_closure,sfu_nte_year_alternative=nte_amount@20261117290000_v1_semantic_final_closure,sfu_owner_possible_parties=owner_name@20261117290000_v1_semantic_final_closure
+NOTICE:  SFU2_REVOKED_NONSERVING_CONTROLS_KEEP_AUTHORITY=PASS
+NOTICE:  SFU3 sfu_expiration_council_effect regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3 sfu_expiration_working_assumption regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_aed_after regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_board_approval_forward regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_council_next regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_discussion_heading regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_four_position regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_maximum_payable regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_sign_spaced regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_subject_to_board regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3 sfu_nte_year_alternative regenerated: pending claim_value_incomplete (status pending_evidence_review)
+NOTICE:  SFU3 sfu_owner_possible_parties regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SFU3_REGENERATION_WITHHOLDS=PASS (12 regenerated)
+NOTICE:  SFU4_LEDGER_STABLE_AFTER_UPGRADE=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 48s

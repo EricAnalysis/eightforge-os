@@ -1,0 +1,15 @@
+WSL disposable cluster /tmp/ef_v1_sql_13251f6f port 56125: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+REPLAY PASS 193 migrations (last 20261117290000_v1_semantic_final_closure.sql)
+PASS zz-neenah.sql (0 PASS lines)
+NOTICE:  QUALIFY copy=1 owner=normalization status=evidence_qualified_partial candidates=13 verified=3 reasons={"verified": 3, "claim_date_invalid": 1, "claim_span_invalid": 1, "claim_role_unproven": 4, "claim_evidence_missing": 2, "claim_obligation_unproven": 1, "claim_negative_coverage_incomplete": 1}
+NOTICE:  QUALIFY copy=1 owner=normalization fields={"nte_amount": ["verified", null], "owner_name": ["pending", "claim_role_unproven"], "vendor_name": ["unsupported", "claim_span_invalid"], "contract_date": ["unsupported", "claim_date_invalid"], "effective_date": ["pending", "claim_role_unproven"], "contractor_name": ["pending", "claim_role_unproven"], "expiration_date": ["pending", "claim_role_unproven"], "termination_clause": ["pending", "claim_evidence_missing"], "contractor_name_source": ["pending", "claim_evidence_missing"], "fema_reference_present": ["verified", null], "insurance_requirements": ["pending", "claim_obligation_unproven"], "time_and_materials_present": ["pending", "claim_negative_coverage_incomplete"], "permit_or_tdec_reference_present": ["verified", null]}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows status=pending_evidence_review candidates=0 verified=0 reasons={}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows fields={}
+NOTICE:  QUALIFY copy=1 reader served=0 rows=[]
+NOTICE:  QUALIFY copy=1 artifact=30000000-0000-4000-8000-000000000201 sha256=81f32c35c3d5879ce0a97fb73096689a118a0b57e20c692f74792e119d1ce493 bytes=4960286 priced_pages=[] family=none
+NOTICE:  QUALIFY PC document=30000000-0000-4000-8000-000000000101 coverage=partial inventory=incomplete duplicate_of=<NULL>
+NOTICE:  QUALIFY PC document=30000000-0000-4000-8000-000000000101 served={"nte_amount": ["verified_scoped", "150000"], "fema_reference_present": ["verified_scoped", "true"], "permit_or_tdec_reference_present": ["verified_scoped", "true"]}
+NOTICE:  QUALIFY PC document=30000000-0000-4000-8000-000000000101 withheld={"owner_name": "claim_role_unproven", "vendor_name": "claim_span_invalid", "contract_date": "claim_date_invalid", "effective_date": "claim_role_unproven", "contractor_name": "claim_role_unproven", "expiration_date": "claim_role_unproven", "termination_clause": "claim_evidence_missing", "contractor_name_source": "claim_evidence_missing", "insurance_requirements": "claim_obligation_unproven", "time_and_materials_present": "claim_negative_coverage_incomplete"}
+NOTICE:  QUALIFY PC document=30000000-0000-4000-8000-000000000101 rates={"authority": "incomplete", "governing": 0, "scoped_rates": [], "review_required": 0, "verified_scoped": 0}
+NOTICE:  QUALIFY_DONE
+EXIT 0 after 57s

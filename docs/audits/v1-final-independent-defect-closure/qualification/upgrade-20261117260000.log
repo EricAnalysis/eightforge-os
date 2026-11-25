@@ -1,0 +1,13 @@
+WSL disposable cluster /tmp/ef_v1_sql_73f64172 port 56169: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PRE-FIX REPLAY PASS 190 migrations (last 20261117260000_v1_source_bound_atomic_authority.sql)
+PASS verify-v1-precedence-binding-upgrade-pre.sql (1 PASS lines)
+NOTICE:  PBU0_PRE_STATE=PASS (4 ranked documents, 1 unranked)
+UPGRADE APPLIED 3 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-v1-precedence-binding-upgrade-post.sql (5 PASS lines)
+NOTICE:  PBU1_UNCHANGED_SOURCE_HISTORY_RANKS_BOUND=PASS
+NOTICE:  PBU2_CHANGED_SOURCE_RANK_RETIRED_HISTORY_JOURNALED=PASS
+NOTICE:  PBU3_UNSOURCED_RANK_KEPT_UNBOUND=PASS
+NOTICE:  PBU4_UNRANKED_UNTOUCHED_ONE_RETIREMENT=PASS
+NOTICE:  PBU5_FIRST_SOURCE_RETIRES_UNSOURCED_RANK=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 103s

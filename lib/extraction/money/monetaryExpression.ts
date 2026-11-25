@@ -123,6 +123,26 @@ const CURRENCY_NAME = String.raw`euros?|pounds?|sterling|yen|yuan|renminbi|franc
   + String.raw`|canadian|australian|mexican|singapore|taiwan(?:ese)?|hong\s+kong|new\s+zealand`;
 const FOREIGN_CODE_AFTER_RE = new RegExp(String.raw`^\s*(?:\(\s*|in\s+)?(?:${CURRENCY_CODE}|${CURRENCY_NAME})\b`, 'i');
 const GLUED_USD_AFTER_RE = /^\s*usd[A-Za-z0-9]/i;
+// V1 final closure (Codex M-02): further ISO 4217 codes, matched upper-case
+// only. Codes that are also common English words in capitals (ALL, TOP, TRY,
+// CUP, MAD, PEN, BOB, SOS, LAK, GEL, DOP, MOP) are left out, so all-caps
+// contract text ("$500,000 ALL INCLUSIVE") is not misread as a currency. The
+// database mirror is 20261117290000_v1_semantic_final_closure.sql.
+export const UPPER_ISO_CURRENCY_CODES = 'AED|AFN|AMD|ANG|AOA|AWG|AZN|BAM|BDT|BGN|BHD|BIF|BWP|BYN|CDF|CLF|CRC|CVE|CZK|DJF|DZD'
+  + '|EGP|ERN|ETB|GHS|GIP|GMD|GNF|GTQ|HNL|HRK|HTG|HUF|IDR|ILS|IQD|IRR|ISK|JOD|KES|KGS|KHR|KMF|KPW|KWD|KZT|LBP|LKR'
+  + '|LSL|LYD|MDL|MGA|MKD|MMK|MNT|MRU|MUR|MVR|MWK|MYR|MZN|NGN|NIO|NPR|OMR|PAB|PGK|PHP|PKR|PLN|PYG|QAR|RON|RSD|RUB'
+  + '|RWF|SAR|SCR|SDG|SHP|SLE|SLL|SSP|STN|SYP|SZL|THB|TJS|TMT|TND|TZS|UAH|UGX|UYU|UZS|VES|VND|VUV|WST|XAF|XOF|XPF'
+  + '|YER|ZMW|ZWL';
+const UPPER_CODE_AFTER_RE = new RegExp(String.raw`^\s*\(?(?:${UPPER_ISO_CURRENCY_CODES})(?![A-Za-z])`);
+const UPPER_CODE_BEFORE_RE = new RegExp(String.raw`(?:^|[^A-Za-z])(?:${UPPER_ISO_CURRENCY_CODES})\s*$`);
+// Ceiling readings only: a sign separated from the marker ("− $500,000"), a
+// sign trailing the amount ("$500,000−"), and any digit continuing the token
+// after a space ("$50 0000", "$500,000 00") make the token incomplete.
+const SPACED_SIGN_BEFORE_RE = /(?:^|[^0-9A-Za-z])[-\u2212\u2013\u2014]\s+$/;
+// A dash leading into a second amount ("$10,000-$20,000") is a range, left to
+// the range check.
+const TRAILING_SIGN_AFTER_RE = /^[-\u2212\u2013\u2014](?![0-9]|\s*(?:[A-Za-z]{0,3}\$|usd\b))/i;
+const SPACED_DIGIT_AFTER_RE = /^[ \t\u00a0\u202f\u2009\u2007]+\d/;
 const CURRENCY_ATTACHED_BEFORE_RE = new RegExp(`(?:^|[^A-Za-z])(?:${CURRENCY_CODE})$`, 'i');
 const CURRENCY_SPACED_BEFORE_RE = new RegExp(String.raw`(?:^|[^A-Za-z])(?:${CURRENCY_CODE}|${CURRENCY_NAME})\s+$`, 'i');
 // A sign attached before the marker (and any attached letter prefix); a digit
@@ -232,6 +252,12 @@ export function readMonetaryExpressionAt(
   // Closure: a sign attached before the marker ("-$500,000", "−$500,000").
   const beforeMarker = text.slice(Math.max(0, markerStart - 48), markerStart);
   if (dollarIndex !== null && SIGN_BEFORE_RE.test(beforeMarker)) return withheld('signed_amount');
+  if (options.strictCeiling) {
+    // Final closure (Codex M-02): the complete token, or nothing.
+    if (!digits.includes('.') && SPACED_DIGIT_AFTER_RE.test(next)) return withheld('malformed_grouping');
+    if (dollarIndex !== null && SPACED_SIGN_BEFORE_RE.test(beforeMarker)) return withheld('signed_amount');
+    if (TRAILING_SIGN_AFTER_RE.test(next)) return withheld('signed_amount');
+  }
   if (REFERENCE_BEFORE_RE.test(text.slice(Math.max(0, markerStart - 16), markerStart))) {
     return withheld('not_monetary');
   }
@@ -252,14 +278,14 @@ export function readMonetaryExpressionAt(
   }
 
   const after = text.slice(exprEnd);
-  if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after) || GLUED_USD_AFTER_RE.test(after)) {
+  if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after) || GLUED_USD_AFTER_RE.test(after) || UPPER_CODE_AFTER_RE.test(after)) {
     return withheld('ambiguous_currency', exprEnd, magnitude);
   }
   // Closure: a currency code attached in any case ("chf$"), or a code or name
   // before the marker across spaces ("CAD $", "euro $").
   if (dollarIndex !== null) {
     const lead = text.slice(Math.max(0, dollarIndex - 24), dollarIndex);
-    if (CURRENCY_ATTACHED_BEFORE_RE.test(lead) || CURRENCY_SPACED_BEFORE_RE.test(lead)) {
+    if (CURRENCY_ATTACHED_BEFORE_RE.test(lead) || CURRENCY_SPACED_BEFORE_RE.test(lead) || UPPER_CODE_BEFORE_RE.test(lead)) {
       return withheld('ambiguous_currency', exprEnd, magnitude);
     }
   }

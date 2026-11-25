@@ -59,6 +59,15 @@ export async function POST(
       : null;
   if (!fieldKey) return jsonError('fieldKey is required', 400);
 
+  // V1 final closure (Codex B-01): the source SHA-256 the operator reviewed.
+  // The database commits only against that source; the current source is
+  // never substituted for it.
+  const reviewedSourceSha256 = typeof body.reviewedSourceSha256 === 'string' && /^[0-9a-f]{64}$/.test(body.reviewedSourceSha256)
+    ? body.reviewedSourceSha256 : null;
+  if (!reviewedSourceSha256) {
+    return jsonError('reviewedSourceSha256 (the source SHA-256 the value was reviewed on) is required', 400);
+  }
+
   const reviewStatus = body.reviewStatus;
   if (!isDocumentFactReviewStatus(reviewStatus)) {
     return jsonError(
@@ -154,6 +163,7 @@ export async function POST(
     p_event_type: reviewStatus === 'corrected' ? 'review_correction_applied' : 'review_recorded',
     p_old_value: oldValue,
     p_new_value: newValue,
+    p_reviewed_source_sha256: reviewedSourceSha256,
   });
   if (recordError) {
     if (isDocumentFactReviewsTableUnavailableError(recordError)) {
@@ -164,7 +174,9 @@ export async function POST(
     }
     const status = recordError.code === '55000' ? 409 : recordError.code === '42501' ? 404 : recordError.code === '22023' ? 400 : 500;
     const message = recordError.code === '55000'
-      ? (recordError.message.includes('verified source')
+      ? recordError.message.includes('reviewed source changed')
+        ? 'The document\'s source changed after this value was reviewed. Reload and review the current source.'
+        : (recordError.message.includes('verified source')
         ? 'A review needs a current verified source document; process the document first.'
         : 'The review changed concurrently or the request was already used. Reload and retry.')
       : recordError.message;

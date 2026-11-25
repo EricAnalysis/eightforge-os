@@ -128,6 +128,7 @@ describe('document fact review route', () => {
           reviewStatus: 'confirmed',
           reviewedValueJson: 'Correct Vendor LLC',
           notes: 'Confirmed from invoice header',
+          reviewedSourceSha256: 'a'.repeat(64),
         }),
         headers: { 'content-type': 'application/json' },
       }) as Parameters<typeof POST>[0],
@@ -148,6 +149,7 @@ describe('document fact review route', () => {
       p_reviewed_value_json: 'Correct Vendor LLC',
       p_notes: 'Confirmed from invoice header',
       p_expected_latest_review_id: 'review-1',
+      p_reviewed_source_sha256: 'a'.repeat(64),
       p_event_type: 'review_recorded',
       p_old_value: expect.objectContaining({
         field_key: 'vendor_name',

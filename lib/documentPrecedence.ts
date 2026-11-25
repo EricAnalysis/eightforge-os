@@ -87,6 +87,8 @@ export type DocumentPrecedenceRecord = {
   effective_date?: string | null;
   precedence_rank?: number | null;
   operator_override_precedence?: boolean | null;
+  /** V1 final closure: documents.current_source_sha256 (publication first). */
+  current_source_sha256?: string | null;
 };
 
 export type DocumentRelationshipRecord = {

@@ -14,8 +14,6 @@ import {
   type DocumentSubtype,
   type GoverningDocumentFamily,
 } from '@/lib/documentPrecedence';
-import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
-import { enforceRequiredActivityEvent } from '@/lib/server/activity/requiredActivityEvent';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
@@ -75,7 +73,6 @@ export function buildPatchLogMetadata(
 }
 
 /** Postgres unique_violation, raised when a concurrent request won the edge. */
-const UNIQUE_VIOLATION = '23505';
 
 function optionalText(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
@@ -126,55 +123,7 @@ function coercePrecedenceRank(value: unknown): number | null {
   return safePrecedenceRank;
 }
 
-async function logTruthMutationActivity(params: {
-  organizationId: string;
-  projectId: string;
-  entityType: 'document' | 'project';
-  entityId: string;
-  eventType:
-    | 'governing_document_changed'
-    | 'document_precedence_changed'
-    | 'document_relationship_created'
-    | 'document_relationship_changed'
-    | 'document_subtype_updated';
-  actorId: string;
-  oldValue?: Record<string, unknown> | null;
-  newValue?: Record<string, unknown> | null;
-}) {
-  const result = await logActivityEvent({
-    organization_id: params.organizationId,
-    project_id: params.projectId,
-    entity_type: params.entityType,
-    entity_id: params.entityId,
-    event_type: params.eventType,
-    changed_by: params.actorId,
-    old_value: params.oldValue ?? null,
-    new_value: params.newValue ?? null,
-  });
-
-  if (!result.ok) {
-    console.error('[document-precedence] failed to log activity event', {
-      projectId: params.projectId,
-      entityType: params.entityType,
-      entityId: params.entityId,
-      eventType: params.eventType,
-      error: result.error,
-    });
-  }
-  return result;
-}
-
 /** The id of an existing relationship edge (a concurrent link may have won the unique index). */
-async function existingRelationshipId(admin: SupabaseClient, params: {
-  projectId: string; sourceDocumentId: string; targetDocumentId: string; relationshipType: string;
-}): Promise<string | null> {
-  const { data } = await admin.from('document_relationships').select('id')
-    .eq('project_id', params.projectId).eq('source_document_id', params.sourceDocumentId)
-    .eq('target_document_id', params.targetDocumentId).eq('relationship_type', params.relationshipType)
-    .maybeSingle();
-  return (data as { id?: string } | null)?.id ?? null;
-}
-
 async function projectExists(
   projectId: string,
   organizationId: string,
@@ -218,57 +167,6 @@ function isValidDocumentSubtype(value: unknown): value is DocumentSubtype {
     && DOCUMENT_SUBTYPE_VALUES.includes(value as DocumentSubtype);
 }
 
-type CanonicalRelationshipType =
-  ReturnType<typeof canonicalizeRelationshipType> extends infer T
-    ? Exclude<T, null>
-    : never;
-
-async function logGoverningDocumentDiffs(params: {
-  organizationId: string;
-  projectId: string;
-  actorId: string;
-  previousFamilies: Awaited<ReturnType<typeof loadProjectDocumentPrecedenceSnapshot>>['families'];
-  nextFamilies: Awaited<ReturnType<typeof loadProjectDocumentPrecedenceSnapshot>>['families'];
-  previousDocumentById: Map<string, { title?: string | null; name?: string | null }>;
-  nextDocumentById: Map<string, { title?: string | null; name?: string | null }>;
-}) {
-  for (const nextFamily of params.nextFamilies) {
-    const previousFamily =
-      params.previousFamilies.find((candidate) => candidate.family === nextFamily.family) ?? null;
-    const previousId = previousFamily?.governing_document_id ?? null;
-    const nextId = nextFamily.governing_document_id ?? null;
-    if (previousId === nextId) continue;
-
-    const previousDocument = previousId
-      ? params.previousDocumentById.get(previousId) ?? null
-      : null;
-    const nextDocument = nextId
-      ? params.nextDocumentById.get(nextId) ?? null
-      : null;
-
-    await logTruthMutationActivity({
-      organizationId: params.organizationId,
-      projectId: params.projectId,
-      entityType: nextId || previousId ? 'document' : 'project',
-      entityId: nextId ?? previousId ?? params.projectId,
-      eventType: 'governing_document_changed',
-      actorId: params.actorId,
-      oldValue: {
-        family: nextFamily.family,
-        family_label: titleize(nextFamily.family),
-        governing_document_id: previousId,
-        governing_document_title: previousDocument ? documentLabel(previousDocument) : null,
-      },
-      newValue: {
-        family: nextFamily.family,
-        family_label: titleize(nextFamily.family),
-        governing_document_id: nextId,
-        governing_document_title: nextDocument ? documentLabel(nextDocument) : null,
-      },
-    });
-  }
-}
-
 // ── V1 final closure: governance decisions are one atomic, journaled write ──
 // set_governing, move, revert_to_automatic, set_authority_status and
 // set_document_subtype compute the family update from the loaded snapshot,
@@ -300,6 +198,118 @@ type GovernanceEvent = {
 
 type PrecedenceSnapshot = Awaited<ReturnType<typeof loadProjectDocumentPrecedenceSnapshot>>;
 
+// ── V1 final closure (Codex B-01, D-01A, D-02A): the operator's decision view ──
+// Every authority-changing request carries what the operator saw: a stable
+// request id for this intent, the source SHA-256 of each document they
+// reviewed, every project document's authority fields and the relationship
+// ids. The database commits only against that view (and those sources); a
+// retry of the same request replays its recorded outcome.
+type DecisionView = {
+  requestId: string;
+  reviewedSources: Record<string, string>;
+  expectedDocuments: Array<{
+    id: string;
+    authority_status: string | null;
+    operator_override_precedence: boolean;
+    precedence_rank: number | null;
+    document_subtype: string | null;
+  }>;
+  expectedRelationshipIds: string[];
+};
+
+const SHA256 = /^[0-9a-f]{64}$/;
+
+function readDecisionView(body: Record<string, unknown>): DecisionView | string {
+  const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
+  if (!requestId || requestId.length > 200) return 'requestId is required';
+  const reviewed = body.reviewedSources;
+  if (!reviewed || typeof reviewed !== 'object' || Array.isArray(reviewed)) {
+    return 'reviewedSources (the source each reviewed document was on) is required';
+  }
+  const reviewedSources: Record<string, string> = {};
+  for (const [documentId, sha] of Object.entries(reviewed as Record<string, unknown>)) {
+    if (typeof sha !== 'string' || !SHA256.test(sha)) return 'reviewedSources must map document ids to source SHA-256 values';
+    reviewedSources[documentId] = sha;
+  }
+  if (!Array.isArray(body.expectedDocuments) || !Array.isArray(body.expectedRelationshipIds)) {
+    return 'expectedDocuments and expectedRelationshipIds (the project as reviewed) are required';
+  }
+  const expectedDocuments: DecisionView['expectedDocuments'] = [];
+  for (const item of body.expectedDocuments as unknown[]) {
+    const record = item as Record<string, unknown> | null;
+    if (!record || typeof record.id !== 'string') return 'expectedDocuments entries need an id';
+    expectedDocuments.push({
+      id: record.id,
+      authority_status: typeof record.authority_status === 'string' ? record.authority_status : null,
+      operator_override_precedence: record.operator_override_precedence === true,
+      precedence_rank: typeof record.precedence_rank === 'number' ? record.precedence_rank : null,
+      document_subtype: typeof record.document_subtype === 'string' ? record.document_subtype : null,
+    });
+  }
+  const expectedRelationshipIds = (body.expectedRelationshipIds as unknown[])
+    .filter((value): value is string => typeof value === 'string');
+  if (expectedRelationshipIds.length !== (body.expectedRelationshipIds as unknown[]).length) {
+    return 'expectedRelationshipIds must be relationship ids';
+  }
+  return { requestId, reviewedSources, expectedDocuments, expectedRelationshipIds };
+}
+
+/** The request as the operator sent it (receipts are keyed on this, not on the computed update). */
+function decisionIntent(action: string, body: Record<string, unknown>): Record<string, unknown> {
+  const intent: Record<string, unknown> = { action };
+  for (const key of ['family', 'documentId', 'direction', 'authorityStatus', 'documentSubtype', 'sourceDocumentId',
+    'targetDocumentId', 'relationshipType', 'relationshipId', 'reason', 'evidenceReference', 'forgewingProposalId']) {
+    if (body[key] !== undefined) intent[key] = body[key];
+  }
+  return intent;
+}
+
+function decisionErrorResponse(error: { code?: string; message: string }): NextResponse {
+  if (error.code === '55000') {
+    if (error.message.includes('reviewed source changed')) {
+      return jsonError('A document\'s source changed after it was reviewed. Reload and review the current source.', 409);
+    }
+    if (error.message.includes('requires a current verified source')) {
+      return jsonError('A governing decision needs a processed source document.', 409);
+    }
+    if (error.message.includes('request identity changed')) {
+      return jsonError('This request id was already used for a different decision. Reload and retry.', 409);
+    }
+    return jsonError('Document precedence changed while this decision was being made. Reload and retry.', 409);
+  }
+  if (error.code === '42501') return jsonError('Document not found in project', 404);
+  if (error.code === 'P0002') return jsonError('Relationship not found', 404);
+  if (error.code === '22023') return jsonError(error.message, 400);
+  return jsonError(error.message, 500);
+}
+
+/** governing_document_changed events for every family whose governor the decision changes. */
+function governingChangeEvents(params: {
+  projectId: string;
+  previousFamilies: PrecedenceSnapshot['families'];
+  nextFamilies: PrecedenceSnapshot['families'];
+  documentById: Map<string, { title?: string | null; name?: string | null }>;
+  skipFamily?: GoverningDocumentFamily | null;
+}): GovernanceEvent[] {
+  const events: GovernanceEvent[] = [];
+  for (const nextFamily of params.nextFamilies) {
+    if (params.skipFamily && nextFamily.family === params.skipFamily) continue;
+    const previousId = params.previousFamilies.find((item) => item.family === nextFamily.family)?.governing_document_id ?? null;
+    const nextId = nextFamily.governing_document_id ?? null;
+    if (previousId === nextId) continue;
+    events.push({
+      entity_type: nextId || previousId ? 'document' : 'project',
+      entity_id: nextId ?? previousId ?? params.projectId,
+      event_type: 'governing_document_changed',
+      old_value: { family: nextFamily.family, family_label: titleize(nextFamily.family), governing_document_id: previousId,
+        governing_document_title: previousId ? documentLabel(params.documentById.get(previousId)) : null },
+      new_value: { family: nextFamily.family, family_label: titleize(nextFamily.family), governing_document_id: nextId,
+        governing_document_title: nextId ? documentLabel(params.documentById.get(nextId)) : null },
+    });
+  }
+  return events;
+}
+
 function manualOrderUpdates(
   documents: readonly PrecedenceSnapshot['documents'][number][],
   orderedDocumentIds: readonly string[],
@@ -321,8 +331,9 @@ async function applyGovernanceDecision(params: {
   action: string;
   body: Record<string, unknown>;
   snapshot: PrecedenceSnapshot;
+  view: DecisionView;
 }): Promise<NextResponse> {
-  const { admin, organizationId, projectId, actorId, action, body, snapshot } = params;
+  const { admin, organizationId, projectId, actorId, action, body, snapshot, view } = params;
   const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
   let updates: PrecedenceUpdate[] = [];
   let primary: ((nextFamilies: PrecedenceSnapshot['families']) => GovernanceEvent) | null = null;
@@ -467,22 +478,10 @@ async function applyGovernanceDecision(params: {
     return { ...document, ...fields };
   });
   const nextFamilies = resolveDocumentPrecedence({ documents: nextDocuments, relationships: snapshot.relationships });
-  const events: GovernanceEvent[] = [primary!(nextFamilies)];
-  for (const nextFamily of nextFamilies) {
-    if (action === 'set_governing' && nextFamily.family === familyScope) continue;
-    const previousId = snapshot.families.find((item) => item.family === nextFamily.family)?.governing_document_id ?? null;
-    const nextId = nextFamily.governing_document_id ?? null;
-    if (previousId === nextId) continue;
-    events.push({
-      entity_type: nextId || previousId ? 'document' : 'project',
-      entity_id: nextId ?? previousId ?? projectId,
-      event_type: 'governing_document_changed',
-      old_value: { family: nextFamily.family, family_label: titleize(nextFamily.family), governing_document_id: previousId,
-        governing_document_title: previousId ? documentLabel(documentById.get(previousId)) : null },
-      new_value: { family: nextFamily.family, family_label: titleize(nextFamily.family), governing_document_id: nextId,
-        governing_document_title: nextId ? documentLabel(documentById.get(nextId)) : null },
-    });
-  }
+  const events: GovernanceEvent[] = [primary!(nextFamilies), ...governingChangeEvents({
+    projectId, previousFamilies: snapshot.families, nextFamilies, documentById,
+    skipFamily: action === 'set_governing' ? familyScope : null,
+  })];
   const expected = updates.map((update) => {
     const current = documentById.get(update.id)!;
     return {
@@ -495,22 +494,22 @@ async function applyGovernanceDecision(params: {
   });
 
   console.log('[document-precedence decision]', { action, projectId, documentIds: updates.map((update) => update.id) });
+  // Committed only against the operator's view and the sources they reviewed
+  // (B-01, D-02A); the same request id replays its recorded outcome.
   const { error } = await admin.rpc('apply_document_precedence_decision', {
     p_organization_id: organizationId,
     p_project_id: projectId,
     p_actor_id: actorId,
+    p_request_id: view.requestId,
+    p_intent: decisionIntent(action, body),
     p_expected: expected,
     p_updates: updates,
     p_events: events,
+    p_expected_documents: view.expectedDocuments,
+    p_expected_relationship_ids: view.expectedRelationshipIds,
+    p_reviewed_sources: view.reviewedSources,
   });
-  if (error) {
-    if (error.code === '55000') {
-      return jsonError('Document precedence changed while this decision was being made. Reload and retry.', 409);
-    }
-    if (error.code === '42501') return jsonError('Document not found in project', 404);
-    if (error.code === '22023') return jsonError(error.message, 400);
-    return jsonError(error.message, 500);
-  }
+  if (error) return decisionErrorResponse(error);
 
   const refreshed = await loadProjectDocumentPrecedenceSnapshot(admin, { organizationId, projectId });
   // Revalidation is requested only after the decision and its journal committed.
@@ -570,6 +569,11 @@ export async function PATCH(
     organizationId: ctx.actor.organizationId,
     projectId,
   });
+  const isRelationshipAction = action === 'link_relationship' || action === 'delete_relationship';
+  if (!GOVERNANCE_ACTIONS.has(action) && !isRelationshipAction) return jsonError('Unsupported action', 400);
+  const view = readDecisionView((body ?? {}) as Record<string, unknown>);
+  if (typeof view === 'string') return jsonError(view, 400);
+
   if (GOVERNANCE_ACTIONS.has(action)) {
     try {
       return await applyGovernanceDecision({
@@ -580,69 +584,26 @@ export async function PATCH(
         action,
         body: (body ?? {}) as Record<string, unknown>,
         snapshot,
+        view,
       });
     } catch (error) {
       return jsonError(error instanceof Error ? error.message : 'Failed to update document precedence', 500);
     }
   }
-  let shouldRefreshValidator = false;
-  let proposalReview: RecordRelationshipProposalReviewResult | null = null;
-  let duplicateAuditAlreadyLogged = false;
-  let truthMutationAuditPlan:
-    | {
-        kind: 'set_governing';
-        family: GoverningDocumentFamily;
-        documentId: string;
-        previousGoverningDocumentId: string | null;
-      }
-    | {
-        kind: 'move';
-        family: GoverningDocumentFamily;
-        documentId: string;
-        direction: 'up' | 'down';
-        previousOrder: string[];
-      }
-    | {
-        kind: 'revert_to_automatic';
-        family: GoverningDocumentFamily;
-        previousOrder: string[];
-        previousGoverningDocumentId: string | null;
-      }
-    | {
-        kind: 'set_authority_status';
-        documentId: string;
-        previousAuthorityStatus: string | null;
-        nextAuthorityStatus: AuthorityStatus;
-      }
-    | {
-        kind: 'link_relationship';
-        relationshipId: string;
-        sourceDocumentId: string;
-        targetDocumentId: string;
-        relationshipType: CanonicalRelationshipType;
-        reason: string | null;
-        evidenceReference: string | null;
-      }
-    | {
-        kind: 'delete_relationship';
-        relationshipId: string;
-        sourceDocumentId: string;
-        targetDocumentId: string;
-        relationshipType: CanonicalRelationshipType;
-        reason: string | null;
-        evidenceReference: string | null;
-        createdBy: string | null;
-        createdAt: string | null;
-      }
-    | {
-        kind: 'set_document_subtype';
-        documentId: string;
-        previousDocumentSubtype: string | null;
-        nextDocumentSubtype: DocumentSubtype | null;
-      }
-    | null = null;
 
+  // ── Relationship decisions (D-01A): the edge and its journal are one write ──
+  // The events (the relationship event and every resulting governing change)
+  // are computed in memory from the resolved next families and committed with
+  // the edge by apply_document_relationship_decision. Nothing is compensated.
   try {
+    const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
+    let rpcRelationship: Record<string, unknown>;
+    let rpcAction: 'link' | 'unlink';
+    let nextRelationships: PrecedenceSnapshot['relationships'];
+    let relationshipEvent: Record<string, unknown>;
+    let forgewingProposalId: string | null = null;
+    let linkReason: string | null = null;
+
     if (action === 'link_relationship') {
       const sourceDocumentId = typeof body.sourceDocumentId === 'string' ? body.sourceDocumentId : null;
       const targetDocumentId = typeof body.targetDocumentId === 'string' ? body.targetDocumentId : null;
@@ -692,7 +653,7 @@ export async function PATCH(
       // P3.2: the operator may confirm a relationship proposal by linking it
       // here. The proposal is verified first and must match the link exactly;
       // the relationship itself is still created only by this human action.
-      const forgewingProposalId = typeof body.forgewingProposalId === 'string' && body.forgewingProposalId.trim()
+      forgewingProposalId = typeof body.forgewingProposalId === 'string' && body.forgewingProposalId.trim()
         ? body.forgewingProposalId.trim() : null;
       if (forgewingProposalId) {
         const proposal = await readProposalForLink(projectResult.admin, {
@@ -708,84 +669,29 @@ export async function PATCH(
           return jsonError('This relationship proposal is already decided', 409);
         }
       }
-      const relationshipAlreadyExists = snapshot.relationships.some((relationship) =>
-        relationship.source_document_id === sourceDocumentId &&
-        relationship.target_document_id === targetDocumentId &&
-        canonicalizeRelationshipType(relationship.relationship_type) === canonicalRelationshipType,
-      );
-
-      // Insert rather than upsert so this request learns whether it actually
-      // created the edge. Audit compensation deletes by row id, and only the
-      // request that created a row may delete it — an upsert cannot distinguish
-      // its own insert from a concurrent one, and would also rewrite the
-      // original row's `created_by` provenance.
-      let createdRelationshipId: string | null = null;
-      if (!relationshipAlreadyExists) {
-        const insertResult = await projectResult.admin
-          .from('document_relationships')
-          .insert({
-            organization_id: ctx.actor.organizationId,
-            project_id: projectId,
-            source_document_id: sourceDocumentId,
-            target_document_id: targetDocumentId,
-            relationship_type: canonicalRelationshipType,
-            created_by: ctx.actor.actorId,
-          })
-          .select('id')
-          .maybeSingle();
-
-        if (insertResult.error) {
-          // A concurrent request won the unique edge index. The edge the caller
-          // asked for exists, so this is not an error, but this request did not
-          // create it: it records no creation event and must never compensate
-          // by deleting the winner's row.
-          if (insertResult.error.code !== UNIQUE_VIOLATION) {
-            return jsonError(insertResult.error.message, 500);
-          }
-        } else {
-          createdRelationshipId = insertResult.data?.id ?? null;
-        }
-      }
-
-      if (forgewingProposalId) {
-        const linkedRelationshipId = createdRelationshipId
-          ?? snapshot.relationships.find((relationship) => relationship.source_document_id === sourceDocumentId
-            && relationship.target_document_id === targetDocumentId
-            && canonicalizeRelationshipType(relationship.relationship_type) === canonicalRelationshipType)?.id
-          ?? await existingRelationshipId(projectResult.admin, {
-            projectId, sourceDocumentId, targetDocumentId, relationshipType: canonicalRelationshipType,
-          });
-        proposalReview = linkedRelationshipId
-          ? await recordRelationshipProposalReview(projectResult.admin, {
-            organizationId: ctx.actor.organizationId, proposalId: forgewingProposalId,
-            disposition: createdRelationshipId ? 'accepted' : 'already_linked',
-            relationshipId: linkedRelationshipId, reason, reviewerActorId: ctx.actor.actorId,
-          })
-          : { status: 'rejected', reason: 'linked relationship not found' };
-        if (proposalReview.status !== 'recorded') {
-          // The operator's link stands: it is the human decision. Only the
-          // proposal's review record failed, and the response says so.
-          console.warn('[document-precedence] relationship proposal review not recorded', {
-            projectId, proposalId: forgewingProposalId, status: proposalReview.status,
-          });
-        }
-      }
-
-      if (createdRelationshipId) {
-        truthMutationAuditPlan = {
-          kind: 'link_relationship',
-          relationshipId: createdRelationshipId,
-          sourceDocumentId,
-          targetDocumentId,
-          relationshipType: canonicalRelationshipType,
+      linkReason = reason;
+      rpcAction = 'link';
+      rpcRelationship = { source_document_id: sourceDocumentId, target_document_id: targetDocumentId,
+        relationship_type: canonicalRelationshipType };
+      nextRelationships = [...snapshot.relationships, {
+        id: 'pending', project_id: projectId, source_document_id: sourceDocumentId, target_document_id: targetDocumentId,
+        relationship_type: canonicalRelationshipType,
+      }];
+      relationshipEvent = {
+        entity_type: 'document', entity_id: sourceDocumentId, event_type: 'document_relationship_created', old_value: null,
+        new_value: {
+          source_document_id: sourceDocumentId,
+          source_document_title: documentLabel(documentById.get(sourceDocumentId)),
+          target_document_id: targetDocumentId,
+          target_document_title: documentLabel(documentById.get(targetDocumentId)),
+          affected_document_ids: [sourceDocumentId, targetDocumentId],
+          relationship_type: canonicalRelationshipType,
+          relationship_label: getDocumentRelationshipLabel(canonicalRelationshipType) ?? titleize(canonicalRelationshipType),
           reason,
-          evidenceReference,
-        };
-      }
-
-      // Fire-and-forget so validation never blocks relationship saves.
-      shouldRefreshValidator = true;
-    } else if (action === 'delete_relationship') {
+          evidence_reference: evidenceReference,
+        },
+      };
+    } else {
       const relationshipId = typeof body.relationshipId === 'string' ? body.relationshipId : null;
       if (!relationshipId) {
         return jsonError('relationshipId is required', 400);
@@ -809,245 +715,75 @@ export async function PATCH(
         return jsonError('Duplicate disposition history is incomplete and cannot be reversed safely', 500);
       }
 
-      // Returning the deleted row proves this request is the one that removed
-      // it. Without that, a request whose delete was a no-op (a concurrent
-      // reversal got there first) would still compensate on audit failure and
-      // resurrect a row the winner had legitimately removed.
-      const { data: deletedRelationship, error } = await projectResult.admin
-        .from('document_relationships')
-        .delete()
-        .eq('id', relationshipId)
-        .eq('organization_id', ctx.actor.organizationId)
-        .eq('project_id', projectId)
-        .select('id')
-        .maybeSingle();
-
-      if (error) return jsonError(error.message, 500);
-      if (!deletedRelationship) {
-        return jsonError('Relationship not found', 404);
-      }
-
-      truthMutationAuditPlan = {
-        kind: 'delete_relationship',
-        relationshipId,
-        sourceDocumentId: relationship.source_document_id,
-        targetDocumentId: relationship.target_document_id,
-        relationshipType,
-        reason,
-        evidenceReference,
-        createdBy: relationship.created_by ?? null,
-        createdAt: relationship.created_at ?? null,
+      rpcAction = 'unlink';
+      rpcRelationship = { id: relationshipId };
+      nextRelationships = snapshot.relationships.filter((candidate) => candidate.id !== relationshipId);
+      relationshipEvent = {
+        entity_type: 'document', entity_id: relationship.source_document_id, event_type: 'document_relationship_changed',
+        old_value: {
+          relationship_id: relationshipId,
+          source_document_id: relationship.source_document_id,
+          source_document_title: documentLabel(documentById.get(relationship.source_document_id)),
+          target_document_id: relationship.target_document_id,
+          target_document_title: documentLabel(documentById.get(relationship.target_document_id)),
+          affected_document_ids: [relationship.source_document_id, relationship.target_document_id],
+          relationship_type: relationshipType,
+          relationship_label: getDocumentRelationshipLabel(relationshipType) ?? titleize(relationshipType),
+          relationship_created_by: relationship.created_by ?? null,
+          relationship_created_at: relationship.created_at ?? null,
+        },
+        new_value: { action: 'removed', reason, evidence_reference: evidenceReference },
       };
-      shouldRefreshValidator = true;
-    } else {
-      return jsonError('Unsupported action', 400);
     }
 
-    if (
-      truthMutationAuditPlan?.kind === 'link_relationship'
-      && truthMutationAuditPlan.relationshipType === 'duplicate_of'
-    ) {
-      const auditPlan = truthMutationAuditPlan;
-      const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
-      const activityResult = await logTruthMutationActivity({
-        organizationId: ctx.actor.organizationId,
-        projectId,
-        entityType: 'document',
-        entityId: auditPlan.sourceDocumentId,
-        eventType: 'document_relationship_created',
-        actorId: ctx.actor.actorId,
-        oldValue: null,
-        newValue: {
-          source_document_id: auditPlan.sourceDocumentId,
-          source_document_title: documentLabel(documentById.get(auditPlan.sourceDocumentId)),
-          target_document_id: auditPlan.targetDocumentId,
-          target_document_title: documentLabel(documentById.get(auditPlan.targetDocumentId)),
-          affected_document_ids: [auditPlan.sourceDocumentId, auditPlan.targetDocumentId],
-          relationship_type: 'duplicate_of',
-          relationship_label: getDocumentRelationshipLabel('duplicate_of'),
-          reason: auditPlan.reason,
-          evidence_reference: auditPlan.evidenceReference,
-        },
+    const nextFamilies = resolveDocumentPrecedence({ documents: snapshot.documents, relationships: nextRelationships });
+    const events = [relationshipEvent, ...governingChangeEvents({
+      projectId, previousFamilies: snapshot.families, nextFamilies, documentById,
+    })];
+    console.log('[document-precedence relationship decision]', { action, projectId });
+    const { data: decided, error: decisionError } = await projectResult.admin.rpc('apply_document_relationship_decision', {
+      p_organization_id: ctx.actor.organizationId,
+      p_project_id: projectId,
+      p_actor_id: ctx.actor.actorId,
+      p_request_id: view.requestId,
+      p_action: rpcAction,
+      p_relationship: rpcRelationship,
+      p_expected_documents: view.expectedDocuments,
+      p_expected_relationship_ids: view.expectedRelationshipIds,
+      p_reviewed_sources: view.reviewedSources,
+      p_events: events,
+    });
+    if (decisionError) return decisionErrorResponse(decisionError);
+    const outcome = (decided ?? {}) as { relationship_id?: string; changed?: boolean; replayed?: boolean };
+
+    // P3.2: the operator's link is the human decision; the proposal's review
+    // record is written after it committed and never changes it.
+    let proposalReview: RecordRelationshipProposalReviewResult | null = null;
+    if (forgewingProposalId && outcome.relationship_id) {
+      proposalReview = await recordRelationshipProposalReview(projectResult.admin, {
+        organizationId: ctx.actor.organizationId, proposalId: forgewingProposalId,
+        disposition: outcome.changed ? 'accepted' : 'already_linked',
+        relationshipId: outcome.relationship_id, reason: linkReason, reviewerActorId: ctx.actor.actorId,
       });
-      const requiredAudit = await enforceRequiredActivityEvent({
-        activityResult,
-        rollback: async () => {
-          // Row-specific: this deletes the row this request inserted and no
-          // other. Matching the edge tuple instead would let a compensating
-          // request remove a concurrent request's successfully audited row.
-          // Org and project stay on the predicate as defense in depth.
-          const { error } = await projectResult.admin
-            .from('document_relationships')
-            .delete()
-            .eq('id', auditPlan.relationshipId)
-            .eq('organization_id', ctx.actor.organizationId)
-            .eq('project_id', projectId);
-          return { error };
-        },
-        auditFailureMessage: 'Duplicate disposition was not recorded because its audit event could not be retained',
-        rollbackFailurePrefix: 'Duplicate disposition audit failed and rollback failed',
-      });
-      if (!requiredAudit.ok) return jsonError(requiredAudit.error, requiredAudit.status);
-      duplicateAuditAlreadyLogged = true;
-    } else if (
-      truthMutationAuditPlan?.kind === 'delete_relationship'
-      && truthMutationAuditPlan.relationshipType === 'duplicate_of'
-    ) {
-      const auditPlan = truthMutationAuditPlan;
-      const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
-      const activityResult = await logTruthMutationActivity({
-        organizationId: ctx.actor.organizationId,
-        projectId,
-        entityType: 'document',
-        entityId: auditPlan.sourceDocumentId,
-        eventType: 'document_relationship_changed',
-        actorId: ctx.actor.actorId,
-        oldValue: {
-          relationship_id: auditPlan.relationshipId,
-          source_document_id: auditPlan.sourceDocumentId,
-          source_document_title: documentLabel(documentById.get(auditPlan.sourceDocumentId)),
-          target_document_id: auditPlan.targetDocumentId,
-          target_document_title: documentLabel(documentById.get(auditPlan.targetDocumentId)),
-          affected_document_ids: [auditPlan.sourceDocumentId, auditPlan.targetDocumentId],
-          relationship_type: 'duplicate_of',
-          relationship_label: getDocumentRelationshipLabel('duplicate_of'),
-          relationship_created_by: auditPlan.createdBy,
-          relationship_created_at: auditPlan.createdAt,
-        },
-        newValue: {
-          action: 'removed',
-          reason: auditPlan.reason,
-          evidence_reference: auditPlan.evidenceReference,
-        },
-      });
-      const requiredAudit = await enforceRequiredActivityEvent({
-        activityResult,
-        rollback: async () => {
-          const { error } = await projectResult.admin
-            .from('document_relationships')
-            .insert({
-              id: auditPlan.relationshipId,
-              organization_id: ctx.actor.organizationId,
-              project_id: projectId,
-              source_document_id: auditPlan.sourceDocumentId,
-              target_document_id: auditPlan.targetDocumentId,
-              relationship_type: 'duplicate_of',
-              created_by: auditPlan.createdBy,
-              created_at: auditPlan.createdAt,
-            });
-          return { error };
-        },
-        auditFailureMessage: 'Duplicate disposition was not reversed because its audit event could not be retained',
-        rollbackFailurePrefix: 'Duplicate disposition reversal audit failed and rollback failed',
-      });
-      if (!requiredAudit.ok) return jsonError(requiredAudit.error, requiredAudit.status);
-      duplicateAuditAlreadyLogged = true;
+      if (proposalReview.status !== 'recorded') {
+        console.warn('[document-precedence] relationship proposal review not recorded', {
+          projectId, proposalId: forgewingProposalId, status: proposalReview.status,
+        });
+      }
     }
 
     const refreshed = await loadProjectDocumentPrecedenceSnapshot(projectResult.admin, {
       organizationId: ctx.actor.organizationId,
       projectId,
     });
-
-    if (truthMutationAuditPlan) {
-      const auditPlan = truthMutationAuditPlan;
-      const documentById = new Map(refreshed.documents.map((document) => [document.id, document]));
-      const previousDocumentById = new Map(snapshot.documents.map((document) => [document.id, document]));
-
-      if (auditPlan.kind === 'link_relationship') {
-        const sourceDocument = documentById.get(auditPlan.sourceDocumentId)
-          ?? previousDocumentById.get(auditPlan.sourceDocumentId)
-          ?? null;
-        const targetDocument = documentById.get(auditPlan.targetDocumentId)
-          ?? previousDocumentById.get(auditPlan.targetDocumentId)
-          ?? null;
-
-        if (!duplicateAuditAlreadyLogged) await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'document',
-          entityId: auditPlan.sourceDocumentId,
-          eventType: 'document_relationship_created',
-          actorId: ctx.actor.actorId,
-          oldValue: null,
-          newValue: {
-            source_document_id: auditPlan.sourceDocumentId,
-            source_document_title: documentLabel(sourceDocument),
-            target_document_id: auditPlan.targetDocumentId,
-            target_document_title: documentLabel(targetDocument),
-            affected_document_ids: [
-              auditPlan.sourceDocumentId,
-              auditPlan.targetDocumentId,
-            ],
-            relationship_type: auditPlan.relationshipType,
-            relationship_label: getDocumentRelationshipLabel(auditPlan.relationshipType) ?? titleize(auditPlan.relationshipType),
-            reason: auditPlan.reason,
-            evidence_reference: auditPlan.evidenceReference,
-          },
-        });
-      } else if (auditPlan.kind === 'delete_relationship') {
-        const sourceDocument = documentById.get(auditPlan.sourceDocumentId)
-          ?? previousDocumentById.get(auditPlan.sourceDocumentId)
-          ?? null;
-        const targetDocument = documentById.get(auditPlan.targetDocumentId)
-          ?? previousDocumentById.get(auditPlan.targetDocumentId)
-          ?? null;
-
-        if (!duplicateAuditAlreadyLogged) await logTruthMutationActivity({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          entityType: 'document',
-          entityId: auditPlan.sourceDocumentId,
-          eventType: 'document_relationship_changed',
-          actorId: ctx.actor.actorId,
-          oldValue: {
-            relationship_id: auditPlan.relationshipId,
-            source_document_id: auditPlan.sourceDocumentId,
-            source_document_title: documentLabel(sourceDocument),
-            target_document_id: auditPlan.targetDocumentId,
-            target_document_title: documentLabel(targetDocument),
-            affected_document_ids: [
-              auditPlan.sourceDocumentId,
-              auditPlan.targetDocumentId,
-            ],
-            relationship_type: auditPlan.relationshipType,
-            relationship_label: getDocumentRelationshipLabel(auditPlan.relationshipType) ?? titleize(auditPlan.relationshipType),
-            relationship_created_by: auditPlan.createdBy,
-            relationship_created_at: auditPlan.createdAt,
-          },
-          newValue: {
-            action: 'removed',
-            reason: auditPlan.reason,
-            evidence_reference: auditPlan.evidenceReference,
-          },
-        });
-      }
-
-      {
-        await logGoverningDocumentDiffs({
-          organizationId: ctx.actor.organizationId,
-          projectId,
-          actorId: ctx.actor.actorId,
-          previousFamilies: snapshot.families,
-          nextFamilies: refreshed.families,
-          previousDocumentById,
-          nextDocumentById: documentById,
-        });
-      }
+    // Revalidation is requested only after the relationship and its journal committed.
+    if (outcome.changed && !outcome.replayed) {
+      void requestDocumentPrecedenceRevalidation({ projectId, actorId: ctx.actor.actorId });
     }
-
-    if (shouldRefreshValidator) {
-      // Revalidation begins only after required duplicate-disposition audit
-      // delivery succeeds, so a compensated mutation cannot publish transient
-      // authority state.
-      void requestDocumentPrecedenceRevalidation({
-        projectId,
-        actorId: ctx.actor.actorId,
-      });
-    }
-
     return NextResponse.json({
       ok: true,
+      ...(outcome.changed === false ? { unchanged: true } : {}),
+      ...(outcome.replayed ? { replayed: true } : {}),
       documents: refreshed.documents,
       relationships: refreshed.relationships,
       families: refreshed.families,

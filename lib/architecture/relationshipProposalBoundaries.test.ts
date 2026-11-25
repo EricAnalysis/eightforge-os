@@ -29,12 +29,17 @@ const PRECEDENCE_ROUTE = 'app/api/projects/[id]/document-precedence/route.ts';
 
 describe('relationship proposal boundaries (P3.2)', () => {
   it('only the operator precedence route writes document_relationships', () => {
-    const writers = production().filter((file) => {
+    // V1 final closure (Codex D-01A): no production code writes the table
+    // directly; relationships change only through the atomic, journaled
+    // apply_document_relationship_decision, which only the operator route calls.
+    const directWriters = production().filter((file) => {
       const source = code(file);
       return /from\(\s*'document_relationships'\s*\)[\s\S]{0,200}?\.(insert|update|upsert|delete)\(/.test(source)
         || /from\(\s*'document_relationships'\s*\)\s*\.\s*(insert|update|upsert|delete)\(/.test(source);
     });
-    expect(writers).toEqual([PRECEDENCE_ROUTE]);
+    expect(directWriters).toEqual([]);
+    const decisionCallers = production().filter((file) => /rpc\(\s*'apply_document_relationship_decision'/.test(code(file)));
+    expect(decisionCallers).toEqual([PRECEDENCE_ROUTE]);
   }, TIMEOUT);
 
   it('no truth, precedence, Validator or contract path reads the proposal tables', () => {
@@ -68,6 +73,7 @@ describe('relationship proposal boundaries (P3.2)', () => {
     const review = code('app/api/projects/[id]/relationship-proposals/[proposalId]/review/route.ts');
     expect(review).toContain("disposition !== 'rejected' && disposition !== 'deferred'");
     const route = code(PRECEDENCE_ROUTE);
-    expect(route).toContain("disposition: createdRelationshipId ? 'accepted' : 'already_linked'");
+    // The acceptance follows the operator's committed link outcome.
+    expect(route).toContain("disposition: outcome.changed ? 'accepted' : 'already_linked'");
   });
 });

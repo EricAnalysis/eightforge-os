@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * existing link_relationship action. The proposal is verified before the
  * link; the relationship row is created by the operator; the acceptance is
  * recorded against the row the operator created.
+ *
+ * V1 final closure (Codex D-01A): the operator's link is committed with its
+ * journal by apply_document_relationship_decision; `inserted` records the
+ * relationship that decision created (the database sets created_by to the
+ * operator and organization_id to the tenant).
  */
 
 const mocks = vi.hoisted(() => ({
@@ -30,6 +35,7 @@ vi.mock('@/lib/server/relationshipProposals', () => ({
 }));
 
 import { PATCH } from '@/app/api/projects/[id]/document-precedence/route';
+import { buildPrecedenceDecisionView } from '@/lib/precedenceDecisionView';
 
 const ORG = 'org-1';
 const PROJECT = 'project-1';
@@ -38,36 +44,31 @@ const CONTRACT = 'doc-contract';
 const PROPOSAL = 'proposal-1';
 
 let inserted: Array<Record<string, unknown>>;
-
-function relationshipsTable(existing: Array<{ id: string; source_document_id: string; target_document_id: string; relationship_type: string }>) {
-  return {
-    insert(payload: Record<string, unknown>) {
-      inserted.push(payload);
-      return { select: () => ({ maybeSingle: async () => ({ data: { id: 'rel-new' }, error: null }) }) };
-    },
-    select: () => {
-      const chain = { eq: () => chain, maybeSingle: async () => ({ data: existing[0] ? { id: existing[0].id } : null, error: null }) };
-      return chain;
-    },
-  };
-}
+let documents: Array<Record<string, unknown>> = [];
+let relationships: Array<Record<string, unknown>> = [];
 
 function setup(existing: Array<{ id: string; source_document_id: string; target_document_id: string; relationship_type: string }> = []) {
-  mocks.snapshot.mockResolvedValue({
-    documents: [
-      { id: AMENDMENT, title: 'Amendment No. 3', name: 'a3.pdf', project_id: PROJECT },
-      { id: CONTRACT, title: 'Agreement', name: 'msa.pdf', project_id: PROJECT },
-    ],
-    relationships: existing.map((row) => ({ ...row, project_id: PROJECT, created_by: 'someone', created_at: null })),
-    families: [],
-  });
+  documents = [
+    { id: AMENDMENT, title: 'Amendment No. 3', name: 'a3.pdf', project_id: PROJECT, current_source_sha256: 'a'.repeat(64) },
+    { id: CONTRACT, title: 'Agreement', name: 'msa.pdf', project_id: PROJECT, current_source_sha256: 'b'.repeat(64) },
+  ];
+  relationships = existing.map((row) => ({ ...row, project_id: PROJECT, created_by: 'someone', created_at: null }));
+  mocks.snapshot.mockResolvedValue({ documents, relationships, families: [] });
   mocks.admin.mockReturnValue({
     from(name: string) {
       if (name === 'projects') {
         return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PROJECT }, error: null }) }) }) }) };
       }
-      if (name === 'document_relationships') return relationshipsTable(existing);
       throw new Error(`unexpected table ${name}`);
+    },
+    async rpc(name: string, args: Record<string, unknown>) {
+      expect(name).toBe('apply_document_relationship_decision');
+      const relationship = args.p_relationship as Record<string, unknown>;
+      const match = existing.find((row) => row.source_document_id === relationship.source_document_id
+        && row.target_document_id === relationship.target_document_id && row.relationship_type === relationship.relationship_type);
+      if (match) return { data: { relationship_id: match.id, changed: false, replayed: false }, error: null };
+      inserted.push({ ...relationship, created_by: args.p_actor_id, organization_id: args.p_organization_id });
+      return { data: { relationship_id: 'rel-new', changed: true, replayed: false }, error: null };
     },
   });
 }
@@ -75,7 +76,8 @@ function setup(existing: Array<{ id: string; source_document_id: string; target_
 const link = (extra: Record<string, unknown> = {}) => PATCH(new Request(`http://localhost/api/projects/${PROJECT}/document-precedence`, {
   method: 'PATCH',
   body: JSON.stringify({ action: 'link_relationship', sourceDocumentId: AMENDMENT, targetDocumentId: CONTRACT,
-    relationshipType: 'amends', ...extra }),
+    relationshipType: 'amends', requestId: `link-${Math.random()}`,
+    ...buildPrecedenceDecisionView(documents as never, relationships as never), ...extra }),
 }), { params: Promise.resolve({ id: PROJECT }) });
 
 const PROPOSAL_ROW = { id: PROPOSAL, project_id: PROJECT, source_document_id: AMENDMENT, target_document_id: CONTRACT,

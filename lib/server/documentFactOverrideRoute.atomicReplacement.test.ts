@@ -72,9 +72,12 @@ const active = (id: string, field: string, value: unknown): Row => ({
   reason: 'signed copy', created_by: 'actor-0', created_at: '2026-11-01T00:00:00Z', is_active: true, supersedes_override_id: null,
 });
 
+// V1 final closure: the UI sends the source it reviewed (overridable per test).
+const REVIEWED = 'a'.repeat(64);
 function post(body: Record<string, unknown>) {
   return POST(new Request(`http://localhost/api/documents/${DOC}/facts/override`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ reviewedSourceSha256: REVIEWED, ...body }),
   }) as never, { params: Promise.resolve({ id: DOC }) });
 }
 
@@ -106,6 +109,23 @@ describe('correction route over the atomic source-bound mutation', () => {
     const body = await response.json() as { reviewedSourceSha256: string };
     assert.equal(body.reviewedSourceSha256, 'a'.repeat(64));
     assert.equal(requestRevalidationMock.mock.calls.length, 1);
+  });
+
+  it('V1 final closure B-01: a correction without the reviewed source is refused before any write', async () => {
+    install({ overrides: [active('old', 'nte_amount', 150000)] });
+    const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct', reviewedSourceSha256: null });
+    assert.equal(response.status, 400);
+    assert.equal(rpcCalls.length, 0);
+  });
+
+  it('V1 final closure B-01: the reviewed source is sent, and a changed source is a 409 that says so', async () => {
+    install({ overrides: [active('old', 'nte_amount', 150000)],
+      rpc: () => ({ data: null, error: { code: '55000', message: 'reviewed source changed: the document source is no longer the one that was reviewed' } }) });
+    const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct', reviewedSourceSha256: 'c'.repeat(64) });
+    assert.equal(response.status, 409);
+    assert.equal(rpcCalls[0]!.args.p_reviewed_source_sha256, 'c'.repeat(64));
+    assert.match((await response.json() as { error: string }).error, /source changed after this value was reviewed/);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
 
   it('a concurrent change (55000) is a 409 and requests no revalidation', async () => {

@@ -45,13 +45,26 @@ function client(token: string): SupabaseClient {
 let service: SupabaseClient;
 let member: SupabaseClient;
 
-async function correct(params: { requestId: string; value: unknown; expected: string[]; reapprove?: boolean }) {
+async function correct(params: { requestId: string; value: unknown; expected: string[]; reapprove?: boolean; reviewed?: string }) {
   return service.rpc('apply_document_fact_correction', {
     p_organization_id: ORG, p_document_id: DOC_A, p_actor_id: ACTOR, p_override_id: randomUUID(),
     p_request_id: params.requestId, p_field_key: 'nte_amount', p_alias_keys: ['nte_amount'], p_value_json: params.value,
     p_raw_value: null, p_action_type: 'correct', p_reason: 'e2e', p_reapprove: params.reapprove ?? false,
     p_expected_active_ids: params.expected, p_old_value: null, p_new_value: { source: 'e2e' },
+    p_reviewed_source_sha256: params.reviewed ?? SHA_A,
   });
+}
+/** The project as an operator's client reads it (the decision view). */
+async function projectView() {
+  const documents = await service.from('documents')
+    .select('id, authority_status, operator_override_precedence, precedence_rank, document_subtype').eq('project_id', PROJECT);
+  const relationships = await service.from('document_relationships').select('id').eq('project_id', PROJECT);
+  expect(documents.error).toBeNull();
+  expect(relationships.error).toBeNull();
+  return {
+    documents: (documents.data ?? []).map((row) => ({ ...row, operator_override_precedence: row.operator_override_precedence === true })),
+    relationshipIds: (relationships.data ?? []).map((row) => row.id as string),
+  };
 }
 async function documentState(id: string) {
   const { data, error } = await service.from('documents')
@@ -97,7 +110,7 @@ describe.skipIf(!url || !secret)(`atomic authority mutations end to end (${mode}
       p_organization_id: ORG, p_document_id: DOC_A, p_actor_id: ACTOR, p_review_id: reviewId, p_request_id: reviewId,
       p_field_key: 'owner_name', p_review_status: 'confirmed', p_reviewed_value_json: 'City of Example', p_notes: null,
       p_expected_latest_review_id: null, p_event_type: 'review_recorded', p_old_value: null,
-      p_new_value: { field_key: 'owner_name', new_status: 'confirmed' },
+      p_new_value: { field_key: 'owner_name', new_status: 'confirmed' }, p_reviewed_source_sha256: SHA_A,
     });
     expect(error).toBeNull();
     expect((Array.isArray(data) ? data[0] : data)).toMatchObject({ review_id: reviewId, replayed: false, reviewed_source_sha256: SHA_A });
@@ -108,7 +121,7 @@ describe.skipIf(!url || !secret)(`atomic authority mutations end to end (${mode}
       p_organization_id: ORG, p_document_id: DOC_A, p_actor_id: ACTOR, p_override_id: randomUUID(),
       p_request_id: randomUUID(), p_field_key: 'nte_amount', p_alias_keys: ['nte_amount'], p_value_json: 1,
       p_raw_value: null, p_action_type: 'correct', p_reason: 'forged', p_reapprove: false,
-      p_expected_active_ids: [], p_old_value: null, p_new_value: {},
+      p_expected_active_ids: [], p_old_value: null, p_new_value: {}, p_reviewed_source_sha256: SHA_A,
     });
     expect(rpc.error?.code).toBe('42501');
     const insert = await member.from('document_fact_overrides').insert({ organization_id: ORG, document_id: DOC_A,
@@ -116,15 +129,54 @@ describe.skipIf(!url || !secret)(`atomic authority mutations end to end (${mode}
     expect(insert.error?.code).toBe('42501');
   });
 
-  it.skipIf(mode !== 'authoritative')('a manual rank binds to the current source, survives an identical re-upload, is retired by changed bytes, and re-ranks', async () => {
-    const decide = async (expected: Array<Record<string, unknown>>) => service.rpc('apply_document_precedence_decision', {
-      p_organization_id: ORG, p_project_id: PROJECT, p_actor_id: ACTOR, p_expected: expected,
-      p_updates: [{ id: DOC_B, operator_override_precedence: true, precedence_rank: 1 }],
-      p_events: [{ entity_type: 'document', entity_id: DOC_B, event_type: 'governing_document_changed', old_value: null,
-        new_value: { governing_document_id: DOC_B } }],
+  it.skipIf(mode !== 'authoritative')('a correction reviewed on a source that is no longer current is refused (B-01)', async () => {
+    const active = await service.from('document_fact_overrides').select('id').eq('document_id', DOC_A).eq('is_active', true);
+    const stale = await correct({ requestId: randomUUID(), value: 190000, expected: (active.data ?? []).map((row) => row.id as string),
+      reviewed: '0'.repeat(64) });
+    expect(stale.error?.code).toBe('55000');
+    expect(stale.error?.message).toMatch(/reviewed source changed/);
+    const missing = await correct({ requestId: randomUUID(), value: 190000, expected: [], reviewed: undefined as never });
+    expect(missing.error).not.toBeNull();
+  });
+
+  it.skipIf(mode !== 'authoritative')('a relationship link and its journal are one call; the same request replays (D-01A)', async () => {
+    const view = await projectView();
+    const requestId = randomUUID();
+    const link = () => service.rpc('apply_document_relationship_decision', {
+      p_organization_id: ORG, p_project_id: PROJECT, p_actor_id: ACTOR, p_request_id: requestId, p_action: 'link',
+      p_relationship: { source_document_id: DOC_B, target_document_id: DOC_A, relationship_type: 'attached_to' },
+      p_expected_documents: view.documents, p_expected_relationship_ids: view.relationshipIds,
+      p_reviewed_sources: { [DOC_A]: SHA_A, [DOC_B]: SHA_B },
+      p_events: [{ entity_type: 'document', entity_id: DOC_B, event_type: 'document_relationship_created', old_value: null,
+        new_value: { relationship_type: 'attached_to' } }],
     });
+    const first = await link();
+    expect(first.error).toBeNull();
+    expect(first.data).toMatchObject({ changed: true, replayed: false });
+    const replay = await link();
+    expect(replay.error).toBeNull();
+    expect(replay.data).toMatchObject({ relationship_id: (first.data as { relationship_id: string }).relationship_id, replayed: true });
+    const journal = await service.from('activity_events').select('new_value').eq('entity_id', DOC_B)
+      .eq('event_type', 'document_relationship_created');
+    expect(journal.data).toHaveLength(1);
+    expect(journal.data![0]!.new_value).toMatchObject({ request_id: requestId });
+  });
+
+  it.skipIf(mode !== 'authoritative')('a manual rank binds to the current source, survives an identical re-upload, is retired by changed bytes, and re-ranks', async () => {
+    const decide = async (expected: Array<Record<string, unknown>>, reviewed: string) => {
+      const view = await projectView();
+      return service.rpc('apply_document_precedence_decision', {
+        p_organization_id: ORG, p_project_id: PROJECT, p_actor_id: ACTOR, p_request_id: randomUUID(),
+        p_intent: { action: 'set_governing', documentId: DOC_B }, p_expected: expected,
+        p_updates: [{ id: DOC_B, operator_override_precedence: true, precedence_rank: 1 }],
+        p_events: [{ entity_type: 'document', entity_id: DOC_B, event_type: 'governing_document_changed', old_value: null,
+          new_value: { governing_document_id: DOC_B } }],
+        p_expected_documents: view.documents, p_expected_relationship_ids: view.relationshipIds,
+        p_reviewed_sources: { [DOC_B]: reviewed },
+      });
+    };
     const unranked = [{ id: DOC_B, authority_status: null, operator_override_precedence: false, precedence_rank: null, document_subtype: null }];
-    expect((await decide(unranked)).error).toBeNull();
+    expect((await decide(unranked, SHA_B)).error).toBeNull();
     expect(await documentState(DOC_B)).toEqual({ operator_override_precedence: true, precedence_rank: 1, precedence_source_sha256: SHA_B });
 
     const upload = (sha: string, version: string) => service.rpc('record_extraction_source_artifact_identity', { payload: {
@@ -143,8 +195,10 @@ describe.skipIf(!url || !secret)(`atomic authority mutations end to end (${mode}
       old_value: { operator_override_precedence: true, precedence_rank: 1, precedence_source_sha256: SHA_B },
       new_value: expect.objectContaining({ reason: 'source_replaced', origin: 'source_artifact', current_source_sha256: '9'.repeat(64) }) }]);
 
-    // A new decision against the replacement source binds to it.
-    expect((await decide(unranked)).error).toBeNull();
+    // A decision reviewed on the replaced source is refused (B-01) ...
+    expect((await decide(unranked, SHA_B)).error?.code).toBe('55000');
+    // ... and a new decision reviewed on the replacement source binds to it.
+    expect((await decide(unranked, '9'.repeat(64))).error).toBeNull();
     expect(await documentState(DOC_B)).toEqual({ operator_override_precedence: true, precedence_rank: 1, precedence_source_sha256: '9'.repeat(64) });
   });
 });

@@ -23,6 +23,9 @@ export const DOCUMENT_PRECEDENCE_SELECT = [
   'effective_date',
   'precedence_rank',
   'operator_override_precedence',
+  // V1 final closure: the document's current source identity (publication
+  // first), which the operator's decision is bound to.
+  'current_source_sha256',
 ].join(', ');
 
 const LEGACY_SUPPORT_DOCUMENT_TYPES = new Set([

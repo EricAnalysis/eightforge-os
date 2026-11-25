@@ -52,6 +52,15 @@ export async function POST(
     return jsonError('fieldKey is required', 400);
   }
 
+  // V1 final closure (Codex B-01): the source SHA-256 the operator reviewed.
+  // The database commits only against that source; the current source is
+  // never substituted for it.
+  const reviewedSourceSha256 = typeof body.reviewedSourceSha256 === 'string' && /^[0-9a-f]{64}$/.test(body.reviewedSourceSha256)
+    ? body.reviewedSourceSha256 : null;
+  if (!reviewedSourceSha256) {
+    return jsonError('reviewedSourceSha256 (the source SHA-256 the value was reviewed on) is required', 400);
+  }
+
   // V1 final closure: `reapprove: true` re-binds the active correction's value
   // to the document's current source (explicit revalidation after a source
   // change); no new value is supplied then.
@@ -185,11 +194,14 @@ export async function POST(
     p_expected_active_ids: activeRows.map((row) => row.id),
     p_old_value: activity.old_value ?? null,
     p_new_value: activity.new_value ?? null,
+    p_reviewed_source_sha256: reviewedSourceSha256,
   });
   if (applyError) {
     const status = applyError.code === '55000' ? 409 : applyError.code === '42501' ? 404 : applyError.code === '22023' ? 400 : 500;
     const message = applyError.code === '55000'
-      ? (applyError.message.includes('verified source')
+      ? applyError.message.includes('reviewed source changed')
+        ? 'The document\'s source changed after this value was reviewed. Reload and review the current source.'
+        : (applyError.message.includes('verified source')
         ? 'A correction needs a current verified source document; process the document first.'
         : 'The correction changed concurrently or the request was already used with a different value. Reload and retry.')
       : applyError.message;

@@ -15,6 +15,7 @@
  *   - the expected state sent is the state the decision was computed on, and
  *     a concurrent change is a 409 with no revalidation.
  */
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it, vi } from 'vitest';
 
@@ -34,6 +35,7 @@ vi.mock('@/lib/server/activity/logActivityEvent', () => ({ logActivityEvent: log
 vi.mock('@/lib/validator/revalidationRequests', () => ({ requestDocumentPrecedenceRevalidation: requestRevalidationMock }));
 
 import { PATCH } from '@/app/api/projects/[id]/document-precedence/route';
+import { buildPrecedenceDecisionView } from '@/lib/precedenceDecisionView';
 
 const ORG = 'org-1';
 const PROJECT = 'project-1';
@@ -73,15 +75,24 @@ function snapshotOf(current: Row[]) {
   return { documents, relationships: [], families: resolveDocumentPrecedence({ documents, relationships: [] }) };
 }
 
-function request(body: Record<string, unknown>) {
+// V1 final closure: what the UI sends (buildPrecedenceDecisionView over the
+// documents it loaded) plus a request id; `raw` sends the body unchanged.
+let requestSeq = 0;
+function request(body: Record<string, unknown>, options: { raw?: boolean } = {}) {
+  const full = options.raw ? body : {
+    requestId: `request-${++requestSeq}`,
+    ...buildPrecedenceDecisionView(rows, []),
+    ...body,
+  };
   return PATCH(new Request(`http://localhost/api/projects/${PROJECT}/document-precedence`, {
-    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(full),
   }), { params: Promise.resolve({ id: PROJECT }) });
 }
 
 const sheet = (id: string, extra: Partial<Row> = {}): Row => ({
   id, organization_id: ORG, project_id: PROJECT, title: id, name: `${id}.pdf`, document_type: 'price_sheet',
   created_at: '2026-06-01T00:00:00.000Z', authority_status: 'active', operator_override_precedence: false, precedence_rank: null,
+  current_source_sha256: createHash('sha256').update(id).digest('hex'),
   ...extra,
 });
 
@@ -161,6 +172,113 @@ describe('A-03: governance decisions are atomic with a truthful journal', () => 
     const failed = await request({ action: 'revert_to_automatic', family: 'rate_sheet' });
     assert.equal(failed.status, 500);
     assert.equal(rows[0]!.precedence_rank, 1);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+  });
+});
+
+// ── V1 final closure (Codex B-01, D-01A, D-02A) ────────────────────────────
+type RelationshipDecision = { p_action: string; p_relationship: Record<string, unknown>; p_request_id: string;
+  p_reviewed_sources: Record<string, string>; p_expected_documents: unknown[]; p_expected_relationship_ids: string[];
+  p_events: Array<{ event_type: string; new_value: Record<string, unknown> | null }> };
+
+function installRelationships(seed: Row[], relationships: Array<Record<string, unknown>>,
+  outcome: { data?: unknown; error?: { code: string; message: string } | null } = {}) {
+  rows = seed;
+  const calls: Array<{ name: string; args: RelationshipDecision }> = [];
+  loadSnapshotMock.mockImplementation(async () => {
+    const documents = rows.map((row) => ({ ...row }));
+    return { documents, relationships, families: resolveDocumentPrecedence({ documents, relationships: relationships as never }) };
+  });
+  getSupabaseAdminMock.mockReturnValue({
+    from(table: string) {
+      assert.equal(table, 'projects', 'relationship writes go through the atomic decision only');
+      return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PROJECT }, error: null }) }) }) }) };
+    },
+    async rpc(name: string, args: RelationshipDecision) {
+      calls.push({ name, args });
+      return { data: outcome.data ?? { relationship_id: 'rel-new', changed: true, replayed: false }, error: outcome.error ?? null };
+    },
+  });
+  return calls;
+}
+
+describe('V1 final closure: decisions carry the reviewed view', () => {
+  it('a decision without its view (request id, reviewed sources, expected state) is refused before any write', async () => {
+    install([sheet('a'), sheet('b')]);
+    const response = await request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a' }, { raw: true });
+    assert.equal(response.status, 400);
+    assert.equal(decisions.length, 0);
+  });
+
+  it('the decision is sent with its request id, intent, the client view and the reviewed sources', async () => {
+    install([sheet('a'), sheet('b')]);
+    const response = await request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a', requestId: 'intent-1' });
+    assert.equal(response.status, 200);
+    const sent = decisions[0] as unknown as Record<string, unknown>;
+    assert.equal(sent.p_request_id, 'intent-1');
+    assert.deepEqual(sent.p_intent, { action: 'set_governing', family: 'rate_sheet', documentId: 'a' });
+    assert.deepEqual(sent.p_reviewed_sources, { a: sheet('a').current_source_sha256, b: sheet('b').current_source_sha256 });
+    assert.equal((sent.p_expected_documents as unknown[]).length, 2);
+    assert.deepEqual(sent.p_expected_relationship_ids, []);
+  });
+
+  it('a document whose source changed since review is a 409 that says so, with no revalidation', async () => {
+    install([sheet('a'), sheet('b')]);
+    rpcError = { code: '55000', message: 'reviewed source changed: the document source is no longer the one that was reviewed' };
+    const response = await request({ action: 'set_governing', family: 'rate_sheet', documentId: 'a' });
+    assert.equal(response.status, 409);
+    assert.match((await response.json() as { error: string }).error, /source changed after it was reviewed/);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+  });
+});
+
+describe('V1 final closure D-01A: relationship decisions are one atomic, journaled write', () => {
+  it('a link commits the edge and its journal in one call (no direct table write)', async () => {
+    const calls = installRelationships([sheet('base'), sheet('sched')], []);
+    const response = await request({ action: 'link_relationship', sourceDocumentId: 'sched', targetDocumentId: 'base',
+      relationshipType: 'attached_to', requestId: 'link-1' });
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.name, 'apply_document_relationship_decision');
+    const args = calls[0]!.args;
+    assert.equal(args.p_action, 'link');
+    assert.equal(args.p_request_id, 'link-1');
+    assert.deepEqual(args.p_relationship, { source_document_id: 'sched', target_document_id: 'base', relationship_type: 'attached_to' });
+    assert.equal(args.p_events[0]!.event_type, 'document_relationship_created');
+    assert.deepEqual(args.p_reviewed_sources, { base: sheet('base').current_source_sha256, sched: sheet('sched').current_source_sha256 });
+    assert.equal(requestRevalidationMock.mock.calls.length, 1);
+  });
+
+  it('an unlink commits the removal and its journal in one call', async () => {
+    const relationship = { id: 'rel-1', project_id: PROJECT, source_document_id: 'sched', target_document_id: 'base',
+      relationship_type: 'attached_to', created_by: 'actor-0', created_at: '2026-06-01T00:00:00Z' };
+    const calls = installRelationships([sheet('base'), sheet('sched')], [relationship]);
+    const response = await PATCH(new Request(`http://localhost/api/projects/${PROJECT}/document-precedence`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_relationship', relationshipId: 'rel-1', requestId: 'unlink-1',
+        ...buildPrecedenceDecisionView(rows, [relationship as never]) }),
+    }), { params: Promise.resolve({ id: PROJECT }) });
+    assert.equal(response.status, 200);
+    assert.equal(calls[0]!.args.p_action, 'unlink');
+    assert.deepEqual(calls[0]!.args.p_relationship, { id: 'rel-1' });
+    assert.deepEqual(calls[0]!.args.p_expected_relationship_ids, ['rel-1']);
+    assert.equal(calls[0]!.args.p_events[0]!.event_type, 'document_relationship_changed');
+  });
+
+  it('a refused relationship decision (concurrent change, stale source) is a 409 with no revalidation', async () => {
+    installRelationships([sheet('base'), sheet('sched')], [], { error: { code: '55000', message: 'document relationships changed concurrently' } });
+    const response = await request({ action: 'link_relationship', sourceDocumentId: 'sched', targetDocumentId: 'base',
+      relationshipType: 'attached_to' });
+    assert.equal(response.status, 409);
+    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+  });
+
+  it('a replayed relationship request does not request revalidation again', async () => {
+    installRelationships([sheet('base'), sheet('sched')], [], { data: { relationship_id: 'rel-new', changed: true, replayed: true } });
+    const response = await request({ action: 'link_relationship', sourceDocumentId: 'sched', targetDocumentId: 'base',
+      relationshipType: 'attached_to', requestId: 'link-1' });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as { replayed?: boolean }).replayed, true);
     assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
 });

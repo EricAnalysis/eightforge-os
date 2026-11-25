@@ -1,7 +1,7 @@
 'use client';
 
 import type { Dispatch, SetStateAction } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type {
   CanonicalDocumentRelationshipType,
   DocumentPrecedenceRecord,
@@ -16,6 +16,8 @@ import {
   getDocumentRelationshipLabel,
 } from '@/lib/documentPrecedence';
 import { redirectIfUnauthorized } from '@/lib/redirectIfUnauthorized';
+import { createIntentRequestIds } from '@/lib/intentRequestIds';
+import { buildPrecedenceDecisionView } from '@/lib/precedenceDecisionView';
 import { proposalIdForLink, type RelationshipProposalView } from '@/lib/relationshipProposalView';
 import { supabase } from '@/lib/supabaseClient';
 
@@ -1248,6 +1250,10 @@ export function DocumentPrecedenceSection({
   const [families, setFamilies] = useState<ResolvedDocumentPrecedenceFamily[]>([]);
   const [allDocuments, setAllDocuments] = useState<DocumentPrecedenceRecord[]>([]);
   const [allRelationships, setAllRelationships] = useState<DocumentRelationshipRecord[]>([]);
+  // V1 final closure (Codex B-01, D-01A, D-02A): every decision is sent with
+  // the view it was made on (documents' reviewed sources, authority fields,
+  // relationships) and a request id stable for that intent.
+  const intentRequestIds = useMemo(() => createIntentRequestIds(), []);
   const [relationshipForms, setRelationshipForms] = useState<
     Partial<Record<GoverningDocumentFamily, RelationshipFormState>>
   >({});
@@ -1365,6 +1371,8 @@ export function DocumentPrecedenceSection({
       return;
     }
 
+    const decisionView = buildPrecedenceDecisionView(allDocuments, allRelationships);
+    const intent = { payload, decisionView };
     try {
       const response = await fetch(`/api/projects/${projectId}/document-precedence`, {
         method: 'PATCH',
@@ -1372,8 +1380,10 @@ export function DocumentPrecedenceSection({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, ...decisionView, requestId: intentRequestIds.idFor(intent) }),
       });
+      // A definitive answer ends this intent; a server error keeps its id for the retry.
+      if (response.status < 500) intentRequestIds.settle(intent);
 
       if (redirectIfUnauthorized(response, () => {
         window.location.href = '/login';

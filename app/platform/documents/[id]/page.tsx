@@ -17,6 +17,7 @@ import type {
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { redirectIfUnauthorized } from '@/lib/redirectIfUnauthorized';
+import { createIntentRequestIds } from '@/lib/intentRequestIds';
 import { isContractInvoicePrimaryDocumentType } from '@/lib/contractInvoicePrimary';
 import { buildDecisionContextHref } from '@/lib/decisionNavigation';
 import {
@@ -578,6 +579,10 @@ export default function DocumentDetailPage({
   const orgId = organizationId;
 
   const [doc, setDoc]           = useState<DocumentDetail | null>(null);
+  // V1 final closure (Codex B-01, D-02A): a correction or review is sent with
+  // the source the operator reviewed and a request id that is stable for the
+  // same intent, so a resubmission replays instead of recording twice.
+  const intentRequestIds = useMemo(() => createIntentRequestIds(), []);
   const [loading, setLoading]   = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError]       = useState<string | null>(null);
@@ -895,14 +900,19 @@ export default function DocumentDetailPage({
         return { ok: false, error: 'Authentication required' };
       }
 
+      const reviewedSourceSha256 = (doc as { current_source_sha256?: string | null } | null)?.current_source_sha256 ?? null;
+      const intent = { kind: 'override', documentId: id, reviewedSourceSha256, ...input };
       const res = await fetch(`/api/documents/${id}/facts/override`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, reviewedSourceSha256, requestId: intentRequestIds.idFor(intent) }),
       });
+      // A definitive answer (success or refusal) ends this intent; a network
+      // failure or server error keeps its id for the retry.
+      if (res.status < 500) intentRequestIds.settle(intent);
 
       if (redirectIfUnauthorized(res, router.replace)) {
         return { ok: false, error: 'Authentication required' };
@@ -950,14 +960,19 @@ export default function DocumentDetailPage({
         return { ok: false, error: 'Authentication required' };
       }
 
+      const reviewedSourceSha256 = (doc as { current_source_sha256?: string | null } | null)?.current_source_sha256 ?? null;
+      const intent = { kind: 'review', documentId: id, reviewedSourceSha256, ...input };
       const res = await fetch(`/api/documents/${id}/facts/review`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, reviewedSourceSha256, requestId: intentRequestIds.idFor(intent) }),
       });
+      // A definitive answer (success or refusal) ends this intent; a network
+      // failure or server error keeps its id for the retry.
+      if (res.status < 500) intentRequestIds.settle(intent);
 
       if (redirectIfUnauthorized(res, router.replace)) {
         return { ok: false, error: 'Authentication required' };
@@ -1445,6 +1460,7 @@ export default function DocumentDetailPage({
     if (!doc || extractionsLoading) return null;
     return buildDocumentIntelligenceViewModel({
       documentId: doc.id,
+      currentSourceSha256: (doc as { current_source_sha256?: string | null }).current_source_sha256 ?? null,
       documentType: doc.document_type,
       documentName: doc.name,
       documentTitle: doc.title,

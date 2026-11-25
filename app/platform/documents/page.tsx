@@ -30,6 +30,8 @@ import { RatePageRangeParseError, parseRatePageRanges } from '@/lib/contracts/pa
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { redirectIfUnauthorized } from '@/lib/redirectIfUnauthorized';
+import type { DocumentPrecedenceRecord, DocumentRelationshipRecord } from '@/lib/documentPrecedence';
+import { buildPrecedenceDecisionView } from '@/lib/precedenceDecisionView';
 
 type UploadedDocRow = {
   id: string;
@@ -743,6 +745,15 @@ function UploadModal({
       }
 
       if (documentType === 'price_sheet' && projectId && governingContractId) {
+        // V1 final closure (Codex D-01A): the link is committed against the
+        // project as just read (each document's reviewed source, the
+        // relationship set), with its own request id.
+        const viewRes = await fetch(`/api/projects/${projectId}/document-precedence`, {
+          headers: { Authorization: `Bearer ${session?.access_token ?? ''}` },
+        });
+        const viewBody = await viewRes.json().catch(() => ({})) as {
+          documents?: DocumentPrecedenceRecord[]; relationships?: DocumentRelationshipRecord[];
+        };
         const relationshipRes = await fetch(`/api/projects/${projectId}/document-precedence`, {
           method: 'PATCH',
           headers: {
@@ -754,6 +765,8 @@ function UploadModal({
             sourceDocumentId: insertedDoc.id,
             targetDocumentId: governingContractId,
             relationshipType: 'attached_to',
+            requestId: crypto.randomUUID(),
+            ...buildPrecedenceDecisionView(viewBody.documents ?? [], viewBody.relationships ?? []),
           }),
         });
 

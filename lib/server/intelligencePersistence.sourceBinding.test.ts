@@ -24,8 +24,9 @@ function extraction(amount: string, date: string, dateText: string) {
 const payloadA = extraction('58,800', '2025-02-01', 'February 1, 2025');
 const payloadB = extraction('61,700', '2026-03-02', 'March 2, 2026');
 
-function persistenceFixture(options: { replace?: boolean; manual?: boolean; shadow?: boolean } = {}) {
-  let source = options.replace ? sourceA : sourceB;
+function persistenceFixture(options: { replace?: boolean; manual?: boolean; shadow?: boolean; sameBytes?: boolean } = {}) {
+  const replacement = options.sameBytes ? { ...sourceB, sourceSha256: sourceA.sourceSha256 } : sourceB;
+  let source = options.replace ? sourceA : replacement;
   const previousTrace: Record<string, unknown> = {
     source_identity: { version: 'trace_source_identity_v1', source_sha256: sourceA.sourceSha256 },
     facts: { nte_amount: 58800 },
@@ -44,7 +45,7 @@ function persistenceFixture(options: { replace?: boolean; manual?: boolean; shad
         const result = (data: unknown) => ({ data, error: null });
         if (table === 'documents' && action === 'read') {
           const snapshot = { ...document, current_source_sha256: source.sourceSha256 };
-          if (options.replace) source = sourceB;
+          if (options.replace) source = replacement;
           return result(snapshot);
         }
         if (table === 'documents' && action === 'update') {
@@ -107,6 +108,26 @@ describe('intelligence trace binds the extraction actually analyzed', () => {
       current_source_artifact_id: sourceA.sourceArtifactId,
     }]);
     assert.doesNotMatch(JSON.stringify(contractTruth(fixture.readTrace())), /58,800|Feb 1, 2025/);
+  });
+
+  it('a same-byte artifact replacement fences the old producer even when the SHA matches', async () => {
+    const stale = persistenceFixture({ replace: true, sameBytes: true });
+    const replacement = { ...sourceB, sourceSha256: sourceA.sourceSha256 };
+
+    const oldResult = await generateAndPersistCanonicalIntelligence({
+      admin: stale.admin as never, documentId: document.id, organizationId: 'fixture-org',
+      extractionData: payloadA, extractionSource: sourceA, providerWorkAllowed: false,
+    });
+    assert.equal(oldResult.execution_trace_persisted, false);
+    assert.equal(stale.readTrace(), stale.previousTrace);
+
+    const current = persistenceFixture({ sameBytes: true });
+    const accepted = await generateAndPersistCanonicalIntelligence({
+      admin: current.admin as never, documentId: document.id, organizationId: 'fixture-org',
+      extractionData: payloadA, extractionSource: replacement, providerWorkAllowed: false,
+    });
+    assert.equal(accepted.execution_trace_persisted, true, accepted.canonical_persistence_error ?? '');
+    assert.notEqual(current.readTrace(), current.previousTrace);
   });
 
   it('holds explicit extraction input without verified source evidence', async () => {

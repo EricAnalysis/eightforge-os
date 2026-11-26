@@ -5,6 +5,7 @@ import { loadFactsByFieldKeys, retrieveProjectTruth } from './retrieval';
 import { buildAskResponse } from './answerBuilder';
 import type { ClassifiedQuestion } from './types';
 import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
+import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 import { resolveDocumentPrecedence } from '@/lib/documentPrecedence';
 import { validationSummaryEvidenceSet } from '@/lib/validationSummarySource';
 
@@ -384,4 +385,32 @@ describe('V1-A3: Ask binds the stored ceiling to the current winning evidence', 
     const documents = [old, ranked(next, true)];
     assert.equal((await storedCeiling(summaryFrom(documents, 'next'), documents))?.value, 58800);
   });
+});
+
+it('Ask and Project Truth agree through a same-byte authority revision change', async () => {
+  const first = currentContractSummaryEvidence({ contractDocumentId: 'contract', sha256: CURRENT_SHA });
+  const revised = currentContractSummaryEvidence({ contractDocumentId: 'contract', sha256: CURRENT_SHA,
+    authorityRevision: 'legacy:revision-2' });
+  const envelope = (evidence: typeof first, value: number) => ({
+    contract_document_id: 'contract', nte_amount: value,
+    source_identity: evidence.source_identity, evidence_set: evidence.evidence_set,
+  });
+  for (const [evidence, summary, expected] of [
+    [first, envelope(first, 410000), 410000],
+    [revised, envelope(first, 410000), null],
+    [revised, envelope(revised, 390000), 390000],
+  ] as const) {
+    const question = await loadFactsByFieldKeys({
+      admin: createAdmin({ documents: evidence.documents }) as never,
+      orgId: 'org-1', projectId: 'project-1', fieldKeys: ['nte_amount'],
+      project: { id: 'project-1', name: 'Concrete services', validationStatus: 'valid', validationSummary: summary } as never,
+    });
+    const asked = question.facts.find((fact) => fact.fieldKey === 'nte_amount' && fact.sourceKind === 'canonical_project_fact');
+    const truth = resolveCanonicalProjectTruthSections({
+      documents: evidence.documents, documentRelationships: [], validationSummary: summary, servingMode: 'legacy',
+    }).find((section) => section.key === 'contract')?.rows.find((row) => row.key === 'contract_ceiling');
+    assert.equal(asked?.value ?? null, expected);
+    if (expected === null) assert.notEqual(truth?.state, 'resolved');
+    else assert.equal(truth?.value, '$' + expected.toLocaleString('en-US'));
+  }
 });

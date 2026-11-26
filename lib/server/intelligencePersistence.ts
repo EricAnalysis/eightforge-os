@@ -101,11 +101,15 @@ type ExistingGeneratedTaskRow = ExistingTaskRow & {
 type PreferredBlobExtraction = {
   id: string;
   data: Record<string, unknown> | null;
+  source: TraceExtractionSource | null;
 };
+
+type TraceExtractionSource = Readonly<{ sourceArtifactId: string; sourceSha256: string }>;
 
 type ResolvedBuildContext = {
   buildParams: BuildIntelligenceParams;
   extractionSnapshotId?: string;
+  extractionSource: TraceExtractionSource | null;
 };
 
 export type PersistCanonicalIntelligenceResult = {
@@ -723,11 +727,13 @@ async function loadDocumentRow(
 async function loadPreferredBlobExtraction(
   admin: SupabaseClient,
   documentId: string,
+  organizationId: string,
 ): Promise<PreferredBlobExtraction | null> {
   const { data, error } = await admin
     .from('document_extractions')
     .select('id, data')
     .eq('document_id', documentId)
+    .eq('organization_id', organizationId)
     .is('field_key', null)
     .order('created_at', { ascending: false });
 
@@ -736,9 +742,57 @@ async function loadPreferredBlobExtraction(
     data as Array<{ id: string; data?: Record<string, unknown> | null }>,
   );
   if (!preferred) return null;
+  // Read the immutable payload and its identity together. A mutable blob's ID
+  // alone does not identify the bytes represented by a publication snapshot.
+  const { data: publication, error: publicationError } = await admin
+    .from('document_extraction_publications')
+    .select('preferred_payload_snapshot, source_artifact_id, source_sha256')
+    .eq('organization_id', organizationId)
+    .eq('document_id', documentId)
+    .eq('preferred_extraction_id', preferred.id)
+    .order('authority_version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (publication?.preferred_payload_snapshot && publication.source_artifact_id && publication.source_sha256) {
+    return {
+      id: preferred.id,
+      data: asRecord(publication.preferred_payload_snapshot),
+      source: { sourceArtifactId: publication.source_artifact_id, sourceSha256: publication.source_sha256 },
+    };
+  }
+
+  if (!publicationError && !publication) {
+    // The shadow insert ledger retains the extraction input and its source.
+    // Later diagnostic writes to the mutable extraction are not source proof.
+    const { data: shadow } = await admin.from('document_extraction_shadow_writes')
+      .select('data, source_artifact_id')
+      .eq('organization_id', organizationId)
+      .eq('document_id', documentId)
+      .eq('extraction_id', preferred.id)
+      .eq('operation', 'insert')
+      .maybeSingle();
+    if (shadow?.source_artifact_id) {
+      const { data: artifact } = await admin.from('extraction_source_artifacts')
+        .select('source_sha256')
+        .eq('organization_id', organizationId)
+        .eq('source_document_id', documentId)
+        .eq('id', shadow.source_artifact_id)
+        .maybeSingle();
+      if (artifact?.source_sha256) {
+        return {
+          id: preferred.id,
+          data: asRecord(shadow.data),
+          source: { sourceArtifactId: shadow.source_artifact_id, sourceSha256: artifact.source_sha256 },
+        };
+      }
+    }
+  }
+
   return {
     id: preferred.id as string,
     data: preferred.data ?? null,
+    source: null,
   };
 }
 
@@ -761,6 +815,7 @@ async function loadBuildParams(
     documentId: string;
     organizationId: string;
     extractionData?: Record<string, unknown> | null;
+    extractionSource?: TraceExtractionSource | null;
   },
 ): Promise<ResolvedBuildContext | null> {
   const document = await loadDocumentRow(admin, params.documentId, params.organizationId);
@@ -771,9 +826,10 @@ async function loadBuildParams(
       return Promise.resolve<PreferredBlobExtraction | null>({
         id: '',
         data: params.extractionData ?? null,
+        source: params.extractionData ? params.extractionSource ?? null : null,
       });
     }
-    return loadPreferredBlobExtraction(admin, params.documentId);
+    return loadPreferredBlobExtraction(admin, params.documentId, params.organizationId);
   })();
 
   const relatedDocs = await loadRelatedDocs(admin, document, params.organizationId);
@@ -790,6 +846,7 @@ async function loadBuildParams(
       relatedDocs,
     },
     extractionSnapshotId: resolvedExtractionRecord?.id || undefined,
+    extractionSource: resolvedExtractionRecord?.source ?? null,
   };
 }
 
@@ -799,8 +856,12 @@ async function persistDocumentExecutionTrace(
     documentId: string;
     organizationId: string;
     executionTrace: DocumentExecutionTrace;
+    extractionSource: TraceExtractionSource | null;
   },
 ): Promise<{ persisted: boolean; error: string | null }> {
+  const source = params.extractionSource;
+  if (!source) return { persisted: false, error: 'Intelligence trace extraction source is unverified' };
+
   const preparedTrace = prepareExecutionTraceForPersistence(params.executionTrace);
 
   if (preparedTrace.compacted) {
@@ -822,30 +883,23 @@ async function persistDocumentExecutionTrace(
     payloadBytes: preparedTrace.afterBytes,
   });
   try {
-    // V1 acceptance: the trace is stamped with the source it describes (the
-    // document's current source: the A1 publication's, else the latest
-    // artifact's) and written only while that source is still current, so a
-    // replacement never inherits it. Without a source the trace is unstamped
-    // and supplies no current contract truth.
-    const { data: sourceRow } = await admin.from('documents').select('current_source_sha256')
-      .eq('id', params.documentId).eq('organization_id', params.organizationId).maybeSingle();
-    const sourceSha256 = (sourceRow as { current_source_sha256?: string | null } | null)?.current_source_sha256 ?? null;
-    const stampedTrace = sourceSha256
-      ? { ...preparedTrace.executionTrace, source_identity: { version: 'trace_source_identity_v1', source_sha256: sourceSha256 } }
-      : preparedTrace.executionTrace;
-    let traceUpdate = admin
-      .from('documents')
-      .update({
-        intelligence_trace: stampedTrace,
+    const { data, error } = await withStageTimeout(
+      admin.from('documents').update({
+        intelligence_trace: {
+          ...preparedTrace.executionTrace,
+          source_identity: { version: 'trace_source_identity_v2', source_sha256: source.sourceSha256 },
+        },
       })
-      .eq('id', params.documentId)
-      .eq('organization_id', params.organizationId);
-    if (sourceSha256) traceUpdate = traceUpdate.eq('current_source_sha256', sourceSha256);
-    const { error } = await withStageTimeout(
-      traceUpdate,
+        .eq('id', params.documentId)
+        .eq('organization_id', params.organizationId)
+        .eq('current_source_sha256', source.sourceSha256)
+        .eq('current_source_artifact_id', source.sourceArtifactId)
+        .select('id')
+        .maybeSingle(),
       'documents.intelligence_trace update',
       EXECUTION_TRACE_PERSIST_TIMEOUT_MS,
     );
+    if (!error && !data) return { persisted: false, error: 'Intelligence trace extraction source is no longer current' };
 
     if (error) {
       console.error('[generateAndPersistCanonicalIntelligence] persist execution trace failed', {
@@ -1251,6 +1305,8 @@ export async function generateAndPersistCanonicalIntelligence(params: {
   organizationId: string;
   projectId?: string | null;
   extractionData?: Record<string, unknown> | null;
+  /** Identity of bytes the processing caller read to compute extractionData. */
+  extractionSource?: TraceExtractionSource | null;
   /** Server-derived. False for confirmed-recovery reprocessing only. */
   providerWorkAllowed?: boolean;
   /** Test seam. Production always resolves the organization's entitlement server-side. */
@@ -1262,6 +1318,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     documentId: params.documentId,
     organizationId: params.organizationId,
     extractionData: params.extractionData,
+    extractionSource: params.extractionSource,
   });
 
   if (!buildContext) {
@@ -1548,6 +1605,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
       documentId: params.documentId,
       organizationId: params.organizationId,
       executionTrace: mapped.executionTrace,
+      extractionSource: buildContext.extractionSource,
     });
     return {
       handled: false,
@@ -1628,6 +1686,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
       decisionIdsByLocalId: decisionResult.decisionIdsByLocalId,
       taskIdsByLocalId: taskResult.taskIdsByLocalId,
     }),
+    extractionSource: buildContext.extractionSource,
   });
 
   const legacyTasksCancelled = await cancelLegacyGeneratedTasks(

@@ -49,6 +49,13 @@ describe('final closure M-02: the complete token, or nothing', () => {
     assert.equal(read(`${TC} $10,000-$20,000.`).reason, 'amount_range');
   });
 
+  it.each([' ± $8,000', ' +/- $8,000', ' plus or minus $8,000'])(
+    'withholds the tolerance %s rather than using the nominal amount',
+    (tolerance) => {
+      assert.equal(read(`${TC} $410,000${tolerance}.`).reason, 'qualified_amount');
+    },
+  );
+
   it('the spaced-token rules apply to ceilings only', () => {
     assert.notEqual(read('Rate $50 0000 units', {}).reason, 'malformed_grouping');
   });

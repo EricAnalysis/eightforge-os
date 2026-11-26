@@ -88,6 +88,10 @@ export const VALIDATION_SUMMARY_EVIDENCE_SET_VERSION = 'validator_evidence_set_v
  */
 export type SummaryServingMode = 'legacy' | 'guarded' | 'unknown';
 
+export function isA2BackedAuthorityRevision(revision: string | null | undefined): boolean {
+  return revision?.startsWith('a2:') === true;
+}
+
 /** Families whose winners decide contract-derived values. */
 const EVIDENCE_FAMILIES: readonly GoverningDocumentFamily[] = ['contract', 'rate_sheet'];
 
@@ -256,7 +260,7 @@ export type StoredContractEvidenceState =
   | { state: 'current' }
   | { state: 'historical'; reason: 'unrecorded' | 'evidence_unavailable' | 'serving_mode_unknown' | 'governor_changed'
       | 'contributors_changed' | 'contributor_missing' | 'relationships_changed' | 'source_changed' | 'revision_changed'
-      | 'ineligible' | 'generation_unbound' | 'generation_changed' };
+      | 'ineligible' | 'generation_unbound' | 'generation_changed' | 'legacy_source_unproven' };
 
 const sameList = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((entry, index) => entry === right[index]);
@@ -333,6 +337,9 @@ export function storedContractEvidenceState(
     const now = documentsById.get(id)?.authority_revision;
     if (typeof was !== 'string' || typeof now !== 'string' || was !== now) {
       return { state: 'historical', reason: 'revision_changed' };
+    }
+    if (current.servingMode === 'legacy' && !now.startsWith('legacy:')) {
+      return { state: 'historical', reason: 'legacy_source_unproven' };
     }
   }
   for (const id of Object.values(recorded.contributors)) {

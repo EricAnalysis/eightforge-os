@@ -71,7 +71,13 @@ import {
   type NormalizedTransactionDataRecord,
 } from '@/lib/extraction/xlsx/normalizeTransactionData';
 import { normalizeInvoiceNumber } from '@/lib/validator/billingKeys';
-import { storedContractEvidenceState, type CurrentSummaryEvidence, type SummaryServingMode } from '@/lib/validationSummarySource';
+import {
+  isA2BackedAuthorityRevision,
+  storedContractEvidenceState,
+  type CurrentGenerationState,
+  type CurrentSummaryEvidence,
+  type SummaryServingMode,
+} from '@/lib/validationSummarySource';
 
 /**
  * Consumer-facing normalized project truth snapshot.
@@ -1365,6 +1371,13 @@ export function resolveValidationSummaryFromProjectFacts(params: {
   decisions?: readonly CanonicalProjectDecisionInput[] | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[] | null;
   fallback?: Partial<ValidationSummary> | null;
+  /**
+   * November 26 acceptance (STA-2): the current evidence the stored summary is
+   * compared with. Absent, its contract-derived values hold. The projection
+   * carries no evidence envelope, so a caller that evaluates the stored summary
+   * again later must keep the stored summary, never this projection.
+   */
+  currentEvidence?: CurrentSummaryEvidence | null;
 }): ValidationSummary {
   const fallbackStatus = isValidationStatus(params.validationStatus)
     ? params.validationStatus
@@ -1378,6 +1391,7 @@ export function resolveValidationSummaryFromProjectFacts(params: {
     validationFindings: params.validationFindings,
     decisions: params.decisions,
     transactionDatasets: params.transactionDatasets,
+    currentEvidence: params.currentEvidence ?? null,
   });
   const hasLiveValidationFindings = Array.isArray(params.validationFindings);
 
@@ -1844,11 +1858,12 @@ function readDocumentTrace(
  * only when it is stamped with the document's current source; an older or
  * unstamped trace stays stored as history and supplies no current value.
  */
-export const TRACE_SOURCE_IDENTITY_VERSION = 'trace_source_identity_v1';
+export const TRACE_SOURCE_IDENTITY_VERSION = 'trace_source_identity_v2';
 function withCurrentTraceOnly<T extends CanonicalProjectTruthDocumentInput | null | undefined>(document: T): T {
   if (!document) return document;
   const stamp = asRecord(asRecord(document.intelligence_trace)?.source_identity);
-  const current = stamp?.version === TRACE_SOURCE_IDENTITY_VERSION && typeof stamp.source_sha256 === 'string'
+  const current = !isA2BackedAuthorityRevision(document.authority_revision)
+    && stamp?.version === TRACE_SOURCE_IDENTITY_VERSION && typeof stamp.source_sha256 === 'string'
     && typeof document.current_source_sha256 === 'string' && stamp.source_sha256 === document.current_source_sha256;
   return current ? document : { ...document, intelligence_trace: null };
 }
@@ -3381,6 +3396,8 @@ export function canonicalSummaryEvidence(params: {
    * a missing authority read is never treated as legacy serving.
    */
   servingMode?: SummaryServingMode;
+  /** A scoped generation read when the caller needs only stored-summary validity. */
+  generations?: ReadonlyMap<string, CurrentGenerationState> | null;
 }): CurrentSummaryEvidence {
   const governedDocuments = params.governedAuthority?.documents ?? null;
   return {
@@ -3395,10 +3412,10 @@ export function canonicalSummaryEvidence(params: {
       project_id: relationship.project_id ?? null,
     })),
     servingMode: params.servingMode ?? (params.governedAuthority ? 'guarded' : 'unknown'),
-    generations: governedDocuments
+    generations: params.generations ?? (governedDocuments
       ? new Map(governedDocuments.map((document) => [document.documentId,
         { status: document.status, publicationId: document.publicationId, generationId: document.generationId }] as const))
-      : null,
+      : null),
   };
 }
 

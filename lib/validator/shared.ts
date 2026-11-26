@@ -133,6 +133,7 @@ export type ValidatorSourceArtifactSnapshotResult = {
 };
 
 export type ValidatorExtractionFactRow = {
+  source_generation_id?: string | null;
   id?: string;
   status?: string;
   document_id: string;

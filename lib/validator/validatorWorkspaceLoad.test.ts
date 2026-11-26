@@ -1,11 +1,45 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
+import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
 
 import {
   buildCanonicalTransactionSummaryFromRows,
   resolveCanonicalProjectValidatorWorkspace,
 } from '@/lib/projectFacts';
-import { resolveLoadedValidatorWorkspace } from '@/lib/validator/validatorWorkspaceLoad';
+import {
+  resolveLoadedValidatorWorkspace,
+  resolveValidatorTabSummary,
+  resolveValidatorTabWorkspace,
+  type ValidatorTabStoredSummary,
+} from '@/lib/validator/validatorWorkspaceLoad';
+
+describe('Validator tab stored summary', () => {
+  it('keeps the original evidence through both projections and only displays a current ceiling', () => {
+    const evidence = currentContractSummaryEvidence({ contractDocumentId: 'contract', sha256: 'a'.repeat(64) });
+    const v1 = {
+      raw: {
+        nte_amount: 61700, contract_document_id: 'contract', source_identity: evidence.source_identity,
+        evidence_set: evidence.evidence_set,
+      },
+      status: 'VALIDATED', findings: [], transactionDatasets: [],
+    } satisfies ValidatorTabStoredSummary;
+    const current = { documents: evidence.documents, documentRelationships: [], governedAuthority: null };
+    const visible = resolveValidatorTabSummary(v1, current);
+    assert.equal(visible.nte_amount, 61700);
+    const workspace = resolveValidatorTabWorkspace(false, v1, visible, current, { transactionDatasets: [] });
+    const unavailable = resolveValidatorTabSummary(v1, { ...current, governedAuthority: undefined });
+    assert.equal(unavailable.nte_amount, null);
+    const stale = { ...current, documents: evidence.documents.map((document) => ({
+      ...document, authority_revision: 'changed-revision',
+    })) };
+    const staleSummary = resolveValidatorTabSummary(v1, stale);
+    assert.equal(staleSummary.nte_amount, null);
+    const staleWorkspace = resolveValidatorTabWorkspace(false, v1, staleSummary, stale, { transactionDatasets: [] });
+    const unresolved = (value: typeof workspace) =>
+      value?.coverage_items.find((item) => item.key === 'unresolved_required_fields');
+    assert.notDeepEqual(unresolved(workspace), unresolved(staleWorkspace));
+  });
+});
 
 describe('resolveLoadedValidatorWorkspace', () => {
   it('skips provisional output and preserves the final Golden-shaped canonical workspace', () => {

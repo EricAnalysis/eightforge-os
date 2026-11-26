@@ -341,6 +341,27 @@ describe('document evidence pipeline v1', () => {
     assert.equal(result.structured_fields.nte_amount, 30000000);
   });
 
+  it('keeps a proved aggregate ceiling with separate warranty and optional service limits', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        { page_number: 1, text: 'Contractor compensation under this agreement shall not exceed $410,000.', source_method: 'pdf_text' },
+        { page_number: 2, text: 'The extended warranty liability limit is $45,000 for equipment repairs.', source_method: 'pdf_text' },
+        { page_number: 3, text: 'Optional services are capped at $50,000 and count toward the aggregate compensation ceiling.', source_method: 'pdf_text' },
+      ],
+    });
+    assert.equal(result.structured_fields.nte_amount, 410000);
+  });
+
+  it('continues withholding a second compensation ceiling with the same role', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        { page_number: 1, text: 'Contractor compensation under this agreement shall not exceed $410,000.', source_method: 'pdf_text' },
+        { page_number: 2, text: 'During renewal, contractor compensation under this agreement shall not exceed $510,000.', source_method: 'pdf_text' },
+      ],
+    });
+    assert.equal(result.structured_fields.nte_amount, null);
+  });
+
   it('deterministic output for same input', () => {
     const input = {
       pages: [

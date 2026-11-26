@@ -6,6 +6,7 @@ const { triggerProjectValidationMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/validator/triggerProjectValidation', () => ({
+  retainPrecedenceValidation: vi.fn(),
   triggerProjectValidation: triggerProjectValidationMock,
 }));
 
@@ -121,7 +122,9 @@ describe('revalidation requests', () => {
       actorId: 'user-4',
     });
 
-    expect(triggerProjectValidationMock).toHaveBeenCalledWith('project-1', 'relationship_change', 'user-4');
+    expect(triggerProjectValidationMock).toHaveBeenCalledWith('project-1', 'relationship_change', 'user-4', {
+      admitPrecedenceRun: true,
+    });
   });
 
   it('triggers a validator rerun after a manual rate link is confirmed', async () => {

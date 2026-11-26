@@ -11,7 +11,13 @@ import {
 } from '@/lib/server/documentPrecedence';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { persistValidationRun } from '@/lib/validator/persistValidationRun';
+import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
+import {
+  markValidationRunFailed,
+  persistValidationRun,
+  RULE_VERSION,
+} from '@/lib/validator/persistValidationRun';
+import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 import {
   buildValidatorInputFromSourceSnapshot,
   executeProjectValidation,
@@ -290,6 +296,7 @@ export type TriggerProjectValidationResult =
 export type TriggerProjectValidationOptions = {
   force?: boolean;
   triggerEntity?: ValidationTriggerEntity;
+  admitPrecedenceRun?: boolean;
 };
 
 export function shouldSkipUnchangedValidationInputs(params: {
@@ -339,6 +346,7 @@ export async function runValidationFlow(params: {
   triggerEntity?: ValidationTriggerEntity;
   sourceSnapshot?: ValidatorSourceSnapshot;
   validatorInput?: ProjectValidatorInput;
+  admittedRunId?: string;
 }): Promise<void> {
   const freshnessAuditTask = reportValidatorFreshnessShadow(params.projectId).catch((error) => {
     console.error('[validatorFreshnessAudit] non-fatal audit failure', {
@@ -381,6 +389,7 @@ export async function runValidationFlow(params: {
     params.inputsSnapshotHash,
     params.triggerEntity,
     authorityMetadata,
+    ...(params.admittedRunId ? [params.admittedRunId] as const : []),
   );
   scheduleCanonicalProjectTruthShadowPublication({
     projectId: params.projectId,
@@ -488,14 +497,15 @@ function startBackgroundValidation(params: {
   triggerEntity?: ValidationTriggerEntity;
   sourceSnapshot?: ValidatorSourceSnapshot;
   validatorInput?: ProjectValidatorInput;
+  admittedRunId?: string;
 }) {
   // Start immediately on the current tick instead of deferring with a timer.
   // Most trigger points are request-scoped handlers, so this keeps the work
   // fire-and-forget while reducing the chance that the runtime drops it before
   // validation begins.
-  void (async () => {
+  const task = (async () => {
     try {
-      await runValidationFlow(params);
+      await completeValidationDispatch(params);
     } catch (error) {
       console.error('[triggerProjectValidation] background validation failed', {
         projectId: params.projectId,
@@ -505,6 +515,67 @@ function startBackgroundValidation(params: {
       });
     }
   })();
+  if (params.admittedRunId) retainPrecedenceValidation(task);
+}
+
+// Keep the asynchronous precedence follow-up alive in a Next request context.
+// In a direct worker or test invocation the promise continues on its own.
+export function retainPrecedenceValidation(task: Promise<unknown>): void {
+  try {
+    after(task);
+  } catch {
+    // No request lifecycle is available to register.
+  }
+}
+
+async function completeValidationDispatch(params: Parameters<typeof runValidationFlow>[0]): Promise<void> {
+  try {
+    if (params.admittedRunId) {
+      const { data, error } = await requireAdminClient().from('project_validation_runs')
+        .update({ status: 'running' })
+        .eq('id', params.admittedRunId)
+        .eq('project_id', params.projectId)
+        .eq('precedence_admitted', true)
+        .eq('status', 'pending')
+        .select('id')
+        .maybeSingle();
+      if (error) throw new Error('Failed to start admitted validation: ' + error.message);
+      if (!data) throw new Error('Precedence validation reservation was superseded');
+    }
+    await runValidationFlow(params);
+  } catch (error) {
+    if (params.admittedRunId) {
+      await markValidationRunFailed(params.admittedRunId, true);
+    }
+    throw error;
+  }
+}
+
+async function admitPrecedenceValidation(params: {
+  organizationId: string;
+  projectId: string;
+  userId?: string;
+  inputsSnapshotHash: string;
+  mode: 'sync' | 'background';
+}): Promise<{ status: 'admitted'; run_id: string } | { status: 'in_flight' | 'unchanged' }> {
+  const deployment = observeDeploymentIdentity();
+  const { data, error } = await requireAdminClient().rpc('admit_document_precedence_validation', {
+    p_organization_id: params.organizationId,
+    p_project_id: params.projectId,
+    p_actor_id: params.userId ?? null,
+    p_inputs_snapshot_hash: params.inputsSnapshotHash,
+    p_request_mode: params.mode,
+    p_rule_version: RULE_VERSION,
+    p_deployment_revision: deployment.deployment_revision,
+    p_deployment_environment: deployment.deployment_environment,
+    p_rule_catalogue_fingerprint: validatorRuleCatalogueFingerprint(),
+  });
+  if (error) throw new Error('Failed to admit precedence validation: ' + error.message);
+  if (data?.status === 'in_flight' || data?.status === 'unchanged') return { status: data.status };
+  if (data?.status === 'admitted' && typeof data.run_id === 'string') {
+    return { status: 'admitted', run_id: data.run_id };
+  }
+  throw new Error('Precedence validation admission did not return an outcome');
 }
 
 export async function triggerProjectValidation(
@@ -533,6 +604,30 @@ export async function triggerProjectValidation(
         status: 'skipped',
         reason: 'unchanged',
       };
+    }
+
+    if (options.admitPrecedenceRun && source === 'relationship_change') {
+      const mode = triggerMetrics.relevantRecordCount > LARGE_PROJECT_RECORD_THRESHOLD ? 'background' : 'sync';
+      const admission = await admitPrecedenceValidation({
+        projectId,
+        organizationId: triggerMetrics.sourceSnapshot.project.organization_id,
+        userId,
+        inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
+        mode,
+      });
+      if (admission.status !== 'admitted') {
+        return { status: 'skipped', reason: admission.status };
+      }
+      const dispatch = {
+        projectId, source, userId,
+        inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
+        sourceSnapshot: triggerMetrics.sourceSnapshot,
+        validatorInput: triggerMetrics.validatorInput,
+        admittedRunId: admission.run_id,
+      };
+      if (mode === 'background') startBackgroundValidation(dispatch);
+      else await completeValidationDispatch(dispatch);
+      return { status: 'triggered', mode, inputsSnapshotHash: triggerMetrics.inputsSnapshotHash };
     }
 
     if (triggerMetrics.relevantRecordCount > LARGE_PROJECT_RECORD_THRESHOLD) {

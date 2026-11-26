@@ -37,7 +37,7 @@ import type {
   ValidatorResult,
 } from '@/types/validator';
 
-const RULE_VERSION = '1.0.0';
+export const RULE_VERSION = '1.0.0';
 const EXISTING_FINDING_CHECK_KEY_BATCH_SIZE = 25;
 const CONTRACT_INTELLIGENCE_DECISION_PREFIX = 'contract_intelligence:';
 const ACTIVE_CONTRACT_DECISION_STATUSES = ['open', 'in_review'] as const;
@@ -890,15 +890,17 @@ function buildEffectiveValidatorResult(params: {
   };
 }
 
-async function markRunFailed(runId: string): Promise<void> {
+export async function markValidationRunFailed(runId: string, admitted = false): Promise<void> {
   const admin = requireAdminClient();
-  const { error } = await admin
-    .from('project_validation_runs')
+  const update = admin.from('project_validation_runs')
     .update({
       status: 'failed',
       completed_at: new Date().toISOString(),
     })
     .eq('id', runId);
+  const { error } = await (admitted
+    ? update.eq('precedence_admitted', true).in('status', ['pending', 'running'])
+    : update);
 
   if (error) {
     console.error('[persistValidationRun] failed to mark run as failed', {
@@ -950,6 +952,7 @@ export async function persistValidationRun(
    * unaffected; when present it is persisted alongside the summary.
    */
   authorityMetadata?: ProjectTruthAuthorityMetadata | null,
+  admittedRunId?: string,
 ): Promise<PersistValidationRunResult> {
   const findings = persistableFindingsForResult(result);
   const persistedFindings: PersistableValidationFinding[] = [];
@@ -962,13 +965,28 @@ export async function persistValidationRun(
       ? await loadRunFindingIdentities(previousCompletedRun.id)
       : [];
 
-    runId = await insertRunRow({
-      projectId,
-      triggerSource,
-      triggeredByUserId,
-      rulesApplied: result.rulesApplied,
-      inputsSnapshotHash: inputsSnapshotHash ?? null,
-    });
+    if (admittedRunId) {
+      const { data, error } = await requireAdminClient().from('project_validation_runs')
+        .update({ rules_applied: result.rulesApplied })
+        .eq('id', admittedRunId)
+        .eq('project_id', projectId)
+        .eq('precedence_admitted', true)
+        .eq('triggered_by', 'relationship_change')
+        .eq('inputs_snapshot_hash', inputsSnapshotHash)
+        .eq('status', 'running')
+        .select('id')
+        .maybeSingle();
+      if (error || !data) throw new Error('Failed to attach the admitted validation run');
+      runId = admittedRunId;
+    } else {
+      runId = await insertRunRow({
+        projectId,
+        triggerSource,
+        triggeredByUserId,
+        rulesApplied: result.rulesApplied,
+        inputsSnapshotHash: inputsSnapshotHash ?? null,
+      });
+    }
 
     const existingOpenFindings = await loadExistingOpenFindings(
       projectId,
@@ -1080,8 +1098,9 @@ export async function persistValidationRun(
       actorId: triggeredByUserId,
     });
 
-    await markRunComplete(runId, effectivePersistedFindings);
+    if (!admittedRunId) await markRunComplete(runId, effectivePersistedFindings);
     await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
+    if (admittedRunId) await markRunComplete(runId, effectivePersistedFindings);
 
     const completedRunId = runId;
     const sideEffectContext = { projectId, runId: completedRunId };
@@ -1204,8 +1223,8 @@ export async function persistValidationRun(
       persistedFindings: effectivePersistedFindings,
     };
   } catch (error) {
-    if (runId) {
-      await markRunFailed(runId);
+    if (runId && !admittedRunId) {
+      await markValidationRunFailed(runId);
     }
 
     console.error('[persistValidationRun] persistence failed', {

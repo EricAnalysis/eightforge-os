@@ -1,13 +1,14 @@
 -- V1 remaining acceptance gaps: relationship receipts written before
 -- 20261117310000, part 2 of 2. Run after the pre part and the migrations
--- through 20261117310000.
+-- through 20261117320100 or later.
 -- LR1 every pre-upgrade receipt is intent_format 1, outcome unchanged;
 -- LR2 an exact retry in the current route's full-intent shape replays an old
 --     normalized-intent receipt when the journal confirms the rest of the intent;
 -- LR3 a changed intent (reason) under the same request id is refused;
--- LR4 intent no durable record confirms (a reason on a journal-less unchanged
---     link; a proposal with no review citing the edge) is refused as unverifiable;
--- LR5 the original transport shape and 300000-era full-intent receipts replay;
+-- LR4 intent no durable request-bound record establishes is refused as
+--     unverifiable, even with omitted optional fields or a same-edge review;
+-- LR5 exact older transport with a complete null-field journal and exact
+--     300000-era full-intent receipts replay;
 -- LR6 retries change nothing (edges, journals, receipts);
 -- LR7 a new decision is intent_format 2 and gets no normalized-intent fallback.
 \set ON_ERROR_STOP 1
@@ -40,7 +41,6 @@ DO $$
 DECLARE
   v jsonb;
   v_before text := pg_temp.counts();
-  v_old_link jsonb := pg_temp.args('old-link')->'relationship';
   v_full jsonb := pg_temp.args('old-link')->'relationship'
     || jsonb_build_object('reason', 'Connect amendment', 'evidence_reference', 'Clause 2', 'forgewing_proposal_id', NULL);
 BEGIN
@@ -57,9 +57,6 @@ BEGIN
   v := pg_temp.retry('old-unlink', pg_temp.args('old-unlink')->'relationship'
     || jsonb_build_object('reason', 'Remove obsolete attachment', 'evidence_reference', NULL));
   IF NOT (v->>'replayed')::boolean OR NOT coalesce((v->>'legacy_receipt')::boolean, false) THEN RAISE EXCEPTION 'LR2 old unlink: %', v; END IF;
-  v := pg_temp.retry('old-unchanged', pg_temp.args('old-unchanged')->'relationship'
-    || jsonb_build_object('reason', NULL, 'evidence_reference', NULL, 'forgewing_proposal_id', NULL));
-  IF NOT (v->>'replayed')::boolean OR (v->>'changed')::boolean THEN RAISE EXCEPTION 'LR2 old unchanged: %', v; END IF;
   RAISE NOTICE 'LR2_EXACT_FULL_INTENT_RETRY_REPLAYS_OLD_RECEIPT_JOURNAL_VERIFIED=PASS';
 
   IF NOT pg_temp.refused('old-link', v_full || jsonb_build_object('reason', 'A different reason'), 'request identity changed')
@@ -73,15 +70,28 @@ BEGIN
   RAISE NOTICE 'LR3_CHANGED_INTENT_REFUSED=PASS';
 
   IF NOT pg_temp.refused('old-unchanged', pg_temp.args('old-unchanged')->'relationship'
-          || jsonb_build_object('reason', 'Stated later', 'evidence_reference', NULL), 'intent unverifiable')
+          || jsonb_build_object('reason', 'Keep filed link', 'evidence_reference', 'Signed exhibit B'), 'intent unverifiable')
+     OR NOT pg_temp.refused('old-unchanged', pg_temp.args('old-unchanged')->'relationship'
+          || jsonb_build_object('reason', NULL, 'evidence_reference', NULL, 'forgewing_proposal_id', NULL), 'intent unverifiable')
+     OR NOT pg_temp.refused('old-unchanged', pg_temp.args('old-unchanged')->'relationship', 'intent unverifiable')
+     OR NOT pg_temp.refused('old-incomplete-journal', pg_temp.args('old-incomplete-journal')->'relationship'
+          || jsonb_build_object('reason', 'Incomplete historical journal', 'evidence_reference', NULL), 'intent unverifiable')
+     OR NOT pg_temp.refused('old-link', v_full || jsonb_build_object('additional_legacy_intent', 'not recorded'),
+          'intent unverifiable')
      OR NOT pg_temp.refused('old-link', v_full || jsonb_build_object('forgewing_proposal_id', gen_random_uuid()::text),
-          'intent unverifiable') THEN
+          'intent unverifiable')
+     OR NOT pg_temp.refused('old-link', v_full || jsonb_build_object('forgewing_proposal_id', pg_temp.id('later-proposal')),
+          'intent unverifiable')
+     OR NOT pg_temp.refused('old-proposal-ambiguous', pg_temp.args('old-proposal-ambiguous')->'relationship'
+          || jsonb_build_object('reason', NULL, 'evidence_reference', NULL, 'forgewing_proposal_id', NULL), 'intent unverifiable')
+     OR NOT pg_temp.refused('old-proposal-ambiguous', pg_temp.args('old-proposal-ambiguous')->'relationship'
+          || jsonb_build_object('reason', NULL, 'evidence_reference', NULL, 'forgewing_proposal_id', pg_temp.id('earlier-proposal')), 'intent unverifiable') THEN
     RAISE EXCEPTION 'LR4 unverifiable intent replayed';
   END IF;
   RAISE NOTICE 'LR4_UNVERIFIABLE_LEGACY_INTENT_REFUSED_FOR_ADJUDICATION=PASS';
 
-  v := pg_temp.retry('old-link', v_old_link);
-  IF NOT (v->>'replayed')::boolean OR v ? 'legacy_receipt' THEN RAISE EXCEPTION 'LR5 original shape: %', v; END IF;
+  v := pg_temp.retry('old-attach', pg_temp.args('old-attach')->'relationship');
+  IF NOT (v->>'replayed')::boolean OR NOT (v->>'legacy_receipt')::boolean THEN RAISE EXCEPTION 'LR5 original shape: %', v; END IF;
   v := pg_temp.retry('ext-link', pg_temp.args('ext-link')->'relationship');
   IF NOT (v->>'replayed')::boolean OR v ? 'legacy_receipt' THEN RAISE EXCEPTION 'LR5 300000-era receipt: %', v; END IF;
   IF NOT pg_temp.refused('ext-link', pg_temp.args('ext-link')->'relationship' || jsonb_build_object('reason', 'Other'),

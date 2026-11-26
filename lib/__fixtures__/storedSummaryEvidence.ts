@@ -13,7 +13,7 @@ import {
 } from '@/lib/validationSummarySource';
 
 /** The effective authority revision a fixture document is on unless it states one. */
-export const FIXTURE_REVISION = 'revision-1';
+export const FIXTURE_REVISION = 'legacy:revision-1';
 
 export function currentContractSummaryEvidence(params: {
   contractDocumentId: string;
@@ -21,7 +21,7 @@ export function currentContractSummaryEvidence(params: {
   projectId?: string;
   /** Other live project documents (recorded on their current source). */
   otherDocuments?: readonly DocumentPrecedenceRecord[];
-  /** The contract's effective authority revision (default 'revision-1'). */
+  /** The contract's effective authority revision (default 'legacy:revision-1'). */
   authorityRevision?: string;
 }): {
   source_identity: ValidationSummarySourceIdentity;
@@ -32,7 +32,7 @@ export function currentContractSummaryEvidence(params: {
   const documents: DocumentPrecedenceRecord[] = [
     { id: params.contractDocumentId, project_id: params.projectId ?? 'project-1', title: 'Contract', name: 'contract.pdf',
       document_type: 'contract', created_at: '2026-01-01T00:00:00Z', current_source_sha256: params.sha256,
-      authority_revision: params.authorityRevision ?? 'revision-1' },
+      authority_revision: params.authorityRevision ?? 'legacy:revision-1' },
     ...(params.otherDocuments ?? []),
   ];
   const families = resolveDocumentPrecedence({ documents, relationships: [] });
@@ -66,7 +66,7 @@ export function summaryEvidenceOver(
 ): ValidationSummaryEvidenceSet {
   const normalized = documents.map((document) => ({ ...document, project_id: (document.project_id as string | null) ?? null,
     document_type: (document.document_type as string | null) ?? null, created_at: (document.created_at as string) ?? '',
-    // A fixture document without a stated revision is on revision 'revision-1'.
+    // A fixture document without a stated revision is on revision 'legacy:revision-1'.
     authority_revision: (document.authority_revision as string | null | undefined) ?? FIXTURE_REVISION }));
   const edges = relationships.map((relationship) => ({ ...relationship, project_id: (relationship.project_id as string | null) ?? null }));
   return validationSummaryEvidenceSet({
@@ -97,7 +97,7 @@ export function withCurrentTraces<T extends { documents?: ReadonlyArray<Record<s
       const sha = (document.current_source_sha256 as string | null | undefined) ?? 'f'.repeat(64);
       return { ...document, current_source_sha256: sha,
         intelligence_trace: { ...(trace as Record<string, unknown>),
-          source_identity: { version: 'trace_source_identity_v1', source_sha256: sha } } };
+          source_identity: { version: 'trace_source_identity_v2', source_sha256: sha } } };
     }),
   };
 }

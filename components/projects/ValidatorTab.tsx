@@ -12,7 +12,6 @@ import { getIssueDisplayLabel } from '@/lib/issueDisplayFormatter';
 import { resolutionWorkspaceHref } from '@/lib/resolution/resolutionDeepLink';
 import type { IssueObject } from '@/lib/issueObjects';
 import {
-  resolveValidationSummaryFromProjectFacts,
   type CanonicalTransactionSummary,
   type CanonicalProjectDocumentRelationshipInput,
   type CanonicalProjectGovernedAuthorityInput,
@@ -22,7 +21,11 @@ import {
   type CanonicalProjectValidatorCoverageItem,
 } from '@/lib/projectFacts';
 import { supabase } from '@/lib/supabaseClient';
-import { resolveLoadedValidatorWorkspace } from '@/lib/validator/validatorWorkspaceLoad';
+import {
+  resolveValidatorTabSummary,
+  resolveValidatorTabWorkspace,
+  type ValidatorTabStoredSummary,
+} from '@/lib/validator/validatorWorkspaceLoad';
 import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
 import type {
   ValidationEvidence,
@@ -137,20 +140,6 @@ function isValidationStatus(value: unknown): value is ValidationStatus {
     || value === 'VALIDATED'
     || value === 'FINDINGS_OPEN'
   );
-}
-
-function parseSummary(
-  raw: unknown,
-  fallbackStatus: ValidationStatus,
-  findings: ValidationFinding[],
-  transactionDatasets: readonly CanonicalProjectTransactionDatasetInput[],
-): ValidationSummary {
-  return resolveValidationSummaryFromProjectFacts({
-    validationStatus: fallbackStatus,
-    validationSummary: raw,
-    validationFindings: findings,
-    transactionDatasets,
-  });
 }
 
 function sortFindings(findings: ValidationFinding[]): ValidationFinding[] {
@@ -459,7 +448,10 @@ export function ValidatorTab({
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<ValidationSummary>(EMPTY_SUMMARY);
+  // November 26 acceptance (STA-2): the stored summary as written. Both stages
+  // (the summary cards and the workspace) evaluate it against the current
+  // authority; neither works from the other's projection.
+  const [storedSummary, setStoredSummary] = useState<ValidatorTabStoredSummary | null>(null);
   const [findings, setFindings] = useState<ValidationFinding[]>([]);
   const [latestRun, setLatestRun] = useState<ValidatorRunRow | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
@@ -531,12 +523,12 @@ export function ValidatorTab({
       const status = isValidationStatus(validatorProject.validation_status)
         ? validatorProject.validation_status
         : 'NOT_READY';
-      const nextSummary = parseSummary(
-        validatorProject.validation_summary_json,
+      const nextStoredSummary: ValidatorTabStoredSummary = {
+        raw: validatorProject.validation_summary_json,
         status,
-        loadedFindings,
+        findings: loadedFindings,
         transactionDatasets,
-      );
+      };
       const loadedFindingIds = loadedFindings.map((finding) => finding.id);
       const evidenceByLoadedFindingId: Record<string, ValidationEvidence[]> = {};
       if (loadedFindingIds.length > 0) {
@@ -554,7 +546,7 @@ export function ValidatorTab({
         }
       }
 
-      setSummary(nextSummary);
+      setStoredSummary(nextStoredSummary);
       setFindings(loadedFindings);
       setEvidenceByFindingId((current) => ({
         ...current,
@@ -788,6 +780,14 @@ export function ValidatorTab({
     };
   }, [evidenceByFindingId, selectedFindingId]);
 
+  const currentAuthority = useMemo(
+    () => ({ documents, documentRelationships, governedAuthority }),
+    [documents, documentRelationships, governedAuthority],
+  );
+  const summary = useMemo(
+    () => storedSummary ? resolveValidatorTabSummary(storedSummary, currentAuthority) : EMPTY_SUMMARY,
+    [storedSummary, currentAuthority],
+  );
   const status = summary.status;
   const selectedEvidence = selectedFindingId
     ? evidenceByFindingId[selectedFindingId] ?? []
@@ -802,18 +802,12 @@ export function ValidatorTab({
     ? latestRun.rules_applied.length
     : 0;
   const validatorWorkspace = useMemo(
-    () => resolveLoadedValidatorWorkspace(loading, {
-      validationStatus: summary.status,
-      validationSummary: summary,
-      documents,
-      documentRelationships,
-      governedAuthority: governedAuthority ?? null,
-      // undefined (no governed read supplied) stays unknown and holds.
-      servingMode: governedAuthority === undefined ? 'unknown' : governedAuthority === null ? 'legacy' : 'guarded',
+    // undefined governed authority (no governed read supplied) stays unknown and holds.
+    () => resolveValidatorTabWorkspace(loading, storedSummary, summary, currentAuthority, {
       transactionDatasets,
       precomputed: transactionSummary,
     }),
-    [documentRelationships, documents, governedAuthority, loading, summary, transactionDatasets, transactionSummary],
+    [currentAuthority, loading, storedSummary, summary, transactionDatasets, transactionSummary],
   );
   const readinessGaps = useMemo(
     () => [...(validatorWorkspace?.coverage_items ?? [])]
@@ -898,6 +892,11 @@ export function ValidatorTab({
             <p className="mt-3 text-sm leading-6 text-[var(--ef-text-secondary)]">
               {gateExplanation}
             </p>
+            {summary.nte_amount != null ? (
+              <p className="mt-2 text-sm text-[var(--ef-text-secondary)]">
+                Contract ceiling <span className="font-semibold">{formatCurrency(summary.nte_amount)}</span>
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap gap-2">

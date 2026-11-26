@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
+import { readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
+import { readValidationSummaryEvidenceSet, type CurrentGenerationState } from '@/lib/validationSummarySource';
 import { filterCurrentQueueRecords } from '@/lib/currentWork';
 import {
   buildExecutionInspectorHref,
@@ -860,6 +862,7 @@ export function buildOperationalQueueModel(params: {
    * with; null (unreadable) holds every summary's contract-derived values.
    */
   documentRelationships?: readonly ProjectDocumentRelationshipRow[] | null;
+  guardedGenerationsByProjectId?: ReadonlyMap<string, ReadonlyMap<string, CurrentGenerationState>>;
 }): OperationalQueueModel {
   const {
     projects,
@@ -1536,9 +1539,8 @@ export function buildOperationalQueueModel(params: {
       params.documentRelationships
         ? params.documentRelationships.filter((relationship) => relationship.project_id === project.id)
         : null,
-      // V1 acceptance: the explicit serving mode. The queue reads no A2
-      // generations, so under guarded serving its stored contract values hold.
-      { servingMode: guardedA2ServingEnabled() ? 'guarded' : 'legacy', governedAuthority: null });
+      { servingMode: guardedA2ServingEnabled() ? 'guarded' : 'legacy',
+        generations: params.guardedGenerationsByProjectId?.get(project.id) });
     const canonicalStatus = resolveProjectStatus(
       project,
       baseRollup,
@@ -1807,12 +1809,35 @@ export async function loadOperationalQueueModel(params: {
     }
   }
 
+  const guardedGenerationsByProjectId = new Map<string, ReadonlyMap<string, CurrentGenerationState>>();
+  if (guardedA2ServingEnabled() && !relationshipsResult.error) {
+    const guardedProjects = projects.filter((project) =>
+      readValidationSummaryEvidenceSet(project.validation_summary_json)?.authority_mode === 'guarded');
+    // Bound concurrent reads on organization-wide queues. A missing or
+    // nonserving result leaves that project's stored values held.
+    for (let index = 0; index < guardedProjects.length; index += 8) {
+      const reads = await Promise.all(guardedProjects.slice(index, index + 8).map((project) =>
+        readScopedProjectFacts(admin, organizationId, project.id).catch(() => null)));
+      for (const read of reads) {
+        if (read?.status === 'read') {
+          guardedGenerationsByProjectId.set(read.projectId, new Map(read.documents.map((document) =>
+            [document.documentId, {
+              status: document.status,
+              publicationId: document.publicationId,
+              generationId: document.generationId,
+            }])));
+        }
+      }
+    }
+  }
+
   const legacyModel = buildOperationalQueueModel({
     projects,
     documents: (documentsResult.data ?? []) as ProjectDocumentRow[],
     documentRelationships: relationshipsResult.error
       ? null
       : ((relationshipsResult.data ?? []) as ProjectDocumentRelationshipRow[]),
+    guardedGenerationsByProjectId,
     decisions: currentDecisions,
     tasks: currentTasks,
     documentReviews: reviewsResult.error

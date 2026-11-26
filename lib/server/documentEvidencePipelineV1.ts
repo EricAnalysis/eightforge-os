@@ -1070,6 +1070,7 @@ function nteOtherSubject(masked: string, keywordStart: number): boolean {
   let cut = 0;
   for (const m of window.matchAll(/[.!?;]\s|\n\s*\n|[,:(]|\b(?:and|but|or|whereas|while)\b/g)) cut = m.index! + m[0].length;
   const subject = window.slice(cut).replace(/_/g, ' ');
+  if (/\b(?:optional|additional|ancillary)\s+services?\b/i.test(subject)) return true;
   return !NTE_SUBJECT_TERM_RE.test(subject) && /[A-Za-z]{2,}/.test(subject.replace(NTE_SUBJECT_STOPWORD_RE, ' '));
 }
 

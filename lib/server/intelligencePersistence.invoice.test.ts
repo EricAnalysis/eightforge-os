@@ -98,6 +98,8 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
       persistTransactionDataForDocument,
     }));
     const updateChain = {
+      select() { return updateChain; },
+      maybeSingle() { return Promise.resolve({ data: { id: 'doc-1' }, error: null }); },
       eq() {
         return updateChain;
       },
@@ -158,6 +160,7 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
       organizationId: 'org-1',
       projectId: 'project-1',
       extractionData,
+      extractionSource: { sourceArtifactId: 'artifact-1', sourceSha256: 'a'.repeat(64) },
     });
 
     assert.equal(result.handled, false);
@@ -410,6 +413,8 @@ function makePersistenceAdmin(params: {
     }),
   }));
   const updateChain = {
+    select() { return updateChain; },
+    maybeSingle() { return Promise.resolve({ data: { id: 'doc-1' }, error: null }); },
     eq() {
       return updateChain;
     },
@@ -446,6 +451,16 @@ function makePersistenceAdmin(params: {
             return updateChain;
           },
         };
+      }
+      if (table === 'document_extraction_publications') {
+        const query = {
+          select: () => query, eq: () => query, order: () => query, limit: () => query,
+          maybeSingle: async () => ({ data: {
+            preferred_payload_snapshot: params.extractionData,
+            source_artifact_id: 'artifact-1', source_sha256: 'a'.repeat(64),
+          }, error: null }),
+        };
+        return query;
       }
       if (table === 'document_extractions') {
         return {

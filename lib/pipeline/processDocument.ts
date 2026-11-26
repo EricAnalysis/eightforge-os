@@ -626,6 +626,7 @@ export async function processDocument(params: {
           organizationId: params.organizationId,
           projectId,
           extractionData: payload as unknown as Record<string, unknown>,
+          extractionSource: processingIdentity.status === 'persisted' ? processingIdentity : null,
           providerWorkAllowed,
         }),
         'generateAndPersistCanonicalIntelligence',

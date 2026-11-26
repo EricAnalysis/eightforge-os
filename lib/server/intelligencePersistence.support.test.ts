@@ -126,6 +126,10 @@ describe('generateAndPersistCanonicalIntelligence support persistence', () => {
     }));
 
     const updateChain = {
+
+      select() { return updateChain; },
+
+      maybeSingle() { return Promise.resolve({ data: { id: 'doc-1' }, error: null }); },
       eq() {
         return updateChain;
       },
@@ -177,6 +181,7 @@ describe('generateAndPersistCanonicalIntelligence support persistence', () => {
       organizationId: 'org-1',
       projectId: 'project-1',
       extractionData,
+      extractionSource: { sourceArtifactId: 'artifact-1', sourceSha256: 'a'.repeat(64) },
     });
 
     assert.equal(result.handled, false);
@@ -271,6 +276,10 @@ describe('generateAndPersistCanonicalIntelligence support persistence', () => {
     }));
 
     const updateChain = {
+
+      select() { return updateChain; },
+
+      maybeSingle() { return Promise.resolve({ data: { id: 'doc-1' }, error: null }); },
       eq() {
         return updateChain;
       },

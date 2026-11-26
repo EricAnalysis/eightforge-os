@@ -1,5 +1,5 @@
 import type { TriggerProjectValidationResult } from '@/lib/validator/triggerProjectValidation';
-import { triggerProjectValidation } from '@/lib/validator/triggerProjectValidation';
+import { retainPrecedenceValidation, triggerProjectValidation } from '@/lib/validator/triggerProjectValidation';
 import type { ValidationTriggerSource } from '@/types/validator';
 import type { ValidationTriggerEntity } from '@/lib/validator/validationTriggerAttribution';
 
@@ -62,7 +62,11 @@ export async function requestDocumentPrecedenceRevalidation(params: {
   actorId?: string;
 }): Promise<TriggerProjectValidationResult | null> {
   if (!params.projectId) return null;
-  return triggerProjectValidation(params.projectId, 'relationship_change', params.actorId);
+  const task = triggerProjectValidation(params.projectId, 'relationship_change', params.actorId, {
+    admitPrecedenceRun: true,
+  });
+  retainPrecedenceValidation(task);
+  return task;
 }
 
 export async function requestManualRateLinkRevalidation(params: {

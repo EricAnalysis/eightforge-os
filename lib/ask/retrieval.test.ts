@@ -337,9 +337,9 @@ describe('G-01: Ask never offers an obsolete stored contract ceiling as the gove
 describe('V1-A3: Ask binds the stored ceiling to the current winning evidence', () => {
   const old = { id: 'old', title: 'Prior contract', name: 'prior.pdf', project_id: 'project-1',
     document_type: 'contract', document_subtype: 'base_contract', authority_status: 'active',
-    created_at: '2026-10-01T00:00:00Z', current_source_sha256: 'a'.repeat(64), authority_revision: 'revision-old' };
+    created_at: '2026-10-01T00:00:00Z', current_source_sha256: 'a'.repeat(64), authority_revision: 'legacy:revision-old' };
   const next = { ...old, id: 'next', title: 'Selected replacement', name: 'next.pdf',
-    created_at: '2026-11-01T00:00:00Z', current_source_sha256: 'b'.repeat(64), authority_revision: 'revision-next' };
+    created_at: '2026-11-01T00:00:00Z', current_source_sha256: 'b'.repeat(64), authority_revision: 'legacy:revision-next' };
   const ranked = (row: typeof old, rank: boolean) => ({ ...row, operator_override_precedence: rank, precedence_rank: rank ? 1 : null });
   // The summary a run wrote while `governor` won the family.
   const summaryFrom = (documents: Array<Record<string, unknown>>, governor: string) => ({

@@ -25,7 +25,7 @@ import {
   resolveCanonicalProjectValidationSnapshot,
   type CanonicalProjectGovernedAuthorityInput,
 } from '@/lib/projectFacts';
-import type { SummaryServingMode } from '@/lib/validationSummarySource';
+import type { CurrentGenerationState, SummaryServingMode } from '@/lib/validationSummarySource';
 import {
   isProjectPrimaryApprovalDecisionRow,
   resolveProjectPrimaryApprovalDecision,
@@ -579,7 +579,11 @@ export function resolveProjectValidatorSummary(
    * serving, the governed read (its generations). Absent: unknown, so the
    * stored contract values hold.
    */
-  serving: { servingMode: SummaryServingMode; governedAuthority?: CanonicalProjectGovernedAuthorityInput | null } | null = null,
+  serving: {
+    servingMode: SummaryServingMode;
+    governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+    generations?: ReadonlyMap<string, CurrentGenerationState>;
+  } | null = null,
 ): ProjectValidatorSummarySnapshot {
   const projectPrimaryDecision = resolveProjectPrimaryApprovalDecision(decisions);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
@@ -588,7 +592,7 @@ export function resolveProjectValidatorSummary(
     validationFindings,
     currentEvidence: documentRelationships
       ? canonicalSummaryEvidence({ documents, documentRelationships, servingMode: serving?.servingMode ?? 'unknown',
-        governedAuthority: serving?.governedAuthority ?? null })
+        governedAuthority: serving?.governedAuthority ?? null, generations: serving?.generations })
       : null,
   });
   const facts = snapshot.facts;

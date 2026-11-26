@@ -24,9 +24,9 @@ import { storedContractEvidenceState, validationSummaryEvidenceSet } from '@/lib
 
 const project = { id: 'project-ordinary', organization_id: 'org-ordinary', name: 'Concrete services', validation_phase: 'contract_setup' };
 const base = { id: 'base', project_id: project.id, title: 'Base agreement', name: 'Base agreement.pdf', document_type: 'contract',
-  created_at: '2026-01-01T00:00:00Z', authority_status: 'active', current_source_sha256: 'a'.repeat(64), authority_revision: 'base-r1' };
+  created_at: '2026-01-01T00:00:00Z', authority_status: 'active', current_source_sha256: 'a'.repeat(64), authority_revision: 'legacy:base-r1' };
 const amendment = { ...base, id: 'amendment', title: 'Approved Amendment', name: 'Approved Amendment.pdf', document_subtype: 'amendment',
-  created_at: '2026-02-01T00:00:00Z', current_source_sha256: 'b'.repeat(64), authority_revision: 'amendment-r1' };
+  created_at: '2026-02-01T00:00:00Z', current_source_sha256: 'b'.repeat(64), authority_revision: 'legacy:amendment-r1' };
 const amends = { id: 'amendment-edge', project_id: project.id, source_document_id: 'amendment', target_document_id: 'base',
   relationship_type: 'amends' };
 const nteFact = (documentId: string, amount: number) => ({ id: `${documentId}-nte`, document_id: documentId, field_key: 'nte_amount',
@@ -60,7 +60,7 @@ describe('V1-A1: the Validator records the evidence its ceiling came from', () =
     expect(prior.contract_document_id).toBe('base');
     expect(prior.evidence_set).toMatchObject({ version: 'validator_evidence_set_v2', authority_mode: 'legacy',
       governing: { contract: 'base' }, contributors: { nte_amount: 'amendment', contract_document_id: 'base' },
-      revisions: { base: 'base-r1', amendment: 'amendment-r1' } });
+      revisions: { base: 'legacy:base-r1', amendment: 'legacy:amendment-r1' } });
     expect(prior.evidence_set?.relationships.map((edge) => edge.id)).toEqual(['amendment-edge']);
   });
   it('control: on the same evidence, read in legacy mode, the stored $58,800 is the current ceiling', () => {
@@ -86,7 +86,7 @@ describe('V1-A1: the Validator records the evidence its ceiling came from', () =
       .not.toBe('Validator-backed project facts');
   });
   it('fresh revalidation on the replacement records the new evidence and serves $61,700', () => {
-    const replaced = { ...amendment, current_source_sha256: 'c'.repeat(64), authority_revision: 'amendment-r2' };
+    const replaced = { ...amendment, current_source_sha256: 'c'.repeat(64), authority_revision: 'legacy:amendment-r2' };
     const fresh = validate([base, replaced], [amends], [nteFact('base', 45250), nteFact('amendment', 61700)]);
     expect(contractRow('contract_ceiling', [base, replaced], [amends], fresh)).toMatchObject({ value: '$61,700', state: 'resolved' });
   });
@@ -101,13 +101,13 @@ describe('stored values bind to the effective evidence revision', () => {
     created_by: 'operator', created_at: '2026-11-01T00:00:00Z', is_active: true, supersedes_override_id: null,
     reviewed_source_sha256: amendment.current_source_sha256 };
   // The committed correction changes public.authority_revision for the amendment (same bytes).
-  const correctedAmendment = { ...amendment, authority_revision: 'amendment-r2' };
+  const correctedAmendment = { ...amendment, authority_revision: 'legacy:amendment-r2' };
 
   it('the real Validator applies the same-byte correction ($61,700) and records the new revision', () => {
     const corrected = validate([base, correctedAmendment], [amends], [nteFact('base', 45250), nteFact('amendment', 58800)],
       [correction]);
     expect(corrected.nte_amount).toBe(61700);
-    expect(corrected.evidence_set?.revisions.amendment).toBe('amendment-r2');
+    expect(corrected.evidence_set?.revisions.amendment).toBe('legacy:amendment-r2');
     expect(contractRow('contract_ceiling', [base, correctedAmendment], [amends], corrected).value).toBe('$61,700');
   });
   it('the old summary holds immediately once the correction commits, before any revalidation', () => {
@@ -117,13 +117,13 @@ describe('stored values bind to the effective evidence revision', () => {
   });
   it('a separate contract_rate_rows generation change on a pricing document (same bytes) holds the summary', () => {
     const schedule = { ...base, id: 'schedule', name: 'Rate schedule.pdf', document_type: 'rate_sheet',
-      current_source_sha256: 'f'.repeat(64), authority_revision: 'schedule-r1' };
+      current_source_sha256: 'f'.repeat(64), authority_revision: 'legacy:schedule-r1' };
     const attached = { id: 'schedule-edge', project_id: project.id, source_document_id: 'schedule', target_document_id: 'base',
       relationship_type: 'attached_to' };
     const summary = validate([base, schedule], [attached], [nteFact('base', 45250)]);
-    expect(summary.evidence_set?.revisions.schedule).toBe('schedule-r1');
+    expect(summary.evidence_set?.revisions.schedule).toBe('legacy:schedule-r1');
     expect(storedNte([base, schedule], [attached], summary, 'legacy')).toBe(45250);
-    expect(storedNte([base, { ...schedule, authority_revision: 'schedule-r2' }], [attached], summary, 'legacy')).toBeNull();
+    expect(storedNte([base, { ...schedule, authority_revision: 'legacy:schedule-r2' }], [attached], summary, 'legacy')).toBeNull();
   });
   it('a reader that cannot state the revision holds', () => {
     const { authority_revision: _drop, ...noRevision } = amendment;
@@ -219,7 +219,7 @@ describe('V1-A2: stale contract analysis and traces are not current display trut
   const period = (documents: Row[], summary: unknown) => String(rows(documents, summary).contract_period?.value ?? '');
   const prior = analysisRun([contract], oldAnalysis);
   const stamped = (sha: string) => ({ classification: { family: 'contract' }, contract_analysis: oldAnalysis,
-    source_identity: { version: 'trace_source_identity_v1', source_sha256: sha } });
+    source_identity: { version: 'trace_source_identity_v2', source_sha256: sha } });
 
   it('control: on the same evidence the stored period and classification are shown', () => {
     expect(period([contract], prior)).toMatch(/2025/);
@@ -263,7 +263,7 @@ describe('Project Overview passes the required identity through to its resolver'
 
   it('the truth documents carry each document’s current source, subtype and effective revision', () => {
     expect(projectOverviewTruthDocuments([row as never])[0]).toMatchObject({
-      current_source_sha256: base.current_source_sha256, document_subtype: 'base_contract', authority_revision: 'base-r1' });
+      current_source_sha256: base.current_source_sha256, document_subtype: 'base_contract', authority_revision: 'legacy:base-r1' });
   });
   it('with them a current stored ceiling resolves; dropping the source or the revision holds it', () => {
     const resolve = (documents: unknown[]) => resolveCanonicalProjectTruthSections({ documents, validationSummary: summary,
@@ -273,4 +273,16 @@ describe('Project Overview passes the required identity through to its resolver'
     expect(resolve(truthDocuments.map(({ current_source_sha256: _sha, ...rest }) => rest)).value).not.toBe('$45,250');
     expect(resolve(truthDocuments.map(({ authority_revision: _rev, ...rest }) => rest)).value).not.toBe('$45,250');
   });
+});
+
+it('keeps A2-backed normalized rows out of a fresh legacy ceiling after the generation changes', () => {
+  const a2Amendment = { ...amendment, authority_revision: 'a2:revoked' };
+  const fresh = validate([base, a2Amendment], [amends], [
+    nteFact('base', 45250),
+    { ...nteFact('amendment', 58800), source_generation_id: 'revoked-generation' },
+  ]);
+  expect(fresh.nte_amount).not.toBe(58800);
+  expect(storedNte([base, a2Amendment], [amends], fresh, 'legacy')).toBeNull();
+  const legacy = validate([base, amendment], [amends], [nteFact('amendment', 58800)]);
+  expect(storedNte([base, amendment], [amends], legacy, 'legacy')).toBe(58800);
 });

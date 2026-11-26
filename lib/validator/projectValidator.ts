@@ -198,6 +198,7 @@ import {
 import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReviewReceipt';
 import { D1_CONTRACT_FACT_KEYS, governContractAnalysisD1, type GovernedD1Value } from '@/lib/canonical/d1ContractFields';
 import {
+  isA2BackedAuthorityRevision,
   storedContractEvidenceState,
   validationSummaryEvidenceSet,
   validationSummarySourceIdentity,
@@ -225,7 +226,7 @@ export const VALIDATOR_DOCUMENT_SELECT =
 const SOURCE_ARTIFACT_SELECT =
   'id, source_document_id, source_sha256, storage_object_version, storage_bucket, storage_path, identity_origin, media_type_sniffed, byte_length, created_at';
 const EXTRACTION_FACT_SELECT =
-  'id, status, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, confidence';
+  'id, status, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, confidence, source_generation_id';
 const LEGACY_EXTRACTION_SELECT = 'document_id, created_at, data';
 
 const PROJECT_CODE_FACT_KEYS = ['project_code', 'project_number'] as const;
@@ -3946,6 +3947,27 @@ export function deriveValidatorSourceSnapshot(
     precedenceFamilies,
     documentRelationships,
   );
+  const guardedServing = guardedA2ServingEnabled();
+  const contractEvidenceIds = new Set([
+    ...truthCategoryDocumentIds.contract_identity, ...truthCategoryDocumentIds.amendments, ...truthCategoryDocumentIds.pricing,
+  ]);
+  const legacyWithheldDocumentIds = new Set<string>();
+  if (!guardedServing) {
+    for (const document of documents) {
+      if (contractEvidenceIds.has(document.id) && isA2BackedAuthorityRevision(document.authority_revision)) {
+        legacyWithheldDocumentIds.add(document.id);
+      }
+    }
+    // Facts are fetched after the document revisions. A generation-backed row
+    // can appear in that interval but never becomes a legacy input.
+    for (const row of factRows) {
+      if (row.source_generation_id && contractEvidenceIds.has(row.document_id)) legacyWithheldDocumentIds.add(row.document_id);
+    }
+  }
+  const contractInputDocuments = legacyWithheldDocumentIds.size === 0 ? documents : documents.map((document) =>
+    legacyWithheldDocumentIds.has(document.id) ? { ...document, intelligence_trace: null } : document);
+  const contractInputExtractions = legacyWithheldDocumentIds.size === 0 ? legacyRowsByDocumentId
+    : new Map([...legacyRowsByDocumentId].filter(([id]) => !legacyWithheldDocumentIds.has(id)));
   const excludedValidationDocumentIds = buildExcludedValidationDocumentIds({
     precedenceFamilies,
     documentRelationships,
@@ -3964,13 +3986,13 @@ export function deriveValidatorSourceSnapshot(
   const baseInvoices = syntheticInvoices.invoices;
   const baseInvoiceLines = syntheticInvoices.invoiceLines;
   const { factsByDocumentId, allFacts } = buildFactsByDocumentId({
-    documents,
-    factRows,
-    legacyRowsByDocumentId,
+    documents: contractInputDocuments,
+    factRows: factRows.filter((row) => !legacyWithheldDocumentIds.has(row.document_id)),
+    legacyRowsByDocumentId: contractInputExtractions,
     overrideRows: sourceBoundOverrideRows,
     reviewRows: sourceBoundReviewRows,
     regionAssertions: regionAssertionResolution.effective,
-    injectLegacyBlobFacts: !guardedA2ServingEnabled(),
+    injectLegacyBlobFacts: !guardedServing,
   });
   const scopedInvoiceTruth = resolveValidationInvoiceScope({
     invoices: baseInvoices,
@@ -3987,9 +4009,9 @@ export function deriveValidatorSourceSnapshot(
   const effectiveInvoiceLines = effectiveInvoiceTruth.invoiceLines;
   const preparedContractValidationContext = prepareContractValidationContext({
     projectValidationSummary: project.validation_summary_json,
-    documents,
+    documents: contractInputDocuments,
     factsByDocumentId,
-    legacyRowsByDocumentId,
+    legacyRowsByDocumentId: contractInputExtractions,
     truthCategoryDocumentIds,
     sourceArtifactSnapshot,
     precedenceFamilies,

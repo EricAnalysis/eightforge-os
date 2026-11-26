@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 
+import { computeAskOperationsPortfolioSignals } from '@/lib/operationsQuery/askOperationsChips';
+import { executeOperationsQuery } from '@/lib/operationsQuery/executeOperationsQuery';
+import { resolveDocumentPrecedence } from '@/lib/documentPrecedence';
+import { validationSummaryEvidenceSet, validationSummarySourceIdentity } from '@/lib/validationSummarySource';
 import { canonicalApprovalForProject } from '../commandCenterApproval';
 import type { ProjectExecutionItemRow } from '../executionItems';
 import type {
@@ -11,7 +15,7 @@ import type {
   ProjectRecord,
   ProjectTaskRow,
 } from '../projectOverview';
-import { buildOperationalQueueModel, mergeProjectRollupWithExecutionItems } from './operationalQueue';
+import { buildOperationalQueueModel, loadOperationalQueueModel, mergeProjectRollupWithExecutionItems } from './operationalQueue';
 
 const baseProject: ProjectRecord = {
   id: 'project-1',
@@ -86,6 +90,76 @@ function buildTask(
     ...overrides,
   };
 }
+
+describe('guarded stored ceilings in the operations queue', () => {
+  it.each([
+    ['current', 100],
+    ['missing', null],
+    ['stale', null],
+    ['revoked', null],
+    ['unreadable', null],
+  ] as const)('uses the scoped generation read for a %s summary', async (state, amount) => {
+    vi.stubEnv('EIGHTFORGE_A2_GUARDED_SERVING_ENABLED', 'true');
+    try {
+      const document = buildDocument({
+        document_type: 'contract', document_subtype: 'base_contract', current_source_sha256: 'a'.repeat(64),
+        authority_revision: state === 'revoked' ? 'rev-revoked' : 'rev-complete',
+      });
+      const storedDocument = { ...document, authority_revision: 'rev-complete' };
+      const project = {
+        ...baseProject,
+        validation_summary_json: {
+          contract_document_id: document.id,
+          nte_amount: 100,
+          total_billed: 90,
+          source_identity: validationSummarySourceIdentity([storedDocument]),
+          evidence_set: validationSummaryEvidenceSet({
+            documents: [storedDocument],
+            precedenceFamilies: resolveDocumentPrecedence({ documents: [storedDocument], relationships: [] }),
+            relationships: [],
+            contributors: { nte_amount: document.id, contract_document_id: document.id, contract_ceiling_type: null },
+            generations: new Map([[document.id, { publicationId: 'pub-1', generationId: 'gen-1' }]]),
+          }),
+        },
+      };
+      const status = state === 'stale' || state === 'revoked' ? 'stale' : 'complete';
+      const rpc = vi.fn(async () => {
+        if (state === 'unreadable') throw new Error('scoped generation query unavailable');
+        return {
+          error: null,
+          data: state === 'missing' ? [] : [{
+            project_status: 'read', document_id: document.id, publication_status: status, publication_id: 'pub-1',
+            generation_id: 'gen-1', document_coverage: status === 'complete' ? 'complete' : 'nonserving',
+            inventory_state: 'complete', duplicate_of_document_id: null, source_sha256: document.current_source_sha256,
+            field_key: null,
+          }],
+        };
+      });
+      const admin = {
+        rpc,
+        from(table: string) {
+          const data = table === 'projects' ? [project] : table === 'documents' ? [document] : [];
+          const query = {
+            select: () => query, eq: () => query, order: () => query, in: () => query, gte: () => query, limit: () => query,
+            then: <T>(resolve: (value: { data: unknown[]; error: null; count: number }) => T) =>
+              Promise.resolve({ data, error: null, count: data.length }).then(resolve),
+          };
+          return query;
+        },
+      };
+      const model = await loadOperationalQueueModel({ admin: admin as never, organizationId: 'fixture-org' });
+      assert.deepEqual(rpc.mock.calls, [[
+        'read_a2_scoped_project_facts', { p_organization_id: 'fixture-org', p_project_id: project.id },
+      ]]);
+      assert.equal(model.project_rollups[0]?.validator_summary?.nte_amount, amount);
+      assert.equal(computeAskOperationsPortfolioSignals(model).hasNteRisk, amount !== null);
+      const answer = executeOperationsQuery('Which project is approaching NTE?', model);
+      assert.equal(answer.result.includes('90.0%'), amount !== null);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
 
 describe('buildOperationalQueueModel', () => {
   it('keeps canonical approved projects approved when only non-blocking validator actions remain', () => {

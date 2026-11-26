@@ -890,6 +890,52 @@ function buildEffectiveValidatorResult(params: {
   };
 }
 
+/**
+ * V1-R1: the worker of an admitted precedence run lost ownership (its lease
+ * expired and admission retired the run, or another owner holds it). It must
+ * stop without writing further results.
+ */
+export class ValidationOwnershipLostError extends Error {
+  constructor(runId: string, phase: string) {
+    super(`Validation run ${runId} is no longer owned by this worker (${phase})`);
+    this.name = 'ValidationOwnershipLostError';
+  }
+}
+
+/** The ownership of an admitted precedence run, as claimed by its worker. */
+export type AdmittedValidationOwnership = { runId: string; leaseToken: string };
+
+/** Renew the lease before a write phase; throws when ownership is gone. */
+export async function renewAdmittedValidationLease(
+  projectId: string,
+  ownership: AdmittedValidationOwnership,
+  phase: string,
+): Promise<void> {
+  const { data, error } = await requireAdminClient().rpc('renew_precedence_validation_lease', {
+    p_project_id: projectId, p_run_id: ownership.runId, p_lease_token: ownership.leaseToken,
+  });
+  if (error) throw new Error(`Failed to renew validation ownership: ${error.message}`);
+  if (data !== true) throw new ValidationOwnershipLostError(ownership.runId, phase);
+}
+
+/**
+ * End the worker's own admitted attempt. With no token (the reservation was
+ * never claimed) only a pending reservation is ended. A retired attempt and
+ * another owner's run are left as recorded.
+ */
+export async function failAdmittedValidationRun(
+  projectId: string,
+  runId: string,
+  leaseToken: string | null,
+): Promise<void> {
+  const { error } = await requireAdminClient().rpc('fail_precedence_validation_run', {
+    p_project_id: projectId, p_run_id: runId, p_lease_token: leaseToken,
+  });
+  if (error) {
+    console.error('[persistValidationRun] failed to end the admitted validation attempt', { runId, error: error.message });
+  }
+}
+
 export async function markValidationRunFailed(runId: string, admitted = false): Promise<void> {
   const admin = requireAdminClient();
   const update = admin.from('project_validation_runs')
@@ -953,6 +999,8 @@ export async function persistValidationRun(
    */
   authorityMetadata?: ProjectTruthAuthorityMetadata | null,
   admittedRunId?: string,
+  /** V1-R1: the lease token the worker received when it claimed the admitted run. */
+  admittedLeaseToken?: string,
 ): Promise<PersistValidationRunResult> {
   const findings = persistableFindingsForResult(result);
   const persistedFindings: PersistableValidationFinding[] = [];
@@ -965,7 +1013,14 @@ export async function persistValidationRun(
       ? await loadRunFindingIdentities(previousCompletedRun.id)
       : [];
 
-    if (admittedRunId) {
+    if (admittedRunId && !admittedLeaseToken) {
+      throw new ValidationOwnershipLostError(admittedRunId, 'no lease token');
+    }
+    const ownership: AdmittedValidationOwnership | null = admittedRunId && admittedLeaseToken
+      ? { runId: admittedRunId, leaseToken: admittedLeaseToken }
+      : null;
+    if (admittedRunId && ownership) {
+      await renewAdmittedValidationLease(projectId, ownership, 'attach');
       const { data, error } = await requireAdminClient().from('project_validation_runs')
         .update({ rules_applied: result.rulesApplied })
         .eq('id', admittedRunId)
@@ -974,6 +1029,7 @@ export async function persistValidationRun(
         .eq('triggered_by', 'relationship_change')
         .eq('inputs_snapshot_hash', inputsSnapshotHash)
         .eq('status', 'running')
+        .eq('lease_token', ownership.leaseToken)
         .select('id')
         .maybeSingle();
       if (error || !data) throw new Error('Failed to attach the admitted validation run');
@@ -1083,6 +1139,7 @@ export async function persistValidationRun(
       previousFindings,
     });
 
+    if (ownership) await renewAdmittedValidationLease(projectId, ownership, 'resolve stale findings');
     await markStaleOpenFindingsResolved({
       project,
       projectId,
@@ -1098,9 +1155,24 @@ export async function persistValidationRun(
       actorId: triggeredByUserId,
     });
 
-    if (!admittedRunId) await markRunComplete(runId, effectivePersistedFindings);
-    await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
-    if (admittedRunId) await markRunComplete(runId, effectivePersistedFindings);
+    if (ownership) {
+      // V1-R1: the project summary and the run's completion are one fenced
+      // transaction: a worker that lost ownership publishes neither, and
+      // nothing below (Decisions, Execution, approvals, events) runs for it.
+      const { data, error } = await requireAdminClient().rpc('complete_precedence_validation_run', {
+        p_project_id: projectId,
+        p_run_id: ownership.runId,
+        p_lease_token: ownership.leaseToken,
+        p_validation_status: effectiveResult.status,
+        p_validation_summary: buildPersistedValidationSummary(effectiveResult.summary, authorityMetadata),
+        p_counts: findingSummary,
+      });
+      if (error) throw new Error(`Failed to complete validation run ${ownership.runId}: ${error.message}`);
+      if (data !== true) throw new ValidationOwnershipLostError(ownership.runId, 'completion');
+    } else {
+      await markRunComplete(runId, effectivePersistedFindings);
+      await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
+    }
 
     const completedRunId = runId;
     const sideEffectContext = { projectId, runId: completedRunId };

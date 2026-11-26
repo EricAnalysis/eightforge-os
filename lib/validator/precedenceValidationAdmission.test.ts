@@ -35,7 +35,8 @@ vi.mock('@/lib/server/activity/logActivityEvent', () => ({ logActivityEvent: fix
 vi.mock('@/lib/validator/persistValidationRun', () => ({
   RULE_VERSION: 'test',
   persistValidationRun: fixture.persist,
-  markValidationRunFailed: fixture.fail,
+  markValidationRunFailed: vi.fn(),
+  failAdmittedValidationRun: fixture.fail,
 }));
 vi.mock('@/lib/validator/validatorFreshnessAudit', () => ({ reportValidatorFreshnessShadow: async () => undefined }));
 vi.mock('@/lib/canonical/publication/publishProjectTruthShadow', () => ({ scheduleCanonicalProjectTruthShadowPublication: vi.fn() }));
@@ -77,6 +78,8 @@ it('authorizes only the admitted dispatcher and retries a failed dispatch withou
         }) }) }) }) },
   }));
   fixture.admit.mockImplementation(async (name, args) => {
+    // V1-R1: the dispatcher claims its reservation and receives a lease token.
+    if (name === 'claim_precedence_validation_run') return { data: 'lease-' + args.p_run_id, error: null };
     expect(name).toBe('admit_document_precedence_validation');
     if (pending) return { data: { status: 'in_flight' }, error: null };
     pending = true;
@@ -96,15 +99,49 @@ it('authorizes only the admitted dispatcher and retries a failed dispatch withou
   const outcomes = await Promise.all([request(), request()]);
   expect(outcomes.map((result) => result?.status).sort()).toEqual(['failed', 'skipped']);
   expect(fixture.persist).toHaveBeenCalledTimes(1);
-  expect(fixture.fail).toHaveBeenCalledWith('run-1', true);
+  expect(fixture.fail).toHaveBeenCalledWith('project', 'run-1', 'lease-run-1');
   expect(fixture.note).not.toHaveBeenCalled();
 
   expect(await request()).toMatchObject({ status: 'triggered' });
   expect(await request()).toMatchObject({ status: 'skipped', reason: 'unchanged' });
   expect(admissions[0].inputHash).toBe(admissions[1].inputHash);
   expect(fixture.persist.mock.calls[1][7]).toBe('run-2');
+  expect(fixture.persist.mock.calls[1][8]).toBe('lease-run-2');
 
   fixture.input.allFacts = [{ id: 'fact', key: 'nte_amount', value: '61700' }];
   expect(await request()).toMatchObject({ status: 'triggered' });
   expect(admissions[2].inputHash).not.toBe(admissions[1].inputHash);
+});
+
+it('does no work and ends only its own reservation when the claim is refused (V1-R1)', async () => {
+  fixture.read.mockImplementation(() => ({
+    select: (fields: string) => fields === 'id'
+      ? { eq: () => ({ in: () => ({ gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }
+      : { eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({
+          maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) },
+  }));
+  fixture.admit.mockImplementation(async (name) => name === 'claim_precedence_validation_run'
+    ? { data: null, error: null }
+    : { data: { status: 'admitted', run_id: 'run-superseded' }, error: null });
+  expect(await requestDocumentPrecedenceRevalidation({ projectId: 'project' })).toMatchObject({ status: 'failed' });
+  expect(fixture.persist).not.toHaveBeenCalled();
+  expect(fixture.fail).toHaveBeenCalledWith('project', 'run-superseded', null);
+});
+
+it('a worker that loses ownership mid-run reports failure and fabricates no completion (V1-R1)', async () => {
+  fixture.read.mockImplementation(() => ({
+    select: (fields: string) => fields === 'id'
+      ? { eq: () => ({ in: () => ({ gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }
+      : { eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({
+          maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) },
+  }));
+  fixture.admit.mockImplementation(async (name) => name === 'claim_precedence_validation_run'
+    ? { data: 'lease-owned', error: null }
+    : { data: { status: 'admitted', run_id: 'run-owned' }, error: null });
+  fixture.persist.mockRejectedValueOnce(Object.assign(new Error('Validation run run-owned is no longer owned by this worker (completion)'),
+    { name: 'ValidationOwnershipLostError' }));
+  expect(await requestDocumentPrecedenceRevalidation({ projectId: 'project' })).toMatchObject({ status: 'failed' });
+  expect(fixture.persist.mock.calls[0][7]).toBe('run-owned');
+  expect(fixture.persist.mock.calls[0][8]).toBe('lease-owned');
+  expect(fixture.fail).toHaveBeenCalledWith('project', 'run-owned', 'lease-owned');
 });

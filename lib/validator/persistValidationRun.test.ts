@@ -6,6 +6,7 @@ import {
   extractUuidPrefix,
   persistValidationRun,
 } from '@/lib/validator/persistValidationRun';
+import { ValidationOwnershipLostError } from '@/lib/validator/persistValidationRun';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
 import { syncValidatorDecisions } from '@/lib/validator/validatorDecisionSync';
@@ -1414,5 +1415,113 @@ describe('finding recurrence integrity', () => {
     const actual = db.findings.filter((entry) => entry.status === 'open').map((entry) => String(entry.check_key)).sort();
     assert.deepEqual(predicted, [CHECK_KEY, 'OTHER:line-2']);
     assert.deepEqual(actual, predicted);
+  });
+});
+
+// V1 operational blocker closure V1-R1: an admitted precedence run publishes
+// only while its worker owns the run (20261117320500). The fake database models
+// the lease the way the RPCs enforce it: renew and complete succeed only for
+// the current token of a running run whose lease is valid.
+const ADMITTED_HASH = 'a'.repeat(40);
+class OwnedRunDatabase extends MockDatabase {
+  leaseValid = true;
+  /** Lose ownership (admission retired the run) after this many successful renewals. */
+  loseAfterRenewals = Number.POSITIVE_INFINITY;
+  renewals: string[] = [];
+  completions: boolean[] = [];
+
+  constructor(readonly leaseToken = 'lease-token-1') {
+    super();
+    this.runs.push({ id: RUN_ID, project_id: PROJECT_ID, precedence_admitted: true, triggered_by: 'relationship_change',
+      inputs_snapshot_hash: ADMITTED_HASH, status: 'running', lease_token: leaseToken, run_at: '2026-11-26T00:00:00.000Z' });
+  }
+
+  private owned(args: Record<string, unknown>) {
+    const run = this.runs.find((row) => row.id === args.p_run_id && row.project_id === args.p_project_id);
+    return this.leaseValid && run?.status === 'running' && run.lease_token === args.p_lease_token;
+  }
+
+  async rpc(name: string, args: Record<string, unknown>) {
+    if (name === 'renew_precedence_validation_lease') {
+      if (this.renewals.length >= this.loseAfterRenewals) this.leaseValid = false;
+      const owned = this.owned(args);
+      if (owned) this.renewals.push(String(args.p_run_id));
+      return { data: owned, error: null };
+    }
+    if (name === 'complete_precedence_validation_run') {
+      if (this.renewals.length >= this.loseAfterRenewals) this.leaseValid = false;
+      const owned = this.owned(args);
+      this.completions.push(owned);
+      if (owned) {
+        Object.assign(this.projects[0], { validation_status: args.p_validation_status, validation_summary_json: args.p_validation_summary });
+        Object.assign(this.runs.find((row) => row.id === args.p_run_id)!, { status: 'complete',
+          ...(args.p_counts as Row), completed_at: '2026-11-26T00:01:00.000Z' });
+      }
+      return { data: owned, error: null };
+    }
+    return { data: null, error: { message: `unexpected rpc ${name}` } };
+  }
+}
+
+describe('admitted precedence run ownership (V1-R1)', () => {
+  const persistAdmitted = (db: OwnedRunDatabase, token: string | undefined = db.leaseToken) =>
+    persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID, token);
+
+  it('publishes the summary and completion through the fenced RPC, then runs the effects', async () => {
+    const db = new OwnedRunDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const persisted = await persistAdmitted(db);
+    assert.equal(persisted.runId, RUN_ID);
+    assert.deepEqual(db.completions, [true]);
+    assert.equal(db.renewals.length, 2);
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].findings_count, 1);
+    assert.equal(db.projects[0].validation_status, 'BLOCKED');
+    assert.ok(db.projects[0].validation_summary_json);
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 1);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 1);
+  });
+
+  it('stops before resolving findings once ownership moves, publishing nothing', async () => {
+    const db = new OwnedRunDatabase();
+    db.loseAfterRenewals = 1;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistAdmitted(db), ValidationOwnershipLostError);
+    assert.equal(db.findings.find((finding) => finding.id === 'stale-finding')?.status, 'open');
+    assert.deepEqual(db.completions, []);
+    assert.equal(db.projects[0].validation_summary_json, null);
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
+  });
+
+  it('a stale worker that reaches completion after the transfer publishes no summary and no effects', async () => {
+    const db = new OwnedRunDatabase();
+    db.loseAfterRenewals = 2;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistAdmitted(db), ValidationOwnershipLostError);
+    assert.deepEqual(db.completions, [false]);
+    assert.equal(db.projects[0].validation_status, null);
+    assert.equal(db.projects[0].validation_summary_json, null);
+    assert.equal(db.runs[0].status, 'running');
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
+    const completedEvents = vi.mocked(logActivityEvent).mock.calls
+      .filter(([event]) => event.event_type === 'validation_run_completed');
+    assert.equal(completedEvents.length, 0);
+  });
+
+  it('refuses an admitted run without its lease token before any write', async () => {
+    const db = new OwnedRunDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const findingsBefore = db.findings.length;
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID), ValidationOwnershipLostError);
+    await assert.rejects(persistAdmitted(db, 'someone-elses-token'), ValidationOwnershipLostError);
+    assert.equal(db.findings.length, findingsBefore);
+    assert.deepEqual(db.completions, []);
+    assert.equal(db.projects[0].validation_summary_json, null);
   });
 });

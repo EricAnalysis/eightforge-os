@@ -13,7 +13,7 @@ import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
 import {
-  markValidationRunFailed,
+  failAdmittedValidationRun,
   persistValidationRun,
   RULE_VERSION,
 } from '@/lib/validator/persistValidationRun';
@@ -347,6 +347,8 @@ export async function runValidationFlow(params: {
   sourceSnapshot?: ValidatorSourceSnapshot;
   validatorInput?: ProjectValidatorInput;
   admittedRunId?: string;
+  /** V1-R1: the ownership token returned when the admitted run was claimed. */
+  admittedLeaseToken?: string;
 }): Promise<void> {
   const freshnessAuditTask = reportValidatorFreshnessShadow(params.projectId).catch((error) => {
     console.error('[validatorFreshnessAudit] non-fatal audit failure', {
@@ -389,7 +391,7 @@ export async function runValidationFlow(params: {
     params.inputsSnapshotHash,
     params.triggerEntity,
     authorityMetadata,
-    ...(params.admittedRunId ? [params.admittedRunId] as const : []),
+    ...(params.admittedRunId ? [params.admittedRunId, params.admittedLeaseToken] as const : []),
   );
   scheduleCanonicalProjectTruthShadowPublication({
     projectId: params.projectId,
@@ -529,23 +531,25 @@ export function retainPrecedenceValidation(task: Promise<unknown>): void {
 }
 
 async function completeValidationDispatch(params: Parameters<typeof runValidationFlow>[0]): Promise<void> {
+  // V1-R1: the worker claims its reservation and receives an ownership token
+  // with a bounded lease. Every later write is fenced by that token.
+  let leaseToken: string | null = null;
   try {
     if (params.admittedRunId) {
-      const { data, error } = await requireAdminClient().from('project_validation_runs')
-        .update({ status: 'running' })
-        .eq('id', params.admittedRunId)
-        .eq('project_id', params.projectId)
-        .eq('precedence_admitted', true)
-        .eq('status', 'pending')
-        .select('id')
-        .maybeSingle();
+      const { data, error } = await requireAdminClient().rpc('claim_precedence_validation_run', {
+        p_project_id: params.projectId,
+        p_run_id: params.admittedRunId,
+      });
       if (error) throw new Error('Failed to start admitted validation: ' + error.message);
-      if (!data) throw new Error('Precedence validation reservation was superseded');
+      if (typeof data !== 'string' || data.length === 0) {
+        throw new Error('Precedence validation reservation was superseded');
+      }
+      leaseToken = data;
     }
-    await runValidationFlow(params);
+    await runValidationFlow({ ...params, ...(leaseToken ? { admittedLeaseToken: leaseToken } : {}) });
   } catch (error) {
     if (params.admittedRunId) {
-      await markValidationRunFailed(params.admittedRunId, true);
+      await failAdmittedValidationRun(params.projectId, params.admittedRunId, leaseToken);
     }
     throw error;
   }

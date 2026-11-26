@@ -81,8 +81,14 @@ BEGIN
       WHERE project_id = v_project AND id = (v_pending->>'run_id')::uuid AND status = 'failed') THEN
     RAISE EXCEPTION 'abandoned reservation not retired';
   END IF;
+  -- 20261117320500: a running run is owned through its lease. A worker that
+  -- claimed its run and keeps renewing is not reclaimed however long it runs
+  -- (an expired lease is retired: verify-v1-validation-run-ownership.sql).
+  IF public.claim_precedence_validation_run(v_project, (v_recovered->>'run_id')::uuid) IS NULL THEN
+    RAISE EXCEPTION 'the recovered reservation could not be claimed';
+  END IF;
   UPDATE public.project_validation_runs
-    SET status = 'running', run_at = clock_timestamp() - interval '1 hour'
+    SET run_at = clock_timestamp() - interval '1 hour'
     WHERE id = (v_recovered->>'run_id')::uuid;
   IF (pg_temp.admit(repeat('d',40)))->>'status' IS DISTINCT FROM 'in_flight' THEN
     RAISE EXCEPTION 'a long-running arrived run was reclaimed';

@@ -1,5 +1,6 @@
 'use client';
 
+import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
 import Link from 'next/link';
 import { EvidenceInspector } from '@/components/evidence/EvidenceInspector';
 import { buildFactEvidenceInspectorModel } from '@/components/evidence/evidenceInspectorModel';
@@ -711,6 +712,7 @@ export function ProjectFactsForge({
                         <p className="truncate text-[12px] text-[var(--ef-text-secondary)]">
                           {previewValueForRow(row, overridePreview, currentCandidate)}
                         </p>
+                        {row.row.ceilingPresentation && <ContractCeilingNote note={row.row.ceilingPresentation} />}
                       </div>
 
                       <div>

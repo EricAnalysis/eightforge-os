@@ -3,6 +3,7 @@ import {
   loadCurrentSourceShaByDocumentId, sourceBoundDecisions,
 } from '@/lib/server/currentSourceIdentity';
 import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentFacts, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
+import { contractCeilingDocumentIds, resolveDocumentPrecedence } from '@/lib/documentPrecedence';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { summaryEvidenceDependentDocumentIds, type CurrentGenerationState, type CurrentSummaryEvidence } from '@/lib/validationSummarySource';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
@@ -63,11 +64,17 @@ type ExtractionFactRow = {
   }> | null;
 };
 
+function isContractCeilingField(fieldKey: string): boolean {
+  const key = canonicalEffectiveFactKey(fieldKey);
+  return key === 'nte_amount' || key === 'contract_ceiling';
+}
+
 async function guardedProjectExtractionRows(params: {
   admin: SupabaseClient;
   orgId: string;
   projectId: string;
   fieldKeys?: readonly string[];
+  ceilingDocumentIds: readonly string[];
 }): Promise<ExtractionFactRow[]> {
   const { data: documents, error } = await params.admin.from('documents')
     .select('id, project_id, organization_id, title, name')
@@ -78,11 +85,23 @@ async function guardedProjectExtractionRows(params: {
     throw new Error(`Failed to load complete project documents for A2 authority: ${error?.message ?? 'row bound'}`);
   }
   const results = await Promise.all(documents.map(async (document) => {
-    const facts = await readGuardedA2DocumentFacts(document.id);
+    const facts = await readGuardedA2DocumentFacts(document.id).catch((error: unknown) => {
+      // A document whose guarded generation holds contributes no machine
+      // facts. A transport failure or invalid read still fails the lookup.
+      if (error instanceof A2AuthorityUnavailable && [
+        'not_found', 'shadow', 'uninitialized', 'pending', 'stale', 'failed',
+        'pending_evidence_review', 'evidence_qualified_partial',
+      ].includes(error.status)) return [];
+      throw error;
+    });
     return facts.filter((fact) => !params.fieldKeys || params.fieldKeys.includes(fact.field_key))
       .map((fact) => ({ ...fact, documents: document }));
   }));
-  return results.flat() as ExtractionFactRow[];
+  const rows = results.flat() as ExtractionFactRow[];
+  const ceilingSource = params.ceilingDocumentIds.find((id) => rows.some((row) =>
+    row.document_id === id && isContractCeilingField(row.field_key ?? '')));
+  return rows.filter((row) => !isContractCeilingField(row.field_key ?? '')
+    || row.document_id === ceilingSource);
 }
 
 type ProjectValidationFindingRow = {
@@ -453,6 +472,14 @@ async function currentSummaryEvidence(admin: SupabaseClient, orgId: string, proj
   }
 }
 
+function currentCeilingDocumentIds(evidence: CurrentSummaryEvidence | null): string[] {
+  if (!evidence) return [];
+  return contractCeilingDocumentIds({
+    families: resolveDocumentPrecedence({ documents: [...evidence.documents], relationships: [...evidence.relationships] }),
+    relationships: evidence.relationships,
+  });
+}
+
 function buildCanonicalProjectFacts(project: AskProjectRecord, currentEvidence: CurrentSummaryEvidence | null): StructuredFact[] {
   const snapshot = resolveCanonicalProjectValidationSnapshot({
     validationStatus: project.validationStatus,
@@ -710,8 +737,8 @@ async function loadStructuredFacts(params: {
   conflicts: ActiveExtractionFactConflict[];
 }> {
   const alias = selectFactAlias(params.question);
-  const canonicalFacts = buildCanonicalProjectFacts(params.project,
-    await currentSummaryEvidence(params.admin, params.orgId, params.project));
+  const evidence = await currentSummaryEvidence(params.admin, params.orgId, params.project);
+  const canonicalFacts = buildCanonicalProjectFacts(params.project, evidence);
   const documentFactsResult = await params.admin
     .from('document_facts')
     .select('*')
@@ -720,10 +747,11 @@ async function loadStructuredFacts(params: {
     .limit(400);
   const documentFacts = documentFactsResult.error
     ? []
-    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[]);
+    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[])
+      .filter((fact) => !guardedA2ServingEnabled() || !isContractCeilingField(fact.fieldKey ?? fact.label));
 
   const extractionResult = guardedA2ServingEnabled()
-    ? { data: await guardedProjectExtractionRows(params), error: null }
+    ? { data: await guardedProjectExtractionRows({ ...params, ceilingDocumentIds: currentCeilingDocumentIds(evidence) }), error: null }
     : await params.admin
     .from('document_extractions')
     .select(
@@ -816,8 +844,8 @@ export async function loadFactsByFieldKeys(params: {
       conflicts: [],
     };
   }
-  const canonicalFacts = buildCanonicalProjectFacts(params.project,
-    await currentSummaryEvidence(params.admin, params.orgId, params.project))
+  const evidence = await currentSummaryEvidence(params.admin, params.orgId, params.project);
+  const canonicalFacts = buildCanonicalProjectFacts(params.project, evidence)
     .filter((fact) => params.fieldKeys.includes(fact.fieldKey ?? ''));
   const documentFactsResult = await params.admin
     .from('document_facts')
@@ -828,10 +856,11 @@ export async function loadFactsByFieldKeys(params: {
     .limit(1000);
   const documentFacts = documentFactsResult.error
     ? []
-    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[]);
+    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[])
+      .filter((fact) => !guardedA2ServingEnabled() || !isContractCeilingField(fact.fieldKey ?? fact.label));
 
   const extractionResult = guardedA2ServingEnabled()
-    ? { data: await guardedProjectExtractionRows(params), error: null }
+    ? { data: await guardedProjectExtractionRows({ ...params, ceilingDocumentIds: currentCeilingDocumentIds(evidence) }), error: null }
     : await params.admin
     .from('document_extractions')
     .select(

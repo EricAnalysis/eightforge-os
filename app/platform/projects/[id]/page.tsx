@@ -18,7 +18,12 @@ export default function ProjectDetailPage({
   // V1 acceptance: the overview model's stored contract values need the
   // explicit serving mode (null = the server's legacy answer) and, under
   // guarded serving, the current generations.
-  const governedAuthority = useGovernedProjectAuthority(id);
+  const authorityRevision = JSON.stringify([
+    data.documents.map((document) => [document.id, document.authority_revision, document.processed_at,
+      document.authority_status, document.precedence_rank, document.operator_override_precedence]),
+    data.documentRelationships,
+  ]);
+  const governedAuthority = useGovernedProjectAuthority(id, authorityRevision);
 
   const model = useMemo(() => {
     if (!data.project) return null;

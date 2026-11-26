@@ -178,6 +178,15 @@ describe('serving mode is explicit; a missing authority read never reads as lega
     const model = buildProjectOverviewModel({ project: projectRow as never, documents: [base] as never, decisions: [], tasks: [],
       activityEvents: [], members: [], documentRelationships: [], serving: pending });
     expect(model.exposure.percent).toBeNull();
+    const displayOnly = { ...pending, governedAuthority: {
+      ...pending.governedAuthority as { rateAuthority: object; completeness: object },
+      ceilingPresentation: {
+        kind: 'authorization_conditional', statedAmount: 69750.25, condition: 'Subject to appropriation',
+        documentId: base.id, documentName: base.title, amountPage: 2, publicationId: 'pub-1', generationId: 'gen-1',
+      },
+    } as never };
+    expect(buildProjectOverviewModel({ project: projectRow as never, documents: [base] as never, decisions: [], tasks: [],
+      activityEvents: [], members: [], documentRelationships: [], serving: displayOnly }).exposure.percent).toBeNull();
     // With the governed read's complete generation it serves.
     const served = { servingMode: 'guarded' as const, governedAuthority: { rateAuthority: {}, completeness: {},
       documents: [{ documentId: 'base', status: 'complete', publicationId: 'pub-1', generationId: 'gen-1' }] } as never };

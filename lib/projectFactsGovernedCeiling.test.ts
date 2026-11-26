@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { GovernedDocument, GovernedFact, HumanCorrection, ProjectCompleteness } from '@/lib/canonical/governedFacts';
+import { assessProjectCompleteness, type GovernedDocument, type GovernedFact, type HumanCorrection, type ProjectCompleteness } from '@/lib/canonical/governedFacts';
 import { summaryEvidenceOver, withCurrentTraces } from '@/lib/__fixtures__/storedSummaryEvidence';
-import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
+import { canonicalSummaryEvidence, resolveCanonicalProjectOverviewBriefing, resolveCanonicalProjectTruthSections,
+  resolveCanonicalProjectValidationSnapshot, resolveCanonicalProjectValidatorWorkspace, type CanonicalProjectGovernedAuthorityInput } from '@/lib/projectFacts';
 
 // V1 authority remediation, Codex audit A-01: under governed serving the
 // contract ceiling must come only from the contract's current governed fact or
@@ -39,7 +40,7 @@ const authority = (docs: GovernedDocument[], corrections: HumanCorrection[] = []
   rateAuthority: { state: 'none' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [] },
   completeness: completeness('incomplete'), documents: docs, corrections,
 });
-function ceiling(governedAuthority?: ReturnType<typeof authority> | null, validationSummary: unknown = summaryWithPersistedNte,
+function ceiling(governedAuthority?: CanonicalProjectGovernedAuthorityInput | null, validationSummary: unknown = summaryWithPersistedNte,
   documents: readonly object[] = [contractDocument]) {
   return resolveCanonicalProjectTruthSections(withCurrentTraces({ documents: documents as never, validationSummary, governedAuthority }))
     .find((s) => s.key === 'contract')!.rows.find((r) => r.key === 'contract_ceiling')!;
@@ -116,5 +117,87 @@ describe('governing contract selection follows current precedence (A-02)', () =>
   it('a lone stored reference-only document is not the governing contract', () => {
     expect(governing([doc('email-ref', { authority_status: 'reference_only' })], { contract_document_id: 'email-ref' }).value)
       .toBe('Unavailable');
+  });
+});
+
+describe('contract ceiling presentation', () => {
+  const conditionalNote = {
+    kind: 'authorization_conditional' as const,
+    documentId: CONTRACT, documentName: 'Governing Contract', amountPage: 2,
+    publicationId: 'p1', generationId: 'g1', statedAmount: 69750.25,
+    condition: 'The contractor may bill up to the stated ceiling only after the Board approves the agreement.',
+  };
+  const futureNote = {
+    kind: 'future_increase' as const,
+    documentId: CONTRACT, documentName: 'Governing Contract', amountPage: 2,
+    publicationId: 'p1', generationId: 'g1',
+    condition: 'Any increase in the stated ceiling requires a written amendment.',
+  };
+  const held = {
+    ...governedDoc('pending_evidence_review', []),
+    withheld: [{ documentId: CONTRACT, fieldKey: 'nte_amount', candidateOrdinal: 1,
+      verdict: 'pending' as const, reason: 'claim_authorization_conditional' }],
+  };
+
+  it('shows the same Case B note in Project Truth, Overview and Validator while the current limit stays unavailable', () => {
+    const input = withCurrentTraces({
+      documents: [contractDocument],
+      validationSummary: summaryWithPersistedNte,
+      servingMode: 'guarded' as const,
+      governedAuthority: { ...authority([held]), ceilingPresentation: conditionalNote },
+    });
+    const row = resolveCanonicalProjectTruthSections(input)
+      .find((section) => section.key === 'contract')!.rows.find((r) => r.key === 'contract_ceiling')!;
+    expect(row).toMatchObject({ value: 'Unavailable', state: 'missing', ceilingPresentation: conditionalNote });
+    expect(resolveCanonicalProjectOverviewBriefing(input).snapshot_sections[0].rows).toContainEqual(row);
+    expect(resolveCanonicalProjectValidatorWorkspace(input).ceilingPresentation).toEqual(conditionalNote);
+    expect(resolveCanonicalProjectValidationSnapshot({
+      ...input, currentEvidence: canonicalSummaryEvidence(input),
+    }).facts.nte_amount).toBeNull();
+    expect(assessProjectCompleteness({ projectId: 'p', status: 'read', documents: [held] }).counts.verifiedFacts).toBe(0);
+  });
+
+  it('adds the Case A note without replacing the verified ceiling', () => {
+    const input = { ...authority([governedDoc('complete', [fact(182500)])]), ceilingPresentation: futureNote };
+    expect(ceiling(input)).toMatchObject({ value: '$182,500', state: 'resolved', ceilingPresentation: futureNote });
+  });
+
+  it('holds notes bound to old, revoked, duplicate or unresolved evidence', () => {
+    for (const document of [
+      { ...held, publicationId: 'p2', generationId: 'g2' },
+      { ...held, status: 'stale', withheld: [] },
+      { ...held, duplicateOfDocumentId: 'primary' },
+      { ...held, withheld: [{ ...held.withheld[0], reason: 'claim_value_incomplete' }] },
+    ]) {
+      expect(ceiling({ ...authority([document]), ceilingPresentation: conditionalNote }).ceilingPresentation).toBeUndefined();
+    }
+  });
+
+  it('serves a verified linked amendment and drops the base note, while a proposal leaves the base and note current', () => {
+    const amendmentId = 'amendment-1';
+    const documents = [contractDocument, { ...contractDocument, id: amendmentId,
+      title: 'Amendment 1', document_subtype: 'amendment' }];
+    const documentRelationships = [{ id: 'rel-1', relationship_type: 'amends',
+      source_document_id: amendmentId, target_document_id: CONTRACT }];
+    const base = governedDoc('complete', [fact(182500)]);
+    const amended = { ...governedDoc('complete', [{ ...fact(225000), documentId: amendmentId }]), documentId: amendmentId };
+    const resolve = (amendment: GovernedDocument) => resolveCanonicalProjectTruthSections(withCurrentTraces({
+      documents, documentRelationships,
+      governedAuthority: { ...authority([base, amendment]), ceilingPresentation: futureNote },
+    })).find((section) => section.key === 'contract')!.rows.find((row) => row.key === 'contract_ceiling')!;
+    expect(resolve(amended)).toMatchObject({ value: '$225,000', state: 'resolved' });
+    expect(resolve(amended).ceilingPresentation).toBeUndefined();
+    expect(resolve({ ...amended, status: 'pending_evidence_review', facts: [] }))
+      .toMatchObject({ value: '$182,500', ceilingPresentation: futureNote });
+  });
+
+  it('holds a previous contract’s note when a replacement governs', () => {
+    const documents = [contractDocument, { ...contractDocument, id: 'replacement', title: 'Replacement Contract' }];
+    const result = resolveCanonicalProjectTruthSections(withCurrentTraces({
+      documents, governedAuthority: { ...authority([held]), ceilingPresentation: conditionalNote },
+      documentRelationships: [{ id: 'r-1', relationship_type: 'supersedes',
+        source_document_id: 'replacement', target_document_id: CONTRACT }],
+    })).find((section) => section.key === 'contract')!.rows.find((row) => row.key === 'contract_ceiling')!;
+    expect(result.ceilingPresentation).toBeUndefined();
   });
 });

@@ -93,7 +93,7 @@ export function AskResponsePanel({
             {sections.confidenceState}
           </span>
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-[var(--ef-text-primary)]">
+        <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-[var(--ef-text-primary)]">
           {sections.answer}
         </p>
       </div>

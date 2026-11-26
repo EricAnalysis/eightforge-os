@@ -434,3 +434,20 @@ describe('FINANCIAL_RATE_CODE_MISSING manual-link behavior', () => {
     );
   });
 });
+
+describe('invoice-ceiling enforcement', () => {
+  it('uses the authorized ceiling and holds comparisons when the generation supplies no ceiling', () => {
+    const input = buildInput({ id: 'invoice-line' } as InvoiceLineRow, null);
+    input.projectTotals.billed_total = 200000;
+    input.factLookups.contractCeilingType = 'fixed';
+    const ids = () => runFinancialIntegrityRules(input).map((finding) => finding.rule_id);
+    assert.ok(ids().includes('FINANCIAL_NTE_FACT_MISSING'));
+    assert.ok(!ids().includes('FINANCIAL_NTE_EXCEEDED'));
+    input.factLookups.nteFact = {
+      document_id: CONTRACT_DOCUMENT_ID, key: 'nte_amount', value: 182500, evidence: [],
+    } as NonNullable<ProjectValidatorInput['factLookups']['nteFact']>;
+    const finding = findingFor(input, 'FINANCIAL_NTE_EXCEEDED');
+    assert.equal(finding.expected, '182500');
+    assert.equal(finding.variance, 17500);
+  });
+});

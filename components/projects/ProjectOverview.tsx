@@ -1,5 +1,6 @@
 'use client';
 
+import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
 import Link from 'next/link';
 import type { MouseEvent, ReactNode } from 'react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -686,6 +687,7 @@ function TruthSheetRow({ row }: { row: CanonicalProjectTruthRow }) {
         <p className="text-[12px] text-[#C7D2E3]">
           {row.value}
         </p>
+        {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />}
       </div>
 
       <div>
@@ -834,6 +836,7 @@ function TruthSnapshotCard({
                 <p className="mt-2 text-[12px] text-[#E5EDF7]">
                   {row.value}
                 </p>
+                {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />}
               </div>
               <span className={`shrink-0 rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] ${toneBadgeClass(tone)}`}>
                 {truthStateLabel(row.state)}
@@ -1421,7 +1424,8 @@ export function ProjectOverview({
   // or re-ranked (its processing timestamp or precedence fields change).
   const governedRevision = documents.map((document) => [document.id, document.processed_at ?? '', document.processing_status ?? '',
     document.authority_status ?? '', document.precedence_rank ?? '', document.operator_override_precedence ?? '',
-    document.document_role ?? ''].join(':')).join('|');
+    document.document_role ?? '', document.authority_revision ?? ''].join(':')).join('|')
+    + JSON.stringify(documentRelationships);
   const governedAuthority = useGovernedProjectAuthority(model.project.id, governedRevision);
   const truthSections = resolveCanonicalProjectTruthSections({
     validationStatus: model.project.validation_status ?? null,

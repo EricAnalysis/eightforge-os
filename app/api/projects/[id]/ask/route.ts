@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { buildAskResponse } from '@/lib/ask/answerBuilder';
+import { classifyQuestion } from '@/lib/ask/classifier';
+import { retrieveProjectTruth } from '@/lib/ask/retrieval';
+import { formatContractCeilingNote, isContractCeilingQuestion } from '@/lib/contracts/contractCeilingPresentation';
+import { readCurrentContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import {
   ASK_PROJECT_CLAUDE_SYSTEM_PROMPT,
   askOperatorGuidanceWithClaude,
@@ -252,6 +258,33 @@ export async function POST(
     } catch (err) {
       console.error('[projectAsk] guidance_failed', { errorClass: err instanceof Error ? err.name : typeof err });
       return NextResponse.json({ error: 'Guidance could not be prepared right now.' }, { status: 500 });
+    }
+  }
+
+  if (guardedA2ServingEnabled() && isContractCeilingQuestion(question)) {
+    const orgId = actor.actor.organizationId;
+    const note = await readCurrentContractCeilingPresentation(admin, { organizationId: orgId, projectId });
+    if (note?.kind === 'authorization_conditional') {
+      return NextResponse.json({
+        answer: formatContractCeilingNote(note) + '\nThe authorized ceiling is unavailable for billing comparisons and enforcement.',
+        model: null,
+      });
+    }
+    if (note?.kind === 'future_increase') {
+      const askProject = {
+        id: project.id, name: project.name, validationStatus: project.validation_status,
+        validationSummary: project.validation_summary_json,
+      };
+      const classified = classifyQuestion(question);
+      try {
+        const retrieval = await retrieveProjectTruth({ admin, question: classified, projectId, orgId, project: askProject });
+        const answer = buildAskResponse({ question: classified, retrieval, project: askProject, projectId, orgId });
+        return NextResponse.json({ answer: answer.answer + '\n\n' + formatContractCeilingNote(note), model: null });
+      } catch {
+        return NextResponse.json({
+          answer: 'The authorized contract ceiling is unavailable right now.\n\n' + formatContractCeilingNote(note), model: null,
+        });
+      }
     }
   }
 

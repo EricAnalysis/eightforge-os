@@ -1,3 +1,6 @@
+import { contractCeilingNoteSource, contractCeilingNoteTitle } from '@/lib/contracts/contractCeilingPresentation';
+import { readCurrentContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 import { NextResponse } from 'next/server';
 import { loadCurrentSourceShaByDocumentId, sourceBoundDecisions } from '@/lib/server/currentSourceIdentity';
 import { buildGuardedQueryPlan, sanitizeAskQuestion, sanitizeScopedIdentifier } from '@/lib/ask/sqlGuardrails';
@@ -426,6 +429,25 @@ export async function POST(request: Request) {
           support: reviewedFact.support,
           trace: plan,
         });
+      }
+
+      if (factKey === 'contract_ceiling' && guardedA2ServingEnabled()) {
+        const scope = { organizationId: actor.actor.organizationId, projectId: document.project_id ?? '' };
+        const note = document.project_id
+          ? await readCurrentContractCeilingPresentation(admin, scope)
+          : null;
+        const evidence = note?.documentId === documentId ? note : null;
+        const support = evidence ? [evidence.condition, contractCeilingNoteSource(evidence)] : [];
+        if (evidence?.kind === 'authorization_conditional') {
+          return NextResponse.json({ status: 'answered', answer: contractCeilingNoteTitle(evidence), support, trace: plan });
+        }
+        const facts = await readGuardedA2DocumentFacts(documentId).catch(() => []);
+        const value = facts.find((fact) => fact.field_key === 'nte_amount')?.field_value_number;
+        const answer = value == null
+          ? 'The authorized contract ceiling is unavailable.'
+          : "Contract ceiling resolves to " + formatFactValue(factKey, value) + ".";
+        if (evidence?.kind === 'future_increase') support.unshift(contractCeilingNoteTitle(evidence));
+        return NextResponse.json({ status: 'answered', answer, support, trace: plan });
       }
 
       if (!trace) {

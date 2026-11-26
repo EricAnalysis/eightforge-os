@@ -1064,6 +1064,14 @@ export function resolveDocumentTruthCategoryIds(params: {
   };
 }
 
+/** The existing amendment order, with the current contract as the base ceiling source. */
+export function contractCeilingDocumentIds(params: Parameters<typeof resolveDocumentTruthCategoryIds>[0]): string[] {
+  const governor = params.families.find((family) => family.family === 'contract')?.governing_document_id;
+  if (!governor) return [];
+  const categories = resolveDocumentTruthCategoryIds(params);
+  return [...categories.amendments.filter((id) => id !== governor && !categories.contract_identity.includes(id)), governor];
+}
+
 export function resolveDocumentPrecedence(params: {
   documents: DocumentPrecedenceRecord[];
   relationships?: DocumentRelationshipRecord[];

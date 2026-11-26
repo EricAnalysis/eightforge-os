@@ -1,5 +1,6 @@
 'use client';
 
+import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -897,6 +898,7 @@ export function ValidatorTab({
                 Contract ceiling <span className="font-semibold">{formatCurrency(summary.nte_amount)}</span>
               </p>
             ) : null}
+            {validatorWorkspace?.ceilingPresentation && <ContractCeilingNote note={validatorWorkspace.ceilingPresentation} />}
           </div>
 
           <div className="flex flex-wrap gap-2">

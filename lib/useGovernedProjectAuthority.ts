@@ -76,6 +76,7 @@ export function useGovernedProjectAuthority(
         ...(read ? {
           documents: body.facts!.documents as NonNullable<CanonicalProjectGovernedAuthorityInput['documents']>,
           corrections: Array.isArray(body.corrections) ? body.corrections : [],
+          ceilingPresentation: body.ceilingPresentation ?? null,
         } : {}),
       };
     })().catch(() => UNAVAILABLE).then((next) => {

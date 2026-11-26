@@ -113,19 +113,26 @@ export async function readGovernedProjectAuthority(
     : { state: 'nonserving' as const, governingRows: 0, verifiedScopedRows: 0, reviewRequiredRows: 0, incompleteDocumentIds: [],
       conflictingDocumentIds: [] };
 
-  const documentIds = facts.documents.map((document) => document.documentId);
-  let overrides: DocumentFactOverrideRow[] = [];
-  if (documentIds.length > 0) {
-    const { data, error } = await admin.from('document_fact_overrides')
-      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256')
-      .eq('organization_id', params.organizationId)
-      .in('document_id', documentIds);
-    if (error && !isDocumentFactOverridesTableUnavailableError(error)) {
-      // Corrections are part of the truth; an unreadable overlay is not "no corrections".
-      return { facts, completeness: { ...completeness, state: 'nonserving', reasons: ['corrections_read_failed'] },
-        rateSchedules, rateAuthority, corrections: [] };
-    }
-    overrides = (data ?? []) as DocumentFactOverrideRow[];
+  const corrections = await readScopedProjectCorrections(admin, params.organizationId, facts);
+  if (corrections == null) {
+    // Corrections are part of the truth; an unreadable overlay is not "no corrections".
+    return { facts, completeness: { ...completeness, state: 'nonserving', reasons: ['corrections_read_failed'] },
+      rateSchedules, rateAuthority, corrections: [] };
   }
-  return { facts, completeness, rateSchedules, rateAuthority, corrections: overlayHumanCorrections(facts, overrides) };
+  return { facts, completeness, rateSchedules, rateAuthority, corrections };
+}
+
+export async function readScopedProjectCorrections(
+  admin: SupabaseClient,
+  organizationId: string,
+  facts: GovernedProjectFacts,
+): Promise<HumanCorrection[] | null> {
+  const documentIds = facts.documents.map((document) => document.documentId);
+  if (documentIds.length === 0) return [];
+  const { data, error } = await admin.from('document_fact_overrides')
+    .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256')
+    .eq('organization_id', organizationId)
+    .in('document_id', documentIds);
+  if (error && !isDocumentFactOverridesTableUnavailableError(error)) return null;
+  return overlayHumanCorrections(facts, (data ?? []) as DocumentFactOverrideRow[]);
 }

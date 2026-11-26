@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import { isRateAuthorityEligibleDocument, rateDocumentsSetAsideByOperatorSelection } from '@/lib/documentPrecedence';
+import { readContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
 import { readGovernedProjectAuthority } from '@/lib/server/governedScopedFactRead';
 import { loadScopedProject } from '@/lib/server/projectAdmin';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
@@ -67,5 +68,11 @@ export async function GET(
     // the Validator's own rules.
     requiredSources: [{ family: 'contract', documentIds: rows.filter((row) => row.document_type === 'contract').map((row) => row.id) }],
   });
-  return NextResponse.json({ mode: 'governed', ...authority });
+  const ceilingPresentation = await readContractCeilingPresentation(
+    admin, { organizationId: ctx.actor.organizationId, projectId }, precedence, {
+      facts: authority.facts,
+      corrections: authority.completeness.reasons.includes('corrections_read_failed') ? null : authority.corrections,
+    },
+  );
+  return NextResponse.json({ mode: 'governed', ...authority, ceilingPresentation });
 }

@@ -54,3 +54,6 @@ lib/forgewing/prompts/**    text eol=lf
 # core.autocrlf=true would rewrite its PDFs, CSV, and manifest on checkout.
 
 docs/testing/synthetic-fde-pilot/** -text
+
+# Golden's deterministic serializer writes canonical LF.
+lib/evaluation/goldenTransactionFixtureManifest.json text eol=lf

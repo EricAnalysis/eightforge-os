@@ -84,9 +84,15 @@ RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
         || '|on[[:space:]]+(the[[:space:]]+)?conditions?[[:space:]]+(that|of)|subject[[:space:]]+to'
         || '|(contingent|conditional|conditioned|dependent|depending|depends?)[[:space:]]+(up)?on'
         || '|so[[:space:]]+long[[:space:]]+as|in[[:space:]]+the[[:space:]]+event|prior[[:space:]]+to'
-        || '|(must|shall|will)[[:space:]]+first|first[[:space:]]+(be|have|been))\y')
+        || '|(must|shall|will)[[:space:]]+first|first[[:space:]]+(be|have|been)'
+        -- Extent, exception and absence: the ceiling is available only as far as something else allows.
+        || '|((solely|only)[[:space:]]+)?to[[:space:]]+the[[:space:]]+extent|except[[:space:]]+(as|when|if)|absent'
+        || '|(when|if)[[:space:]]+and[[:space:]]+(if|when)|requir(e|es|ing)'
+        -- An act that has not happened yet.
+        || '|await(s|ing|ed)?|not[[:space:]]+yet|yet[[:space:]]+to[[:space:]]+be|(has|have|had)[[:space:]]+not[[:space:]]+(yet[[:space:]]+)?been)\y')
       OR p_clause ~* '^[^[:alnum:]]*(if|when|once|after|upon|following)\y')
-    AND NOT p_clause ~* ('\yunless[[:space:]]+((sooner|earlier)[[:space:]]+)?(otherwise[[:space:]]+)?terminated\y'
+    AND NOT p_clause ~* ('\yrequir(e|es|ing)[[:space:]]+no\y|\ywithout[[:space:]]+(any[[:space:]]+)?(further|additional)\y'
+      || '|\yunless[[:space:]]+((sooner|earlier)[[:space:]]+)?(otherwise[[:space:]]+)?terminated\y'
       || '|\yunless[[:space:]]+((both|all|the)[[:space:]]+)?parties\y|\yunless[[:space:]]+otherwise\y'
       || '|\yuntil[[:space:]]+(the[[:space:]]+)?(expiration|termination|end|completion|close)\y'
       || '|\ysubject[[:space:]]+to[[:space:]]+(the[[:space:]]+|all[[:space:]]+)?(terms|provisions|conditions)[[:space:]]+(of|in|set)\y'),

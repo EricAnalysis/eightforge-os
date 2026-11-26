@@ -13,6 +13,8 @@
  *   OS2  conditions that do not govern the ceiling, and satisfied approvals
  *   OS3  unrelated financial limitations beside a valid aggregate ceiling
  *   OS4  competing aggregate and renewal ceilings
+ *   OS5  self-challenge: conditional grammar beyond the connectors the audit used
+ *        (requirement, extent, exception, absence, an act not yet taken), with controls
  *
  * Usage: npx vite-node --config vitest.config.ts scripts/gate3/generate-v1-operational-semantic-sql.ts
  */
@@ -20,7 +22,7 @@ import { writeFileSync } from 'node:fs';
 import { buildEvidenceV1 } from '@/lib/server/documentEvidencePipelineV1';
 
 type Expect = 'verified' | 'withheld';
-type Group = 'OS1' | 'OS2' | 'OS3' | 'OS4';
+type Group = 'OS1' | 'OS2' | 'OS3' | 'OS4' | 'OS5';
 type Case = { group: Group; key: string; field: string; pages: string[]; expect: Expect; reason?: string };
 const PRE_FIX_NTE_RE = new RegExp(
   /\b(?:not[\s\-]+(?:to[\s\-]+)?exceed|nte|maximum\s+(?:amount|contract|price))\b[\s\S]{0,120}?\$\s*([\d,]+(?:\.\d{1,2})?)/.source, 'id');
@@ -104,6 +106,21 @@ const CASES: readonly Case[] = [
     'During the renewal term, the warranty liability limit is $45,000, and the aggregate compensation ceiling increases to $480,000.'),
   nte('OS4', 'option_year_cap_same_sentence_as_warranty', 'withheld', CC,
     'For each option year the compensation cap is $510,000, while the warranty limit stays $45,000.'),
+  // ── OS5 self-challenge (phase 8): wording not in the audit or OS1 ──
+  nte('OS5', 'ch_requires_signature', 'withheld', CC, "Payment up to the stated ceiling requires the Mayor's signature on a purchase order."),
+  nte('OS5', 'ch_not_yet_appropriated', 'withheld', CC, 'Funds for the stated ceiling have not yet been appropriated by the Council.'),
+  nte('OS5', 'ch_to_the_extent', 'withheld', CC, 'The stated ceiling is available solely to the extent the State reimburses the County.'),
+  nte('OS5', 'ch_except_as_authorizes', 'withheld', CC, 'Except as the Board later authorizes, nothing may be paid against the stated ceiling.'),
+  nte('OS5', 'ch_depends_outcome', 'withheld', CC, 'Whether the contractor may bill up to the stated ceiling depends on the outcome of the grant application.'),
+  nte('OS5', 'ch_awaits_approval', 'withheld', CC, 'The stated ceiling awaits final approval by the Commission.'),
+  nte('OS5', 'ch_when_and_if', 'withheld', CC, 'THE COUNTY WILL PAY UP TO THE STATED CEILING WHEN AND IF FUNDS ARE APPROPRIATED.'),
+  nte('OS5', 'ch_absent_resolution', 'withheld', CC, 'The Contractor acknowledges the stated ceiling is not binding absent a Council resolution.'),
+  nte('OS5', 'ch_yet_to_be_certified', 'withheld', CC, 'The availability of the stated ceiling is yet to be certified by the Finance Director.'),
+  nte('OS5', 'ch_ctl_appropriated_past', 'verified', CC, 'The County appropriated funds for the stated ceiling on June 1, 2026.'),
+  nte('OS5', 'ch_ctl_monthly_after_invoice', 'verified', CC, 'Payment up to the stated ceiling is made monthly after the contractor submits an invoice.'),
+  nte('OS5', 'ch_ctl_insurance_condition', 'verified', CC, 'Insurance requirements apply only if the contractor subcontracts work.'),
+  nte('OS5', 'ch_ctl_without_further', 'verified', CC, 'The stated ceiling is binding without further approval.'),
+  nte('OS5', 'ch_ctl_costs_required', 'verified', CC, 'The stated ceiling includes all costs required to perform the work.'),
 ];
 
 const pagesOf = (texts: readonly string[]) => texts.map((text, i) => ({ page_number: i + 1, text, source_method: 'pdf_text' as const,

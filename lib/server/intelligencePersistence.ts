@@ -822,14 +822,27 @@ async function persistDocumentExecutionTrace(
     payloadBytes: preparedTrace.afterBytes,
   });
   try {
+    // V1 acceptance: the trace is stamped with the source it describes (the
+    // document's current source: the A1 publication's, else the latest
+    // artifact's) and written only while that source is still current, so a
+    // replacement never inherits it. Without a source the trace is unstamped
+    // and supplies no current contract truth.
+    const { data: sourceRow } = await admin.from('documents').select('current_source_sha256')
+      .eq('id', params.documentId).eq('organization_id', params.organizationId).maybeSingle();
+    const sourceSha256 = (sourceRow as { current_source_sha256?: string | null } | null)?.current_source_sha256 ?? null;
+    const stampedTrace = sourceSha256
+      ? { ...preparedTrace.executionTrace, source_identity: { version: 'trace_source_identity_v1', source_sha256: sourceSha256 } }
+      : preparedTrace.executionTrace;
+    let traceUpdate = admin
+      .from('documents')
+      .update({
+        intelligence_trace: stampedTrace,
+      })
+      .eq('id', params.documentId)
+      .eq('organization_id', params.organizationId);
+    if (sourceSha256) traceUpdate = traceUpdate.eq('current_source_sha256', sourceSha256);
     const { error } = await withStageTimeout(
-      admin
-        .from('documents')
-        .update({
-          intelligence_trace: preparedTrace.executionTrace,
-        })
-        .eq('id', params.documentId)
-        .eq('organization_id', params.organizationId),
+      traceUpdate,
       'documents.intelligence_trace update',
       EXECUTION_TRACE_PERSIST_TIMEOUT_MS,
     );

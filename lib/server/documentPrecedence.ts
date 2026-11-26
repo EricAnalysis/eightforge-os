@@ -26,6 +26,9 @@ export const DOCUMENT_PRECEDENCE_SELECT = [
   // V1 final closure: the document's current source identity (publication
   // first), which the operator's decision is bound to.
   'current_source_sha256',
+  // V1 acceptance: the effective authority revision (computed field) a stored
+  // validation summary is compared with.
+  'authority_revision',
 ].join(', ');
 
 const LEGACY_SUPPORT_DOCUMENT_TYPES = new Set([

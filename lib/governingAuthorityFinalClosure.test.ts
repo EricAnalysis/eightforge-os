@@ -20,6 +20,7 @@ import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 import { deriveValidatorSourceSnapshot } from '@/lib/validator/projectValidator';
 import { interpretScopedRateRows, summarizeGovernedRateAuthority } from '@/lib/canonical/governedFacts';
 import { validationSummaryEvidenceSet } from '@/lib/validationSummarySource';
+import { FIXTURE_REVISION, withCurrentTraces } from '@/lib/__fixtures__/storedSummaryEvidence';
 
 const P = 'test-project';
 const INELIGIBLE = ['reference_only', 'superseded', 'archived'] as const;
@@ -33,7 +34,7 @@ const nte = (id: string, n: number) => ({ id: `${id}-nte`, document_id: id, fiel
   field_value_number: n, status: 'active', source: 'normalized' });
 
 function truth(key: string, inputs: Record<string, unknown>) {
-  return resolveCanonicalProjectTruthSections(inputs as never)
+  return resolveCanonicalProjectTruthSections(withCurrentTraces(inputs as never))
     .find((section) => section.key === 'contract')!.rows.find((row) => row.key === key)!;
 }
 
@@ -56,7 +57,8 @@ const evidenceFor = (documents: Doc[], relationships: ReturnType<typeof edge>[] 
   validationSummaryEvidenceSet({
     precedenceFamilies: resolveDocumentPrecedence({ documents: documents as never, relationships }),
     relationships,
-    contributors: { nte_amount: contributor, contract_ceiling_type: null, contract_document_id: contributor },
+    contributors: { nte_amount: contributor, contract_ceiling_type: contributor, contract_document_id: contributor },
+    documents: documents.map((document) => ({ ...document, authority_revision: FIXTURE_REVISION })),
   });
 
 describe('A-02: a stored id names the governing contract only if it is a current eligible contract', () => {
@@ -232,7 +234,8 @@ describe('G-02: a stored summary after a same-document source replacement', () =
     contract_validation_context: { document_id: 'base', analysis: { rate_schedule_rows: [rateRow],
       pricing_model: { contract_ceiling_type: { value: 'rate_based' }, rate_schedule_present: { value: true } } } } });
   const validatorRows = (identity: Record<string, string | null> | null, current: string | null) => {
-    const snap = snapshot([doc('base', { authority_status: 'active', ...(current ? { current_source_sha256: current } : {}) })], [], {
+    const snap = snapshot([doc('base', { authority_status: 'active', authority_revision: FIXTURE_REVISION,
+      ...(current ? { current_source_sha256: current } : {}) })], [], {
       project: { id: P, organization_id: 'org', name: 'P', validation_phase: 'contract_setup', validation_summary_json: summary(identity) } });
     return { assembled: snap.assembledContractPricingRows.map((row) => row.rate),
       priceable: snap.baseFactLookups.rateScheduleItems.map((row) => row.rate_amount) };

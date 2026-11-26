@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
+import { resolveDocumentPrecedence } from '@/lib/documentPrecedence';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, it, vi } from 'vitest';
 
@@ -354,6 +355,8 @@ describe('retained validator input state', () => {
       },
       documents: current.documents as never,
       documentRelationships: [],
+      // The current precedence documents the fallback compares the stored evidence with.
+      precedenceFamilies: resolveDocumentPrecedence({ documents: current.documents as never, relationships: [] }),
       factsByDocumentId: new Map(),
       legacyRowsByDocumentId: new Map(),
       truthCategoryDocumentIds: {

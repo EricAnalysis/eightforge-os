@@ -71,7 +71,7 @@ import {
   type NormalizedTransactionDataRecord,
 } from '@/lib/extraction/xlsx/normalizeTransactionData';
 import { normalizeInvoiceNumber } from '@/lib/validator/billingKeys';
-import { storedContractEvidenceState, type CurrentSummaryEvidence } from '@/lib/validationSummarySource';
+import { storedContractEvidenceState, type CurrentSummaryEvidence, type SummaryServingMode } from '@/lib/validationSummarySource';
 
 /**
  * Consumer-facing normalized project truth snapshot.
@@ -212,6 +212,8 @@ export type CanonicalProjectTruthDocumentInput = {
   id: string;
   /** V1 final closure: documents.current_source_sha256 (publication first). */
   current_source_sha256?: string | null;
+  /** V1 acceptance: public.authority_revision(documents), the effective authority revision. */
+  authority_revision?: string | null;
   title: string | null;
   name: string;
   project_id?: string | null;
@@ -1836,6 +1838,21 @@ function readDocumentTrace(
   return asRecord(document?.intelligence_trace);
 }
 
+/**
+ * V1 acceptance: a document's intelligence trace is a reading of one source.
+ * Contract truth (dates, rate-schedule indicators, the ceiling fallback) uses it
+ * only when it is stamped with the document's current source; an older or
+ * unstamped trace stays stored as history and supplies no current value.
+ */
+export const TRACE_SOURCE_IDENTITY_VERSION = 'trace_source_identity_v1';
+function withCurrentTraceOnly<T extends CanonicalProjectTruthDocumentInput | null | undefined>(document: T): T {
+  if (!document) return document;
+  const stamp = asRecord(asRecord(document.intelligence_trace)?.source_identity);
+  const current = stamp?.version === TRACE_SOURCE_IDENTITY_VERSION && typeof stamp.source_sha256 === 'string'
+    && typeof document.current_source_sha256 === 'string' && stamp.source_sha256 === document.current_source_sha256;
+  return current ? document : { ...document, intelligence_trace: null };
+}
+
 function readDocumentFacts(
   document: CanonicalProjectTruthDocumentInput | null | undefined,
 ): Record<string, unknown> | null {
@@ -3358,6 +3375,12 @@ export function canonicalSummaryEvidence(params: {
   documents?: readonly CanonicalProjectTruthDocumentInput[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
   governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+  /**
+   * The caller's explicit serving mode. Absent: governed authority means
+   * guarded; otherwise the mode is unknown and stored contract values hold —
+   * a missing authority read is never treated as legacy serving.
+   */
+  servingMode?: SummaryServingMode;
 }): CurrentSummaryEvidence {
   const governedDocuments = params.governedAuthority?.documents ?? null;
   return {
@@ -3371,7 +3394,7 @@ export function canonicalSummaryEvidence(params: {
       ...relationship,
       project_id: relationship.project_id ?? null,
     })),
-    guardedServing: params.governedAuthority != null,
+    servingMode: params.servingMode ?? (params.governedAuthority ? 'guarded' : 'unknown'),
     generations: governedDocuments
       ? new Map(governedDocuments.map((document) => [document.documentId,
         { status: document.status, publicationId: document.publicationId, generationId: document.generationId }] as const))
@@ -3400,8 +3423,9 @@ function resolveContractTruthRows(params: {
     precedenceContext,
   );
   const pricingContextTruth = resolvePricingContextTruth(
-    relationshipContextDocuments.pricing,
+    relationshipContextDocuments.pricing.map(withCurrentTraceOnly),
   );
+  const currentTraceContract = withCurrentTraceOnly(contractDocument);
   // V1 final authority acceptance (V1-A2): the stored analysis (contract
   // period, rate schedule, ceiling classification, pricing applicability) is a
   // past run's reading; it serves only while that run's evidence is current
@@ -3410,7 +3434,7 @@ function resolveContractTruthRows(params: {
   const storedAnalysisCurrent = params.facts.stored_contract_facts === 'current'
     && !!contractDocument && params.facts.contract_document_id === contractDocument.id;
   const analysis = (storedAnalysisCurrent ? readContractAnalysis(params.validationSummary) : null)
-    ?? readDocumentContractAnalysis(contractDocument);
+    ?? readDocumentContractAnalysis(currentTraceContract);
   const ceilingTypeField = readContractField(analysis, 'pricing_model', 'contract_ceiling_type');
   const rateScheduleField = readContractField(analysis, 'pricing_model', 'rate_schedule_present');
   const pricingApplicabilityField = readContractField(analysis, 'pricing_model', 'pricing_applicability');
@@ -3434,8 +3458,8 @@ function resolveContractTruthRows(params: {
   const governingContractValue = contractDocument
     ? (contractDocument.title?.trim() || contractDocument.name || null)
     : null;
-  const contractFacts = readDocumentFacts(contractDocument);
-  const contractExtracted = readDocumentExtracted(contractDocument);
+  const contractFacts = readDocumentFacts(currentTraceContract);
+  const contractExtracted = readDocumentExtracted(currentTraceContract);
   const contractCeilingFallback = readFirstNumberFromRecords(
     [contractFacts, contractExtracted],
     ['contract_ceiling', 'contractCeiling', 'nte_amount', 'nteAmount'],
@@ -4144,6 +4168,8 @@ export function resolveCanonicalProjectTruthSections(params: {
   precomputed?: CanonicalTransactionSummary | null;
   /** Gate 3 P-C governed authority; absent = legacy behaviour, unchanged. */
   governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+  /** V1 acceptance: the explicit serving mode (see canonicalSummaryEvidence). */
+  servingMode?: SummaryServingMode;
 }): CanonicalProjectTruthSection[] {
   const documents = params.documents ?? [];
   const datasets = params.transactionDatasets ?? [];
@@ -4296,6 +4322,8 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
   precomputed?: CanonicalTransactionSummary | null;
   requiredReviewCount?: number | null;
   governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+  /** V1 acceptance: the explicit serving mode (see canonicalSummaryEvidence). */
+  servingMode?: SummaryServingMode;
 }): CanonicalProjectOverviewBriefing {
   const truthSections = resolveCanonicalProjectTruthSections(params);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
@@ -4924,6 +4952,8 @@ export function resolveCanonicalProjectValidatorWorkspace(params: {
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   precomputed?: CanonicalTransactionSummary | null;
   governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+  /** V1 acceptance: the explicit serving mode (see canonicalSummaryEvidence). */
+  servingMode?: SummaryServingMode;
 }): CanonicalProjectValidatorWorkspace {
   const truthSections = resolveCanonicalProjectTruthSections(params);
   const snapshot = resolveCanonicalProjectValidationSnapshot({

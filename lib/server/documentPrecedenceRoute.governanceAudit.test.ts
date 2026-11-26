@@ -275,12 +275,16 @@ describe('V1 final closure D-01A: relationship decisions are one atomic, journal
     assert.equal(requestRevalidationMock.mock.calls.length, 0);
   });
 
-  it('a replayed relationship request does not request revalidation again', async () => {
+  // V1 remaining acceptance gaps: a replay re-requests the committed decision's
+  // revalidation so a follow-up the original missed (it failed after commit) is
+  // recovered. The request is idempotent: triggerProjectValidation skips a run
+  // whose inputs are unchanged or already in flight, so nothing is duplicated.
+  it('a replayed relationship request re-requests its (idempotent) revalidation', async () => {
     installRelationships([sheet('base'), sheet('sched')], [], { data: { relationship_id: 'rel-new', changed: true, replayed: true } });
     const response = await request({ action: 'link_relationship', sourceDocumentId: 'sched', targetDocumentId: 'base',
       relationshipType: 'attached_to', requestId: 'link-1' });
     assert.equal(response.status, 200);
     assert.equal((await response.json() as { replayed?: boolean }).replayed, true);
-    assert.equal(requestRevalidationMock.mock.calls.length, 0);
+    assert.equal(requestRevalidationMock.mock.calls.length, 1);
   });
 });

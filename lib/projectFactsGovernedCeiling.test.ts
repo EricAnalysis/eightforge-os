@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GovernedDocument, GovernedFact, HumanCorrection, ProjectCompleteness } from '@/lib/canonical/governedFacts';
-import { summaryEvidenceOver } from '@/lib/__fixtures__/storedSummaryEvidence';
+import { summaryEvidenceOver, withCurrentTraces } from '@/lib/__fixtures__/storedSummaryEvidence';
 import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
 
 // V1 authority remediation, Codex audit A-01: under governed serving the
@@ -41,7 +41,7 @@ const authority = (docs: GovernedDocument[], corrections: HumanCorrection[] = []
 });
 function ceiling(governedAuthority?: ReturnType<typeof authority> | null, validationSummary: unknown = summaryWithPersistedNte,
   documents: readonly object[] = [contractDocument]) {
-  return resolveCanonicalProjectTruthSections({ documents: documents as never, validationSummary, governedAuthority })
+  return resolveCanonicalProjectTruthSections(withCurrentTraces({ documents: documents as never, validationSummary, governedAuthority }))
     .find((s) => s.key === 'contract')!.rows.find((r) => r.key === 'contract_ceiling')!;
 }
 
@@ -89,7 +89,7 @@ describe('governing contract selection follows current precedence (A-02)', () =>
   const doc = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, name: `${id}.pdf`, project_id: 'p',
     document_type: 'contract', created_at: '2026-01-01T00:00:00Z', ...extra });
   const governing = (documents: object[], summary: unknown, relationships: object[] = []) =>
-    resolveCanonicalProjectTruthSections({ documents: documents as never, validationSummary: summary, documentRelationships: relationships as never })
+    resolveCanonicalProjectTruthSections(withCurrentTraces({ documents: documents as never, validationSummary: summary, documentRelationships: relationships as never }))
       .find((s) => s.key === 'contract')!.rows.find((r) => r.key === 'governing_contract')!;
 
   it('a stored id naming a reference-only document never displaces the eligible signed contract', () => {

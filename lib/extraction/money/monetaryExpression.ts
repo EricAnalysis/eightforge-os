@@ -146,6 +146,9 @@ const SPACED_DIGIT_AFTER_RE = /^[ \t\u00a0\u202f\u2009\u2007]+\d/;
 // Acceptance V1-S1: "$410,000+" is an open lower bound, not a ceiling. The
 // database mirror is 20261117300000_v1_acceptance_closure.sql.
 const TRAILING_PLUS_AFTER_RE = /^[ \t\u00a0\u202f\u2009\u2007]*[+\uff0b]/;
+// V1 remaining acceptance gaps: "$410,000 \u00b1 $8,000" is a tolerance band, not an
+// exact ceiling (database mirror: 20261117310000_v1_acceptance_gaps.sql).
+const TOLERANCE_AFTER_RE = /^[ \t\u00a0\u202f\u2009\u2007]*(?:\u00b1|\+\s*\/\s*-|plus\s+or\s+minus\b)/i;
 const CURRENCY_ATTACHED_BEFORE_RE = new RegExp(`(?:^|[^A-Za-z])(?:${CURRENCY_CODE})$`, 'i');
 const CURRENCY_SPACED_BEFORE_RE = new RegExp(String.raw`(?:^|[^A-Za-z])(?:${CURRENCY_CODE}|${CURRENCY_NAME})\s+$`, 'i');
 // A sign attached before the marker (and any attached letter prefix); a digit
@@ -261,6 +264,7 @@ export function readMonetaryExpressionAt(
     if (dollarIndex !== null && SPACED_SIGN_BEFORE_RE.test(beforeMarker)) return withheld('signed_amount');
     if (TRAILING_SIGN_AFTER_RE.test(next)) return withheld('signed_amount');
     if (TRAILING_PLUS_AFTER_RE.test(next)) return withheld('qualified_amount');
+    if (TOLERANCE_AFTER_RE.test(next)) return withheld('qualified_amount');
   }
   if (REFERENCE_BEFORE_RE.test(text.slice(Math.max(0, markerStart - 16), markerStart))) {
     return withheld('not_monetary');

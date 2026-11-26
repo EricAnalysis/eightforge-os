@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import { filterCurrentQueueRecords } from '@/lib/currentWork';
 import {
   buildExecutionInspectorHref,
@@ -1534,7 +1535,10 @@ export function buildOperationalQueueModel(params: {
     const validatorSummary = resolveProjectValidatorSummary(project, scopedDocuments, undefined, scopedDecisions,
       params.documentRelationships
         ? params.documentRelationships.filter((relationship) => relationship.project_id === project.id)
-        : null);
+        : null,
+      // V1 acceptance: the explicit serving mode. The queue reads no A2
+      // generations, so under guarded serving its stored contract values hold.
+      { servingMode: guardedA2ServingEnabled() ? 'guarded' : 'legacy', governedAuthority: null });
     const canonicalStatus = resolveProjectStatus(
       project,
       baseRollup,
@@ -1691,7 +1695,7 @@ export async function loadOperationalQueueModel(params: {
     admin
       .from('documents')
       .select(
-        'id, title, name, document_type, domain, processing_status, operational_status, processing_error, created_at, processed_at, project_id, intelligence_trace, current_source_sha256, document_role, document_subtype, authority_status, effective_date, precedence_rank, operator_override_precedence',
+        'id, title, name, document_type, domain, processing_status, operational_status, processing_error, created_at, processed_at, project_id, intelligence_trace, current_source_sha256, document_role, document_subtype, authority_status, effective_date, precedence_rank, operator_override_precedence, authority_revision',
       )
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false }),

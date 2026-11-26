@@ -14,6 +14,8 @@ import type { IssueObject } from '@/lib/issueObjects';
 import {
   resolveValidationSummaryFromProjectFacts,
   type CanonicalTransactionSummary,
+  type CanonicalProjectDocumentRelationshipInput,
+  type CanonicalProjectGovernedAuthorityInput,
   type CanonicalProjectTransactionDatasetInput,
   type CanonicalProjectTruthDocumentInput,
   type CanonicalProjectTruthState,
@@ -34,6 +36,13 @@ import type {
 type ValidatorTabProps = {
   projectId: string;
   documents?: readonly CanonicalProjectTruthDocumentInput[];
+  /**
+   * V1 acceptance: the project's relationships and its governed read (null =
+   * the server's explicit legacy answer). The stored summary's contract values
+   * are compared with them; without them they hold.
+   */
+  documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   transactionSummary?: CanonicalTransactionSummary | null;
   validationEvidence?: readonly ValidationEvidence[];
@@ -438,6 +447,8 @@ function buildOdpNote(issueObjects: readonly IssueObject[], selectedIssue: Issue
 export function ValidatorTab({
   projectId,
   documents = [],
+  documentRelationships,
+  governedAuthority,
   transactionDatasets = [],
   transactionSummary = null,
   validationEvidence = [],
@@ -795,10 +806,14 @@ export function ValidatorTab({
       validationStatus: summary.status,
       validationSummary: summary,
       documents,
+      documentRelationships,
+      governedAuthority: governedAuthority ?? null,
+      // undefined (no governed read supplied) stays unknown and holds.
+      servingMode: governedAuthority === undefined ? 'unknown' : governedAuthority === null ? 'legacy' : 'guarded',
       transactionDatasets,
       precomputed: transactionSummary,
     }),
-    [documents, loading, summary, transactionDatasets, transactionSummary],
+    [documentRelationships, documents, governedAuthority, loading, summary, transactionDatasets, transactionSummary],
   );
   const readinessGaps = useMemo(
     () => [...(validatorWorkspace?.coverage_items ?? [])]

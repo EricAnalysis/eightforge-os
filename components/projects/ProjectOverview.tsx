@@ -1433,6 +1433,7 @@ export function ProjectOverview({
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
     governedAuthority,
+    servingMode: governedAuthority === null ? 'legacy' : 'guarded',
   });
   const overviewBriefing = resolveCanonicalProjectOverviewBriefing({
     validationStatus: model.project.validation_status ?? null,

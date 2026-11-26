@@ -23,7 +23,9 @@ import {
   blockedAmountForProjectFacts,
   deriveCanonicalProjectInvoiceFallbackSummary,
   resolveCanonicalProjectValidationSnapshot,
+  type CanonicalProjectGovernedAuthorityInput,
 } from '@/lib/projectFacts';
+import type { SummaryServingMode } from '@/lib/validationSummarySource';
 import {
   isProjectPrimaryApprovalDecisionRow,
   resolveProjectPrimaryApprovalDecision,
@@ -78,6 +80,8 @@ export type ProjectDocumentRow = {
   id: string;
   /** V1 final closure: documents.current_source_sha256 (publication first). */
   current_source_sha256?: string | null;
+  /** V1 acceptance: public.authority_revision(documents), the effective authority revision. */
+  authority_revision?: string | null;
   title: string | null;
   name: string;
   document_type: string | null;
@@ -550,6 +554,7 @@ export function projectOverviewTruthDocuments(documents: readonly ProjectDocumen
     document_role: document.document_role ?? null,
     document_subtype: document.document_subtype ?? null,
     current_source_sha256: document.current_source_sha256 ?? null,
+    authority_revision: document.authority_revision ?? null,
     authority_status: document.authority_status ?? null,
     effective_date: document.effective_date ?? null,
     precedence_rank: document.precedence_rank ?? null,
@@ -569,6 +574,12 @@ export function resolveProjectValidatorSummary(
    * with; without them its contract-derived values are held (fail closed).
    */
   documentRelationships: readonly ProjectDocumentRelationshipRow[] | null = null,
+  /**
+   * V1 acceptance: the caller's explicit serving mode and, under guarded
+   * serving, the governed read (its generations). Absent: unknown, so the
+   * stored contract values hold.
+   */
+  serving: { servingMode: SummaryServingMode; governedAuthority?: CanonicalProjectGovernedAuthorityInput | null } | null = null,
 ): ProjectValidatorSummarySnapshot {
   const projectPrimaryDecision = resolveProjectPrimaryApprovalDecision(decisions);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
@@ -576,7 +587,8 @@ export function resolveProjectValidatorSummary(
     validationSummary: project.validation_summary_json,
     validationFindings,
     currentEvidence: documentRelationships
-      ? canonicalSummaryEvidence({ documents, documentRelationships })
+      ? canonicalSummaryEvidence({ documents, documentRelationships, servingMode: serving?.servingMode ?? 'unknown',
+        governedAuthority: serving?.governedAuthority ?? null })
       : null,
   });
   const facts = snapshot.facts;
@@ -3302,6 +3314,8 @@ export function buildProjectOverviewModel(params: {
   members: ProjectMember[];
   validationFindings?: readonly ValidationFinding[];
   documentRelationships?: readonly ProjectDocumentRelationshipRow[] | null;
+  /** V1 acceptance: the explicit serving mode and governed read (see resolveProjectValidatorSummary). */
+  serving?: { servingMode: SummaryServingMode; governedAuthority?: CanonicalProjectGovernedAuthorityInput | null } | null;
 }): ProjectOverviewModel {
   const {
     project,
@@ -3314,7 +3328,7 @@ export function buildProjectOverviewModel(params: {
     validationFindings,
   } = params;
   const validatorSummary = resolveProjectValidatorSummary(project, documents, validationFindings, decisions,
-    params.documentRelationships ?? null);
+    params.documentRelationships ?? null, params.serving ?? null);
   const forgeDecisions = resolveForgeDecisions(decisions);
   const openDecisionCount = countOpenForgeDecisions(forgeDecisions);
   const rollup = buildProjectOperationalRollup({

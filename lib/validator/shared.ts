@@ -74,6 +74,8 @@ export type ValidatorDocumentRow = {
   /** V1 final closure: documents.current_source_sha256 / current_source_artifact_id (publication first). */
   current_source_sha256?: string | null;
   current_source_artifact_id?: string | null;
+  /** V1 acceptance: the effective authority revision (public.authority_revision), read before the facts. */
+  authority_revision?: string | null;
   id: string;
   project_id: string | null;
   organization_id: string;

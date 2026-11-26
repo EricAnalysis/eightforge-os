@@ -1,10 +1,17 @@
 /**
- * V1 final authority acceptance V1-R1: an exact retry of a committed
- * relationship decision reaches the durable receipt through the real route
- * (adapted from the acceptance audit's acceptanceRelationshipRetry fixture).
- * The RPC mock models apply_document_relationship_decision's receipt: keyed on
- * (organization, request id), a digest over the decision arguments other than
- * the journal entries; the same digest replays, a different one is 55000.
+ * V1 final authority acceptance V1-R1 and the remaining replay windows (Codex
+ * corrected acceptance): an exact retry of a committed relationship decision
+ * reaches the durable receipt through the real route, recovers follow-up work
+ * the original request did not finish, and duplicates none.
+ *
+ * The mocks model the durable mechanisms:
+ * - apply_document_relationship_decision's receipt: keyed on (organization,
+ *   request id), a digest over the decision arguments other than the journal;
+ *   the same digest replays, a different one is 55000;
+ * - forgewing proposal review: one final review per proposal; a later attempt
+ *   is 'already_decided' (the database's unique final-review rule);
+ * - revalidation: triggerProjectValidation skips a run whose inputs are
+ *   unchanged since the last completed run (the inputs-snapshot hash).
  */
 import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +28,10 @@ const setup = vi.hoisted(() => ({
   lookups: 0,
   edges: 0,
   journals: 0,
+  finalReviews: new Set<string>(),
+  recordedReviews: 0,
+  validationRuns: 0,
+  lastRunInputs: null as string | null,
 }));
 vi.mock('@/lib/server/getActorContext', () => ({
   getActorContext: async () => ({ ok: true, actor: { organizationId: 'org-1', actorId: 'actor-1', role: 'admin' } }),
@@ -79,6 +90,9 @@ function request(body: Record<string, unknown>) {
     method: 'PATCH', body: JSON.stringify(body),
   }), { params: Promise.resolve({ id: 'project-1' }) });
 }
+const linkBody = (requestId: string, extra: Record<string, unknown> = {}) => ({ action: 'link_relationship',
+  sourceDocumentId: 'amendment', targetDocumentId: 'contract', relationshipType: 'amends', forgewingProposalId: 'proposal-1',
+  requestId, ...buildPrecedenceDecisionView(documents as never, [] as never), ...extra });
 
 beforeEach(() => {
   setup.receipts.clear();
@@ -86,15 +100,31 @@ beforeEach(() => {
   setup.lookups = 0;
   setup.edges = 0;
   setup.journals = 0;
+  setup.finalReviews.clear();
+  setup.recordedReviews = 0;
+  setup.validationRuns = 0;
+  setup.lastRunInputs = null;
   setup.projectFound = true;
   setup.snapshot.mockReset();
-  setup.decided.mockReset();
-  setup.review.mockReset().mockResolvedValue({ status: 'recorded' });
-  setup.revalidate.mockReset().mockResolvedValue(undefined);
+  setup.decided.mockReset().mockImplementation(async (_admin: unknown, params: { proposalId: string }) =>
+    setup.finalReviews.has(params.proposalId));
+  setup.review.mockReset().mockImplementation(async (_admin: unknown, params: { proposalId: string }) => {
+    if (setup.finalReviews.has(params.proposalId)) return { status: 'already_decided' };
+    setup.finalReviews.add(params.proposalId);
+    setup.recordedReviews += 1;
+    return { status: 'recorded', reviewId: `review-${setup.recordedReviews}` };
+  });
+  setup.revalidate.mockReset().mockImplementation(async () => {
+    const inputs = `edges:${setup.edges}`;
+    if (setup.lastRunInputs === inputs) return { status: 'skipped', reason: 'unchanged' };
+    setup.lastRunInputs = inputs;
+    setup.validationRuns += 1;
+    return { status: 'triggered', mode: 'sync', inputsSnapshotHash: inputs };
+  });
 });
 
 describe('V1-R1: an exact relationship retry returns the committed outcome', () => {
-  it('unlink: the retry after the edge is gone replays (not 404); one edge change, one journal, one revalidation', async () => {
+  it('unlink: the retry after the edge is gone replays (not 404); one edge change, one journal, one validation run', async () => {
     setup.snapshot.mockResolvedValueOnce(state([amends])).mockResolvedValue(state([]));
     const body = { action: 'delete_relationship', relationshipId: 'edge', requestId: 'unlink-1',
       ...buildPrecedenceDecisionView(documents as never, [amends] as never) };
@@ -104,24 +134,19 @@ describe('V1-R1: an exact relationship retry returns the committed outcome', () 
     expect(retry.status, await retry.clone().text()).toBe(200);
     expect((await retry.json()).replayed).toBe(true);
     expect({ decisions: setup.decisionCalls.length, edges: setup.edges, journals: setup.journals,
-      revalidations: setup.revalidate.mock.calls.length }).toEqual({ decisions: 2, edges: 1, journals: 1, revalidations: 1 });
+      validationRuns: setup.validationRuns }).toEqual({ decisions: 2, edges: 1, journals: 1, validationRuns: 1 });
   });
 
-  it('proposal-backed link: the retry after acceptance replays (not 409); one proposal review, one revalidation', async () => {
-    setup.snapshot.mockResolvedValueOnce(state([])).mockResolvedValue(state([amends]));
-    setup.decided.mockResolvedValueOnce(false).mockResolvedValue(true);
-    const body = { action: 'link_relationship', sourceDocumentId: 'amendment', targetDocumentId: 'contract',
-      relationshipType: 'amends', forgewingProposalId: 'proposal-1', requestId: 'link-1',
-      ...buildPrecedenceDecisionView(documents as never, [] as never) };
-    const initial = await request(body);
-    expect(initial.status, await initial.clone().text()).toBe(200);
+  it('proposal-backed link: the retry after acceptance replays (not 409); one final review, one validation run', async () => {
+    setup.snapshot.mockResolvedValue(state([]));
+    const body = linkBody('link-1');
+    expect((await request(body)).status).toBe(200);
     const retry = await request(body);
     expect(retry.status, await retry.clone().text()).toBe(200);
-    expect((await retry.json()).replayed).toBe(true);
-    expect({ decisions: setup.decisionCalls.length, edges: setup.edges, journals: setup.journals,
-      reviews: setup.review.mock.calls.length, decidedChecks: setup.decided.mock.calls.length,
-      revalidations: setup.revalidate.mock.calls.length })
-      .toEqual({ decisions: 2, edges: 1, journals: 1, reviews: 1, decidedChecks: 1, revalidations: 1 });
+    const json = await retry.json();
+    expect(json).toMatchObject({ replayed: true, proposalReview: 'already_decided' });
+    expect({ edges: setup.edges, journals: setup.journals, recordedReviews: setup.recordedReviews,
+      validationRuns: setup.validationRuns }).toEqual({ edges: 1, journals: 1, recordedReviews: 1, validationRuns: 1 });
   });
 
   it('pricing attachment: an exact retry replays with one edge and one journal', async () => {
@@ -129,10 +154,9 @@ describe('V1-R1: an exact relationship retry returns the committed outcome', () 
     const body = { action: 'link_relationship', sourceDocumentId: 'schedule', targetDocumentId: 'contract',
       relationshipType: 'attached_to', requestId: 'attach-1', ...buildPrecedenceDecisionView(documents as never, [] as never) };
     expect((await request(body)).status).toBe(200);
-    const retry = await request(body);
-    expect(retry.status).toBe(200);
-    expect({ edges: setup.edges, journals: setup.journals, revalidations: setup.revalidate.mock.calls.length })
-      .toEqual({ edges: 1, journals: 1, revalidations: 1 });
+    expect((await request(body)).status).toBe(200);
+    expect({ edges: setup.edges, journals: setup.journals, validationRuns: setup.validationRuns })
+      .toEqual({ edges: 1, journals: 1, validationRuns: 1 });
   });
 
   it('a changed intent under the same request id is refused (409), with no second mutation', async () => {
@@ -143,11 +167,10 @@ describe('V1-R1: an exact relationship retry returns the committed outcome', () 
     const changed = await request({ ...body, reason: 'a different reason' });
     expect(changed.status).toBe(409);
     expect(await changed.json()).toMatchObject({ error: expect.stringMatching(/already used for a different decision/) });
-    expect({ edges: setup.edges, journals: setup.journals, revalidations: setup.revalidate.mock.calls.length })
-      .toEqual({ edges: 1, journals: 1, revalidations: 1 });
+    expect({ edges: setup.edges, journals: setup.journals }).toEqual({ edges: 1, journals: 1 });
   });
 
-  it('a project outside the actor\'s organization is refused before any receipt lookup or decision', async () => {
+  it('a project outside the actor’s organization is refused before any receipt lookup or decision', async () => {
     setup.projectFound = false;
     setup.snapshot.mockResolvedValue(state([]));
     const response = await request({ action: 'delete_relationship', relationshipId: 'edge', requestId: 'unlink-3',
@@ -161,6 +184,69 @@ describe('V1-R1: an exact relationship retry returns the committed outcome', () 
     const response = await request({ action: 'delete_relationship', relationshipId: 'missing', requestId: 'unlink-4',
       ...buildPrecedenceDecisionView(documents as never, [] as never) });
     expect(response.status).toBe(404);
-    expect({ lookups: setup.lookups, decisions: setup.decisionCalls.length }).toEqual({ lookups: 1, decisions: 0 });
+    expect(setup.decisionCalls.length).toBe(0);
+  });
+});
+
+// The acceptance audit's remaining windows (independentV1RouteRetry fixture).
+describe('remaining replay windows: overlap and post-commit failures', () => {
+  it('an overlapping identical proposal request that sees the proposal decided reaches the committed outcome (not 409)', async () => {
+    setup.snapshot.mockResolvedValue(state([]));
+    let release!: () => void;
+    let atProposal!: () => void;
+    const reached = new Promise<void>((resolve) => { atProposal = resolve; });
+    setup.decided.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+      atProposal();
+      release = () => resolve(setup.finalReviews.has('proposal-1'));
+    }));
+    const body = linkBody('overlap-1');
+    const contender = request(body); // its receipt probe found nothing; it now waits at the proposal check
+    await reached;
+    const committed = await request(body); // the identical request commits meanwhile
+    expect(committed.status).toBe(200);
+    release();
+    const raced = await contender;
+    expect(raced.status, await raced.clone().text()).toBe(200);
+    expect((await raced.json()).replayed).toBe(true);
+    expect({ edges: setup.edges, journals: setup.journals, recordedReviews: setup.recordedReviews,
+      validationRuns: setup.validationRuns }).toEqual({ edges: 1, journals: 1, recordedReviews: 1, validationRuns: 1 });
+  });
+
+  it('a refresh failure after a committed unlink: the retry replays and its validation run still happens once', async () => {
+    setup.snapshot.mockResolvedValueOnce(state([amends]))
+      .mockRejectedValueOnce(new Error('synthetic post-commit refresh failure')).mockResolvedValue(state([]));
+    const body = { action: 'delete_relationship', relationshipId: 'edge', requestId: 'unlink-refresh-fault',
+      ...buildPrecedenceDecisionView(documents as never, [amends] as never) };
+    expect((await request(body)).status).toBe(500);
+    const retry = await request(body);
+    expect(retry.status).toBe(200);
+    expect((await retry.json()).replayed).toBe(true);
+    expect({ edges: setup.edges, journals: setup.journals, validationRuns: setup.validationRuns })
+      .toEqual({ edges: 1, journals: 1, validationRuns: 1 });
+  });
+
+  it('a proposal-review failure after a committed link: the retry records the missed review and runs validation once', async () => {
+    setup.snapshot.mockResolvedValue(state([]));
+    setup.review.mockImplementationOnce(async () => { throw new Error('synthetic proposal persistence failure'); });
+    const body = linkBody('proposal-review-fault');
+    expect((await request(body)).status).toBe(500);
+    expect(setup.recordedReviews).toBe(0);
+    const retry = await request(body);
+    expect(retry.status, await retry.clone().text()).toBe(200);
+    expect(await retry.json()).toMatchObject({ replayed: true, proposalReview: 'recorded' });
+    const again = await request(body); // a repeated retry completes nothing twice
+    expect(again.status).toBe(200);
+    expect({ edges: setup.edges, journals: setup.journals, recordedReviews: setup.recordedReviews,
+      validationRuns: setup.validationRuns }).toEqual({ edges: 1, journals: 1, recordedReviews: 1, validationRuns: 1 });
+  });
+
+  it('overlapping retries after a review failure record exactly one review', async () => {
+    setup.snapshot.mockResolvedValue(state([]));
+    setup.review.mockImplementationOnce(async () => { throw new Error('synthetic proposal persistence failure'); });
+    const body = linkBody('proposal-review-overlap');
+    expect((await request(body)).status).toBe(500);
+    const [first, second] = await Promise.all([request(body), request(body)]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect({ edges: setup.edges, recordedReviews: setup.recordedReviews }).toEqual({ edges: 1, recordedReviews: 1 });
   });
 });

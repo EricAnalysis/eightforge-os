@@ -306,6 +306,12 @@ function decisionErrorResponse(error: { code?: string; message: string }): NextR
     if (error.message.includes('request identity changed')) {
       return jsonError('This request id was already used for a different decision. Reload and retry.', 409);
     }
+    if (error.message.includes('legacy decision receipt intent unverifiable')) {
+      // A receipt from before intent hashing whose remaining intent no durable
+      // record can confirm: the committed outcome stands; the operator reloads
+      // and decides again under a new request rather than this one being assumed.
+      return jsonError('This request was recorded before full request verification and cannot be confirmed. Reload to see the recorded outcome.', 409);
+    }
     return jsonError('Document precedence changed while this decision was being made. Reload and retry.', 409);
   }
   if (error.code === '42501') return jsonError('Document not found in project', 404);
@@ -629,16 +635,56 @@ export async function PATCH(
   const intent = relationshipDecisionRequest(action, (body ?? {}) as Record<string, unknown>);
   if (typeof intent === 'string') return jsonError(intent, 400);
   try {
-    // V1-R1: an exact retry goes straight to the receipt. The original request
-    // may already have removed the edge or decided the proposal, so the state
+    type DecisionOutcome = { relationship_id?: string; changed?: boolean; replayed?: boolean };
+    const rpcProposalId = typeof intent.rpcRelationship.forgewing_proposal_id === 'string'
+      ? intent.rpcRelationship.forgewing_proposal_id : null;
+    const rpcReason = typeof intent.rpcRelationship.reason === 'string' ? intent.rpcRelationship.reason : null;
+
+    // Follow-up work after a committed decision. Every step is idempotent, so an
+    // exact retry completes what the original request did not (a refresh or
+    // review failure after commit), and repeating it duplicates nothing:
+    // revalidation is skipped when its inputs are unchanged or a run is in
+    // flight, and a proposal has at most one final review (a second attempt is
+    // 'already_decided').
+    const finish = async (outcome: DecisionOutcome, proposalId: string | null, reason: string | null) => {
+      if (outcome.changed) {
+        void requestDocumentPrecedenceRevalidation({ projectId, actorId: ctx.actor.actorId });
+      }
+      let proposalReview: RecordRelationshipProposalReviewResult | null = null;
+      if (proposalId && outcome.relationship_id) {
+        // P3.2: the operator's link is the human decision; the proposal's review
+        // record is written after it committed and never changes it.
+        proposalReview = await recordRelationshipProposalReview(projectResult.admin, {
+          organizationId: ctx.actor.organizationId, proposalId,
+          disposition: outcome.changed ? 'accepted' : 'already_linked',
+          relationshipId: outcome.relationship_id, reason, reviewerActorId: ctx.actor.actorId,
+        });
+        if (proposalReview.status !== 'recorded' && proposalReview.status !== 'already_decided') {
+          console.warn('[document-precedence] relationship proposal review not recorded', {
+            projectId, proposalId, status: proposalReview.status,
+          });
+        }
+      }
+      const refreshed = await loadProjectDocumentPrecedenceSnapshot(projectResult.admin, {
+        organizationId: ctx.actor.organizationId,
+        projectId,
+      });
+      return NextResponse.json({
+        ok: true,
+        ...(outcome.changed === false ? { unchanged: true } : {}),
+        ...(outcome.replayed ? { replayed: true } : {}),
+        documents: refreshed.documents,
+        relationships: refreshed.relationships,
+        families: refreshed.families,
+        ...(proposalReview ? { proposalReview: proposalReview.status } : {}),
+      });
+    };
+
+    // V1-R1: an exact retry reaches the receipt. The original request may
+    // already have removed the edge or decided the proposal, so the state
     // checks below would refuse it; the RPC replays the committed outcome (or
     // refuses a changed intent under the same request id) before any of them.
-    const { data: receiptKind, error: receiptError } = await projectResult.admin.rpc('authority_decision_receipt_kind', {
-      p_organization_id: ctx.actor.organizationId,
-      p_request_id: view.requestId,
-    });
-    if (receiptError) return jsonError('Failed to read the decision receipt', 500);
-    if (receiptKind) {
+    const replayCommitted = async () => {
       const { data: replayedDecision, error: replayError } = await projectResult.admin.rpc('apply_document_relationship_decision', {
         p_organization_id: ctx.actor.organizationId,
         p_project_id: projectId,
@@ -652,24 +698,28 @@ export async function PATCH(
         p_events: [],
       });
       if (replayError) return decisionErrorResponse(replayError);
-      const replayed = (replayedDecision ?? {}) as { relationship_id?: string; changed?: boolean; replayed?: boolean };
+      const replayed = (replayedDecision ?? {}) as DecisionOutcome;
       if (!replayed.replayed) {
         // A receipt exists, so the RPC must replay; anything else is not this request's outcome.
         return jsonError('The decision receipt could not be replayed. Reload and retry.', 409);
       }
-      const current = await loadProjectDocumentPrecedenceSnapshot(projectResult.admin, {
-        organizationId: ctx.actor.organizationId,
-        projectId,
+      return finish(replayed, rpcProposalId, rpcReason);
+    };
+    const receiptRecorded = async () => {
+      const { data: receiptKind, error: receiptError } = await projectResult.admin.rpc('authority_decision_receipt_kind', {
+        p_organization_id: ctx.actor.organizationId,
+        p_request_id: view.requestId,
       });
-      return NextResponse.json({
-        ok: true,
-        ...(replayed.changed === false ? { unchanged: true } : {}),
-        replayed: true,
-        documents: current.documents,
-        relationships: current.relationships,
-        families: current.families,
-      });
-    }
+      if (receiptError) throw new Error('Failed to read the decision receipt');
+      return Boolean(receiptKind);
+    };
+    // A refusal that depends on project state is checked against the receipt
+    // again first: an identical request that committed meanwhile (after this
+    // request's first receipt probe) is this request's outcome, not a conflict.
+    const refuseUnlessCommitted = async (message: string, status: number) =>
+      (await receiptRecorded()) ? replayCommitted() : jsonError(message, status);
+
+    if (await receiptRecorded()) return await replayCommitted();
 
     const { rpcAction, rpcRelationship } = intent;
     const documentById = new Map(snapshot.documents.map((document) => [document.id, document]));
@@ -714,14 +764,14 @@ export async function PATCH(
           && relationship.target_document_id !== targetDocumentId,
         );
         if (conflictingDisposition) {
-          return jsonError('The duplicate document already points to a different original', 409);
+          return await refuseUnlessCommitted('The duplicate document already points to a different original', 409);
         }
         if (duplicateRelationshipWouldCycle({
           sourceDocumentId,
           targetDocumentId,
           relationships: snapshot.relationships,
         })) {
-          return jsonError('A duplicate disposition cannot create a cycle', 409);
+          return await refuseUnlessCommitted('A duplicate disposition cannot create a cycle', 409);
         }
       }
       // P3.2: the operator may confirm a relationship proposal by linking it
@@ -733,14 +783,14 @@ export async function PATCH(
         const proposal = await readProposalForLink(projectResult.admin, {
           organizationId: ctx.actor.organizationId, projectId, proposalId: forgewingProposalId,
         });
-        if (!proposal) return jsonError('Relationship proposal not found', 404);
+        if (!proposal) return await refuseUnlessCommitted('Relationship proposal not found', 404);
         if (proposal.source_document_id !== sourceDocumentId || proposal.target_document_id !== targetDocumentId
           || proposal.relationship_type !== canonicalRelationshipType) {
-          return jsonError('The link does not match the relationship proposal', 409);
+          return await refuseUnlessCommitted('The link does not match the relationship proposal', 409);
         }
         if (await relationshipProposalDecided(projectResult.admin, {
           organizationId: ctx.actor.organizationId, proposalId: forgewingProposalId })) {
-          return jsonError('This relationship proposal is already decided', 409);
+          return await refuseUnlessCommitted('This relationship proposal is already decided', 409);
         }
       }
       linkReason = reason;
@@ -770,7 +820,7 @@ export async function PATCH(
 
       const relationship = snapshot.relationships.find((candidate) => candidate.id === relationshipId) ?? null;
       if (!relationship?.id) {
-        return jsonError('Relationship not found', 404);
+        return await refuseUnlessCommitted('Relationship not found', 404);
       }
 
       const relationshipType = canonicalizeRelationshipType(relationship.relationship_type);
@@ -823,41 +873,10 @@ export async function PATCH(
       p_events: events,
     });
     if (decisionError) return decisionErrorResponse(decisionError);
-    const outcome = (decided ?? {}) as { relationship_id?: string; changed?: boolean; replayed?: boolean };
-
-    // P3.2: the operator's link is the human decision; the proposal's review
-    // record is written after it committed and never changes it.
-    let proposalReview: RecordRelationshipProposalReviewResult | null = null;
-    if (forgewingProposalId && outcome.relationship_id && !outcome.replayed) {
-      proposalReview = await recordRelationshipProposalReview(projectResult.admin, {
-        organizationId: ctx.actor.organizationId, proposalId: forgewingProposalId,
-        disposition: outcome.changed ? 'accepted' : 'already_linked',
-        relationshipId: outcome.relationship_id, reason: linkReason, reviewerActorId: ctx.actor.actorId,
-      });
-      if (proposalReview.status !== 'recorded') {
-        console.warn('[document-precedence] relationship proposal review not recorded', {
-          projectId, proposalId: forgewingProposalId, status: proposalReview.status,
-        });
-      }
-    }
-
-    const refreshed = await loadProjectDocumentPrecedenceSnapshot(projectResult.admin, {
-      organizationId: ctx.actor.organizationId,
-      projectId,
-    });
-    // Revalidation is requested only after the relationship and its journal committed.
-    if (outcome.changed && !outcome.replayed) {
-      void requestDocumentPrecedenceRevalidation({ projectId, actorId: ctx.actor.actorId });
-    }
-    return NextResponse.json({
-      ok: true,
-      ...(outcome.changed === false ? { unchanged: true } : {}),
-      ...(outcome.replayed ? { replayed: true } : {}),
-      documents: refreshed.documents,
-      relationships: refreshed.relationships,
-      families: refreshed.families,
-      ...(proposalReview ? { proposalReview: proposalReview.status } : {}),
-    });
+    const outcome = (decided ?? {}) as DecisionOutcome;
+    // Revalidation is requested only after the relationship and its journal
+    // committed, and before any step that could still fail.
+    return await finish(outcome, forgewingProposalId, linkReason);
   } catch (error) {
     return jsonError(
       error instanceof Error ? error.message : 'Failed to update document precedence',

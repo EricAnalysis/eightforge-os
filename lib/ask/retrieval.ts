@@ -446,7 +446,8 @@ async function currentSummaryEvidence(admin: SupabaseClient, orgId: string, proj
         }
       }
     }
-    return { documents: precedence.documents, relationships: precedence.relationships, guardedServing, generations };
+    return { documents: precedence.documents, relationships: precedence.relationships,
+      servingMode: guardedServing ? 'guarded' : 'legacy', generations };
   } catch {
     return null;
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GovernedRateAuthoritySummary, ProjectCompleteness } from '@/lib/canonical/governedFacts';
 import { resolveCanonicalProjectTruthSections } from '@/lib/projectFacts';
+import { withCurrentTraces } from '@/lib/__fixtures__/storedSummaryEvidence';
 
 // A contract whose ANALYSIS BLOB claims a rate schedule with 40 rows. Under
 // governed serving that claim must not decide the project truth.
@@ -32,7 +33,7 @@ const rate = (summary: Partial<GovernedRateAuthoritySummary>): GovernedRateAutho
 });
 
 function rows(governedAuthority?: Parameters<typeof resolveCanonicalProjectTruthSections>[0]['governedAuthority']) {
-  const sections = resolveCanonicalProjectTruthSections({ documents, governedAuthority });
+  const sections = resolveCanonicalProjectTruthSections(withCurrentTraces({ documents, governedAuthority }));
   const find = (section: string, key: string) => sections.find((s) => s.key === section)?.rows.find((row) => row.key === key);
   return { rateSchedule: find('contract', 'rate_schedule'), coverage: find('validation', 'evidence_coverage') };
 }
@@ -106,7 +107,7 @@ describe('Gate 3 D1: contract dates under governed authority (20261117210000)', 
   });
   const base = { rateAuthority: rate({ state: 'none' }), completeness: completeness('incomplete', { partial: 1 }) };
   function dates(governedAuthority?: Parameters<typeof resolveCanonicalProjectTruthSections>[0]['governedAuthority']) {
-    const sections = resolveCanonicalProjectTruthSections({ documents: contract, governedAuthority });
+    const sections = resolveCanonicalProjectTruthSections(withCurrentTraces({ documents: contract, governedAuthority }));
     const find = (key: string) => sections.find((s) => s.key === 'contract')?.rows.find((row) => row.key === key);
     return { period: find('contract_period'), expiration: find('expiration_status') };
   }

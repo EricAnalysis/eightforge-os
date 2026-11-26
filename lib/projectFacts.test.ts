@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { withCurrentTraces } from '@/lib/__fixtures__/storedSummaryEvidence';
 import { describe, it } from 'vitest';
 import { currentContractSummaryEvidence, summaryEvidenceOver } from '@/lib/__fixtures__/storedSummaryEvidence';
 
@@ -481,7 +482,7 @@ describe('resolveCanonicalProjectFacts', () => {
   });
 
   it('builds a canonical project truth sheet for the Forge Facts tab', () => {
-    const sections = resolveCanonicalProjectTruthSections({
+    const sections = resolveCanonicalProjectTruthSections(withCurrentTraces({
       validationStatus: 'FINDINGS_OPEN',
       validationSummary: {
         validator_status: 'BLOCKED',
@@ -573,7 +574,7 @@ describe('resolveCanonicalProjectFacts', () => {
           },
         },
       }],
-    });
+    }));
 
     assert.deepEqual(
       sections.map((section) => section.title),
@@ -1037,7 +1038,7 @@ describe('resolveCanonicalProjectFacts', () => {
   });
 
   it('fills contract and invoice truth from canonical document traces when summary data is partial', () => {
-    const sections = resolveCanonicalProjectTruthSections({
+    const sections = resolveCanonicalProjectTruthSections(withCurrentTraces({
       validationStatus: 'FINDINGS_OPEN',
       validationSummary: {
         critical_count: 1,
@@ -1138,7 +1139,7 @@ describe('resolveCanonicalProjectFacts', () => {
           },
         },
       ],
-    });
+    }));
 
     const contractRows = sections.find((section) => section.key === 'contract')?.rows ?? [];
     assert.equal(contractRows.find((row) => row.key === 'governing_contract')?.value, 'Golden Project Governing Contract');
@@ -1541,13 +1542,13 @@ describe('resolveCanonicalProjectFacts', () => {
     const currentSummary = {
       ...validationSummary,
       source_identity: { version: 'validator_source_identity_v1', documents: { 'contract-doc-1': '6'.repeat(64) } },
-      evidence_set: summaryEvidenceOver(documents, 'contract-doc-1'),
+      evidence_set: summaryEvidenceOver(documents, 'contract-doc-1', [], { ceilingTypeContributor: 'contract-doc-1' }),
     };
-    const sections = resolveCanonicalProjectTruthSections({
+    const sections = resolveCanonicalProjectTruthSections(withCurrentTraces({
       validationStatus: 'VALIDATED',
       validationSummary: currentSummary,
       documents,
-    });
+    }));
     const contractRows = sections.find((section) => section.key === 'contract')?.rows ?? [];
     const invoiceRows = sections.find((section) => section.key === 'invoice')?.rows ?? [];
 
@@ -1566,11 +1567,11 @@ describe('resolveCanonicalProjectFacts', () => {
       ),
     );
 
-    const briefing = resolveCanonicalProjectOverviewBriefing({
+    const briefing = resolveCanonicalProjectOverviewBriefing(withCurrentTraces({
       validationStatus: 'VALIDATED',
       validationSummary: currentSummary,
       documents,
-    });
+    }));
     assert.equal(
       briefing.critical_signals.some((signal) => signal.key === 'contract_risk'),
       false,
@@ -2056,7 +2057,7 @@ describe('resolveCanonicalProjectFacts', () => {
   });
 
   it('uses attached, supplemental, and amendment relationships as contract context without replacing governing identity', () => {
-    const sections = resolveCanonicalProjectTruthSections({
+    const sections = resolveCanonicalProjectTruthSections(withCurrentTraces({
       validationStatus: 'FINDINGS_OPEN',
       validationSummary: {
         contract_validation_context: {
@@ -2160,7 +2161,7 @@ describe('resolveCanonicalProjectFacts', () => {
           relationship_type: 'amends',
         },
       ],
-    });
+    }));
 
     const contractRows = sections.find((section) => section.key === 'contract')?.rows ?? [];
     assert.equal(contractRows.find((row) => row.key === 'governing_contract')?.value, 'MVSU Draft Contract');

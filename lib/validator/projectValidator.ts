@@ -217,7 +217,11 @@ const PACK_TICKET_INTEGRITY = 'ticket_integrity';
 const PROJECT_SELECT =
   'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase';
 export const VALIDATOR_DOCUMENT_SELECT =
-  'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace, current_source_sha256, current_source_artifact_id';
+  'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace, current_source_sha256, current_source_artifact_id, '
+  // V1 acceptance: the effective authority revision, read here — before the
+  // facts — so a summary never records a revision newer than the facts it used.
+  // Precedence fields come only through the precedence snapshot.
+  + 'authority_revision';
 const SOURCE_ARTIFACT_SELECT =
   'id, source_document_id, source_sha256, storage_object_version, storage_bucket, storage_path, identity_origin, media_type_sniffed, byte_length, created_at';
 const EXTRACTION_FACT_SELECT =
@@ -1072,7 +1076,8 @@ async function loadProjectDocuments(
     .order('created_at', { ascending: false });
 
   if (error) throw new Error(error.message);
-  return (data ?? []) as ValidatorDocumentRow[];
+  // authority_revision is a computed field the select-string parser does not type.
+  return (data ?? []) as unknown as ValidatorDocumentRow[];
 }
 
 type ValidatorSourceArtifactRow = {
@@ -2928,10 +2933,14 @@ function prepareContractValidationContext(
   // relationships and sources (and, under guarded serving, generations). After
   // a replacement, a detached or replaced amendment or a governing change its
   // stored rows are history, never current priceable rows.
+  // The current precedence documents (every family member, with its authority
+  // fields, current source and effective revision) are the snapshot's.
+  const precedenceDocuments = [...new Map((params.precedenceFamilies ?? [])
+    .flatMap((family) => family.documents).map((document) => [document.id, document] as const)).values()];
   const storedEvidence = storedContractEvidenceState(params.projectValidationSummary, {
-    documents: params.documents,
+    documents: precedenceDocuments,
     relationships: params.documentRelationships ?? [],
-    guardedServing: guardedA2ServingEnabled(),
+    servingMode: guardedA2ServingEnabled() ? 'guarded' : 'legacy',
     generations: params.a2Generations
       ? new Map([...params.a2Generations].map(([id, read]) => [id, { status: 'complete', ...read }] as const))
       : null,
@@ -4616,11 +4625,20 @@ function summaryEvidenceSet(input: ProjectValidatorInput): ValidationSummaryEvid
     relationships: input.documentRelationships,
     contributors: {
       nte_amount: input.factLookups.nteFact?.document_id ?? null,
-      contract_ceiling_type: input.factLookups.contractCeilingTypeFact?.document_id ?? null,
+      // The classification comes from a fact, or else from the contract's own analysis.
+      contract_ceiling_type: input.factLookups.contractCeilingTypeFact?.document_id
+        ?? (analysisCeilingType(input.contractValidationContext) != null
+          ? input.contractValidationContext?.document_id ?? null : null),
       contract_document_id: input.factLookups.contractDocumentId ?? input.contractValidationContext?.document_id ?? null,
     },
     generations: input.a2Generations ?? null,
+    documents: input.documents,
   });
+}
+
+function analysisCeilingType(context: ValidatorContractAnalysisContext | null | undefined): unknown {
+  const analysis = context?.analysis as { pricing_model?: { contract_ceiling_type?: { value?: unknown } | null } | null } | undefined;
+  return analysis?.pricing_model?.contract_ceiling_type?.value ?? null;
 }
 
 export async function validateProject(projectId: string): Promise<ValidatorResult> {

@@ -76,7 +76,17 @@ export function storedSummaryDocumentIsCurrent(
 // pure resolvers and serve a stored contract value only when all of them agree.
 // Anything else is history: still stored and readable, never served as current.
 
-export const VALIDATION_SUMMARY_EVIDENCE_SET_VERSION = 'validator_evidence_set_v1';
+// v2 (V1 remaining acceptance gaps): adds each dependent document's effective
+// authority revision (public.authority_revision). A v1 record cannot prove a
+// same-byte correction or generation change did not happen, so it is history.
+export const VALIDATION_SUMMARY_EVIDENCE_SET_VERSION = 'validator_evidence_set_v2';
+
+/**
+ * How the reader serves facts. 'unknown' (no explicit answer yet, or the
+ * answer failed) holds every stored contract value: a missing authority read is
+ * never taken for legacy serving.
+ */
+export type SummaryServingMode = 'legacy' | 'guarded' | 'unknown';
 
 /** Families whose winners decide contract-derived values. */
 const EVIDENCE_FAMILIES: readonly GoverningDocumentFamily[] = ['contract', 'rate_sheet'];
@@ -97,6 +107,12 @@ export type ValidationSummaryEvidenceSet = {
   relationships: Array<{ id: string; source_document_id: string; target_document_id: string; relationship_type: string }>;
   /** Guarded runs: the A1 publication and A2 generation each dependent document was read on. */
   generations: Record<string, SummaryGenerationIdentity> | null;
+  /**
+   * Each dependent document's effective authority revision when the run read
+   * it (public.authority_revision: source, publication, every A2 generation and
+   * its revocation, corrections, reviews, region assertions). Null: unknown.
+   */
+  revisions: Record<string, string | null>;
 };
 
 export type CurrentGenerationState = { status: string; publicationId: string | null; generationId: string | null };
@@ -106,8 +122,12 @@ export type CurrentSummaryEvidence = {
   /** Every live project document with its precedence fields and current source (documents.current_source_sha256). */
   documents: readonly DocumentPrecedenceRecord[];
   relationships: readonly DocumentRelationshipRecord[];
-  /** True when guarded A2 serving is on: generation identity is then the serving authority. */
-  guardedServing?: boolean;
+  /**
+   * The reader's serving mode, stated explicitly by its caller (the server
+   * flag, or the governed read's own answer). Under 'guarded' the A2 generation
+   * is the serving authority; 'unknown' holds.
+   */
+  servingMode: SummaryServingMode;
   /** Current A1/A2 state per document (guarded readers); null when the reader has none. */
   generations?: ReadonlyMap<string, CurrentGenerationState> | null;
 };
@@ -139,6 +159,8 @@ export function validationSummaryEvidenceSet(params: {
   contributors: ValidationSummaryEvidenceSet['contributors'];
   /** Guarded runs: the publication/generation per document the run read; null for legacy runs. */
   generations?: ReadonlyMap<string, { publicationId: string | null; generationId: string | null }> | null;
+  /** The documents the run read (their authority_revision is recorded for the dependent ones). */
+  documents: ReadonlyArray<{ id: string; authority_revision?: string | null }>;
 }): ValidationSummaryEvidenceSet {
   const governing: Record<string, string | null> = {};
   for (const family of EVIDENCE_FAMILIES) {
@@ -154,6 +176,9 @@ export function validationSummaryEvidenceSet(params: {
       generations[id] = { publication_id: read?.publicationId ?? null, generation_id: read?.generationId ?? null };
     }
   }
+  const revisionById = new Map(params.documents.map((document) => [document.id, document.authority_revision ?? null]));
+  const revisions: Record<string, string | null> = {};
+  for (const id of dependentDocumentIds(partial)) revisions[id] = revisionById.get(id) ?? null;
   return {
     version: VALIDATION_SUMMARY_EVIDENCE_SET_VERSION,
     authority_mode: params.generations ? 'guarded' : 'legacy',
@@ -162,6 +187,7 @@ export function validationSummaryEvidenceSet(params: {
     contributors: { ...params.contributors },
     relationships: relationshipRecords(params.relationships),
     generations,
+    revisions,
   };
 }
 
@@ -201,6 +227,9 @@ export function readValidationSummaryEvidenceSet(summary: unknown): ValidationSu
   }
   const governingOut: Record<string, string | null> = {};
   for (const [family, id] of Object.entries(governing)) governingOut[family] = nullableString(id);
+  if (!evidence.revisions || typeof evidence.revisions !== 'object' || Array.isArray(evidence.revisions)) return null;
+  const revisions: Record<string, string | null> = {};
+  for (const [id, value] of Object.entries(evidence.revisions as Record<string, unknown>)) revisions[id] = nullableString(value);
   return {
     version: VALIDATION_SUMMARY_EVIDENCE_SET_VERSION,
     authority_mode: evidence.authority_mode,
@@ -213,6 +242,7 @@ export function readValidationSummaryEvidenceSet(summary: unknown): ValidationSu
     },
     relationships,
     generations,
+    revisions,
   };
 }
 
@@ -224,8 +254,9 @@ export function summaryEvidenceDependentDocumentIds(summary: unknown): string[] 
 
 export type StoredContractEvidenceState =
   | { state: 'current' }
-  | { state: 'historical'; reason: 'unrecorded' | 'evidence_unavailable' | 'governor_changed' | 'contributors_changed'
-      | 'relationships_changed' | 'source_changed' | 'ineligible' | 'generation_unbound' | 'generation_changed' };
+  | { state: 'historical'; reason: 'unrecorded' | 'evidence_unavailable' | 'serving_mode_unknown' | 'governor_changed'
+      | 'contributors_changed' | 'contributor_missing' | 'relationships_changed' | 'source_changed' | 'revision_changed'
+      | 'ineligible' | 'generation_unbound' | 'generation_changed' };
 
 const sameList = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((entry, index) => entry === right[index]);
@@ -244,6 +275,23 @@ export function storedContractEvidenceState(
   const recordedSources = readValidationSummarySourceIdentity(summary);
   if (!recorded || !recordedSources) return { state: 'historical', reason: 'unrecorded' };
   if (!current) return { state: 'historical', reason: 'evidence_unavailable' };
+  if (current.servingMode !== 'legacy' && current.servingMode !== 'guarded') {
+    return { state: 'historical', reason: 'serving_mode_unknown' };
+  }
+  // A guarded-written record names generations; read without them (legacy) it
+  // cannot show they still stand, so it never regains current status there.
+  if (current.servingMode === 'legacy' && recorded.authority_mode !== 'legacy') {
+    return { state: 'historical', reason: 'generation_unbound' };
+  }
+  // Every populated contract value names the document it came from.
+  const raw = summary as Record<string, unknown>;
+  const storedNte = raw.nte_amount ?? raw.nteAmount;
+  const storedContract = raw.contract_document_id ?? raw.contractDocumentId;
+  if ((storedNte != null && !recorded.contributors.nte_amount)
+    || (storedContract != null && recorded.contributors.contract_document_id !== storedContract)
+    || (storedCeilingType(raw) != null && !recorded.contributors.contract_ceiling_type)) {
+    return { state: 'historical', reason: 'contributor_missing' };
+  }
 
   const families = resolveDocumentPrecedence({ documents: [...current.documents], relationships: [...current.relationships] });
   for (const family of EVIDENCE_FAMILIES) {
@@ -278,6 +326,15 @@ export function storedContractEvidenceState(
       return { state: 'historical', reason: 'source_changed' };
     }
   }
+  // The same effective revision: no correction, review, assertion, publication
+  // or generation change (same bytes included) since the run read it.
+  for (const id of dependents) {
+    const was = recorded.revisions[id];
+    const now = documentsById.get(id)?.authority_revision;
+    if (typeof was !== 'string' || typeof now !== 'string' || was !== now) {
+      return { state: 'historical', reason: 'revision_changed' };
+    }
+  }
   for (const id of Object.values(recorded.contributors)) {
     const document = id ? documentsById.get(id) : null;
     if (document && !isCurrentGoverningEligibleDocument(document)) return { state: 'historical', reason: 'ineligible' };
@@ -290,7 +347,7 @@ export function storedContractEvidenceState(
     return { state: 'historical', reason: 'relationships_changed' };
   }
 
-  if (current.guardedServing) {
+  if (current.servingMode === 'guarded') {
     if (recorded.authority_mode !== 'guarded' || !recorded.generations || !current.generations) {
       return { state: 'historical', reason: 'generation_unbound' };
     }
@@ -304,6 +361,14 @@ export function storedContractEvidenceState(
     }
   }
   return { state: 'current' };
+}
+
+function storedCeilingType(raw: Record<string, unknown>): unknown {
+  const context = (raw.contract_validation_context ?? raw.contractValidationContext) as Record<string, unknown> | null | undefined;
+  const analysis = context && typeof context === 'object' ? context.analysis as Record<string, unknown> | null : null;
+  const pricing = analysis && typeof analysis === 'object' ? analysis.pricing_model as Record<string, unknown> | null : null;
+  const field = pricing && typeof pricing === 'object' ? pricing.contract_ceiling_type as Record<string, unknown> | null : null;
+  return field && typeof field === 'object' ? field.value ?? null : null;
 }
 
 /** documents.current_source_sha256 by document id (documents without a source are absent). */

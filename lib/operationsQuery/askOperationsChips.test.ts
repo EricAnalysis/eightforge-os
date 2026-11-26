@@ -81,7 +81,7 @@ describe('askOperationsChips', () => {
           return resolveProjectValidatorSummary({ id: 'p1', name: 'P', code: 'P', status: 'active',
             created_at: '2024-01-01T00:00:00.000Z', validation_summary_json: { nte_amount: 100, total_billed: 90,
               contract_document_id: 'c1', source_identity: current.source_identity, evidence_set: current.evidence_set } } as never,
-          current.documents as never, undefined, [], []);
+          current.documents as never, undefined, [], [], { servingMode: 'legacy' });
         })(),
         href: '/platform/projects/p1',
         rollup: {

@@ -35,16 +35,16 @@ type Fixture = {
   /** invalid: must never serve after the upgrade; valid: must keep or recover authority. */
   cls: 'invalid' | 'valid';
   /** Republication withholding reason for an invalid ceiling. */
-  reason?: 'claim_role_unproven' | 'claim_value_incomplete';
+  reason?: 'claim_role_unproven' | 'claim_value_incomplete' | 'claim_authorization_conditional';
   /** The migration expected to revoke it when the checkpoint served it (null: any later migration). */
   revokedBy?: string | null;
 };
 const FIXTURES: Fixture[] = [
   // Readiness audit (verbatim) — the two conditional ceilings, the valid restated aggregate.
-  { k: 'ra_appropriation_in_later_article', cls: 'invalid', reason: 'claim_role_unproven', revokedBy: M320400,
+  { k: 'ra_appropriation_in_later_article', cls: 'invalid', reason: 'claim_authorization_conditional', revokedBy: M320400,
     pages: [CC, 'The parties shall submit monthly invoices.',
       'No obligation to pay the contractor up to the stated ceiling arises unless the County appropriates funds for this agreement.'] },
-  { k: 'ra_board_roll_call_in_later_article', cls: 'invalid', reason: 'claim_role_unproven', revokedBy: M320400,
+  { k: 'ra_board_roll_call_in_later_article', cls: 'invalid', reason: 'claim_authorization_conditional', revokedBy: M320400,
     pages: [CC, 'The parties shall submit monthly invoices.',
       'THE CONTRACTOR MAY BILL UP TO THE STATED CEILING ONLY AFTER THE BOARD\nAPPROVES THIS AGREEMENT BY ROLL-CALL VOTE.'] },
   { k: 'ra_ancillary_limit_and_aggregate_restated', cls: 'valid',
@@ -58,12 +58,18 @@ const FIXTURES: Fixture[] = [
     pages: [CC, 'Invoicing and reporting instructions appear in Appendix B.', 'This cap applies only if the Comptroller certifies availability of funds.'] },
   { k: 'n26_warranty_sublimit_distinct', cls: 'valid',
     pages: [CC + ' Invoices are due monthly. Payment instructions are in Appendix B.', 'The extended warranty liability limit is $45,000 for equipment repairs.'] },
-  { k: 'os_written_amendment_execution', cls: 'invalid', reason: 'claim_role_unproven', revokedBy: M320400,
+  { k: 'os_written_amendment_execution', cls: 'invalid', reason: 'claim_authorization_conditional', revokedBy: M320400,
     pages: [CC, 'Billing against the stated ceiling may begin only after a written amendment is executed by both parties.'] },
   { k: 'os_multiple_unrelated_limits_restated', cls: 'valid',
     pages: [CC, 'During the renewal term, the deductible is $5,000, the liability cap is $45,000, and the aggregate compensation ceiling remains $410,000.'] },
   { k: 'os_control_executed_cap', cls: 'valid',
     pages: [`The parties executed this Agreement on January 11, 2026. ${CC}`] },
+  // Owner decision (NTE authority): an established ceiling whose increase is conditioned stays the
+  // current ceiling; an unsupported proposed increase neither competes nor becomes authoritative.
+  { k: 'own_increase_permitted_subject_to_funding', cls: 'valid',
+    pages: [CC, 'The not-to-exceed amount may be increased by the parties, subject to the appropriation of additional funds by the City Council.'] },
+  { k: 'own_base_with_unsupported_proposal', cls: 'valid',
+    pages: [CC, 'The City has proposed to increase the not-to-exceed amount to $480,000; no amendment has been executed.'] },
 ];
 
 const pagesOf = (texts: readonly string[]) => texts.map((text, i) => ({ page_number: i + 1, text, source_method: 'pdf_text' as const,

@@ -1064,6 +1064,22 @@ function nteSentenceDisqualified(text: string, masked: string, keywordStart: num
   return NTE_DISQUALIFIER_RE.test(sentence) || NTE_STATUTE_RE.test(sentence);
 }
 
+/**
+ * Owner decision (NTE authority, 2026-11-26): an amount the document only
+ * proposes, requests or would set ("The City has proposed to increase the
+ * not-to-exceed amount to $480,000") is not a current ceiling. It neither
+ * becomes authoritative nor competes with the established amount. An
+ * executed change in the same document ("is hereby increased to") still
+ * competes.
+ */
+const NTE_PROSPECTIVE_CHANGE_RE = new RegExp(String.raw`\b(?:propos(?:ed|es|e|al|als)|request(?:ed|s)?|draft|would|contemplat(?:ed|es)`
+  + String.raw`|(?:may|might|could)\s+(?:be\s+)?(?:increas|rais|amend|adjust|revis)[a-z]*`
+  + String.raw`|(?:has|have)\s+not\s+(?:yet\s+)?been\s+(?:executed|approved|adopted|signed))\b`, 'i');
+function nteProspectiveChange(text: string, masked: string, keywordStart: number, capEnd: number): boolean {
+  const sentence = text.slice(nteLongSentenceStart(masked, keywordStart), nteLongSentenceEnd(masked, capEnd));
+  return NTE_PROSPECTIVE_CHANGE_RE.test(sentence);
+}
+
 /** a2_nte_other_subject: the clause before the keyword names a non-compensation subject. */
 function nteOtherSubject(masked: string, keywordStart: number): boolean {
   const window = masked.slice(Math.max(0, keywordStart - 300), keywordStart);
@@ -1147,7 +1163,8 @@ function resolveNteAmount(scopePages: readonly PageTextEvidence[]): {
   const competitors = [...ceilings, ...conflictScanHits(text)]
     .filter((hit) => hit === primary
       || (!nteSentenceDisqualified(text, masked, hit.matchStart, hit.capStart, hit.capEnd)
-        && !nteOtherSubject(masked, hit.matchStart)));
+        && !nteOtherSubject(masked, hit.matchStart)
+        && !nteProspectiveChange(text, masked, hit.matchStart, hit.capEnd)));
   const readable = new Set(competitors
     .filter((hit) => hit.reading.status !== 'withheld')
     .map((hit) => hit.reading.value));

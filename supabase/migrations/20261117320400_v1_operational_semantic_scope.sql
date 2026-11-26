@@ -55,6 +55,25 @@ RETURNS SETOF text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
    WHERE btrim(m[1]) ~ '[[:alnum:]]'
 $$;
 
+-- Owner decision (NTE authority, 2026-11-26), Case A: a condition on a future
+-- increase or adjustment governs the increase, not the established ceiling.
+-- The modification mechanism also covers the passive and funding forms
+-- ("may be increased", "additional funding may be authorized", "any increase
+-- in the stated ceiling", "may not be exceeded"). Unchanged otherwise from
+-- 20261117290000.
+CREATE OR REPLACE FUNCTION extraction_authority_private.a2_final_modification(p_sentence text)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT coalesce(p_sentence ~* ('\y(increases?|changes?|modifications?|amendments?|adjustments?|extensions?|renewals?'
+      || '|reductions?)[[:space:]]+(of|to|in)[[:space:]]+(this|that|the|such|said|its)\y'
+      || '|\yto[[:space:]]+(increase|exceed|change|modify|amend|adjust|extend|renew|reduce)\y'
+      || '|\yexceed(ing)?[[:space:]]+(this|that|the|such|said)\y'
+      || '|\y(may|shall|can|will|could)[[:space:]]+(not[[:space:]]+)?(only[[:space:]]+)?be[[:space:]]+'
+      || '(increased|amended|adjusted|extended|raised|modified|revised|supplemented|exceeded)\y'
+      || '|\yadditional[[:space:]]+(funds|funding|compensation|amounts?|sums?)\y'
+      || '|\y(any|an|no)[[:space:]]+(increase|adjustment|amendment|modification|change)s?[[:space:]]+(in|of|to)\y'), false)
+$$;
+REVOKE ALL ON FUNCTION extraction_authority_private.a2_final_modification(text) FROM PUBLIC, anon, authenticated, service_role;
+
 -- ── 2. A clause that names the ceiling and conditions it ───────────────────
 -- The reference names the aggregate ceiling itself; a cap or limit on another
 -- subject ("the cap on repair liability") is not a reference to it.
@@ -202,8 +221,12 @@ BEGIN
       -- V1-S1/S2: anywhere in the document, a clause that names the ceiling
       -- and makes it wait on a future act (funding, certification, a vote,
       -- an authorization, an amendment, a condition).
+      -- Owner decision (NTE authority, 2026-11-26): the stated amount is
+      -- correctly extracted but its authorization is conditional; the
+      -- candidate keeps the amount and its evidence, and is not served as
+      -- an unconditional authority.
       IF v_class = 'ceiling' AND extraction_authority_private.a2_final_conditioned_ceiling(v_sentence) THEN
-        RETURN 'claim_role_unproven';
+        RETURN 'claim_authorization_conditional';
       END IF;
     END LOOP;
   END IF;
@@ -413,7 +436,11 @@ BEGIN
            || '|the[[:space:]]+(above|foregoing|preceding|stated)\y'
            || '|((the|said|its|our)[[:space:]]+)?([[:alpha:]-]+[[:space:]]+){0,2}(ceiling|limit|limitation|cap|figure'
            || '|amount|sum|maximum|nte|not[[:space:]-]+to[[:space:]-]+exceed|compensation|price|total)\y)')
-       AND (v_next ~* c_nonoperative OR v_next ~* c_following)) THEN
+       AND (v_next ~* c_nonoperative OR v_next ~* c_following)
+       -- Owner decision (NTE authority), Case A: a condition on a future
+       -- increase ("may be increased, subject to appropriation") governs the
+       -- increase, not the established ceiling.
+       AND NOT extraction_authority_private.a2_final_modification(v_next)) THEN
     RETURN NULL;
   END IF;
   RETURN 'claim_role_unproven';
@@ -431,6 +458,233 @@ REVOKE ALL ON FUNCTION extraction_authority_private.a2_final_operative_context_w
 REVOKE ALL ON FUNCTION extraction_authority_private.a2_final_competing_ceiling_withholding(jsonb, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION extraction_authority_private.a2_nte_role_withholding(jsonb, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- ── 7. Owner decision (NTE authority, 2026-11-26), case 6 ───────────────────
+-- An amount the document only proposes, requests or would set is not a
+-- current ceiling: it neither becomes authoritative nor competes with the
+-- established amount (mirrors nteProspectiveChange in
+-- lib/server/documentEvidencePipelineV1.ts). Read over the amount's long sentence.
+CREATE FUNCTION extraction_authority_private.a2_nte_prospective_change(p_page text, p_kw integer, p_ce integer)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT (extraction_authority_private.a2_nte_long_pre(p_page, p_kw) || substr(p_page, p_kw + 1, p_ce - p_kw)
+      || extraction_authority_private.a2_nte_long_post(p_page, p_ce))
+    ~* ('\y(propos(ed|es|e|al|als)|request(ed|s)?|draft|would|contemplat(ed|es)'
+      || '|(may|might|could)[[:space:]]+(be[[:space:]]+)?(increas|rais|amend|adjust|revis)[a-z]*'
+      || '|(has|have)[[:space:]]+not[[:space:]]+(yet[[:space:]]+)?been[[:space:]]+(executed|approved|adopted|signed))\y')
+$$;
+REVOKE ALL ON FUNCTION extraction_authority_private.a2_nte_prospective_change(text, integer, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Unchanged from 20261117250000 except the prospective-change exclusion.
+CREATE OR REPLACE FUNCTION extraction_authority_private.a2_monetary_claim_withholding(
+  p_snapshot jsonb, p_ref text, p_fact jsonb
+) RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
+DECLARE
+  v_pages jsonb := p_snapshot #> '{extraction,evidence_v1,page_text}';
+  v_span jsonb;
+  v_transform text;
+  v_page text;
+  v_next text;
+  v_cs integer;
+  v_ce integer;
+  v_capture text;
+  v_digits text;
+  v_before text;
+  v_after text;
+  v_marker_before text;
+  v_lead text;
+  v_quote_pre text;
+  v_prefix text;
+  v_is_nte boolean;
+  v_claim numeric;
+  v_m text[];
+  v_amount numeric;
+  v_tail text;
+  v_text text;
+  v_cursor integer;
+  v_pos integer;
+  -- monetary_expression@1 closed sets (ARE syntax).
+  c_qualifier constant text :=
+    'proposed|estimated|approximately|approximate|approx|anticipated|projected|requested|tentative';
+  c_non_amount constant text :=
+    '^[[:space:]]*(%|((calendar|working|business)[[:space:]]+)?(days?|weeks?|months?|years?|hours?|percent|tons?|cubic|cy|miles?|loads?)\y)';
+  -- [closure] a / an + noun, every, for each|every, daily ... annually join the unit rates.
+  c_unit_rate constant text :=
+    '^[[:space:]]*(per\y|/[[:space:]]*[A-Za-z]|each\y|every\y|hourly\y|daily\y|weekly\y|monthly\y|annually\y|yearly\y'
+    || '|for[[:space:]]+(each|every)\y|an?[[:space:]]+[A-Za-z])';
+  -- [closure] a spaced single-letter magnitude ("$1.5 T") is unsupported too.
+  c_unsupported_magnitude constant text :=
+    '^([[:space:]]*(trillion|mil|mill|mln|mn|bn|mm|tn)\.?(?![A-Za-z])|(MM|BN|B|T|m|k)(?![A-Za-z0-9])'
+    || '|[[:space:]]+(k|m|b|t)\.?(?![A-Za-z0-9/&''’-]))';
+  -- [closure] currency codes (any case) and names; prefixes attach to "$".
+  c_currency_code constant text :=
+    'cad|aud|nzd|hkd|sgd|mxn|cdn|eur|gbp|chf|jpy|sek|nok|dkk|cny|rmb|inr|brl|zar|twd|ntd|krw|ars|clp|cop'
+    || '|bsd|bbd|bzd|bmd|kyd|xcd|fjd|jmd|ttd|lrd|nad|sbd|srd|gyd|bnd';
+  c_currency_name constant text :=
+    'euros?|pounds?|sterling|yen|yuan|renminbi|francs?|pesos?|rupees?|reais|rand|kron(a|e|or|er)'
+    || '|canadian|australian|mexican|singapore|taiwan(ese)?|hong[[:space:]]+kong|new[[:space:]]+zealand';
+BEGIN
+  IF p_ref IS NULL
+     OR jsonb_typeof(p_snapshot #> '{extraction,evidence_v1,claim_spans}') IS DISTINCT FROM 'array' THEN
+    RETURN NULL;
+  END IF;
+  SELECT c.value INTO v_span
+    FROM jsonb_array_elements(p_snapshot #> '{extraction,evidence_v1,claim_spans}') c(value)
+    WHERE c.value->>'id' = p_ref LIMIT 1;
+  v_transform := v_span->>'transform';
+  IF v_transform IS NULL OR v_transform NOT IN ('decimal', 'labeled_amount') THEN
+    RETURN NULL;
+  END IF;
+  -- From here the reference is a monetary claim: fail closed when unreadable.
+  IF jsonb_typeof(v_pages) IS DISTINCT FROM 'array'
+     OR EXISTS (SELECT 1 FROM unnest(ARRAY['page','start','capture_start','capture_end']) k
+       WHERE (v_span->>k) IS NULL OR (v_span->>k) !~ '^[0-9]+$') THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  SELECT p.value->>'text' INTO v_page FROM jsonb_array_elements(v_pages) p(value)
+    WHERE p.value->'page_number' = v_span->'page' LIMIT 1;
+  IF v_page IS NULL THEN RETURN 'claim_value_incomplete'; END IF;
+  v_cs := (v_span->>'start')::integer + (v_span->>'capture_start')::integer;
+  v_ce := (v_span->>'start')::integer + (v_span->>'capture_end')::integer;
+  IF v_ce > length(v_page) OR v_cs >= v_ce THEN RETURN 'claim_value_incomplete'; END IF;
+  v_capture := substr(v_page, v_cs + 1, v_ce - v_cs);
+  v_before := left(v_page, v_cs);
+  v_after := substr(v_page, v_ce + 1);
+  IF v_after ~ '^[[:space:]]*$' THEN
+    SELECT p.value->>'text' INTO v_next FROM jsonb_array_elements(v_pages) p(value)
+      WHERE (p.value->>'page_number') ~ '^[0-9]+$'
+        AND (p.value->>'page_number')::integer = (v_span->>'page')::integer + 1 LIMIT 1;
+    v_after := v_after || E'\n\n' || coalesce(v_next, '');
+  END IF;
+  v_is_nte := v_transform = 'decimal'
+    AND v_span->'source_path' = '["extraction","evidence_v1","structured_fields","nte_amount"]'::jsonb;
+
+  -- Grouping (a "$" and blanks may lead a decimal capture; trailing commas are
+  -- not part of the amount).
+  v_digits := regexp_replace(regexp_replace(v_capture, '^\$?[[:space:]]*', ''), ',+$', '');
+  IF v_digits !~ '^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?$' AND v_digits !~ '^[0-9]+(\.[0-9]+)?$' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- Truncation.
+  IF v_before ~ '[0-9][.,]?$' OR v_after ~ '^([0-9]|[.,][0-9])' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- [closure] Grouping continued past the capture: a space-like separator or
+  -- an apostrophe before a digit, or a plain space and a three-digit group
+  -- after an integer capture ("$500 000", "$500'000", "$500 000").
+  IF v_after ~ '^[    ''’][0-9]'
+     OR (v_digits !~ '\.' AND v_after ~ '^[ \t][0-9]{3}(?![0-9])')
+     OR v_before ~ '[0-9][    ''’]\$?[[:space:]]*$' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- Magnitude: supported (scaled, unreplayable) before unsupported.
+  IF v_after ~* '^[[:space:]]*(thousand|million|billion)(?![A-Za-z])' OR v_after ~ '^(K|M)(?![A-Za-z0-9/&-])' THEN
+    RETURN 'claim_derived_value_unsupported';
+  END IF;
+  IF v_after ~* c_unsupported_magnitude THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- Currency. A letter prefix on the "$".
+  v_marker_before := CASE WHEN v_capture ~ '^\$' THEN v_before || '$' ELSE v_before END;
+  v_prefix := substring(v_marker_before FROM '(?:^|[^A-Za-z])([A-Za-z]{1,3})\$[[:space:]]*$');
+  IF (v_prefix ~ '^[A-Z]+$' AND v_prefix <> 'US')
+     OR upper(v_prefix) IN ('CA', 'C', 'A', 'AU', 'NZ', 'HK', 'S', 'SG', 'MX', 'NT', 'R',
+                            'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'CDN')
+     OR v_after ~* '^[[:space:]]*(CAD|AUD|NZD|MXN|EUR|GBP|CDN|HKD|SGD|JPY|CHF)\y' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- [closure] The token's left boundary: the text before the "$" (and any
+  -- attached letter prefix).
+  v_lead := CASE WHEN v_marker_before ~ '\$[[:space:]]*$'
+    THEN regexp_replace(v_marker_before, '\$[[:space:]]*$', '') END;
+  IF v_lead IS NOT NULL AND (
+       -- a known currency code attached in any case ("chf$"), or a code or
+       -- currency name before the marker across spaces ("CAD $", "euro $");
+       v_lead ~* ('(^|[^A-Za-z])(' || c_currency_code || ')$')
+       OR v_lead ~* ('(^|[^A-Za-z])(' || c_currency_code || '|' || c_currency_name || ')[[:space:]]+$')
+       -- a sign attached before the marker ("-$", "−$", "+US$").
+       OR v_lead ~ '(^|[^0-9A-Za-z])[-−–—+]([A-Za-z]{1,3})?$') THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- [closure] the token's right boundary: a currency code or name after the
+  -- amount (also in parentheses or "in ..."), and "USD" glued to more letters or digits.
+  IF v_after ~* ('^[[:space:]]*(\([[:space:]]*|in[[:space:]]+)?(' || c_currency_code || '|' || c_currency_name || ')\y')
+     OR v_after ~* '^[[:space:]]*usd[A-Za-z0-9]' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  IF NOT v_is_nte THEN RETURN NULL; END IF;
+
+  -- NTE ceiling only: non-amounts, unit rates, qualifiers, conflicting ceilings.
+  IF v_after ~* c_non_amount OR v_after ~* c_unit_rate THEN RETURN 'claim_value_incomplete'; END IF;
+  -- Any other attached letter ([closure] "USD" only as a whole word), and ranges, from either end.
+  IF (v_after ~ '^[A-Za-z]' AND v_after !~* '^usd(?![A-Za-z0-9])')
+     OR v_after ~* '^[[:space:]]*([-–—]|to\y|through\y|thru\y)[[:space:]]*(us)?\$?[[:space:]]*[0-9]'
+     OR v_marker_before ~* '\y(between|from)[[:space:]]+((us)?\$)?[[:space:]]*$'
+     OR v_marker_before ~* '[0-9][[:space:]]*([-–—]|\yto|\ythrough|\ythru)[[:space:]]*((us)?\$)?[[:space:]]*$'
+     OR v_marker_before ~* '\ybetween[[:space:]]+((us)?\$)?[[:space:]]*[0-9][0-9,.]*[[:space:]]+and[[:space:]]+((us)?\$)?[[:space:]]*$' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  -- [closure] an accounting parenthesis attached before the marker ("($500,000)"),
+  -- unless it restates an amount written in words ("... Dollars ($500,000)").
+  IF v_lead ~ '\(([A-Za-z]{1,3})?$' AND v_lead !~* '\ydollars?[[:space:]]*\(([A-Za-z]{1,3})?$' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  v_quote_pre := left(coalesce(v_span->>'quote', ''), (v_span->>'capture_start')::integer);
+  IF v_quote_pre ~* ('\y(' || c_qualifier || '|about|around)\y')
+     OR right(left(v_page, (v_span->>'start')::integer), 160) ~* ('\y(' || c_qualifier
+        || ')[[:space:]]+((the|an?|total|overall|contract|maximum|revised|new)[[:space:]]+){0,3}$') THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  IF p_fact->>'field_value_number' IS NULL OR (p_fact->>'field_value_number') !~ '^-?[0-9]+(\.[0-9]+)?$' THEN
+    RETURN 'claim_value_incomplete';
+  END IF;
+  v_claim := (p_fact->>'field_value_number')::numeric;
+  -- Each ceiling match in page order; the text after it is read from the page
+  -- (a cursor, so reading it never consumes the next match).
+  FOR v_text IN SELECT coalesce(p.value->>'text', '') FROM jsonb_array_elements(v_pages) p(value) LOOP
+  v_cursor := 1;
+  FOR v_m IN
+    -- [closure] "limited to", "limit of", "ceiling of", "not|no greater than" join the grammars.
+    SELECT m FROM regexp_matches(v_text,
+        '(\y(?:not[[:space:]-]+(?:to[[:space:]-]+)?exceed|nte|maximum[[:space:]]+(?:amount|contract|price|of)'
+        || '|capped[[:space:]]+at|cap[[:space:]]+of|(?:not|no)[[:space:]]+(?:more|greater)[[:space:]]+than|exceed'
+        || '|limited[[:space:]]+to|limit[[:space:]]+of|ceiling[[:space:]]+of)\y'
+        || '[^$]{0,120}\$[[:space:]]*([0-9,]+(?:\.[0-9]{1,2})?))', 'gi') m
+  LOOP
+    v_pos := strpos(substr(v_text, v_cursor), v_m[1]) + v_cursor - 1;
+    v_cursor := v_pos + length(v_m[1]);
+    v_tail := substr(v_text, v_cursor, 40);
+    CONTINUE WHEN v_tail ~* c_unit_rate OR v_tail ~* c_non_amount;
+    -- An amount that bounds something else is not a competing ceiling.
+    CONTINUE WHEN extraction_authority_private.a2_nte_sentence_disqualified(
+      v_text, v_pos - 1, v_cursor - 1 - length(v_m[2]), v_cursor - 1);
+    -- [closure] nor is one whose own clause names another subject.
+    CONTINUE WHEN extraction_authority_private.a2_nte_other_subject(v_text, v_pos - 1);
+    -- Owner decision (NTE authority), case 6: nor one the document only proposes,
+    -- requests or would set; an executed change still competes.
+    CONTINUE WHEN extraction_authority_private.a2_nte_prospective_change(v_text, v_pos - 1, v_cursor - 1);
+    v_digits := regexp_replace(v_m[2], ',+$', '');
+    IF (v_digits !~ '^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?$' AND v_digits !~ '^[0-9]+(\.[0-9]+)?$')
+       OR v_tail ~ '^([0-9]|[.,][0-9])' OR v_tail ~* c_unsupported_magnitude
+         AND NOT (v_tail ~ '^(K|M)(?![A-Za-z0-9/&-])') THEN
+      RETURN 'claim_value_incomplete';
+    END IF;
+    v_amount := replace(v_digits, ',', '')::numeric;
+    IF v_tail ~* '^[[:space:]]*thousand(?![A-Za-z])' OR v_tail ~ '^K(?![A-Za-z0-9/&-])' THEN
+      v_amount := v_amount * 1000;
+    ELSIF v_tail ~* '^[[:space:]]*million(?![A-Za-z])' OR v_tail ~ '^M(?![A-Za-z0-9/&-])' THEN
+      v_amount := v_amount * 1000000;
+    ELSIF v_tail ~* '^[[:space:]]*billion(?![A-Za-z])' THEN
+      v_amount := v_amount * 1000000000;
+    END IF;
+    IF v_amount IS DISTINCT FROM v_claim THEN RETURN 'claim_value_incomplete'; END IF;
+  END LOOP;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION extraction_authority_private.a2_monetary_claim_withholding(jsonb, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- ── 6. History: the same predicate as a fresh publication ──────────────────

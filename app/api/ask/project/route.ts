@@ -1,5 +1,5 @@
-import { contractCeilingNoteSource, formatContractCeilingNote, isContractCeilingQuestion } from '@/lib/contracts/contractCeilingPresentation';
-import { readCurrentContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
+import { isContractCeilingQuestion } from '@/lib/contracts/contractCeilingPresentation';
+import { answerProjectContractCeiling } from '@/lib/ask/currentContractCeiling';
 import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import { NextResponse } from 'next/server';
 import { buildAskResponse } from '@/lib/ask/answerBuilder';
@@ -85,21 +85,14 @@ export async function POST(request: Request) {
   const classified = handoffContext
     ? classifyHandoffQuestion(question, handoffContext)
     : classifyQuestion(question);
-  const scope = { organizationId: actor.actor.organizationId, projectId };
-  const note = isContractCeilingQuestion(question) && guardedA2ServingEnabled()
-    ? await readCurrentContractCeilingPresentation(admin, scope)
-    : null;
-  const noteText = note ? formatContractCeilingNote(note) : null;
-  if (note?.kind === 'authorization_conditional') {
-    return NextResponse.json({
-      answer: noteText + '\nThe authorized ceiling is unavailable for billing comparisons and enforcement.',
-      sources: [{ type: 'document', label: contractCeilingNoteSource(note), documentId: note.documentId,
-        documentName: note.documentName, page: note.amountPage, snippet: note.condition, confidence: 0,
-        timestamp: new Date(0).toISOString() }],
-      confidence: 'low', confidenceScore: 0, validationState: 'Requires Review',
-      intent: classified.intent, retrievalUsed: 'documents', originalQuestion: question,
-      projectId, orgId: scope.organizationId, createdAt: new Date().toISOString(),
-    });
+  if (guardedA2ServingEnabled() && isContractCeilingQuestion(question)) {
+    return NextResponse.json(await answerProjectContractCeiling({
+      admin, question: classified, orgId: actor.actor.organizationId,
+      project: {
+        id: project.id, name: project.name, validationStatus: project.validation_status,
+        validationSummary: project.validation_summary_json,
+      },
+    }));
   }
   const retrieval = await retrieveProjectTruth({
     admin,
@@ -128,9 +121,5 @@ export async function POST(request: Request) {
     handoffContext,
   });
 
-  if (noteText) {
-    response.answer += '\n\n' + noteText;
-    if (response.sections) response.sections.answer += '\n\n' + noteText;
-  }
   return NextResponse.json(response);
 }

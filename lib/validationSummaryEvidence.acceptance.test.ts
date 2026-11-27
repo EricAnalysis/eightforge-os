@@ -295,3 +295,37 @@ it('keeps A2-backed normalized rows out of a fresh legacy ceiling after the gene
   const legacy = validate([base, amendment], [amends], [nteFact('amendment', 58800)]);
   expect(storedNte([base, amendment], [amends], legacy, 'legacy')).toBe(58800);
 });
+
+describe('shared ceiling precedence across Validation and stored Project Truth', () => {
+  const competitor = { ...amendment, id: 'competitive-amendment', current_source_sha256: 'c'.repeat(64) };
+  const competitorLink = { ...amends, id: 'competing-amendment-edge', source_document_id: competitor.id };
+  const normalized = [nteFact(base.id, 348560.75), nteFact(amendment.id, 446321.50), nteFact(competitor.id, 690357.13)];
+
+  it('drops a detached or supplemental amendment from new and stored summaries', () => {
+    const attached = validate([base, amendment], [amends], normalized.slice(0, 2));
+    expect(attached.nte_amount).toBe(446321.50);
+    for (const relationships of [[], [{ ...amends, relationship_type: 'supplements' }]]) {
+      expect(storedNte([base, amendment], relationships, attached, 'legacy')).toBeNull();
+      const current = validate([base, amendment], relationships, normalized.slice(0, 2));
+      expect(current.nte_amount).toBe(348560.75);
+      expect(current.evidence_set?.contributors.nte_amount).toBe(base.id);
+      expect(storedNte([base, amendment], relationships, current, 'legacy')).toBe(348560.75);
+    }
+  });
+
+  it('holds equal-rank ceiling candidates in both edge orders and invalidates a prior rank winner', () => {
+    const documents = [base, amendment, competitor];
+    const ranked = [base, { ...amendment, operator_override_precedence: true, precedence_rank: 1 }, competitor];
+    const relationships = [amends, competitorLink];
+    const prior = validate(ranked, relationships, normalized);
+    expect(prior.nte_amount).toBe(446321.50);
+    expect(prior.evidence_set?.ceiling_candidates).toEqual([amendment.id, competitor.id, base.id]);
+    expect(storedNte(documents, relationships, prior, 'legacy')).toBeNull();
+    for (const ordered of [relationships, [...relationships].reverse()]) {
+      const current = validate(documents, ordered, normalized);
+      expect(current.nte_amount).toBeNull();
+      expect(current.evidence_set?.contributors.nte_amount).toBeNull();
+      expect(contractRow('contract_ceiling', documents, ordered, current).state).toBe('conflicted');
+    }
+  });
+});

@@ -444,8 +444,14 @@ describe('invoice-ceiling enforcement', () => {
     assert.ok(ids().includes('FINANCIAL_NTE_FACT_MISSING'));
     assert.ok(!ids().includes('FINANCIAL_NTE_EXCEEDED'));
     input.factLookups.nteFact = {
-      document_id: CONTRACT_DOCUMENT_ID, key: 'nte_amount', value: 182500, evidence: [],
-    } as NonNullable<ProjectValidatorInput['factLookups']['nteFact']>;
+      id: 'verified-ceiling',
+      document_id: CONTRACT_DOCUMENT_ID,
+      key: 'nte_amount',
+      value: 182500,
+      source: 'normalized_row',
+      field_type: 'number',
+      evidence: [],
+    };
     const finding = findingFor(input, 'FINANCIAL_NTE_EXCEEDED');
     assert.equal(finding.expected, '182500');
     assert.equal(finding.variance, 17500);

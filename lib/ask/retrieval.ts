@@ -3,7 +3,7 @@ import {
   loadCurrentSourceShaByDocumentId, sourceBoundDecisions,
 } from '@/lib/server/currentSourceIdentity';
 import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentFacts, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
-import { contractCeilingDocumentIds, resolveDocumentPrecedence } from '@/lib/documentPrecedence';
+import { resolveContractCeilingSource, resolveDocumentPrecedence } from '@/lib/documentPrecedence';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { summaryEvidenceDependentDocumentIds, type CurrentGenerationState, type CurrentSummaryEvidence } from '@/lib/validationSummarySource';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
@@ -74,7 +74,7 @@ async function guardedProjectExtractionRows(params: {
   orgId: string;
   projectId: string;
   fieldKeys?: readonly string[];
-  ceilingDocumentIds: readonly string[];
+  ceilingPrecedence: Parameters<typeof resolveContractCeilingSource>[0] | null;
 }): Promise<ExtractionFactRow[]> {
   const { data: documents, error } = await params.admin.from('documents')
     .select('id, project_id, organization_id, title, name')
@@ -98,10 +98,12 @@ async function guardedProjectExtractionRows(params: {
       .map((fact) => ({ ...fact, documents: document }));
   }));
   const rows = results.flat() as ExtractionFactRow[];
-  const ceilingSource = params.ceilingDocumentIds.find((id) => rows.some((row) =>
-    row.document_id === id && isContractCeilingField(row.field_key ?? '')));
+  const ceiling = params.ceilingPrecedence && resolveContractCeilingSource(params.ceilingPrecedence, (id) => {
+    const amounts = rows.filter((row) => row.document_id === id && row.field_key === 'nte_amount');
+    return amounts.length === 1 ? amounts[0].field_value_number : null;
+  });
   return rows.filter((row) => !isContractCeilingField(row.field_key ?? '')
-    || row.document_id === ceilingSource);
+    || (ceiling?.status === 'selected' && row.document_id === ceiling.documentId && row.field_key === 'nte_amount'));
 }
 
 type ProjectValidationFindingRow = {
@@ -472,12 +474,12 @@ async function currentSummaryEvidence(admin: SupabaseClient, orgId: string, proj
   }
 }
 
-function currentCeilingDocumentIds(evidence: CurrentSummaryEvidence | null): string[] {
-  if (!evidence) return [];
-  return contractCeilingDocumentIds({
+function currentCeilingPrecedence(evidence: CurrentSummaryEvidence | null) {
+  if (!evidence) return null;
+  return {
     families: resolveDocumentPrecedence({ documents: [...evidence.documents], relationships: [...evidence.relationships] }),
     relationships: evidence.relationships,
-  });
+  };
 }
 
 function buildCanonicalProjectFacts(project: AskProjectRecord, currentEvidence: CurrentSummaryEvidence | null): StructuredFact[] {
@@ -663,7 +665,9 @@ async function loadFactEnhancements(params: {
     const review = key ? reviewByKey.get(key) ?? null : null;
     const anchor = key ? anchorByKey.get(key) ?? null : null;
     const overriddenValue = override ? overrideValue(override.value_json) ?? override.raw_value : null;
-    const acceptedReview = review && (review.review_status === 'confirmed' || review.review_status === 'corrected')
+    // A source-current transcription does not qualify a guarded monetary limit.
+    const guardedCeiling = guardedA2ServingEnabled() && isContractCeilingField(fact.fieldKey ?? fact.label);
+    const acceptedReview = !guardedCeiling && review && (review.review_status === 'confirmed' || review.review_status === 'corrected')
       && review.reviewed_value_json != null ? review : null;
     const reviewedValue = acceptedReview ? overrideValue(acceptedReview.reviewed_value_json) : null;
 
@@ -751,7 +755,7 @@ async function loadStructuredFacts(params: {
       .filter((fact) => !guardedA2ServingEnabled() || !isContractCeilingField(fact.fieldKey ?? fact.label));
 
   const extractionResult = guardedA2ServingEnabled()
-    ? { data: await guardedProjectExtractionRows({ ...params, ceilingDocumentIds: currentCeilingDocumentIds(evidence) }), error: null }
+    ? { data: await guardedProjectExtractionRows({ ...params, ceilingPrecedence: currentCeilingPrecedence(evidence) }), error: null }
     : await params.admin
     .from('document_extractions')
     .select(
@@ -860,7 +864,7 @@ export async function loadFactsByFieldKeys(params: {
       .filter((fact) => !guardedA2ServingEnabled() || !isContractCeilingField(fact.fieldKey ?? fact.label));
 
   const extractionResult = guardedA2ServingEnabled()
-    ? { data: await guardedProjectExtractionRows({ ...params, ceilingDocumentIds: currentCeilingDocumentIds(evidence) }), error: null }
+    ? { data: await guardedProjectExtractionRows({ ...params, ceilingPrecedence: currentCeilingPrecedence(evidence) }), error: null }
     : await params.admin
     .from('document_extractions')
     .select(

@@ -3,6 +3,8 @@ import { describe, it } from 'vitest';
 
 import {
   canonicalizeRelationshipType,
+  contractCeilingDocumentIds,
+  resolveContractCeilingSource,
   resolveDocumentPrecedence,
   resolveDuplicateDocumentIdsForAuthority,
   resolveDocumentTruthCategoryIds,
@@ -578,5 +580,83 @@ describe('resolveDocumentPrecedence', () => {
     assert.equal(supersedingFamily.governing_document_id, 'replacement-contract');
     assert.equal(restoredFamily.governing_document_id, 'base-contract');
     assert.equal(restoredFamily.governing_reason, 'role_priority');
+  });
+});
+
+describe('governing amendment ceiling precedence', () => {
+  const base: DocumentPrecedenceRecord = {
+    id: 'base', project_id: 'contracts', title: 'Executed Agreement', name: 'base.pdf',
+    document_type: 'contract', document_subtype: 'base_contract',
+    created_at: '2026-01-01', authority_status: 'active',
+  };
+  const amendment: DocumentPrecedenceRecord = {
+    ...base, id: 'amendment', title: 'Executed Amendment', document_subtype: 'amendment',
+    effective_date: '2026-02-01',
+  };
+  const other = { ...amendment, id: 'other', title: 'Second Executed Amendment' };
+  const edge: DocumentRelationshipRecord = {
+    id: 'amends-base', project_id: 'contracts', source_document_id: 'amendment',
+    target_document_id: 'base', relationship_type: 'amends',
+  };
+  const sibling = { ...edge, id: 'other-amends-base', source_document_id: 'other' };
+  const amounts = new Map([['base', 348560.75], ['amendment', 446321.50], ['other', 690357.13]]);
+  const scope = (documents: DocumentPrecedenceRecord[], relationships: DocumentRelationshipRecord[]) => ({
+    families: resolveDocumentPrecedence({ documents, relationships }), relationships,
+  });
+  const read = (id: string) => amounts.get(id) ?? null;
+
+  it('limits amendment authority to eligible, directed amends links under the current agreement', () => {
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment], [edge]), read),
+      { status: 'selected', documentId: 'amendment', value: 446321.50 });
+    for (const [documents, relationships] of [
+      [[base, amendment], []],
+      [[base, amendment], [{ ...edge, relationship_type: 'supplements' }]],
+      [[base, amendment], [{ ...edge, source_document_id: 'base', target_document_id: 'amendment' }]],
+      [[base, amendment], [{ ...edge, project_id: 'foreign' }]],
+      [[base, { ...amendment, project_id: 'foreign' }], [edge]],
+      [[base, { ...amendment, authority_status: 'archived' }], [edge]],
+      [[base, { ...amendment, authority_status: 'superseded' }], [edge]],
+      [[base, { ...amendment, authority_status: 'draft', operator_override_precedence: true, precedence_rank: 1 }], [edge]],
+    ] satisfies Array<[DocumentPrecedenceRecord[], DocumentRelationshipRecord[]]>) {
+      const precedence = scope(documents, relationships);
+      assert.deepEqual(contractCeilingDocumentIds(precedence), ['base']);
+      assert.deepEqual(resolveContractCeilingSource(precedence, read),
+        { status: 'selected', documentId: 'base', value: 348560.75 });
+    }
+  });
+
+  it('holds an equal-evidence conflict regardless of upload dates and edge order', () => {
+    const documents = [base, amendment, { ...other, created_at: '2026-05-01' }];
+    for (const relationships of [[edge, sibling], [sibling, edge]]) {
+      const precedence = scope(documents, relationships);
+      assert.deepEqual(contractCeilingDocumentIds(precedence), ['amendment', 'other', 'base']);
+      assert.deepEqual(resolveContractCeilingSource(precedence, read),
+        { status: 'conflict', documentIds: ['amendment', 'other'] });
+      // A sibling without a usable ceiling is eligible evidence, not another governing amount.
+      assert.deepEqual(resolveContractCeilingSource(precedence, (id) => id === 'other' ? null : read(id)),
+        { status: 'selected', documentId: 'amendment', value: 446321.50 });
+    }
+  });
+
+  it('honors effective dates and manual ranks, then holds on retirement when a tie remains', () => {
+    const ranked = { ...amendment, operator_override_precedence: true, precedence_rank: 1 };
+    const rankedOther = { ...other, operator_override_precedence: true, precedence_rank: 2 };
+    const relationships = [sibling, edge];
+    assert.deepEqual(resolveContractCeilingSource(scope([base, ranked, rankedOther], relationships), read),
+      { status: 'selected', documentId: 'amendment', value: 446321.50 });
+    assert.deepEqual(resolveContractCeilingSource(scope([base, { ...ranked, precedence_rank: 3 }, rankedOther], relationships), read),
+      { status: 'selected', documentId: 'other', value: 690357.13 });
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment, other], relationships), read),
+      { status: 'conflict', documentIds: ['amendment', 'other'] });
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment, { ...other, effective_date: '2026-06-01' }], relationships), read),
+      { status: 'selected', documentId: 'other', value: 690357.13 });
+  });
+
+  it('drops old amendments when the governing agreement changes', () => {
+    const replacement = { ...base, id: 'replacement', name: 'replacement.pdf', document_subtype: 'replacement_contract' };
+    const replaces = { ...edge, id: 'replaces-base', source_document_id: replacement.id, relationship_type: 'supersedes' };
+    const precedence = scope([base, amendment, replacement], [edge, replaces]);
+    assert.deepEqual(contractCeilingDocumentIds(precedence), ['replacement']);
+    assert.deepEqual(resolveContractCeilingSource(precedence, read), { status: 'unavailable' });
   });
 });

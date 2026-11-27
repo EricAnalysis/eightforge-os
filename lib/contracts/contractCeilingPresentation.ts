@@ -25,7 +25,7 @@ export function contractCeilingNoteSource(note: ContractCeilingPresentation): st
 }
 
 export function isContractCeilingQuestion(question: string): boolean {
-  return /\b(?:ceiling|nte|not[\s-]+to[\s-]+exceed|contract(?:ual)? (?:cap|limit))\b/i.test(question);
+  return /\b(?:ceiling|n\.?\s*t\.?\s*e|not[\s\p{Pd}]+to[\s\p{Pd}]+exceed|contract(?:ual)?\s+(?:cap|limit)|maximum\s+(?:amount\s+)?payable)\b/iu.test(question);
 }
 
 export function formatContractCeilingNote(note: ContractCeilingPresentation): string {

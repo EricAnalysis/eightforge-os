@@ -614,9 +614,58 @@ function compareNullableNumbers(left: number | null, right: number | null, desce
   return descending ? right - left : left - right;
 }
 
+/** The same authority criteria are shared by family and amendment selection. */
+function compareAuthorityPrecedence(
+  left: EnrichedDocument, right: EnrichedDocument,
+  relationshipStats: Map<string, RelationshipStats>, hasOperatorOverride: boolean,
+): number {
+  if (hasOperatorOverride) {
+    const leftOverride = Boolean(left.operator_override_precedence);
+    const rightOverride = Boolean(right.operator_override_precedence);
+    if (leftOverride !== rightOverride) return leftOverride ? -1 : 1;
+    if (leftOverride && rightOverride) {
+      const manualRankCompare = compareNullableNumbers(
+        left.precedence_rank ?? null,
+        right.precedence_rank ?? null,
+      );
+      if (manualRankCompare !== 0) return manualRankCompare;
+    }
+  }
+
+  if (left.authority_tier !== right.authority_tier) {
+    return left.authority_tier - right.authority_tier;
+  }
+
+  const leftRelationshipStats = relationshipStats.get(left.id);
+  const rightRelationshipStats = relationshipStats.get(right.id);
+  const incomingCompare = compareNullableNumbers(
+    leftRelationshipStats?.incoming_weight ?? 0,
+    rightRelationshipStats?.incoming_weight ?? 0,
+  );
+  if (incomingCompare !== 0) return incomingCompare;
+
+  const outgoingCompare = compareNullableNumbers(
+    leftRelationshipStats?.outgoing_weight ?? 0,
+    rightRelationshipStats?.outgoing_weight ?? 0,
+    true,
+  );
+  if (outgoingCompare !== 0) return outgoingCompare;
+
+  if (left.role_priority !== right.role_priority) {
+    return left.role_priority - right.role_priority;
+  }
+
+  const effectiveCompare = compareNullableNumbers(
+    left.effective_timestamp,
+    right.effective_timestamp,
+    true,
+  );
+  return effectiveCompare;
+}
+
 function buildRelationshipStats(
-  documents: EnrichedDocument[],
-  relationships: DocumentRelationshipRecord[],
+  documents: readonly Pick<DocumentPrecedenceRecord, 'id'>[],
+  relationships: readonly DocumentRelationshipRecord[],
 ): Map<string, RelationshipStats> {
   const documentIds = new Set(documents.map((document) => document.id));
   const stats = new Map<string, RelationshipStats>();
@@ -956,13 +1005,6 @@ export function resolveDocumentTruthCategoryIds(params: {
       ),
     ),
   );
-  // A-04: a reference-only "amendment" (e.g. correspondence) is evidence; it
-  // never supplies amended contract terms (the Validator reads amendment NTE
-  // before the base contract's).
-  const amendmentIds = orderedFamilyDocumentIds(
-    contractDocs.filter((document) =>
-      document.resolved_subtype === 'amendment' && !isReferenceOnlyWithoutOperatorAuthority(document)),
-  );
   const complianceIds = orderedFamilyDocumentIds(
     contractDocs.filter((document) => document.resolved_subtype === 'compliance_requirements'),
   );
@@ -1017,7 +1059,6 @@ export function resolveDocumentTruthCategoryIds(params: {
   };
   const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']);
   const linkedComplianceIds = relationshipLinkedDocumentIds(['supplements']);
-  const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']);
 
   const duplicateDocumentIds = new Set(
     resolveDuplicateDocumentIdsForAuthority(
@@ -1030,7 +1071,7 @@ export function resolveDocumentTruthCategoryIds(params: {
   // V1 final closure (re-audit A-04/OD-1): a relationship edge is evidence of
   // how documents relate, never authority. The linked merges below prepend
   // relationship endpoints, so current eligibility is re-applied to the merged
-  // pricing and amendment categories: a reference-only, superseded or archived
+  // pricing categories: a reference-only, superseded or archived
   // endpoint stays in its family (history) but supplies no current pricing or
   // amended terms, however it is linked.
   const ineligibleDocumentIds = new Set(
@@ -1056,20 +1097,92 @@ export function resolveDocumentTruthCategoryIds(params: {
       ...contractIdentity,
     ]))),
     amendments: currentlyEligible(withoutDuplicateRepresentations(Array.from(new Set([
-      ...linkedAmendmentIds,
-      ...prioritizeByRelationship(amendmentIds, ['amends']),
-      ...amendmentIds,
+      ...relationshipLinkedDocumentIds(['amends']),
+      ...prioritizeByRelationship(orderedFamilyDocumentIds(contractDocs.filter((document) =>
+        document.resolved_subtype === 'amendment' && !isReferenceOnlyWithoutOperatorAuthority(document))), ['amends']),
+      ...orderedFamilyDocumentIds(contractDocs.filter((document) =>
+        document.resolved_subtype === 'amendment' && !isReferenceOnlyWithoutOperatorAuthority(document))),
       ...contractIdentity,
     ])))),
   };
 }
 
-/** The existing amendment order, with the current contract as the base ceiling source. */
-export function contractCeilingDocumentIds(params: Parameters<typeof resolveDocumentTruthCategoryIds>[0]): string[] {
-  const governor = params.families.find((family) => family.family === 'contract')?.governing_document_id;
-  if (!governor) return [];
-  const categories = resolveDocumentTruthCategoryIds(params);
-  return [...categories.amendments.filter((id) => id !== governor && !categories.contract_identity.includes(id)), governor];
+type ContractCeilingPrecedence = Parameters<typeof resolveDocumentTruthCategoryIds>[0];
+
+function applicableCeilingDocuments({ families, relationships = [] }: ContractCeilingPrecedence) {
+  const family = families.find((entry) => entry.family === 'contract');
+  const governor = family?.documents.find((document) => document.id === family.governing_document_id);
+  if (!family || !governor) return null;
+
+  const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
+    relationships, resolveDuplicateResolutionEligibleIds(families.flatMap((entry) => entry.documents)),
+  ));
+  const amendments = family.documents.filter((document) =>
+    document.id !== governor.id && document.resolved_subtype === 'amendment'
+      && document.project_id === governor.project_id && isCurrentGoverningEligibleDocument(document)
+      && normalizeAuthorityStatus(document.authority_status) !== 'draft' && !duplicateIds.has(document.id),
+  );
+  const amendmentIds = new Set(amendments.map((document) => document.id));
+  const scoped = relationships.filter((edge) => edge.project_id === governor.project_id
+    && edge.source_document_id !== edge.target_document_id && amendmentIds.has(edge.source_document_id)
+    && (amendmentIds.has(edge.target_document_id) || edge.target_document_id === governor.id));
+
+  // Direction matters. An eligible amendment modifies the current base (possibly through
+  // another applicable amendment). No detached, supplemental, or other-project endpoint is inherited.
+  const linked = new Set([governor.id]);
+  let lastCount = 0;
+  while (lastCount !== linked.size) {
+    lastCount = linked.size;
+    for (const edge of scoped) {
+      if (linked.has(edge.target_document_id) && canonicalizeRelationshipType(edge.relationship_type) === 'amends') {
+        linked.add(edge.source_document_id);
+      }
+    }
+  }
+  const applicable = amendments.filter((document) => linked.has(document.id)).map((document): EnrichedDocument => ({
+    ...document,
+    authority_tier: authorityTier(normalizeAuthorityStatus(document.authority_status)),
+    role_priority: rolePriority(document.family, document.resolved_role, document.resolved_subtype),
+    effective_timestamp: parseTimestamp(document.effective_date),
+    created_timestamp: parseTimestamp(document.created_at) ?? 0,
+  }));
+  const relationshipStats = buildRelationshipStats(applicable, scoped);
+  const hasOverride = applicable.some((document) => document.operator_override_precedence);
+  const compare = (left: EnrichedDocument, right: EnrichedDocument) =>
+    compareAuthorityPrecedence(left, right, relationshipStats, hasOverride);
+
+  // Stable inventory order. IDs only keep the evidence set stable; they never settle a conflict.
+  applicable.sort((left, right) => compare(left, right) || compareStrings(left.id, right.id));
+  return { governor, applicable, compare };
+}
+
+/** Every dependency, including contenders without a currently verified ceiling and the base. */
+export function contractCeilingDocumentIds(params: ContractCeilingPrecedence): string[] {
+  const scope = applicableCeilingDocuments(params);
+  return scope ? [...scope.applicable.map((document) => document.id), scope.governor.id] : [];
+}
+
+/** Select a verified ceiling without settling contradictory terms on upload or relationship row order. */
+export function resolveContractCeilingSource<T>(
+  params: ContractCeilingPrecedence,
+  readValue: (documentId: string, isBase: boolean) => T | null,
+): { status: 'selected'; documentId: string; value: T }
+  | { status: 'conflict'; documentIds: string[] }
+  | { status: 'unavailable' } {
+  const scope = applicableCeilingDocuments(params);
+  if (!scope) return { status: 'unavailable' };
+  const candidates = scope.applicable.flatMap((document) => {
+    const value = readValue(document.id, false);
+    return value === null ? [] : [{ document, value }];
+  });
+  const first = candidates[0];
+  if (first) {
+    const competing = candidates.filter(({ document }) => scope.compare(first.document, document) === 0);
+    if (competing.length > 1) return { status: 'conflict', documentIds: competing.map(({ document }) => document.id) };
+    return { status: 'selected', documentId: first.document.id, value: first.value };
+  }
+  const base = readValue(scope.governor.id, true);
+  return base === null ? { status: 'unavailable' } : { status: 'selected', documentId: scope.governor.id, value: base };
 }
 
 export function resolveDocumentPrecedence(params: {
@@ -1145,48 +1258,8 @@ export function resolveDocumentPrecedence(params: {
     const hasOperatorOverride = familyDocuments.some((document) => document.operator_override_precedence);
 
     const sortedDocuments = [...familyDocuments].sort((left, right) => {
-      if (hasOperatorOverride) {
-        const leftOverride = Boolean(left.operator_override_precedence);
-        const rightOverride = Boolean(right.operator_override_precedence);
-        if (leftOverride !== rightOverride) return leftOverride ? -1 : 1;
-        if (leftOverride && rightOverride) {
-          const manualRankCompare = compareNullableNumbers(
-            left.precedence_rank ?? null,
-            right.precedence_rank ?? null,
-          );
-          if (manualRankCompare !== 0) return manualRankCompare;
-        }
-      }
-
-      if (left.authority_tier !== right.authority_tier) {
-        return left.authority_tier - right.authority_tier;
-      }
-
-      const leftRelationshipStats = relationshipStats.get(left.id);
-      const rightRelationshipStats = relationshipStats.get(right.id);
-      const incomingCompare = compareNullableNumbers(
-        leftRelationshipStats?.incoming_weight ?? 0,
-        rightRelationshipStats?.incoming_weight ?? 0,
-      );
-      if (incomingCompare !== 0) return incomingCompare;
-
-      const outgoingCompare = compareNullableNumbers(
-        leftRelationshipStats?.outgoing_weight ?? 0,
-        rightRelationshipStats?.outgoing_weight ?? 0,
-        true,
-      );
-      if (outgoingCompare !== 0) return outgoingCompare;
-
-      if (left.role_priority !== right.role_priority) {
-        return left.role_priority - right.role_priority;
-      }
-
-      const effectiveCompare = compareNullableNumbers(
-        left.effective_timestamp,
-        right.effective_timestamp,
-        true,
-      );
-      if (effectiveCompare !== 0) return effectiveCompare;
+      const authorityCompare = compareAuthorityPrecedence(left, right, relationshipStats, hasOperatorOverride);
+      if (authorityCompare !== 0) return authorityCompare;
 
       if (left.created_timestamp !== right.created_timestamp) {
         return right.created_timestamp - left.created_timestamp;

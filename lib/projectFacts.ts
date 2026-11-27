@@ -27,6 +27,7 @@ import {
   isCurrentGoverningEligibleDocument,
   resolveDocumentPrecedence,
   contractCeilingDocumentIds,
+  resolveContractCeilingSource,
   resolveDocumentTruthCategoryIds,
   type DocumentRelationshipRecord,
   type GoverningDocumentFamily,
@@ -75,6 +76,7 @@ import {
 import { normalizeInvoiceNumber } from '@/lib/validator/billingKeys';
 import {
   isA2BackedAuthorityRevision,
+  readValidationSummaryEvidenceSet,
   storedContractEvidenceState,
   type CurrentGenerationState,
   type CurrentSummaryEvidence,
@@ -1726,7 +1728,7 @@ function governedD1TruthValue(
  * yields null; no trace, analysis blob or persisted Validator value is read.
  */
 function governedCeilingTruthValue(
-  authority: CanonicalProjectGovernedAuthorityInput,
+  authority: Pick<CanonicalProjectGovernedAuthorityInput, 'documents' | 'corrections'>,
   documentId: string | null | undefined,
 ): { value: number; origin: GovernedD1TruthValue['origin'] } | null {
   if (!documentId) return null;
@@ -1743,6 +1745,16 @@ function governedCeilingTruthValue(
   const facts = document.facts.filter((fact) => fact.fieldKey === 'nte_amount');
   if (facts.length !== 1 || typeof facts[0].valueNumber !== 'number' || !Number.isFinite(facts[0].valueNumber)) return null;
   return { value: facts[0].valueNumber, origin: facts[0].scope };
+}
+
+export function resolveGovernedContractCeiling(
+  precedence: Parameters<typeof resolveContractCeilingSource>[0],
+  authority: Pick<CanonicalProjectGovernedAuthorityInput, 'documents' | 'corrections'>,
+) {
+  return resolveContractCeilingSource(precedence, (documentId, isBase) => {
+    const current = governedCeilingTruthValue(authority, documentId);
+    return current && (isBase || current.origin !== 'verified_scoped') ? current : null;
+  });
 }
 
 function governedD1TruthState(value: GovernedD1TruthValue | null): CanonicalProjectTruthState {
@@ -3447,23 +3459,21 @@ function resolveContractTruthRows(params: {
   const pricingContextTruth = resolvePricingContextTruth(
     relationshipContextDocuments.pricing.map(withCurrentTraceOnly),
   );
-  let ceilingSourceId = contractDocument?.id;
-  let governedCeiling = null;
-  const authority = params.governedAuthority;
-  if (authority) {
-    const sources = contractCeilingDocumentIds({
-      families: [...precedenceContext.familiesByKey.values()],
-      relationships: precedenceContext.relationships,
-    });
-    for (const id of sources.length > 0 ? sources : ceilingSourceId ? [ceilingSourceId] : []) {
-      const candidate = governedCeilingTruthValue(authority, id);
-      if (candidate && (id === contractDocument?.id || candidate.origin !== 'verified_scoped')) {
-        governedCeiling = candidate;
-        ceilingSourceId = id;
-        break;
-      }
-    }
-  }
+  const ceilingPrecedence = {
+    families: [...precedenceContext.familiesByKey.values()],
+    relationships: precedenceContext.relationships,
+  };
+  const ceiling = params.governedAuthority
+    ? resolveGovernedContractCeiling(ceilingPrecedence, params.governedAuthority)
+    : null;
+  const storedCeilingCandidates = params.facts.stored_contract_facts === 'current'
+    ? readValidationSummaryEvidenceSet(params.validationSummary)?.ceiling_candidates
+    : undefined;
+  const ceilingConflict = ceiling?.status === 'conflict'
+    || (!params.governedAuthority && storedCeilingCandidates != null
+      && resolveContractCeilingSource(ceilingPrecedence, (id) => storedCeilingCandidates.includes(id) ? id : null).status === 'conflict');
+  const ceilingSourceId = ceiling?.status === 'selected' ? ceiling.documentId : null;
+  const governedCeiling = ceiling?.status === 'selected' ? ceiling.value : null;
   const currentTraceContract = withCurrentTraceOnly(contractDocument);
   // V1 final authority acceptance (V1-A2): the stored analysis (contract
   // period, rate schedule, ceiling classification, pricing applicability) is a
@@ -3503,6 +3513,9 @@ function resolveContractTruthRows(params: {
     [contractFacts, contractExtracted],
     ['contract_ceiling', 'contractCeiling', 'nte_amount', 'nteAmount'],
   );
+  // A standalone trace cannot establish which amount governs an amended agreement.
+  const canUseCeilingTrace = contractCeilingDocumentIds(ceilingPrecedence).length <= 1
+    && (!contractDocument || precedenceContext.resolvedById.get(contractDocument.id)?.resolved_subtype !== 'amendment');
   const ceilingType = readContractString(ceilingTypeField);
   const rateSchedulePresentFromContract = readContractBoolean(rateScheduleField);
   const rateSchedulePresent =
@@ -3542,7 +3555,12 @@ function resolveContractTruthRows(params: {
           state: storedContractMatches ? 'resolved' : 'derived',
         })
       : unavailableTruthRow('governing_contract', 'Governing Contract', 'Project truth'),
-    params.governedAuthority
+    ceilingConflict
+      ? truthRow({
+          key: 'contract_ceiling', label: 'Contract Ceiling', value: 'Conflicting amendment ceilings',
+          source_label: GOVERNED_EVIDENCE_SOURCE_LABEL, state: 'conflicted',
+        })
+      : params.governedAuthority
       // Under governed serving only a current governed ceiling (or an
       // authorized correction) resolves; the trace, analysis blob and the
       // Validator's persisted value are never consulted.
@@ -3569,6 +3587,8 @@ function resolveContractTruthRows(params: {
           source_label: 'Validator-backed project facts',
           state: 'resolved',
         })
+      : !canUseCeilingTrace
+        ? unavailableTruthRow('contract_ceiling', 'Contract Ceiling', 'Project truth')
       : contractCeilingFallback != null
         ? truthRow({
             key: 'contract_ceiling',

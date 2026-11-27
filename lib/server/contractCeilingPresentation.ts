@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContractCeilingPresentation } from '@/lib/contracts/contractCeilingPresentation';
 import { contractCeilingDocumentIds } from '@/lib/documentPrecedence';
-import type { GovernedProjectFacts, HumanCorrection } from '@/lib/canonical/governedFacts';
+import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
 import { readScopedProjectCorrections, readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
 import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 
@@ -9,7 +9,10 @@ export async function readContractCeilingPresentation(
   admin: SupabaseClient,
   scope: { organizationId: string; projectId: string },
   precedence: Awaited<ReturnType<typeof loadProjectDocumentPrecedenceSnapshot>>,
-  read?: { facts: GovernedProjectFacts; corrections: readonly HumanCorrection[] | null },
+  read?: {
+    facts: Awaited<ReturnType<typeof readScopedProjectFacts>>;
+    corrections: Readonly<Awaited<ReturnType<typeof readScopedProjectCorrections>>>;
+  },
 ): Promise<ContractCeilingPresentation | null> {
   const ids = contractCeilingDocumentIds(precedence);
   const governorId = ids.at(-1);
@@ -19,11 +22,11 @@ export async function readContractCeilingPresentation(
     const governed = read?.facts ?? await readScopedProjectFacts(admin, scope.organizationId, scope.projectId);
     if (governed.status !== 'read') return null;
     const corrections = read ? read.corrections : await readScopedProjectCorrections(admin, scope.organizationId, governed);
-    if (!corrections || corrections.some((correction) => correction.sourceBinding === 'current'
-      && ids.includes(correction.documentId) && ['nte_amount', 'contract_ceiling'].includes(correction.fieldKey))) return null;
-    const sourceId = ids.find((id) => governed.documents.some((document) => document.documentId === id
-      && document.facts.some((fact) => fact.fieldKey === 'nte_amount'
-        && (id === governorId || fact.scope === 'governing')))) ?? governorId;
+    if (!corrections) return null;
+    const ceiling = resolveGovernedContractCeiling(precedence, { documents: governed.documents, corrections });
+    if (ceiling.status === 'conflict'
+      || (ceiling.status === 'selected' && ceiling.value.origin === 'human_correction')) return null;
+    const sourceId = ceiling.status === 'selected' ? ceiling.documentId : governorId;
     const source = precedence.documents.find((document) => document.id === sourceId);
     const observed = governed.documents.find((document) => document.documentId === sourceId);
     if (!source || !observed) return null;
@@ -61,12 +64,4 @@ export async function readContractCeilingPresentation(
   } catch {
     return null;
   }
-}
-
-export async function readCurrentContractCeilingPresentation(
-  admin: SupabaseClient,
-  scope: { organizationId: string; projectId: string },
-): Promise<ContractCeilingPresentation | null> {
-  const precedence = await loadProjectDocumentPrecedenceSnapshot(admin, scope).catch(() => null);
-  return precedence ? readContractCeilingPresentation(admin, scope, precedence) : null;
 }

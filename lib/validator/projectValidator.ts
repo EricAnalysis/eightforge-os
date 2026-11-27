@@ -32,6 +32,8 @@ import {
 } from '@/lib/contracts/contractPricingDuplicateAuthority';
 import {
   canonicalizeRelationshipType,
+  contractCeilingDocumentIds,
+  resolveContractCeilingSource,
   inferGoverningDocumentFamily,
   isCurrentGoverningEligibleDocument,
   resolveDuplicateDocumentIdsForAuthority,
@@ -1844,6 +1846,8 @@ export function buildFactsByDocumentId(params: {
     }
 
     for (const [fieldKey, reviews] of reviewsByField.entries()) {
+      // A confirmed transcription supplies no authorization for a ceiling held by A2.
+      if (params.injectLegacyBlobFacts === false && NTE_FACT_KEYS.some((key) => key === fieldKey)) continue;
       const latest = reviews[0] ?? null;
       if (
         latest == null
@@ -3147,12 +3151,21 @@ export function buildContractPricingExecution(
   };
 }
 
+function currentCeilingFact(
+  factsByDocumentId: Map<string, ValidatorFactRecord[]>, documentId: string,
+): ValidatorFactRecord | null {
+  const fact = findFirstFactRecord(factsByDocumentId, [documentId], NTE_FACT_KEYS);
+  return fact && toNumber(fact.value) != null ? fact : null;
+}
+
 function buildFactLookups(params: {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
   contractValidationContext: ValidatorContractAnalysisContext | null;
   familyDocumentIds: ValidatorDocumentIdsByFamily;
   governingDocumentIds: ValidatorDocumentIdsByFamily;
   truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
+  precedenceFamilies: readonly ResolvedDocumentPrecedenceFamily[];
+  documentRelationships: readonly DocumentRelationshipRecord[];
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
   humanReviewGate?: HumanReviewPricingGate;
   guardedRateRowsOnly?: boolean;
@@ -3162,10 +3175,6 @@ function buildFactLookups(params: {
 }): ValidatorFactLookups {
   const contractIdentityDocumentIds = uniqueDocumentIds([
     ...params.truthCategoryDocumentIds.contract_identity,
-  ]);
-  const amendedContractDocumentIds = uniqueDocumentIds([
-    ...params.truthCategoryDocumentIds.amendments,
-    ...contractIdentityDocumentIds,
   ]);
   const invoiceFactDocumentIds = uniqueDocumentIds([
     ...params.governingDocumentIds.invoice,
@@ -3191,21 +3200,21 @@ function buildFactLookups(params: {
     contractIdentityDocumentIds,
     CONTRACTOR_NAME_FACT_KEYS,
   );
-  const nteFact = findFirstFactRecord(
-    params.factsByDocumentId,
-    amendedContractDocumentIds,
-    NTE_FACT_KEYS,
-  );
+  const ceilingPrecedence = { families: params.precedenceFamilies, relationships: params.documentRelationships };
+  const ceiling = resolveContractCeilingSource(ceilingPrecedence,
+    (documentId) => currentCeilingFact(params.factsByDocumentId, documentId));
+  const nteFact = ceiling.status === 'selected' ? ceiling.value : null;
   const rateScheduleFacts = findFactRecords(
     params.factsByDocumentId,
     rateFactDocumentIds,
     RATE_SCHEDULE_FACT_KEYS,
   );
-  const contractCeilingTypeFact = findFirstFactRecord(
-    params.factsByDocumentId,
-    amendedContractDocumentIds,
-    CONTRACT_CEILING_TYPE_FACT_KEYS,
+  const contractCeilingType = ceiling.status === 'conflict' ? null : resolveContractCeilingSource(
+    ceilingPrecedence, (documentId) => findFirstFactRecord(
+      params.factsByDocumentId, [documentId], CONTRACT_CEILING_TYPE_FACT_KEYS,
+    ),
   );
+  const contractCeilingTypeFact = contractCeilingType?.status === 'selected' ? contractCeilingType.value : null;
   const rateSchedulePresentFact = findFirstFactRecord(
     params.factsByDocumentId,
     rateFactDocumentIds,
@@ -3278,7 +3287,8 @@ function buildFactLookups(params: {
     contractDocumentId: params.contractValidationContext?.document_id ?? contractIdentityDocumentIds[0] ?? null,
     contractCeilingTypeFact,
     contractCeilingType:
-      typeof contractCeilingTypeFact?.value === 'string'
+      ceiling.status === 'conflict' ? null
+      : typeof contractCeilingTypeFact?.value === 'string'
         ? contractCeilingTypeFact.value
         : typeof params.contractValidationContext?.analysis.pricing_model.contract_ceiling_type?.value === 'string'
           ? params.contractValidationContext.analysis.pricing_model.contract_ceiling_type.value
@@ -4049,6 +4059,8 @@ export function deriveValidatorSourceSnapshot(
     familyDocumentIds,
     governingDocumentIds,
     truthCategoryDocumentIds,
+    precedenceFamilies,
+    documentRelationships,
     assembledContractPricingRows,
     humanReviewGate: humanReviewedPricing.gate,
     guardedRateRowsOnly: reads.guardedContractRateRows != null,
@@ -4645,6 +4657,8 @@ function summaryEvidenceSet(input: ProjectValidatorInput): ValidationSummaryEvid
   return validationSummaryEvidenceSet({
     precedenceFamilies: input.precedenceFamilies,
     relationships: input.documentRelationships,
+    ceilingCandidates: contractCeilingDocumentIds({ families: input.precedenceFamilies, relationships: input.documentRelationships })
+      .filter((id) => currentCeilingFact(input.factsByDocumentId, id) != null),
     contributors: {
       nte_amount: input.factLookups.nteFact?.document_id ?? null,
       // The classification comes from a fact, or else from the contract's own analysis.

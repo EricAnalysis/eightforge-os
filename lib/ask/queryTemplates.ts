@@ -1,3 +1,5 @@
+import { isContractCeilingQuestion } from '@/lib/contracts/contractCeilingPresentation';
+
 export type AskScope = 'document' | 'project';
 
 export type AskFactKey =
@@ -100,7 +102,7 @@ export function resolveFactKey(question: string): AskFactKey | null {
 
 export function resolveDocumentTemplate(question: string): ResolvedAskTemplate | null {
   const normalized = normalizeAskQuestion(question);
-  const factKey = resolveFactKey(normalized);
+  const factKey = isContractCeilingQuestion(question) ? 'contract_ceiling' : resolveFactKey(normalized);
 
   if (matchesAny(normalized, ['pending review', 'needs review', 'review status', 'open issues', 'current status'])) {
     return {

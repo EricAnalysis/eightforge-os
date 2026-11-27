@@ -10,7 +10,9 @@
  * history: its contract facts are held until the next validation run.
  */
 import {
+  contractCeilingDocumentIds,
   isCurrentGoverningEligibleDocument,
+  resolveContractCeilingSource,
   resolveDocumentPrecedence,
   resolveDocumentTruthCategoryIds,
   type DocumentPrecedenceRecord,
@@ -107,6 +109,8 @@ export type ValidationSummaryEvidenceSet = {
   categories: { contract_identity: string[]; amendments: string[]; pricing: string[] };
   /** The documents the stored values actually came from. */
   contributors: { nte_amount: string | null; contract_ceiling_type: string | null; contract_document_id: string | null };
+  /** Documents on which this run read a usable ceiling. Older summaries lack this proof. */
+  ceiling_candidates?: string[];
   /** Every relationship the run read (id and endpoints). */
   relationships: Array<{ id: string; source_document_id: string; target_document_id: string; relationship_type: string }>;
   /** Guarded runs: the A1 publication and A2 generation each dependent document was read on. */
@@ -161,6 +165,7 @@ export function validationSummaryEvidenceSet(params: {
   precedenceFamilies: readonly ResolvedDocumentPrecedenceFamily[];
   relationships: readonly DocumentRelationshipRecord[];
   contributors: ValidationSummaryEvidenceSet['contributors'];
+  ceilingCandidates?: readonly string[];
   /** Guarded runs: the publication/generation per document the run read; null for legacy runs. */
   generations?: ReadonlyMap<string, { publicationId: string | null; generationId: string | null }> | null;
   /** The documents the run read (their authority_revision is recorded for the dependent ones). */
@@ -189,6 +194,7 @@ export function validationSummaryEvidenceSet(params: {
     governing,
     categories,
     contributors: { ...params.contributors },
+    ...(params.ceilingCandidates ? { ceiling_candidates: [...params.ceilingCandidates] } : {}),
     relationships: relationshipRecords(params.relationships),
     generations,
     revisions,
@@ -213,6 +219,8 @@ export function readValidationSummaryEvidenceSet(summary: unknown): ValidationSu
   const amendments = stringList(categories.amendments);
   const pricing = stringList(categories.pricing);
   if (!contractIdentity || !amendments || !pricing) return null;
+  const ceilingCandidates = stringList(evidence.ceiling_candidates);
+  if (evidence.ceiling_candidates !== undefined && !ceilingCandidates) return null;
   const relationships: ValidationSummaryEvidenceSet['relationships'] = [];
   for (const entry of evidence.relationships as unknown[]) {
     const row = entry as Record<string, unknown> | null;
@@ -239,6 +247,7 @@ export function readValidationSummaryEvidenceSet(summary: unknown): ValidationSu
     authority_mode: evidence.authority_mode,
     governing: governingOut,
     categories: { contract_identity: contractIdentity, amendments, pricing },
+    ...(ceilingCandidates ? { ceiling_candidates: ceilingCandidates } : {}),
     contributors: {
       nte_amount: nullableString(contributors.nte_amount),
       contract_ceiling_type: nullableString(contributors.contract_ceiling_type),
@@ -319,6 +328,16 @@ export function storedContractEvidenceState(
     if (id && !contractEvidence.has(id)) return { state: 'historical', reason: 'contributors_changed' };
   }
 
+  if (storedNte != null) {
+    const precedence = { families, relationships: current.relationships };
+    // An older summary cannot prove a potential competing document had no ceiling.
+    const candidates = new Set(recorded.ceiling_candidates ?? contractCeilingDocumentIds(precedence));
+    const resolved = resolveContractCeilingSource(precedence, (id) => candidates.has(id) ? id : null);
+    if (resolved.status !== 'selected' || resolved.documentId !== recorded.contributors.nte_amount) {
+      return { state: 'historical', reason: 'contributors_changed' };
+    }
+  }
+
   const dependents = dependentDocumentIds(recorded);
   const dependentSet = new Set(dependents);
   const documentsById = new Map(current.documents.map((document) => [document.id, document]));
@@ -347,9 +366,9 @@ export function storedContractEvidenceState(
     if (document && !isCurrentGoverningEligibleDocument(document)) return { state: 'historical', reason: 'ineligible' };
   }
 
-  const touching = (rows: ReadonlyArray<{ id?: string; source_document_id: string; target_document_id: string }>) =>
+  const touching = (rows: ReadonlyArray<{ id?: string; source_document_id: string; target_document_id: string; relationship_type: string }>) =>
     rows.filter((row) => dependentSet.has(row.source_document_id) || dependentSet.has(row.target_document_id))
-      .map((row) => row.id ?? '').sort();
+      .map((row) => JSON.stringify([row.id ?? '', row.source_document_id, row.target_document_id, row.relationship_type])).sort();
   if (!sameList(touching(recorded.relationships), touching(current.relationships))) {
     return { state: 'historical', reason: 'relationships_changed' };
   }

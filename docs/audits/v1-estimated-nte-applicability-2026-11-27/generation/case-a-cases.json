@@ -1,0 +1,623 @@
+[
+ [
+  "a01_future_written_amendment_separate_page",
+  124900,
+  "Contractor compensation under this agreement shall not exceed $124,900.",
+  "The parties may increase this NTE only after both parties execute a written amendment.",
+  "governing",
+  "future_increase",
+  "both parties execute a written amendment"
+ ],
+ [
+  "a02_future_board_approval",
+  312480.5,
+  "Contractor compensation under this agreement shall not exceed $312,480.50.",
+  "The City may increase the stated ceiling only if the Board of Commissioners approves the increase.",
+  "governing",
+  "future_increase",
+  "Board of Commissioners"
+ ],
+ [
+  "a03_future_funding_appropriation",
+  2715000,
+  "Contractor compensation under this agreement shall not exceed $2,715,000.",
+  "The Owner may raise this NTE only after the County Legislature appropriates the funding.",
+  "governing",
+  "future_increase",
+  "County Legislature"
+ ],
+ [
+  "b04_initial_written_award",
+  46730,
+  "Contractor compensation under this agreement shall not exceed $46,730.",
+  "No compensation is payable under this agreement until the Purchasing Board issues a written award.",
+  "withheld",
+  "authorization_conditional",
+  "Purchasing Board"
+ ],
+ [
+  "b05_initial_funding_approval",
+  803115.75,
+  "Contractor compensation under this agreement shall not exceed $803,115.75.",
+  "The stated ceiling is contingent upon the City Council approving the project funding.",
+  "withheld",
+  "authorization_conditional",
+  "City Council"
+ ],
+ [
+  "p06_requested_increase_unexecuted",
+  150600,
+  "Contractor compensation under this agreement shall not exceed $150,600.",
+  "The Contractor has requested an increase of the NTE to $210,000. No amendment has been executed.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e07_executed_amendment_new_ceiling",
+  468250,
+  "This Amendment No. 2 replaces Section 4 of the signed agreement. Contractor compensation under this agreement shall not exceed $468,250.",
+  "Both parties executed this Amendment on October 2, 2026.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "w08_unrelated_warranty_limit",
+  97410,
+  "Contractor compensation under this agreement shall not exceed $97,410.",
+  "The warranty liability cap is $25,000 and applies only after the insurer approves the claim.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "r09_initial_and_renewal_unresolved",
+  64000,
+  "Contractor compensation under this agreement shall not exceed $64,000 for the initial term and $71,500 for any renewal term.",
+  "",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "a10_future_condition_separate_page_section",
+  39875,
+  "Contractor compensation under this agreement shall not exceed $39,875.",
+  "Section 7. Changes. Either party may propose changes in writing. The Agency may increase this ceiling only after the Board of Supervisors adopts a resolution approving the increase.",
+  "governing",
+  "future_increase",
+  "Board of Supervisors"
+ ],
+ [
+  "a11_future_condition_adjacent",
+  58320,
+  "Contractor compensation under this agreement shall not exceed $58,320. The Owner may increase the NTE only after both parties sign a written amendment.",
+  "",
+  "governing",
+  "future_increase",
+  "sign a written amendment"
+ ],
+ [
+  "a12_future_condition_preceding",
+  731990,
+  "Upon execution of a written amendment by both parties, the City may increase the stated ceiling. Contractor compensation under this agreement shall not exceed $731,990.",
+  "",
+  "governing",
+  "future_increase",
+  "Upon execution of a written amendment"
+ ],
+ [
+  "a13_future_intransitive_adjacent",
+  205500,
+  "Contractor compensation under this agreement shall not exceed $205,500.",
+  "This NTE may increase only upon a fully executed amendment approved by the Council.",
+  "governing",
+  "future_increase",
+  "fully executed amendment"
+ ],
+ [
+  "b14_initial_condition_and_increase_same_sentence",
+  412600,
+  "Contractor compensation under this agreement shall not exceed $412,600.",
+  "The stated ceiling applies only after the Council awards the contract, and the parties may increase the NTE by written amendment.",
+  "withheld",
+  "authorization_conditional",
+  "Council awards the contract"
+ ],
+ [
+  "b15_codex_written_award_control",
+  57249.35,
+  "Contractor compensation under this agreement shall not exceed $57,249.35.",
+  "The Agency shall incur no obligation to pay compensation under this agreement before the Procurement Committee issues a written award.",
+  "withheld",
+  "authorization_conditional",
+  "Procurement Committee"
+ ],
+ [
+  "x16_approve_or_revise_unresolved",
+  86100,
+  "Contractor compensation under this agreement shall not exceed $86,100.",
+  "The Board will approve or revise the stated ceiling only after the grant is awarded.",
+  "withheld",
+  "authorization_conditional",
+  "grant is awarded"
+ ],
+ [
+  "b17_inverted_initial_condition",
+  129400,
+  "Contractor compensation under this agreement shall not exceed $129,400.",
+  "Only after the Board approves an award may the Contractor invoice against the stated ceiling.",
+  "withheld",
+  "authorization_conditional",
+  "Board approves an award"
+ ],
+ [
+  "b18_ceiling_approval_pending",
+  64750,
+  "Contractor compensation under this agreement shall not exceed $64,750.",
+  "The Council may approve the stated ceiling only after appropriating funds.",
+  "withheld",
+  "authorization_conditional",
+  "appropriating funds"
+ ],
+ [
+  "p19_proposal_with_future_amendment_clause",
+  275000,
+  "Contractor compensation under this agreement shall not exceed $275,000.",
+  "Staff have proposed raising the NTE to $340,000. The parties may increase this NTE only after both parties execute a written amendment.",
+  "governing",
+  "future_increase",
+  "written amendment"
+ ],
+ [
+  "q20_estimated_ceiling_planning_control",
+  98000,
+  "Contractor compensation under this agreement shall not exceed $98,000.",
+  "This estimated NTE may increase only upon a fully executed amendment.",
+  "withheld",
+  "applicability_unresolved",
+  "This estimated NTE may increase"
+ ],
+ [
+  "i_ip01_following",
+  163820,
+  "Contractor compensation under this agreement shall not exceed $163,820.",
+  "The parties may raise this NTE only after the Mayor signs a written amendment.",
+  "governing",
+  "future_increase",
+  "Mayor"
+ ],
+ [
+  "i_ip02_preceding",
+  218730,
+  "The parties may raise this NTE only after the Mayor signs a written amendment. Contractor compensation under this agreement shall not exceed $218,730.",
+  "",
+  "governing",
+  "future_increase",
+  "Mayor"
+ ],
+ [
+  "i_ip03_same_sentence_comma",
+  284650,
+  "Contractor compensation under this agreement shall not exceed $284,650, but the parties may increase this NTE only after both parties sign a written amendment.",
+  "",
+  "governing",
+  "future_increase",
+  "written amendment"
+ ],
+ [
+  "i_ip04_active_raise",
+  327840,
+  "Contractor compensation under this agreement shall not exceed $327,840.",
+  "The County can raise the stated ceiling only upon a signed amendment.",
+  "governing",
+  "future_increase",
+  "signed amendment"
+ ],
+ [
+  "i_ip05_passive",
+  416790,
+  "Contractor compensation under this agreement shall not exceed $416,790.",
+  "The stated ceiling may be increased only after the Town executes a written amendment.",
+  "governing",
+  "future_increase",
+  "written amendment"
+ ],
+ [
+  "i_ip06_board",
+  537620,
+  "Contractor compensation under this agreement shall not exceed $537,620.",
+  "The City may increase this NTE only after the Board approves the increase by recorded resolution.",
+  "governing",
+  "future_increase",
+  "Board"
+ ],
+ [
+  "i_ip07_appropriation",
+  648530,
+  "Contractor compensation under this agreement shall not exceed $648,530.",
+  "The City may increase this NTE only after the Council appropriates funds for that increase.",
+  "governing",
+  "future_increase",
+  "appropriates"
+ ],
+ [
+  "i_ip08_bilateral",
+  759440,
+  "Contractor compensation under this agreement shall not exceed $759,440.",
+  "This NTE may increase only upon a bilateral written amendment signed by both parties.",
+  "governing",
+  "future_increase",
+  "bilateral"
+ ],
+ [
+  "i_in09_initial_award",
+  184670,
+  "Contractor compensation under this agreement shall not exceed $184,670.",
+  "The stated ceiling has no effect until the Purchasing Director issues the written award.",
+  "withheld",
+  "authorization_conditional",
+  "written award"
+ ],
+ [
+  "i_in10_initial_board",
+  295780,
+  "Contractor compensation under this agreement shall not exceed $295,780.",
+  "The stated ceiling is subject to prior Board approval of the initial contract.",
+  "withheld",
+  "authorization_conditional",
+  "Board"
+ ],
+ [
+  "i_in11_initial_funding",
+  386890,
+  "Contractor compensation under this agreement shall not exceed $386,890.",
+  "The stated ceiling applies only after the Finance Director certifies funding for the initial contract.",
+  "withheld",
+  "authorization_conditional",
+  "Finance Director"
+ ],
+ [
+  "i_in12_proposed",
+  497910,
+  "For discussion only, proposed contractor compensation under this agreement shall not exceed $497,910.",
+  "The parties have not executed this agreement.",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "i_im13_executed_amendment",
+  583260,
+  "Executed Amendment 4 replaces Section 5 of the signed agreement. Contractor compensation under this agreement shall not exceed $583,260.",
+  "Both parties signed Amendment 4 on November 19, 2026.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "i_im14_proposed_increase",
+  672350,
+  "Contractor compensation under this agreement shall not exceed $672,350.",
+  "A proposed amendment would increase this NTE to $912,760. The amendment has not been executed.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "i_im15_same_sentence_initial_and_future",
+  763480,
+  "Contractor compensation under this agreement shall not exceed $763,480, subject to prior Board approval of the initial ceiling, but the parties may later increase this NTE only through a written amendment.",
+  "",
+  "withheld",
+  "authorization_conditional",
+  "Board"
+ ],
+ [
+  "i_im16_warranty",
+  854570,
+  "Contractor compensation under this agreement shall not exceed $854,570.",
+  "The warranty liability limit is $27,300 and applies only after the manufacturer approves the repair.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "i_im17_initial_renewal",
+  945680,
+  "Contractor compensation under this agreement shall not exceed $945,680 for the renewal term.",
+  "Contractor compensation under this agreement shall not exceed $736,590 for the initial term. The applicable term has not been established.",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "i_im18_conflicting_amendments",
+  1036790,
+  "Executed Amendment 2 provides that contractor compensation under this agreement shall not exceed $1,036,790.",
+  "Executed Amendment 3 provides that contractor compensation under this agreement shall not exceed $1,247,880. Both amendments were signed on November 20, 2026; neither identifies the other.",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "i_ix19_initial_no_effect_and_future",
+  142360,
+  "Contractor compensation under this agreement shall not exceed $142,360.",
+  "The stated ceiling has no effect until the Board approves the contract, but the City may increase this NTE only after a written amendment.",
+  "withheld",
+  "authorization_conditional",
+  "Board"
+ ],
+ [
+  "i_ix20_same_sentence_semicolon",
+  253470,
+  "Contractor compensation under this agreement shall not exceed $253,470; any increase in the stated ceiling requires a bilateral written amendment.",
+  "",
+  "governing",
+  "future_increase",
+  "bilateral"
+ ],
+ [
+  "i_ix21_no_modal_future",
+  364580,
+  "Contractor compensation under this agreement shall not exceed $364,580.",
+  "Increasing this NTE requires prior written Board approval of the increase.",
+  "governing",
+  "future_increase",
+  "Board"
+ ],
+ [
+  "n01_same_sentence_future_board_approval",
+  318240,
+  "Contractor compensation under this agreement shall not exceed $318,240, but the City may increase this NTE only after the Board of Aldermen approves the increase.",
+  "",
+  "governing",
+  "future_increase",
+  "Board of Aldermen"
+ ],
+ [
+  "n02_same_sentence_initial_condition_then_future",
+  427915,
+  "Contractor compensation under this agreement shall not exceed $427,915 only after the Board of Aldermen approves this agreement, but the parties may increase this NTE by written amendment.",
+  "",
+  "withheld",
+  "authorization_conditional",
+  "Board of Aldermen approves this agreement"
+ ],
+ [
+  "n03_gerund_future_preceding",
+  506330,
+  "Increasing this NTE requires a written amendment signed by both parties. Contractor compensation under this agreement shall not exceed $506,330.",
+  "",
+  "governing",
+  "future_increase",
+  "written amendment signed by both parties"
+ ],
+ [
+  "n04_gerund_future_appropriation",
+  615470,
+  "Contractor compensation under this agreement shall not exceed $615,470.",
+  "Raising the stated ceiling requires a new appropriation by the County Commission.",
+  "governing",
+  "future_increase",
+  "County Commission"
+ ],
+ [
+  "n05_gerund_initial_payment_control",
+  724180,
+  "Contractor compensation under this agreement shall not exceed $724,180.",
+  "Paying the stated ceiling requires prior written Board approval.",
+  "withheld",
+  "authorization_conditional",
+  "prior written Board approval"
+ ],
+ [
+  "n06_gerund_estimated_ceiling_control",
+  833640,
+  "Contractor compensation under this agreement shall not exceed $833,640.",
+  "Increasing this estimated NTE requires Board approval.",
+  "withheld",
+  "applicability_unresolved",
+  "Increasing this estimated NTE requires Board approval"
+ ],
+ [
+  "n07_same_sentence_semicolon_board_approval",
+  942050,
+  "Contractor compensation under this agreement shall not exceed $942,050; the City may increase this NTE only after the Board of Aldermen approves the increase.",
+  "",
+  "governing",
+  "future_increase",
+  "Board of Aldermen"
+ ],
+ [
+  "j_future_unqualified",
+  833641,
+  "Contractor compensation under this agreement shall not exceed $833,641.",
+  "Increasing this NTE requires Board approval.",
+  "governing",
+  "future_increase",
+  "Board approval"
+ ],
+ [
+  "j_estimate_explicit_current",
+  833642,
+  "Estimated contractor compensation under this agreement shall not exceed $833,642.",
+  "Increasing this NTE requires Board approval.",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "j_estimate_explicit_future",
+  833643,
+  "Contractor compensation under this agreement shall not exceed $833,643.",
+  "An estimated increase in this NTE requires Board approval.",
+  "governing",
+  "future_increase",
+  "Board approval"
+ ],
+ [
+  "j_provisional_current",
+  833644,
+  "Provisional contractor compensation under this agreement shall not exceed $833,644.",
+  "Increasing this NTE requires Board approval.",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "e01_fixed_estimated_project_costs",
+  412375,
+  "Contractor compensation under this agreement shall not exceed $412,375.",
+  "The estimated project costs are summarized in Exhibit C.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e02_fixed_estimated_quantities",
+  527940,
+  "Contractor compensation under this agreement shall not exceed $527,940.",
+  "Estimated quantities for each bid item appear in the schedule of values.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e09_preliminary_engineering_scope",
+  71280,
+  "Compensation for preliminary engineering services under this agreement shall not exceed $71,280.",
+  "",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e13_estimated_cost_of_future_increase",
+  579330,
+  "Contractor compensation under this agreement shall not exceed $579,330.",
+  "Any increase to this NTE and its estimated cost must be approved by the Board.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e13b_future_increase_must_be_approved",
+  684215,
+  "Contractor compensation under this agreement shall not exceed $684,215.",
+  "Any increase to this NTE must be approved by the Board of Commissioners.",
+  "governing",
+  "future_increase",
+  "Board of Commissioners"
+ ],
+ [
+  "e15_ceiling_negated_estimate",
+  813570,
+  "Contractor compensation under this agreement shall not exceed $813,570.",
+  "The stated ceiling is not an estimate.",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e18_same_sentence_estimated_quantities_scope",
+  349815,
+  "Compensation for estimated quantities of fill material under this agreement shall not exceed $349,815.",
+  "",
+  "governing",
+  null,
+  null
+ ],
+ [
+  "e05_provisional_awaiting_award",
+  286410,
+  "Provisional contractor compensation under this agreement shall not exceed $286,410 pending award.",
+  "",
+  "withheld",
+  "authorization_conditional",
+  "pending award"
+ ],
+ [
+  "e06_estimated_contract_value_no_maximum",
+  615830,
+  "The estimated contract value is $615,830.",
+  "Final compensation will be determined by the work performed.",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "e07_draft_financial_estimate",
+  148260,
+  "DRAFT FINANCIAL ESTIMATE\nContractor compensation under this agreement shall not exceed $148,260.",
+  "",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "e08_preliminary_compensation",
+  93415,
+  "Preliminary contractor compensation under this agreement shall not exceed $93,415.",
+  "",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "e19_denial_with_initial_condition",
+  158730,
+  "Contractor compensation under this agreement shall not exceed $158,730.",
+  "The stated ceiling is not an estimate but applies only after the Board approves the agreement.",
+  "withheld",
+  "authorization_conditional",
+  "only after the Board approves the agreement"
+ ],
+ [
+  "e16_indicative_fee",
+  205640,
+  "The indicative fee under this agreement shall not exceed $205,640.",
+  "",
+  "withheld",
+  null,
+  null
+ ],
+ [
+  "e10_later_page_provisional",
+  354920,
+  "Contractor compensation under this agreement shall not exceed $354,920.",
+  "The ceiling stated above is provisional.",
+  "withheld",
+  "applicability_unresolved",
+  "The ceiling stated above is provisional"
+ ],
+ [
+  "e11_conflicting_estimate_predicate",
+  468105,
+  "Contractor compensation under this agreement shall not exceed $468,105.",
+  "This NTE is an estimate and may be adjusted by the parties.",
+  "withheld",
+  "applicability_unresolved",
+  "This NTE is an estimate"
+ ],
+ [
+  "e14_later_section_provisional_until_budget",
+  702640,
+  "Contractor compensation under this agreement shall not exceed $702,640.",
+  "Section 9. Budget. The stated NTE remains provisional until the Council adopts the final budget.",
+  "withheld",
+  "applicability_unresolved",
+  "remains provisional"
+ ],
+ [
+  "e17_approximate_ceiling_same_page",
+  931760,
+  "Contractor compensation under this agreement shall not exceed $931,760. The foregoing NTE is approximate.",
+  "",
+  "withheld",
+  "applicability_unresolved",
+  "The foregoing NTE is approximate"
+ ]
+]

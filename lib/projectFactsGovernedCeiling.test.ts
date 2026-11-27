@@ -157,6 +157,31 @@ describe('contract ceiling presentation', () => {
     expect(assessProjectCompleteness({ projectId: 'p', status: 'read', documents: [held] }).counts.verifiedFacts).toBe(0);
   });
 
+  it('shows an unresolved-applicability note only for an unresolved withholding, with the limit unavailable', () => {
+    const unresolvedNote = { ...conditionalNote, kind: 'applicability_unresolved' as const, statedAmount: 833640,
+      condition: 'Increasing this estimated NTE requires Board approval.' };
+    const unresolved = { ...held, withheld: [{ ...held.withheld[0], reason: 'claim_applicability_unresolved' }] };
+    const input = withCurrentTraces({
+      documents: [contractDocument],
+      validationSummary: summaryWithPersistedNte,
+      servingMode: 'guarded' as const,
+      governedAuthority: { ...authority([unresolved]), ceilingPresentation: unresolvedNote },
+    });
+    const row = resolveCanonicalProjectTruthSections(input)
+      .find((section) => section.key === 'contract')!.rows.find((r) => r.key === 'contract_ceiling')!;
+    expect(row).toMatchObject({ value: 'Unavailable', state: 'missing', ceilingPresentation: unresolvedNote });
+    expect(resolveCanonicalProjectOverviewBriefing(input).snapshot_sections[0].rows).toContainEqual(row);
+    expect(resolveCanonicalProjectValidatorWorkspace(input).ceilingPresentation).toEqual(unresolvedNote);
+    expect(resolveCanonicalProjectValidationSnapshot({
+      ...input, currentEvidence: canonicalSummaryEvidence(input),
+    }).facts.nte_amount).toBeNull();
+    // The unresolved note is bound to its own reason: a conditional withholding does not carry it.
+    const mismatched = withCurrentTraces({ ...input, governedAuthority: { ...authority([held]), ceilingPresentation: unresolvedNote } });
+    const plain = resolveCanonicalProjectTruthSections(mismatched)
+      .find((section) => section.key === 'contract')!.rows.find((r) => r.key === 'contract_ceiling')!;
+    expect(plain.ceilingPresentation).toBeUndefined();
+  });
+
   it('adds the Case A note without replacing the verified ceiling', () => {
     const input = { ...authority([governedDoc('complete', [fact(182500)])]), ceilingPresentation: futureNote };
     expect(ceiling(input)).toMatchObject({ value: '$182,500', state: 'resolved', ceilingPresentation: futureNote });

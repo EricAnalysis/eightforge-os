@@ -3757,11 +3757,13 @@ function resolveContractTruthRows(params: {
   const noteDocument = params.governedAuthority?.documents?.find((document) => document.documentId === note?.documentId);
   if (note && ceilingRow && noteDocument && noteDocument.duplicateOfDocumentId === null
     && note.publicationId === noteDocument.publicationId && note.generationId === noteDocument.generationId
-    && (note.kind === 'authorization_conditional'
+    && (note.kind === 'authorization_conditional' || note.kind === 'applicability_unresolved'
       ? governingFamilyDocument(precedenceContext, 'contract')?.id === note.documentId
         && ceilingRow.state === 'missing'
         && noteDocument.withheld.some((fact) => fact.fieldKey === 'nte_amount'
-          && (fact.reason === 'claim_authorization_conditional' || fact.reason === 'claim_role_unproven'))
+          && (note.kind === 'applicability_unresolved'
+            ? fact.reason === 'claim_applicability_unresolved'
+            : fact.reason === 'claim_authorization_conditional' || fact.reason === 'claim_role_unproven'))
       : ceilingSourceId === note.documentId && governedCeiling != null)) {
     ceilingRow.ceilingPresentation = note;
   }

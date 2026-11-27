@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  contractCeilingNoteSource, contractCeilingNoteTitle, type ContractCeilingPresentation,
+  contractCeilingNoteSource, contractCeilingNoteTitle, isHeldCeilingNote, type ContractCeilingPresentation,
 } from '@/lib/contracts/contractCeilingPresentation';
 import { contractCeilingDocumentIds } from '@/lib/documentPrecedence';
 import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
@@ -133,7 +133,7 @@ export async function readAskContractCeiling(
     }
 
     const note = await readContractCeilingPresentation(admin, projectScope, precedence, { facts, corrections });
-    if (note?.kind !== 'authorization_conditional' || (options.documentId && note.documentId !== options.documentId)
+    if (!isHeldCeilingNote(note) || (options.documentId && note.documentId !== options.documentId)
       || !await isCurrentRead()) return unavailable;
     const result = noteAnswer(note);
     result.support.push('The authorized ceiling is unavailable for billing comparisons and enforcement.');

@@ -58,9 +58,10 @@ export async function readContractCeilingPresentation(
     };
     if (row.kind === 'future_increase') return { ...evidence, kind: 'future_increase' };
     const statedAmount = Number(row.stated_amount);
-    return row.kind === 'authorization_conditional' && Number.isFinite(statedAmount) && statedAmount > 0
-      ? { ...evidence, kind: 'authorization_conditional', statedAmount }
-      : null;
+    if (!Number.isFinite(statedAmount) || statedAmount <= 0) return null;
+    if (row.kind === 'authorization_conditional') return { ...evidence, kind: 'authorization_conditional', statedAmount };
+    if (row.kind === 'applicability_unresolved') return { ...evidence, kind: 'applicability_unresolved', statedAmount };
+    return null;
   } catch {
     return null;
   }

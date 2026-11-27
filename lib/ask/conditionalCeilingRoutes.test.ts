@@ -133,6 +133,29 @@ describe('guarded Ask ceiling authority', () => {
     expect(retrieve).not.toHaveBeenCalled();
   });
 
+  it('returns an unresolved-applicability notice, not an authorization, when the source calls the ceiling estimated', async () => {
+    readNote.mockResolvedValue({ ...note, kind: 'applicability_unresolved', statedAmount: 833640,
+      condition: 'Increasing this estimated NTE requires Board approval.' });
+    const question = 'What contract ceiling can I use to approve this invoice?';
+    for (const response of [
+      await askProject(post('project', { projectId: 'project-1', question })),
+      await askProjectOverview(post('overview', { question }), { params: Promise.resolve({ id: 'project-1' }) }),
+    ]) {
+      const answer = await response.json();
+      expect(answer.answer).toContain('Contractual applicability unresolved · Stated NTE $833,640.00');
+      expect(answer.answer).toContain('Increasing this estimated NTE requires Board approval.');
+      expect(answer.answer).toContain('The authorized ceiling is unavailable for billing comparisons and enforcement.');
+      expect(answer.answer).not.toContain('Current authorized contract ceiling');
+      expect(answer.relationships).toBeUndefined();
+    }
+    const document = await documentQuestion();
+    expect(await document.json()).toMatchObject({
+      answer: 'Contractual applicability unresolved · Stated NTE $833,640.00',
+      support: expect.arrayContaining(['Increasing this estimated NTE requires Board approval.']),
+    });
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+
   it('returns the verified scoped ceiling and existing increase condition on both project routes and Document Ask', async () => {
     setFacts(observed(base.id, 'evidence_qualified_partial', 150000, 'verified_scoped'));
     readNote.mockResolvedValue({ ...note, kind: 'future_increase',

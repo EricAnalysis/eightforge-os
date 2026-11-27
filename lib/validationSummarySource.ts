@@ -12,6 +12,7 @@
 import {
   contractCeilingDocumentIds,
   isCurrentGoverningEligibleDocument,
+  type ContractCeilingQualification,
   resolveContractCeilingSource,
   resolveDocumentPrecedence,
   resolveDocumentTruthCategoryIds,
@@ -130,6 +131,9 @@ export type CurrentSummaryEvidence = {
   /** Every live project document with its precedence fields and current source (documents.current_source_sha256). */
   documents: readonly DocumentPrecedenceRecord[];
   relationships: readonly DocumentRelationshipRecord[];
+  /** Current-publication ceiling applicability statements (cross-document). */
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  ceilingQualificationsUnavailable?: boolean;
   /**
    * The reader's serving mode, stated explicitly by its caller (the server
    * flag, or the governed read's own answer). Under 'guarded' the A2 generation
@@ -329,7 +333,8 @@ export function storedContractEvidenceState(
   }
 
   if (storedNte != null) {
-    const precedence = { families, relationships: current.relationships };
+    const precedence = { families, relationships: current.relationships, ceilingQualifications: current.ceilingQualifications,
+      ceilingQualificationsUnavailable: current.ceilingQualificationsUnavailable };
     // An older summary cannot prove a potential competing document had no ceiling.
     const candidates = new Set(recorded.ceiling_candidates ?? contractCeilingDocumentIds(precedence));
     const resolved = resolveContractCeilingSource(precedence, (id) => candidates.has(id) ? id : null);

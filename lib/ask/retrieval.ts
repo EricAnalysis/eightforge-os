@@ -4,7 +4,7 @@ import {
 } from '@/lib/server/currentSourceIdentity';
 import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentFacts, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
 import { resolveContractCeilingSource, resolveDocumentPrecedence } from '@/lib/documentPrecedence';
-import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { loadContractCeilingPrecedence, loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
 import { summaryEvidenceDependentDocumentIds, type CurrentGenerationState, type CurrentSummaryEvidence } from '@/lib/validationSummarySource';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
@@ -452,7 +452,7 @@ function mapDocumentFactsRows(rows: DocumentFactsViewRow[]): StructuredFact[] {
 async function currentSummaryEvidence(admin: SupabaseClient, orgId: string, project: AskProjectRecord):
   Promise<CurrentSummaryEvidence | null> {
   try {
-    const precedence = await loadProjectDocumentPrecedenceSnapshot(admin, { organizationId: orgId, projectId: project.id });
+    const precedence = await loadContractCeilingPrecedence(admin, { organizationId: orgId, projectId: project.id });
     const guardedServing = guardedA2ServingEnabled();
     let generations: Map<string, CurrentGenerationState> | null = null;
     if (guardedServing) {
@@ -468,6 +468,8 @@ async function currentSummaryEvidence(admin: SupabaseClient, orgId: string, proj
       }
     }
     return { documents: precedence.documents, relationships: precedence.relationships,
+      ceilingQualifications: precedence.ceilingQualifications,
+      ceilingQualificationsUnavailable: precedence.ceilingQualificationsUnavailable,
       servingMode: guardedServing ? 'guarded' : 'legacy', generations };
   } catch {
     return null;
@@ -479,6 +481,8 @@ function currentCeilingPrecedence(evidence: CurrentSummaryEvidence | null) {
   return {
     families: resolveDocumentPrecedence({ documents: [...evidence.documents], relationships: [...evidence.relationships] }),
     relationships: evidence.relationships,
+    ceilingQualifications: evidence.ceilingQualifications,
+    ceilingQualificationsUnavailable: evidence.ceilingQualificationsUnavailable,
   };
 }
 

@@ -39,6 +39,7 @@ import {
   resolveDuplicateDocumentIdsForAuthority,
   resolveDuplicateResolutionEligibleIds,
   resolveDocumentTruthCategoryIds,
+  type ContractCeilingQualification,
   type GoverningDocumentFamily,
 } from '@/lib/documentPrecedence';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
@@ -53,7 +54,7 @@ import {
   isDocumentFactReviewsTableUnavailableError,
   type DocumentFactReviewRow,
 } from '@/lib/documentFactReviews';
-import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { guardedA2ServingEnabled, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
@@ -3166,6 +3167,8 @@ function buildFactLookups(params: {
   truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
   precedenceFamilies: readonly ResolvedDocumentPrecedenceFamily[];
   documentRelationships: readonly DocumentRelationshipRecord[];
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  ceilingQualificationsUnavailable?: boolean;
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
   humanReviewGate?: HumanReviewPricingGate;
   guardedRateRowsOnly?: boolean;
@@ -3200,7 +3203,9 @@ function buildFactLookups(params: {
     contractIdentityDocumentIds,
     CONTRACTOR_NAME_FACT_KEYS,
   );
-  const ceilingPrecedence = { families: params.precedenceFamilies, relationships: params.documentRelationships };
+  const ceilingPrecedence = { families: params.precedenceFamilies, relationships: params.documentRelationships,
+    ceilingQualifications: params.ceilingQualifications,
+    ceilingQualificationsUnavailable: params.ceilingQualificationsUnavailable };
   const ceiling = resolveContractCeilingSource(ceilingPrecedence,
     (documentId) => currentCeilingFact(params.factsByDocumentId, documentId));
   const nteFact = ceiling.status === 'selected' ? ceiling.value : null;
@@ -3760,6 +3765,9 @@ export type ValidatorSourceReads = {
   readonly regionAssertionRows: readonly HumanFactAssertionRow[];
   readonly precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
   readonly documentRelationships: DocumentRelationshipRecord[];
+  /** Current-publication ceiling applicability statements, read with precedence. */
+  readonly ceilingQualifications?: readonly ContractCeilingQualification[];
+  readonly ceilingQualificationsUnavailable?: boolean;
   readonly contractUploadGuidance: Awaited<ReturnType<typeof loadContractUploadGuidanceForDocument>> | null;
   readonly invoiceLineRateLinkRows: InvoiceLineRateLinkRow[];
   /** Guarded rate-row reads for the rate-source documents; null when guarded serving is off. */
@@ -3824,7 +3832,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
       loadRegionAssertionRows(documentIds),
     ]);
 
-  const precedenceSnapshot = await loadProjectDocumentPrecedenceSnapshot(
+  const precedenceSnapshot = await loadContractCeilingPrecedence(
     getSupabaseAdmin()!,
     {
       organizationId: project.organization_id,
@@ -3879,6 +3887,8 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     regionAssertionRows: regionAssertionRead.rows,
     precedenceFamilies,
     documentRelationships,
+    ceilingQualifications: precedenceSnapshot.ceilingQualifications,
+    ceilingQualificationsUnavailable: precedenceSnapshot.ceilingQualificationsUnavailable,
     contractUploadGuidance,
     invoiceLineRateLinkRows,
     guardedContractRateRows,
@@ -4061,6 +4071,8 @@ export function deriveValidatorSourceSnapshot(
     truthCategoryDocumentIds,
     precedenceFamilies,
     documentRelationships,
+    ceilingQualifications: reads.ceilingQualifications,
+    ceilingQualificationsUnavailable: reads.ceilingQualificationsUnavailable,
     assembledContractPricingRows,
     humanReviewGate: humanReviewedPricing.gate,
     guardedRateRowsOnly: reads.guardedContractRateRows != null,

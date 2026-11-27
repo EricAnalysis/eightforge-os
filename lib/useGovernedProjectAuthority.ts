@@ -77,6 +77,9 @@ export function useGovernedProjectAuthority(
           documents: body.facts!.documents as NonNullable<CanonicalProjectGovernedAuthorityInput['documents']>,
           corrections: Array.isArray(body.corrections) ? body.corrections : [],
           ceilingPresentation: body.ceilingPresentation ?? null,
+          // An absent or unreadable statement set holds an amended ceiling (fail closed).
+          ceilingQualifications: Array.isArray(body.ceilingQualifications) ? body.ceilingQualifications : [],
+          ceilingQualificationsUnavailable: body.ceilingQualificationsUnavailable === true || !Array.isArray(body.ceilingQualifications),
         } : {}),
       };
     })().catch(() => UNAVAILABLE).then((next) => {

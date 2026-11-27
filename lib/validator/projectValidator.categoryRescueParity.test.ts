@@ -25,6 +25,7 @@ vi.mock('@/lib/server/transactionDataPersistence', () => ({
 }));
 vi.mock('@/lib/server/documentPrecedence', () => ({
   loadProjectDocumentPrecedenceSnapshot: mocks.loadProjectDocumentPrecedenceSnapshot,
+  loadContractCeilingPrecedence: mocks.loadProjectDocumentPrecedenceSnapshot,
 }));
 vi.mock('@/lib/contracts/contractUploadGuidance', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/contracts/contractUploadGuidance')>();

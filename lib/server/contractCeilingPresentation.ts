@@ -3,7 +3,18 @@ import type { ContractCeilingPresentation } from '@/lib/contracts/contractCeilin
 import { contractCeilingDocumentIds } from '@/lib/documentPrecedence';
 import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
 import { readScopedProjectCorrections, readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
-import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { loadContractCeilingPrecedence, loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+
+type PrecedenceSnapshot = Awaited<ReturnType<typeof loadProjectDocumentPrecedenceSnapshot>>;
+
+/** The precedence read at the start is still current (documents, edges, qualifications). */
+function samePrecedence(current: PrecedenceSnapshot, precedence: PrecedenceSnapshot, ids: string[]): boolean {
+  return JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids)
+    && !ids.some((id) => current.documents.find((document) => document.id === id)?.authority_revision
+      !== precedence.documents.find((document) => document.id === id)?.authority_revision)
+    && JSON.stringify(current.relationships) === JSON.stringify(precedence.relationships)
+    && JSON.stringify(current.ceilingQualifications) === JSON.stringify(precedence.ceilingQualifications);
+}
 
 export async function readContractCeilingPresentation(
   admin: SupabaseClient,
@@ -26,6 +37,31 @@ export async function readContractCeilingPresentation(
     const ceiling = resolveGovernedContractCeiling(precedence, { documents: governed.documents, corrections });
     if (ceiling.status === 'conflict'
       || (ceiling.status === 'selected' && ceiling.value.origin === 'human_correction')) return null;
+    if (ceiling.status === 'unresolved') {
+      // A governing amendment qualifies the established ceiling without a
+      // replacement amount: its own source sentence is the notice.
+      const qualifying = ceiling.qualifications[0];
+      const amendment = precedence.documents.find((document) => document.id === qualifying?.documentId);
+      const stated = precedence.documents.find((document) => document.id === ceiling.documentId);
+      const amendmentRead = governed.documents.find((document) => document.documentId === qualifying?.documentId);
+      if (!qualifying || !amendment || !stated || !amendmentRead || ceiling.value.origin === 'human_correction'
+        || amendmentRead.publicationId !== qualifying.publicationId || amendmentRead.generationId !== qualifying.generationId
+        || !Number.isFinite(ceiling.value.value) || ceiling.value.value <= 0) return null;
+      const current = await loadContractCeilingPrecedence(admin, scope);
+      if (!samePrecedence(current, precedence, ids)) return null;
+      return {
+        kind: 'applicability_unresolved',
+        documentId: amendment.id,
+        documentName: amendment.title || amendment.name,
+        publicationId: qualifying.publicationId,
+        generationId: qualifying.generationId,
+        amountPage: qualifying.pageNumber ?? 1,
+        condition: ceiling.qualifications.map((entry) => entry.sentence).join(' '),
+        statedAmount: ceiling.value.value,
+        statedDocumentId: stated.id,
+        statedDocumentName: stated.title || stated.name,
+      };
+    }
     const sourceId = ceiling.status === 'selected' ? ceiling.documentId : governorId;
     const source = precedence.documents.find((document) => document.id === sourceId);
     const observed = governed.documents.find((document) => document.documentId === sourceId);
@@ -42,11 +78,8 @@ export async function readContractCeilingPresentation(
       || row.amount_page < 1 || row.publication_id !== observed.publicationId
       || row.generation_id !== observed.generationId) return null;
 
-    const current = await loadProjectDocumentPrecedenceSnapshot(admin, scope);
-    if (JSON.stringify(contractCeilingDocumentIds(current)) !== JSON.stringify(ids)
-      || ids.some((id) => current.documents.find((document) => document.id === id)?.authority_revision
-        !== precedence.documents.find((document) => document.id === id)?.authority_revision)
-      || JSON.stringify(current.relationships) !== JSON.stringify(precedence.relationships)) return null;
+    const current = await loadContractCeilingPrecedence(admin, scope);
+    if (!samePrecedence(current, precedence, ids)) return null;
 
     const evidence = {
       documentId: source.id,

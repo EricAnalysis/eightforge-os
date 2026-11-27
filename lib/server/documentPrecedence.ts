@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import type { RelatedDocInput } from '@/lib/documentIntelligence';
 import {
   inferGoverningDocumentFamily,
   resolveDocumentPrecedence,
+  type ContractCeilingQualification,
   type DocumentPrecedenceRecord,
   type DocumentRelationshipRecord,
   type ResolvedDocumentPrecedenceFamily,
@@ -45,7 +47,42 @@ export type ProjectDocumentPrecedenceSnapshot = {
   documents: DocumentPrecedenceRecord[];
   relationships: DocumentRelationshipRecord[];
   families: ResolvedDocumentPrecedenceFamily[];
+  /**
+   * Ceiling applicability statements in current publications (cross-document).
+   * Read only by loadContractCeilingPrecedence, for the consumers that decide
+   * the contract ceiling.
+   */
+  ceilingQualifications?: ContractCeilingQualification[];
+  /** The statements could not be read: an amended ceiling is then unavailable. */
+  ceilingQualificationsUnavailable?: boolean;
 };
+
+/**
+ * The project's current-publication sentences that call a contract ceiling
+ * provisional or estimated. Whether one governs is decided by precedence
+ * (resolveContractCeilingSource); an unreadable set is an error, never "none".
+ */
+export async function loadContractCeilingQualifications(
+  admin: SupabaseClient,
+  params: { organizationId: string; projectId: string },
+): Promise<ContractCeilingQualification[]> {
+  const { data, error } = await admin.rpc('read_contract_ceiling_qualifications', {
+    p_organization_id: params.organizationId,
+    p_project_id: params.projectId,
+  });
+  if (error || !Array.isArray(data)) throw new Error(error?.message ?? 'ceiling qualifications unavailable');
+  return (data as Array<Record<string, unknown>>).flatMap((row) =>
+    typeof row.document_id === 'string' && typeof row.publication_id === 'string'
+      && typeof row.generation_id === 'string' && typeof row.sentence === 'string' && row.sentence.trim()
+      ? [{
+        documentId: row.document_id,
+        publicationId: row.publication_id,
+        generationId: row.generation_id,
+        pageNumber: Number.isInteger(row.page_number) ? row.page_number as number : null,
+        sentence: row.sentence,
+      }]
+      : []);
+}
 
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '')
@@ -146,6 +183,27 @@ export async function loadProjectDocumentPrecedenceSnapshot(
       relationships: safeRelationships,
     }),
   };
+}
+
+/**
+ * The precedence snapshot plus the project's ceiling applicability statements,
+ * for every consumer that decides the current contract ceiling. A failed read
+ * is recorded, never treated as "no statements": the resolver then holds any
+ * ceiling that an applicable amendment could qualify.
+ */
+export async function loadContractCeilingPrecedence(
+  admin: SupabaseClient,
+  params: { organizationId: string; projectId: string },
+): Promise<ProjectDocumentPrecedenceSnapshot> {
+  const snapshot = await loadProjectDocumentPrecedenceSnapshot(admin, params);
+  // The statements are A1/A2 evidence; under legacy serving nothing is governed
+  // by A2, so there is nothing to read (and no call is made).
+  if (!guardedA2ServingEnabled()) return { ...snapshot, ceilingQualifications: [] };
+  try {
+    return { ...snapshot, ceilingQualifications: await loadContractCeilingQualifications(admin, params) };
+  } catch {
+    return { ...snapshot, ceilingQualifications: [], ceilingQualificationsUnavailable: true };
+  }
 }
 
 function buildResolvedDocumentMap(

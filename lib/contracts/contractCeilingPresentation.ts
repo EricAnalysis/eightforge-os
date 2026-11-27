@@ -10,7 +10,17 @@ export type ContractCeilingPresentation = {
   | { kind: 'authorization_conditional'; statedAmount: number }
   // The source both fixes the ceiling and describes it as estimated or
   // provisional; the stated amount is held from governing authority.
-  | { kind: 'applicability_unresolved'; statedAmount: number }
+  | {
+    kind: 'applicability_unresolved';
+    statedAmount: number;
+    /**
+     * Set when a governing amendment qualifies another document's ceiling: the
+     * note's document, publication, generation, page and condition are the
+     * amendment's sentence; the stated amount is in this document.
+     */
+    statedDocumentId?: string;
+    statedDocumentName?: string;
+  }
   | { kind: 'future_increase' }
 );
 
@@ -33,6 +43,10 @@ export function contractCeilingNoteTitle(note: ContractCeilingPresentation): str
 }
 
 export function contractCeilingNoteSource(note: ContractCeilingPresentation): string {
+  if (note.kind === 'applicability_unresolved' && note.statedDocumentId) {
+    return note.documentName + ' · Qualification on page ' + note.amountPage
+      + (note.statedDocumentName ? ' · Ceiling stated in ' + note.statedDocumentName : '');
+  }
   return note.documentName + ' · Ceiling on page ' + note.amountPage;
 }
 

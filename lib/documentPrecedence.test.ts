@@ -660,3 +660,87 @@ describe('governing amendment ceiling precedence', () => {
     assert.deepEqual(resolveContractCeilingSource(precedence, read), { status: 'unavailable' });
   });
 });
+
+describe('governing amendment ceiling applicability (no replacement amount)', () => {
+  const base: DocumentPrecedenceRecord = {
+    id: 'base', project_id: 'contracts', title: 'Executed Agreement', name: 'base.pdf',
+    document_type: 'contract', document_subtype: 'base_contract',
+    created_at: '2026-01-01', authority_status: 'active',
+  };
+  const amendment: DocumentPrecedenceRecord = {
+    ...base, id: 'amendment', title: 'Executed Amendment', document_subtype: 'amendment',
+    created_at: '2026-02-01', effective_date: '2026-02-01',
+  };
+  const later: DocumentPrecedenceRecord = {
+    ...amendment, id: 'later', title: 'Second Executed Amendment', created_at: '2026-03-01', effective_date: '2026-03-01',
+  };
+  const sibling: DocumentPrecedenceRecord = { ...amendment, id: 'sibling', title: 'Sibling Amendment' };
+  const edge = (source: string, target = 'base', type = 'amends'): DocumentRelationshipRecord => ({
+    id: source + '-' + target, project_id: 'contracts', source_document_id: source, target_document_id: target,
+    relationship_type: type,
+  });
+  const provisional = (documentId: string) => ({
+    documentId, publicationId: documentId + '-pub', generationId: documentId + '-gen', pageNumber: 1,
+    sentence: 'The base agreement ceiling of $833,640 is provisional; final compensation will be set in a later signed schedule.',
+  });
+  const scope = (documents: DocumentPrecedenceRecord[], relationships: DocumentRelationshipRecord[],
+    qualified: string[] = ['amendment']) => ({
+    families: resolveDocumentPrecedence({ documents, relationships }), relationships,
+    ceilingQualifications: qualified.map(provisional),
+  });
+  const read = (amounts: Record<string, number>) => (id: string) => amounts[id] ?? null;
+
+  it('holds the base ceiling as unresolved when the governing amendment qualifies it', () => {
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment], [edge('amendment')]), read({ base: 833640 })), {
+      status: 'unresolved', documentId: 'base', value: 833640, qualifications: [provisional('amendment')],
+    });
+  });
+
+  it('keeps the base when the qualifying document does not govern it', () => {
+    const baseOnly = { status: 'selected', documentId: 'base', value: 833640 };
+    for (const [documents, relationships] of [
+      [[base], []],
+      [[base, amendment], []],
+      [[base, amendment], [edge('amendment', 'base', 'supplements')]],
+      [[base, amendment], [edge('base', 'amendment')]],
+      [[base, { ...amendment, authority_status: 'draft' }], [edge('amendment')]],
+      [[base, { ...amendment, authority_status: 'reference_only' }], [edge('amendment')]],
+      [[base, { ...amendment, authority_status: 'archived' }], [edge('amendment')]],
+      [[base, { ...amendment, authority_status: 'superseded' }], [edge('amendment')]],
+    ] as Array<[DocumentPrecedenceRecord[], DocumentRelationshipRecord[]]>) {
+      assert.deepEqual(resolveContractCeilingSource(scope(documents, relationships), read({ base: 833640 })), baseOnly,
+        JSON.stringify(relationships) + JSON.stringify(documents.map((d) => d.authority_status)));
+    }
+    // A qualification read from the base itself is the base's own A2 matter, not a governing amendment.
+    assert.deepEqual(resolveContractCeilingSource(scope([base], [], ['base']), read({ base: 833640 })), baseOnly);
+  });
+
+  it('lets a replacement amount govern, and a later replacement resolve the qualification', () => {
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment], [edge('amendment')], []),
+      read({ base: 833640, amendment: 918200 })), { status: 'selected', documentId: 'amendment', value: 918200 });
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment, later], [edge('amendment'), edge('later', 'amendment')]),
+      read({ base: 833640, later: 905000 })), { status: 'selected', documentId: 'later', value: 905000 });
+    // A qualifier above a numeric amendment holds that amendment's amount.
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment, later], [edge('amendment'), edge('later', 'amendment')], ['later']),
+      read({ base: 833640, amendment: 918200 })), {
+      status: 'unresolved', documentId: 'amendment', value: 918200, qualifications: [provisional('later')],
+    });
+  });
+
+  it('reports a conflict, in either insertion order, when equal governing amendments disagree', () => {
+    const documents = [base, amendment, sibling];
+    for (const relationships of [[edge('amendment'), edge('sibling')], [edge('sibling'), edge('amendment')]]) {
+      assert.deepEqual(resolveContractCeilingSource(scope(documents, relationships), read({ base: 833640, sibling: 910000 })),
+        { status: 'conflict', documentIds: ['amendment', 'sibling'] });
+      assert.deepEqual(resolveContractCeilingSource(scope([...documents].reverse(), relationships),
+        read({ base: 833640, sibling: 910000 })), { status: 'conflict', documentIds: ['amendment', 'sibling'] });
+    }
+    // Two qualifiers at equal rank also stay unsettled.
+    assert.equal(resolveContractCeilingSource(scope(documents, [edge('amendment'), edge('sibling')], ['amendment', 'sibling']),
+      read({ base: 833640 })).status, 'conflict');
+  });
+
+  it('does not invent an amount when the base has none', () => {
+    assert.deepEqual(resolveContractCeilingSource(scope([base, amendment], [edge('amendment')]), read({})), { status: 'unavailable' });
+  });
+});

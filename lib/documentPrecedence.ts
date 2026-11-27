@@ -1107,7 +1107,26 @@ export function resolveDocumentTruthCategoryIds(params: {
   };
 }
 
-type ContractCeilingPrecedence = Parameters<typeof resolveDocumentTruthCategoryIds>[0];
+/**
+ * A source sentence in a document's current A1 publication that describes a
+ * contract ceiling as provisional, estimated or the like
+ * (read_contract_ceiling_qualifications). It changes a ceiling's
+ * applicability only through the precedence below: an applicable governing
+ * amendment, never a detached, supplemental, archived or other document.
+ */
+export type ContractCeilingQualification = {
+  documentId: string;
+  publicationId: string;
+  generationId: string;
+  pageNumber: number | null;
+  sentence: string;
+};
+
+type ContractCeilingPrecedence = Parameters<typeof resolveDocumentTruthCategoryIds>[0] & {
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  /** The qualifications could not be read: an amended ceiling cannot be settled. */
+  ceilingQualificationsUnavailable?: boolean;
+};
 
 function applicableCeilingDocuments({ families, relationships = [] }: ContractCeilingPrecedence) {
   const family = families.find((entry) => entry.family === 'contract');
@@ -1168,18 +1187,41 @@ export function resolveContractCeilingSource<T>(
   readValue: (documentId: string, isBase: boolean) => T | null,
 ): { status: 'selected'; documentId: string; value: T }
   | { status: 'conflict'; documentIds: string[] }
+  | { status: 'unresolved'; documentId: string; value: T; qualifications: ContractCeilingQualification[] }
   | { status: 'unavailable' } {
   const scope = applicableCeilingDocuments(params);
   if (!scope) return { status: 'unavailable' };
-  const candidates = scope.applicable.flatMap((document) => {
+  // Fail closed: with unreadable qualifications, an applicable amendment may
+  // qualify the ceiling, so nothing is settled; an unamended base is unaffected.
+  if (params.ceilingQualificationsUnavailable && scope.applicable.length > 0) return { status: 'unavailable' };
+  const qualificationsOf = (documentId: string) =>
+    (params.ceilingQualifications ?? []).filter((entry) => entry.documentId === documentId);
+  // An applicable governing amendment either replaces the ceiling (a value) or,
+  // without a value, qualifies the ceiling it amends (a source sentence calling
+  // it provisional or estimated). The highest-precedence one decides.
+  type Candidate = { document: (typeof scope.applicable)[number]; value: T | null;
+    qualifications: ContractCeilingQualification[] };
+  const candidates = scope.applicable.flatMap((document): Candidate[] => {
     const value = readValue(document.id, false);
-    return value === null ? [] : [{ document, value }];
+    if (value !== null) return [{ document, value, qualifications: [] }];
+    const qualifications = qualificationsOf(document.id);
+    return qualifications.length > 0 ? [{ document, value: null, qualifications }] : [];
   });
   const first = candidates[0];
   if (first) {
     const competing = candidates.filter(({ document }) => scope.compare(first.document, document) === 0);
     if (competing.length > 1) return { status: 'conflict', documentIds: competing.map(({ document }) => document.id) };
-    return { status: 'selected', documentId: first.document.id, value: first.value };
+    if (first.value !== null) return { status: 'selected', documentId: first.document.id, value: first.value };
+    // The amendment does not establish a replacement amount; the ceiling it
+    // amends keeps its stated amount but is not unconditionally governing.
+    // That ceiling is the next applicable one below it (a lower amendment's
+    // amount, else the base), resolved the same way.
+    const amended = resolveContractCeilingSource({ ...params, ceilingQualifications: [] },
+      (documentId, isBase) => documentId === first.document.id ? null : readValue(documentId, isBase));
+    if (amended.status === 'selected') {
+      return { status: 'unresolved', documentId: amended.documentId, value: amended.value, qualifications: first.qualifications };
+    }
+    return amended.status === 'conflict' ? amended : { status: 'unavailable' };
   }
   const base = readValue(scope.governor.id, true);
   return base === null ? { status: 'unavailable' } : { status: 'selected', documentId: scope.governor.id, value: base };

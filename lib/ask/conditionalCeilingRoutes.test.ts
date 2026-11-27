@@ -16,7 +16,8 @@ const { readNote, readFacts, readPrecedence, retrieve, eligibility, documentReco
 }));
 
 vi.mock('@/lib/server/contractCeilingPresentation', () => ({ readContractCeilingPresentation: readNote }));
-vi.mock('@/lib/server/documentPrecedence', () => ({ loadProjectDocumentPrecedenceSnapshot: readPrecedence }));
+vi.mock('@/lib/server/documentPrecedence', () => ({ loadProjectDocumentPrecedenceSnapshot: readPrecedence,
+  loadContractCeilingPrecedence: readPrecedence }));
 vi.mock('@/lib/server/governedScopedFactRead', () => ({
   readScopedProjectFacts: readFacts, readScopedProjectCorrections: async () => [],
 }));
@@ -154,6 +155,23 @@ describe('guarded Ask ceiling authority', () => {
       support: expect.arrayContaining(['Increasing this estimated NTE requires Board approval.']),
     });
     expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  it('answers Document Ask on the base with the governing amendment that leaves its ceiling unresolved', async () => {
+    readNote.mockResolvedValue({ ...note, kind: 'applicability_unresolved', statedAmount: 833640,
+      documentId: 'amendment-2', documentName: 'Executed Amendment 2', amountPage: 1,
+      statedDocumentId: base.id, statedDocumentName: 'Signed agreement',
+      condition: 'The base agreement ceiling of $833,640 is provisional; final compensation will be set in a later signed schedule.' });
+    const document = await documentQuestion(base.id);
+    expect(await document.json()).toMatchObject({
+      answer: 'Contractual applicability unresolved · Stated NTE $833,640.00',
+      support: expect.arrayContaining([
+        'Executed Amendment 2 · Qualification on page 1 · Ceiling stated in Signed agreement',
+        'The authorized ceiling is unavailable for billing comparisons and enforcement.',
+      ]),
+    });
+    const other = await documentQuestion('unrelated-document');
+    expect(JSON.stringify(await other.json())).not.toContain('Stated NTE');
   });
 
   it('returns the verified scoped ceiling and existing increase condition on both project routes and Document Ask', async () => {

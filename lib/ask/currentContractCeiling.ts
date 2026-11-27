@@ -5,7 +5,7 @@ import {
 import { contractCeilingDocumentIds } from '@/lib/documentPrecedence';
 import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
 import { readContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
-import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { readScopedProjectCorrections, readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
 import { retrieveProjectTruth } from './retrieval';
 import type { AskProjectRecord, AskResponse, ClassifiedQuestion, Source } from './types';
@@ -70,7 +70,7 @@ export async function readAskContractCeiling(
   const projectScope = { organizationId: scope.organizationId, projectId: scope.projectId };
 
   try {
-    const precedence = await loadProjectDocumentPrecedenceSnapshot(admin, projectScope);
+    const precedence = await loadContractCeilingPrecedence(admin, projectScope);
     const facts = await readScopedProjectFacts(admin, projectScope.organizationId, projectScope.projectId);
     if (facts.status !== 'read') return unavailable;
 
@@ -78,7 +78,7 @@ export async function readAskContractCeiling(
       ? [options.documentId] : contractCeilingDocumentIds(precedence);
     const sourceById = new Map(precedence.documents.map((doc) => [doc.id, doc]));
     async function isCurrentRead() {
-      const current = await loadProjectDocumentPrecedenceSnapshot(admin, projectScope);
+      const current = await loadContractCeilingPrecedence(admin, projectScope);
       const currentSources = new Map(current.documents.map((doc) => [doc.id, doc]));
       return (options.historical || JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids))
         && ids.every((id) => currentSources.has(id)
@@ -133,7 +133,8 @@ export async function readAskContractCeiling(
     }
 
     const note = await readContractCeilingPresentation(admin, projectScope, precedence, { facts, corrections });
-    if (!isHeldCeilingNote(note) || (options.documentId && note.documentId !== options.documentId)
+    if (!isHeldCeilingNote(note) || (options.documentId && note.documentId !== options.documentId
+        && !(note.kind === 'applicability_unresolved' && note.statedDocumentId === options.documentId))
       || !await isCurrentRead()) return unavailable;
     const result = noteAnswer(note);
     result.support.push('The authorized ceiling is unavailable for billing comparisons and enforcement.');

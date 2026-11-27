@@ -29,6 +29,7 @@ import {
   contractCeilingDocumentIds,
   resolveContractCeilingSource,
   resolveDocumentTruthCategoryIds,
+  type ContractCeilingQualification,
   type DocumentRelationshipRecord,
   type GoverningDocumentFamily,
   type ResolvedDocumentPrecedenceFamily,
@@ -1682,6 +1683,9 @@ export type CanonicalProjectGovernedAuthorityInput = {
   documents?: readonly GovernedDocument[];
   corrections?: readonly HumanCorrection[];
   ceilingPresentation?: ContractCeilingPresentation | null;
+  /** Current-publication ceiling applicability statements (governed-facts route). */
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  ceilingQualificationsUnavailable?: boolean;
 };
 
 type GovernedD1TruthValue = { value: string; origin: 'governing' | 'verified_scoped' | 'human_correction' };
@@ -3428,6 +3432,8 @@ export function canonicalSummaryEvidence(params: {
       ...relationship,
       project_id: relationship.project_id ?? null,
     })),
+    ceilingQualifications: params.governedAuthority?.ceilingQualifications,
+    ceilingQualificationsUnavailable: params.governedAuthority?.ceilingQualificationsUnavailable,
     servingMode: params.servingMode ?? (params.governedAuthority ? 'guarded' : 'unknown'),
     generations: params.generations ?? (governedDocuments
       ? new Map(governedDocuments.map((document) => [document.documentId,
@@ -3462,6 +3468,8 @@ function resolveContractTruthRows(params: {
   const ceilingPrecedence = {
     families: [...precedenceContext.familiesByKey.values()],
     relationships: precedenceContext.relationships,
+    ceilingQualifications: params.governedAuthority?.ceilingQualifications,
+    ceilingQualificationsUnavailable: params.governedAuthority?.ceilingQualificationsUnavailable,
   };
   const ceiling = params.governedAuthority
     ? resolveGovernedContractCeiling(ceilingPrecedence, params.governedAuthority)
@@ -3757,7 +3765,14 @@ function resolveContractTruthRows(params: {
   const noteDocument = params.governedAuthority?.documents?.find((document) => document.documentId === note?.documentId);
   if (note && ceilingRow && noteDocument && noteDocument.duplicateOfDocumentId === null
     && note.publicationId === noteDocument.publicationId && note.generationId === noteDocument.generationId
-    && (note.kind === 'authorization_conditional' || note.kind === 'applicability_unresolved'
+    && (note.kind === 'applicability_unresolved' && note.statedDocumentId
+      // A governing amendment qualifies the established ceiling: the note is
+      // the amendment's sentence, and the current ceiling stays unavailable.
+      ? ceiling?.status === 'unresolved' && ceiling.documentId === note.statedDocumentId
+        && ceiling.qualifications.some((entry) => entry.documentId === note.documentId
+          && entry.publicationId === note.publicationId && entry.generationId === note.generationId)
+        && ceilingRow.state === 'missing'
+      : note.kind === 'authorization_conditional' || note.kind === 'applicability_unresolved'
       ? governingFamilyDocument(precedenceContext, 'contract')?.id === note.documentId
         && ceilingRow.state === 'missing'
         && noteDocument.withheld.some((fact) => fact.fieldKey === 'nte_amount'

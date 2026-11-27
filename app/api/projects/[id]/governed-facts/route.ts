@@ -6,7 +6,7 @@ import { readContractCeilingPresentation } from '@/lib/server/contractCeilingPre
 import { readGovernedProjectAuthority } from '@/lib/server/governedScopedFactRead';
 import { loadScopedProject } from '@/lib/server/projectAdmin';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 
 function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
@@ -54,7 +54,7 @@ export async function GET(
   // V1 final closure (Codex G-03): the same project decision the Validator
   // honours. An explicit operator selection in the rate-sheet family sets its
   // other members aside as rate sources (their rows remain evidence).
-  const precedence = await loadProjectDocumentPrecedenceSnapshot(admin, { organizationId: ctx.actor.organizationId, projectId });
+  const precedence = await loadContractCeilingPrecedence(admin, { organizationId: ctx.actor.organizationId, projectId });
   const setAsideByDecision = new Set(rateDocumentsSetAsideByOperatorSelection(precedence.families));
   const authority = await readGovernedProjectAuthority(admin, {
     organizationId: ctx.actor.organizationId,
@@ -74,5 +74,8 @@ export async function GET(
       corrections: authority.completeness.reasons.includes('corrections_read_failed') ? null : authority.corrections,
     },
   );
-  return NextResponse.json({ mode: 'governed', ...authority, ceilingPresentation });
+  return NextResponse.json({ mode: 'governed', ...authority, ceilingPresentation,
+    // The same applicability statements the ceiling decision used.
+    ceilingQualifications: precedence.ceilingQualifications,
+    ceilingQualificationsUnavailable: precedence.ceilingQualificationsUnavailable === true });
 }

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   contractCeilingNoteSource, contractCeilingNoteTitle, isHeldCeilingNote, type ContractCeilingPresentation,
 } from '@/lib/contracts/contractCeilingPresentation';
-import { contractCeilingDocumentIds } from '@/lib/documentPrecedence';
+import { contractCeilingDocumentIds, sameContractCeilingAuthority } from '@/lib/documentPrecedence';
 import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
 import { readContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
 import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
@@ -77,13 +77,19 @@ export async function readAskContractCeiling(
     const ids = options.historical && options.documentId
       ? [options.documentId] : contractCeilingDocumentIds(precedence);
     const sourceById = new Map(precedence.documents.map((doc) => [doc.id, doc]));
+    // The final recheck is required: a failed statement read, changed
+    // statements, sources, relationships or ceiling generations all mean the
+    // answer is no longer the current authority.
     async function isCurrentRead() {
       const current = await loadContractCeilingPrecedence(admin, projectScope);
-      const currentSources = new Map(current.documents.map((doc) => [doc.id, doc]));
-      return (options.historical || JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids))
-        && ids.every((id) => currentSources.has(id)
-          && currentSources.get(id)?.authority_revision === sourceById.get(id)?.authority_revision)
-        && (options.historical || JSON.stringify(current.relationships) === JSON.stringify(precedence.relationships));
+      if (!sameContractCeilingAuthority(current, precedence, ids, { historical: options.historical })) return false;
+      const currentFacts = await readScopedProjectFacts(admin, projectScope.organizationId, projectScope.projectId!);
+      if (currentFacts.status !== 'read') return false;
+      const identity = (read: typeof facts, id: string) => {
+        const doc = read.documents.find((entry) => entry.documentId === id);
+        return doc ? [doc.publicationId, doc.generationId, doc.status].join('|') : null;
+      };
+      return ids.every((id) => identity(currentFacts, id) === identity(facts, id));
     }
 
     if (options.historical && options.documentId) {

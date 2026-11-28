@@ -1,0 +1,88 @@
+// The independent 207 audit's Ask final-recheck probe, extended. Actual
+// readAskContractCeiling, actual loaders and scoped interpreter; deterministic
+// mocked transport. PROBE_REPO selects the checkout; PROBE_MODE=before records
+// the audited behavior, PROBE_MODE=after asserts the corrected contract.
+import assert from 'node:assert/strict';
+const repo = process.env.PROBE_REPO!;
+const mode = process.env.PROBE_MODE!;
+(async () => {
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { readAskContractCeiling } = require(repo + '/lib/ask/currentContractCeiling.ts');
+const base = { id: 'base', project_id: 'p', title: 'Base', name: 'base.pdf', document_type: 'contract', document_subtype: 'base_contract',
+  created_at: '2026-01-01', authority_status: 'active', authority_revision: 'base-revision' };
+const amendment = { ...base, id: 'amend', title: 'Amendment', name: 'amend.pdf', document_subtype: 'amendment', created_at: '2026-02-01',
+  effective_date: '2026-02-01', authority_revision: 'amend-revision' };
+const detached = { ...amendment, id: 'other', title: 'Unrelated', name: 'other.pdf', authority_revision: 'other-revision' };
+const edge = { id: 'edge', project_id: 'p', source_document_id: 'amend', target_document_id: 'base', relationship_type: 'amends' };
+const state = { project_status: 'read', document_id: 'base', source_sha256: 'b'.repeat(64), duplicate_of_document_id: null,
+  publication_status: 'complete', publication_id: 'bp', generation_id: 'bg', document_coverage: 'complete', inventory_state: 'complete',
+  candidate_count: 1, eligible_count: 1, candidate_ordinal: null, candidate_id: null, field_key: null, fact_scope: null, evidence_verdict: null,
+  withholding_reason: null, fact_id: null, field_type: null, field_value_text: null, field_value_number: null, field_value_date: null,
+  field_value_boolean: null, source: null, confidence: null, data: null, created_by: null, fact_created_at: null, coverage_source: 'a2_normalization' };
+const fact = { ...state, candidate_ordinal: 1, candidate_id: 'bc', field_key: 'nte_amount', fact_scope: 'governing', evidence_verdict: 'verified',
+  fact_id: 'bf', field_type: 'number', field_value_number: 833640, source: 'evidence_v1' };
+const amendmentState = { ...state, document_id: 'amend', source_sha256: 'a'.repeat(64), publication_status: 'complete', publication_id: 'ap',
+  generation_id: 'ag', candidate_count: 0, eligible_count: 0 };
+const otherState = { ...amendmentState, document_id: 'other', source_sha256: 'c'.repeat(64), publication_id: 'op', generation_id: 'og' };
+const qualification = { document_id: 'amend', publication_id: 'ap', generation_id: 'ag', page_number: 1, availability: 'current',
+  generation_status: 'complete', sentence: 'The base agreement ceiling of $833,640 is provisional; final compensation will be set in a later signed schedule.' };
+const ok = (rows: unknown[]) => ({ data: rows, error: null });
+const error = { data: null, error: { message: 'injected qualification RPC failure' } };
+process.env.EIGHTFORGE_A2_GUARDED_SERVING_ENABLED = 'true';
+
+async function run(name: string, opts: { first?: unknown; second?: unknown; facts2?: unknown[]; docs?: unknown[]; edges2?: unknown[] }) {
+  let qualifications = 0; let factsReads = 0; let edgeReads = 0;
+  const docs = opts.docs ?? [base, amendment];
+  const admin = {
+    from(table: string) {
+      const q = { select() { return q; }, eq() { return q; }, is() { return q; }, in() { return Promise.resolve({ data: [], error: null }); },
+        order() {
+          if (table === 'documents') return Promise.resolve({ data: docs, error: null });
+          edgeReads += 1;
+          return Promise.resolve({ data: edgeReads > 1 && opts.edges2 ? opts.edges2 : [edge], error: null });
+        } };
+      return q;
+    },
+    async rpc(rpc: string) {
+      if (rpc === 'read_contract_ceiling_qualifications') return ++qualifications === 1 ? (opts.first ?? ok([])) : (opts.second ?? ok([]));
+      if (rpc === 'read_a2_scoped_project_facts') {
+        factsReads += 1;
+        const rows = [state, fact, amendmentState, ...(docs.includes(detached) ? [otherState] : [])];
+        return ok(factsReads > 1 && opts.facts2 ? opts.facts2 : rows);
+      }
+      if (rpc === 'read_contract_ceiling_presentation') return ok([]);
+      throw Error(rpc);
+    },
+  };
+  const result = await readAskContractCeiling(admin as never, { organizationId: 'o', projectId: 'p' });
+  console.log(JSON.stringify({ mode, name, answer: result.answer, comparable: result.comparableCeiling ?? null }));
+  return result;
+}
+
+const comparable = (r: { comparableCeiling?: { amount: number } }) => r.comparableCeiling?.amount === 833640;
+const initialFailure = await run('initial qualification read fails', { first: error, second: error });
+const finalFailure = await run('final qualification recheck fails', { second: error });
+const appears = await run('qualification appears at final recheck', { second: ok([qualification]) });
+if (mode === 'before') {
+  // The audited 207 behavior (independent reproduction).
+  assert.equal(initialFailure.answer, 'The authorized contract ceiling is unavailable.');
+  assert.ok(comparable(finalFailure));
+  assert.ok(comparable(appears));
+  console.log('ASK_REFRESH_BEFORE=REPRODUCED');
+} else {
+  const unchanged = await run('final recheck succeeds unchanged', {});
+  const generation = await run('ceiling generation changes before the final recheck',
+    { facts2: [{ ...state, generation_id: 'bg2' }, { ...fact, generation_id: 'bg2' }, amendmentState] });
+  const edgeChange = await run('amendment relationship changes before the final recheck', { edges2: [] });
+  const unrelated = await run('a non-governing document changes only its own read',
+    { docs: [base, amendment, detached], facts2: [state, fact, amendmentState, { ...otherState, generation_id: 'og2' }] });
+  for (const r of [initialFailure, finalFailure, appears, generation, edgeChange]) {
+    assert.equal(r.comparableCeiling, undefined, r.answer);
+    assert.doesNotMatch(r.answer, /Current authorized contract ceiling/);
+  }
+  assert.ok(comparable(unchanged), unchanged.answer);
+  assert.match(unchanged.answer, /Current authorized contract ceiling: \$833,640/);
+  assert.ok(comparable(unrelated), unrelated.answer);
+  console.log('ASK_REFRESH_AFTER=PASS');
+}
+})().catch((e) => { console.error(e); process.exitCode = 1; });

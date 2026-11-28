@@ -1755,7 +1755,20 @@ export function resolveGovernedContractCeiling(
   precedence: Parameters<typeof resolveContractCeilingSource>[0],
   authority: Pick<CanonicalProjectGovernedAuthorityInput, 'documents' | 'corrections'>,
 ) {
-  return resolveContractCeilingSource(precedence, (documentId, isBase) => {
+  // A document whose own ceiling claim is held (served only as scoped evidence of
+  // a partial generation, or withheld) cannot establish that the ceiling it
+  // amends still governs: for an applicable amendment that is unavailable
+  // authority, not absence. The resolver applies it only to applicable amendments.
+  const heldCeilingClaims = (authority.documents ?? []).flatMap((document): ContractCeilingQualification[] =>
+    document.duplicateOfDocumentId === null && (
+      (document.facts ?? []).some((fact) => fact.fieldKey === 'nte_amount' && fact.scope === 'verified_scoped')
+      || (document.withheld ?? []).some((fact) => fact.fieldKey === 'nte_amount'))
+      ? [{ documentId: document.documentId, publicationId: document.publicationId, generationId: document.generationId,
+        pageNumber: null, sentence: '', availability: 'unavailable', generationStatus: document.status }]
+      : []);
+  const params = heldCeilingClaims.length === 0 ? precedence
+    : { ...precedence, ceilingQualifications: [...(precedence.ceilingQualifications ?? []), ...heldCeilingClaims] };
+  return resolveContractCeilingSource(params, (documentId, isBase) => {
     const current = governedCeilingTruthValue(authority, documentId);
     return current && (isBase || current.origin !== 'verified_scoped') ? current : null;
   });

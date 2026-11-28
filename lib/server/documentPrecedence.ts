@@ -71,18 +71,33 @@ export async function loadContractCeilingQualifications(
     p_project_id: params.projectId,
   });
   if (error || !Array.isArray(data)) throw new Error(error?.message ?? 'ceiling qualifications unavailable');
-  return (data as Array<Record<string, unknown>>).flatMap((row) =>
-    typeof row.document_id === 'string' && typeof row.publication_id === 'string'
-      && typeof row.generation_id === 'string' && typeof row.sentence === 'string' && row.sentence.trim()
+  return (data as Array<Record<string, unknown>>).flatMap((row): ContractCeilingQualification[] => {
+    if (typeof row.document_id !== 'string') return [];
+    const status = typeof row.generation_status === 'string' ? row.generation_status : null;
+    // A present document whose authority cannot be read: identity and status only, never its text.
+    if (row.availability === 'unavailable') {
+      return [{
+        documentId: row.document_id,
+        publicationId: typeof row.publication_id === 'string' ? row.publication_id : null,
+        generationId: typeof row.generation_id === 'string' ? row.generation_id : null,
+        pageNumber: null, sentence: '', availability: 'unavailable', generationStatus: status,
+      }];
+    }
+    return typeof row.publication_id === 'string' && typeof row.generation_id === 'string'
+      && typeof row.sentence === 'string' && row.sentence.trim()
       ? [{
         documentId: row.document_id,
         publicationId: row.publication_id,
         generationId: row.generation_id,
         pageNumber: Number.isInteger(row.page_number) ? row.page_number as number : null,
         sentence: row.sentence,
+        availability: 'current',
+        generationStatus: status,
       }]
-      : []);
+      : [];
+  });
 }
+
 
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '')
@@ -191,6 +206,8 @@ export async function loadProjectDocumentPrecedenceSnapshot(
  * is recorded, never treated as "no statements": the resolver then holds any
  * ceiling that an applicable amendment could qualify.
  */
+export { sameContractCeilingAuthority } from '@/lib/documentPrecedence';
+
 export async function loadContractCeilingPrecedence(
   admin: SupabaseClient,
   params: { organizationId: string; projectId: string },

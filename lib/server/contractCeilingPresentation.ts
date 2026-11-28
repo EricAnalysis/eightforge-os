@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContractCeilingPresentation } from '@/lib/contracts/contractCeilingPresentation';
-import { contractCeilingDocumentIds } from '@/lib/documentPrecedence';
+import { contractCeilingDocumentIds, sameContractCeilingAuthority } from '@/lib/documentPrecedence';
 import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
 import { readScopedProjectCorrections, readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
 import { loadContractCeilingPrecedence, loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
@@ -9,11 +9,8 @@ type PrecedenceSnapshot = Awaited<ReturnType<typeof loadProjectDocumentPrecedenc
 
 /** The precedence read at the start is still current (documents, edges, qualifications). */
 function samePrecedence(current: PrecedenceSnapshot, precedence: PrecedenceSnapshot, ids: string[]): boolean {
-  return JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids)
-    && !ids.some((id) => current.documents.find((document) => document.id === id)?.authority_revision
-      !== precedence.documents.find((document) => document.id === id)?.authority_revision)
-    && JSON.stringify(current.relationships) === JSON.stringify(precedence.relationships)
-    && JSON.stringify(current.ceilingQualifications) === JSON.stringify(precedence.ceilingQualifications);
+  // The same contract as Ask's final recheck, including a failed statement read.
+  return sameContractCeilingAuthority(current, precedence, ids);
 }
 
 export async function readContractCeilingPresentation(
@@ -44,7 +41,8 @@ export async function readContractCeilingPresentation(
       const amendment = precedence.documents.find((document) => document.id === qualifying?.documentId);
       const stated = precedence.documents.find((document) => document.id === ceiling.documentId);
       const amendmentRead = governed.documents.find((document) => document.documentId === qualifying?.documentId);
-      if (!qualifying || !amendment || !stated || !amendmentRead || ceiling.value.origin === 'human_correction'
+      if (!qualifying || !qualifying.publicationId || !qualifying.generationId
+        || !amendment || !stated || !amendmentRead || ceiling.value.origin === 'human_correction'
         || amendmentRead.publicationId !== qualifying.publicationId || amendmentRead.generationId !== qualifying.generationId
         || !Number.isFinite(ceiling.value.value) || ceiling.value.value <= 0) return null;
       const current = await loadContractCeilingPrecedence(admin, scope);

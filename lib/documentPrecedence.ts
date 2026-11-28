@@ -1116,11 +1116,22 @@ export function resolveDocumentTruthCategoryIds(params: {
  */
 export type ContractCeilingQualification = {
   documentId: string;
-  publicationId: string;
-  generationId: string;
+  publicationId: string | null;
+  generationId: string | null;
   pageNumber: number | null;
   sentence: string;
+  /**
+   * 'unavailable': the document's current read is not serviceable (stale,
+   * failed, unpublished) or its own ceiling evidence is not governing, so its
+   * effect on the ceiling cannot be determined. Absent means 'current'.
+   */
+  availability?: 'current' | 'unavailable';
+  generationStatus?: string | null;
 };
+
+export function isUnavailableCeilingSource(entry: ContractCeilingQualification): boolean {
+  return entry.availability === 'unavailable';
+}
 
 type ContractCeilingPrecedence = Parameters<typeof resolveDocumentTruthCategoryIds>[0] & {
   ceilingQualifications?: readonly ContractCeilingQualification[];
@@ -1181,6 +1192,36 @@ export function contractCeilingDocumentIds(params: ContractCeilingPrecedence): s
   return scope ? [...scope.applicable.map((document) => document.id), scope.governor.id] : [];
 }
 
+/**
+ * The ceiling authority a reader relied on is still current: the same ceiling
+ * documents, revisions, relationships and applicability statements (including
+ * unavailable sources), and the final statement read itself succeeded. A failed
+ * required recheck is never treated as unchanged.
+ */
+type CeilingAuthoritySnapshot = {
+  documents: readonly { id: string; authority_revision?: string | null }[];
+  relationships: readonly DocumentRelationshipRecord[];
+  families: readonly ResolvedDocumentPrecedenceFamily[];
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  ceilingQualificationsUnavailable?: boolean;
+};
+
+export function sameContractCeilingAuthority(
+  current: CeilingAuthoritySnapshot,
+  initial: CeilingAuthoritySnapshot,
+  ids: readonly string[],
+  options: { historical?: boolean } = {},
+): boolean {
+  if (current.ceilingQualificationsUnavailable || initial.ceilingQualificationsUnavailable) return false;
+  const currentSources = new Map(current.documents.map((doc) => [doc.id, doc]));
+  const initialSources = new Map(initial.documents.map((doc) => [doc.id, doc]));
+  return (options.historical || JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids))
+    && ids.every((id) => currentSources.has(id)
+      && currentSources.get(id)?.authority_revision === initialSources.get(id)?.authority_revision)
+    && (options.historical || JSON.stringify(current.relationships) === JSON.stringify(initial.relationships))
+    && JSON.stringify(current.ceilingQualifications ?? []) === JSON.stringify(initial.ceilingQualifications ?? []);
+}
+
 /** Select a verified ceiling without settling contradictory terms on upload or relationship row order. */
 export function resolveContractCeilingSource<T>(
   params: ContractCeilingPrecedence,
@@ -1194,29 +1235,39 @@ export function resolveContractCeilingSource<T>(
   // Fail closed: with unreadable qualifications, an applicable amendment may
   // qualify the ceiling, so nothing is settled; an unamended base is unaffected.
   if (params.ceilingQualificationsUnavailable && scope.applicable.length > 0) return { status: 'unavailable' };
-  const qualificationsOf = (documentId: string) =>
-    (params.ceilingQualifications ?? []).filter((entry) => entry.documentId === documentId);
+  const qualificationsOf = (documentId: string) => (params.ceilingQualifications ?? [])
+    .filter((entry) => entry.documentId === documentId && !isUnavailableCeilingSource(entry));
+  const unavailableOf = (documentId: string) => (params.ceilingQualifications ?? [])
+    .some((entry) => entry.documentId === documentId && isUnavailableCeilingSource(entry));
   // An applicable governing amendment either replaces the ceiling (a value) or,
   // without a value, qualifies the ceiling it amends (a source sentence calling
-  // it provisional or estimated). The highest-precedence one decides.
+  // it provisional or estimated). The highest-precedence one decides. An
+  // applicable amendment whose authority cannot be read (stale, failed,
+  // unpublished, or a non-governing ceiling of its own) is not absent: it
+  // decides too, and nothing is settled.
   type Candidate = { document: (typeof scope.applicable)[number]; value: T | null;
-    qualifications: ContractCeilingQualification[] };
+    qualifications: ContractCeilingQualification[]; unavailable: boolean };
   const candidates = scope.applicable.flatMap((document): Candidate[] => {
     const value = readValue(document.id, false);
-    if (value !== null) return [{ document, value, qualifications: [] }];
+    if (value !== null) return [{ document, value, qualifications: [], unavailable: false }];
     const qualifications = qualificationsOf(document.id);
-    return qualifications.length > 0 ? [{ document, value: null, qualifications }] : [];
+    if (qualifications.length > 0) return [{ document, value: null, qualifications, unavailable: false }];
+    return unavailableOf(document.id) ? [{ document, value: null, qualifications: [], unavailable: true }] : [];
   });
   const first = candidates[0];
   if (first) {
     const competing = candidates.filter(({ document }) => scope.compare(first.document, document) === 0);
     if (competing.length > 1) return { status: 'conflict', documentIds: competing.map(({ document }) => document.id) };
     if (first.value !== null) return { status: 'selected', documentId: first.document.id, value: first.value };
+    if (first.unavailable) return { status: 'unavailable' };
     // The amendment does not establish a replacement amount; the ceiling it
     // amends keeps its stated amount but is not unconditionally governing.
     // That ceiling is the next applicable one below it (a lower amendment's
     // amount, else the base), resolved the same way.
-    const amended = resolveContractCeilingSource({ ...params, ceilingQualifications: [] },
+    // Unreadable lower amendments still hold it.
+    const amended = resolveContractCeilingSource({ ...params,
+      ceilingQualifications: (params.ceilingQualifications ?? [])
+        .filter((entry) => isUnavailableCeilingSource(entry) && entry.documentId !== first.document.id) },
       (documentId, isBase) => documentId === first.document.id ? null : readValue(documentId, isBase));
     if (amended.status === 'selected') {
       return { status: 'unresolved', documentId: amended.documentId, value: amended.value, qualifications: first.qualifications };

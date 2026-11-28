@@ -1,0 +1,6 @@
+20261126152941 verify-v1-conditional-authority-upgrade-pre.sql verify-v1-conditional-authority-upgrade-post.sql
+20261126152941 verify-v1-case-a-adjustment-upgrade-pre.sql verify-v1-case-a-adjustment-upgrade-post.sql
+20261127120000 verify-v1-case-a-clause-upgrade-pre.sql verify-v1-case-a-clause-upgrade-post.sql
+20261127180000 verify-v1-estimated-nte-upgrade-pre.sql verify-v1-estimated-nte-upgrade-post.sql
+20261127230000 verify-v1-cross-document-upgrade-pre.sql verify-v1-cross-document-upgrade-post.sql
+20261128010000 verify-v1-governing-availability-upgrade-pre.sql verify-v1-governing-availability-upgrade-post.sql

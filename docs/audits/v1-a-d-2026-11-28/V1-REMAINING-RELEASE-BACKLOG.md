@@ -38,6 +38,21 @@ The decision rule is the 2026-11-28 owner rule. An automation limit is not a V1 
 | Golden pricing page range | None. Pricing scope is fail-closed without an operator-confirmed range (`lib/contracts/pricingSourceScope.ts`, since 2026-08-13). | An operator-confirmed range (`contract_upload_guidance`); then the parity test is run with the same guidance |
 | Pricing parity "authored-correction row 6.9 must survive assembly" | Fails, identically on `4855e85`. The current positive test omits required operator page guidance and gets zero canonical-eligible rate rows; other zero-row passes are vacuous. This is a missing positive-path qualification, not evidence that row 6.9 passes. | Operator-confirmed range on the exact source, then positive and withholding parity checks. Do not change Golden values to make this pass. |
 
+### Real-corpus qualification (2026-11-28, on `75d0535`)
+
+Full record: `V1-REAL-CORPUS-QUALIFICATION.md`.
+- **Passing.** Every locally runnable real-corpus suite was run: TDOT and MDOT parity, TDOT Phase 1 18/18, geometry 12/12 with identified sources, benchmark source layer, native-table roles, contract-intelligence real fixtures, Neenah EML, and the TDOT priced schedule.
+- **Blocked.** Only Golden full-chain, by the missing workbook.
+- **No confirmed product defect.**
+
+| Item | Class | Needed |
+|---|---|---|
+| C-RC1. DN persisted observations 189 vs 78; DN layer hash | Stale opt-in fixtures after intentional `8c055ec` (bisected). IDs, digests, closure and accepted/diagnostic refs unchanged. | Approve a fixture refresh with this evidence. Expected values were not edited. |
+| C-RC2. Forgewing V2 Phase B non-deterministic replay | Evaluation-script defect: wall-clock `performance.*_ms` is hashed into the corpus `extractionSnapshotId` | Approve using `stripVolatileExtractionFields` before hashing. Corpus snapshot and candidate IDs change. |
+| C-RC3. Forgewing Goodlettsville smoke (prompt v3, candidates measured) | Stale opt-in fixture since `7149168` (2026-08-24); remains non-authoritative | Approve a fixture refresh |
+| C-RC4. Real-corpus coverage gaps | No available real source exercises amendment precedence, operator-correction attribution, trace promotion, or date/compensation applicability | Covered synthetically only (harness, SQL, PostgREST); add a real base-plus-amendment set when one exists |
+| MDOT source identity | `ab8cf606…34ca` has no pinned hash in the repository | Pin it if MDOT parity is to be identity-bound |
+
 ## Workstream D — operator UX (implemented in `631f7f3`, rendered acceptance open)
 
 - **Navigation.** The Validator tab is addressable (`?activeTab=validator#project-validator`), and guidance and resolution cases link to it. The Truth row and Validator workspace show `CeilingHoldNotice`, which links the responsible document.

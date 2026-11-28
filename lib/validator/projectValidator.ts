@@ -34,6 +34,7 @@ import {
   canonicalizeRelationshipType,
   contractCeilingDocumentIds,
   resolveContractCeilingSource,
+  unavailableCeilingSources,
   inferGoverningDocumentFamily,
   isCurrentGoverningEligibleDocument,
   resolveDuplicateDocumentIdsForAuthority,
@@ -3276,6 +3277,18 @@ function buildFactLookups(params: {
   const ceiling = resolveContractCeilingSource(ceilingPrecedence,
     (documentId) => currentCeilingFact(params.factsByDocumentId, documentId));
   const nteFact = ceiling.status === 'selected' ? ceiling.value : null;
+  const documentNameById = new Map(params.precedenceFamilies.flatMap((family) => family.documents)
+    .map((document) => [document.id, document.title?.trim() || document.name?.trim() || null] as const));
+  const ceilingHold = ceiling.status === 'conflict'
+    ? { kind: 'conflict' as const, sources: ceiling.documentIds.map((documentId) => ({
+      documentId, documentName: documentNameById.get(documentId) ?? null, reason: 'conflict' })) }
+    : ceiling.status === 'unresolved'
+      // A governing amendment qualifies the stated ceiling: it, not the base, decides.
+      ? { kind: 'unresolved' as const, sources: [...new Set(ceiling.qualifications.map((entry) => entry.documentId))]
+        .map((documentId) => ({ documentId, documentName: documentNameById.get(documentId) ?? null, reason: 'applicability_unresolved' })) }
+    : ceiling.status === 'unavailable' && unavailableCeilingSources(ceilingPrecedence).length > 0
+      ? { kind: 'unavailable' as const, sources: unavailableCeilingSources(ceilingPrecedence) }
+      : null;
   const rateScheduleFacts = findFactRecords(
     params.factsByDocumentId,
     rateFactDocumentIds,
@@ -3356,6 +3369,7 @@ function buildFactLookups(params: {
       ),
     ),
     nteFact,
+    ceilingHold,
     contractDocumentId: params.contractValidationContext?.document_id ?? contractIdentityDocumentIds[0] ?? null,
     contractCeilingTypeFact,
     contractCeilingType:

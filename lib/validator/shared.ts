@@ -350,6 +350,12 @@ export type ValidatorContractAnalysisContext = {
 };
 
 export type ValidatorFactLookups = {
+  /**
+   * V1 operational continuity (C-2): when the ceiling resolver returned no
+   * ceiling because governing sources hold it, those sources (deciding first).
+   */
+  ceilingHold?: Readonly<{ kind: 'unavailable' | 'conflict' | 'unresolved';
+    sources: readonly Readonly<{ documentId: string; documentName: string | null; reason: string }>[] }> | null;
   contractProjectCodeFacts: ValidatorFactRecord[];
   invoiceProjectCodeFacts: ValidatorFactRecord[];
   contractPartyNameFacts: ValidatorFactRecord[];

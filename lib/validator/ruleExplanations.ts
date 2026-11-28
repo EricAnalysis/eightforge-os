@@ -180,7 +180,7 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     actions: ['open_evidence_inspector'],
   },
   FINANCIAL_NTE_FACT_MISSING: {
-    title: 'Contract ceiling (NTE) not captured',
+    title: 'Contract ceiling (NTE) not available',
     category: CONTRACT,
     explanation: 'No not-to-exceed amount or contract ceiling is captured in canonical contract truth, so billed totals cannot be monitored against a ceiling.',
     requiredAction: 'Confirm whether the contract has an NTE or ceiling and capture it in canonical contract truth.',

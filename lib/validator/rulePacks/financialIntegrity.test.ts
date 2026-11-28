@@ -435,6 +435,37 @@ describe('FINANCIAL_RATE_CODE_MISSING manual-link behavior', () => {
   });
 });
 
+describe('V1 C-2: a held ceiling names and cites the responsible document', () => {
+  const missing = (input: ProjectValidatorInput) => {
+    input.factLookups.contractCeilingType = 'fixed';
+    return runFinancialIntegrityRules(input).find((f) => f.rule_id === 'FINANCIAL_NTE_FACT_MISSING')!;
+  };
+  it('no hold: the existing not-extracted finding, citing the contract', () => {
+    const finding = missing(buildInput({ id: 'line' } as InvoiceLineRow, null));
+    assert.equal(finding.actual, 'missing');
+    assert.match(String(finding.blocked_reason), /NTE not extracted/);
+    assert.equal(finding.evidence[0]?.source_document_id, CONTRACT_DOCUMENT_ID);
+  });
+  it('an amendment that qualifies the ceiling is named and cited first, not the base', () => {
+    const input = buildInput({ id: 'line' } as InvoiceLineRow, null);
+    input.factLookups.ceilingHold = { kind: 'unresolved', sources: [{ documentId: 'amendment-2', documentName: 'Amendment 2', reason: 'applicability_unresolved' }] };
+    const finding = missing(input);
+    assert.equal(finding.actual, 'held');
+    assert.match(String(finding.blocked_reason), /Amendment 2: it qualifies the stated ceiling/);
+    assert.equal(finding.evidence[0]?.source_document_id, 'amendment-2');
+    assert.ok(finding.evidence.some((entry) => entry.source_document_id === CONTRACT_DOCUMENT_ID));
+  });
+  it('conflicting governing amendments are both named', () => {
+    const input = buildInput({ id: 'line' } as InvoiceLineRow, null);
+    input.factLookups.ceilingHold = { kind: 'conflict', sources: [
+      { documentId: 'a2', documentName: 'Amendment 2', reason: 'conflict' }, { documentId: 'a3', documentName: 'Amendment 3', reason: 'conflict' }] };
+    const finding = missing(input);
+    assert.equal(finding.actual, 'conflicting');
+    assert.match(String(finding.blocked_reason), /Amendment 2: .*Amendment 3: /);
+    assert.deepEqual(finding.evidence.slice(0, 2).map((entry) => entry.source_document_id), ['a2', 'a3']);
+  });
+});
+
 describe('invoice-ceiling enforcement', () => {
   it('uses the authorized ceiling and holds comparisons when the generation supplies no ceiling', () => {
     const input = buildInput({ id: 'invoice-line' } as InvoiceLineRow, null);

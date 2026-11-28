@@ -1215,11 +1215,14 @@ export function sameContractCeilingAuthority(
   if (current.ceilingQualificationsUnavailable || initial.ceilingQualificationsUnavailable) return false;
   const currentSources = new Map(current.documents.map((doc) => [doc.id, doc]));
   const initialSources = new Map(initial.documents.map((doc) => [doc.id, doc]));
+  const requiredDocuments = new Set(ids);
+  const requiredQualifications = (snapshot: CeilingAuthoritySnapshot) =>
+    (snapshot.ceilingQualifications ?? []).filter((entry) => requiredDocuments.has(entry.documentId));
   return (options.historical || JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids))
     && ids.every((id) => currentSources.has(id)
       && currentSources.get(id)?.authority_revision === initialSources.get(id)?.authority_revision)
     && (options.historical || JSON.stringify(current.relationships) === JSON.stringify(initial.relationships))
-    && JSON.stringify(current.ceilingQualifications ?? []) === JSON.stringify(initial.ceilingQualifications ?? []);
+    && JSON.stringify(requiredQualifications(current)) === JSON.stringify(requiredQualifications(initial));
 }
 
 /** Select a verified ceiling without settling contradictory terms on upload or relationship row order. */

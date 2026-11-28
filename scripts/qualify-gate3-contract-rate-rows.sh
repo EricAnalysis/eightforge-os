@@ -153,7 +153,7 @@ RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative \
   npx vitest run lib/server/governedScopedFactRead.postgrest.test.ts --reporter verbose --testTimeout=120000
 # V1 atomic, source-bound authority mutations (authoritative phase).
-RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative   npx vitest run lib/server/authorityMutations.postgrest.test.ts lib/server/factCorrectionRoute.postgrest.test.ts --reporter verbose --testTimeout=120000
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative   npx vitest run lib/server/authorityMutations.postgrest.test.ts lib/server/factCorrectionRoute.postgrest.test.ts lib/server/approvalActions.postgrest.test.ts --reporter verbose --testTimeout=120000
 
 # Processing Hold: held, with one admission for the hold document (document 9).
 admission="$(node -e "process.stdout.write(require('crypto').randomUUID())")"

@@ -767,8 +767,20 @@ const OPERATOR_ADMISSIBLE_A2_STATUSES: ReadonlySet<string> = new Set(['pending_e
  */
 export function operatorAdmitsUnavailableDocument(params: OperatorAdmissionParams): boolean {
   const gap = operatorAdmissionGap(params);
-  return gap !== null && gap.length === 0 && params.currentCorrectionFieldKeys.length > 0;
+  if (gap === null || gap.length > 0) return false;
+  // An empty withheld inventory does not prove that an arbitrary correction
+  // resolves the pending authority. Preserve the missing-ceiling and date
+  // correction paths, but never release a required document on unrelated data.
+  if (params.withheld?.withheldFieldKeys.length === 0) {
+    return params.currentCorrectionFieldKeys.some((key) =>
+      isContractCeilingFieldKey(key) || CONTRACT_DATE_ADMISSION_KEYS.has(key));
+  }
+  return params.currentCorrectionFieldKeys.length > 0;
 }
+
+const CONTRACT_DATE_ADMISSION_KEYS: ReadonlySet<string> = new Set([
+  'contract_date', 'executed_date', 'effective_date', 'expiration_date',
+]);
 
 type OperatorAdmissionParams = {
   refusal: A2AuthorityUnavailable;

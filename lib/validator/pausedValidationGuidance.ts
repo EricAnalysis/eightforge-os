@@ -18,7 +18,7 @@ export function pausedValidationActionText(correctableFieldKeys: readonly string
     return `Reprocess the document. ${RETIRE} Then revalidate. A correction alone does not release this document.`;
   }
   const record = correctableFieldKeys.length === 0
-    ? 'Record a source-bound correction on this document for a fact you can verify from the source'
+    ? 'Record a source-bound correction on this document for a missing contract ceiling or contract date you can verify from the source'
     : `Record a source-bound correction on this document for: ${correctableFieldKeys.map(fieldLabel).join(', ')}`;
   return `${record}, then revalidate. ${RETIRE}`;
 }

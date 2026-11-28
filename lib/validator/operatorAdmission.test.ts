@@ -26,6 +26,23 @@ describe('operator admission of a held governing document (D-4)', () => {
   it('admits a pending contract that withholds nothing once the operator adds the missing ceiling (s3)', () => {
     expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', []), ['nte_amount'])).toBe(true);
   });
+  it('does not admit an empty withheld inventory on an unrelated correction', () => {
+    const r = refusal('pending_evidence_review');
+    const w = withheld('pending_evidence_review', []);
+    for (const key of ['project_code', 'invoice_number', 'owner_name', 'rate_schedule_present']) {
+      expect(admits(r, w, [key])).toBe(false);
+    }
+    // Missing contract dates remain an operator resolution path, without
+    // promoting an unverified date from the machine extraction.
+    expect(admits(r, w, ['contract_date'])).toBe(true);
+    expect(admits(r, w, ['effective_date'])).toBe(true);
+  });
+  it('an unrelated correction cannot cover an unverified ceiling or date', () => {
+    const r = refusal('pending_evidence_review');
+    expect(admits(r, withheld('pending_evidence_review', ['nte_amount']), ['contract_date'])).toBe(false);
+    expect(admits(r, withheld('pending_evidence_review', ['contract_date']), ['nte_amount'])).toBe(false);
+    expect(admits(r, withheld('pending_evidence_review', ['contract_date']), ['project_code'])).toBe(false);
+  });
   it('admits a partial amendment only when every withheld field is corrected', () => {
     const state = withheld('evidence_qualified_partial', ['nte_amount', 'project_code']);
     expect(admits(refusal('evidence_qualified_partial'), state, ['nte_amount'])).toBe(false);
@@ -43,6 +60,10 @@ describe('operator admission of a held governing document (D-4)', () => {
       ['nte_amount', 'contract_ceiling'])).toBe(false);
     expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', []),
       ['nte_amount', 'contract_ceiling'])).toBe(false);
+  });
+  it('a conflicting ceiling correction cannot be hidden by a date correction', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', []),
+      ['nte_amount', 'contract_ceiling', 'contract_date'])).toBe(false);
   });
   it('never admits lost or unread evidence, whatever the corrections', () => {
     for (const status of ['stale', 'failed', 'uninitialized', 'read_failed', 'not_configured', 'document_unavailable', 'inconsistent']) {
@@ -94,8 +115,8 @@ describe('paused validation action text (D-4)', () => {
       'Record a source-bound correction on this document for: contract ceiling (NTE), project code, then revalidate. '
       + 'If it does not govern this project, mark it superseded in Document precedence or remove it from the project.');
   });
-  it('asks for any verifiable correction when nothing specific is withheld', () => {
-    expect(pausedValidationActionText([])).toMatch(/^Record a source-bound correction on this document for a fact you can verify/);
+  it('names the admissible authority facts when nothing specific is withheld', () => {
+    expect(pausedValidationActionText([])).toMatch(/^Record a source-bound correction on this document for a missing contract ceiling or contract date you can verify/);
   });
   it('never offers a correction when one cannot release the run', () => {
     const text = pausedValidationActionText(null);

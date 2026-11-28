@@ -76,6 +76,8 @@ export type ValidatorDocumentRow = {
   current_source_artifact_id?: string | null;
   /** V1 acceptance: the effective authority revision (public.authority_revision), read before the facts. */
   authority_revision?: string | null;
+  /** V1 operational continuity (D-2): soft-deleted documents are history, never current inputs. */
+  deleted_at?: string | null;
   id: string;
   project_id: string | null;
   organization_id: string;

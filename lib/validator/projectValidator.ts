@@ -57,7 +57,7 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { guardedA2ServingEnabled, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
+import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
   governContractRateRows,
@@ -226,7 +226,7 @@ export const VALIDATOR_DOCUMENT_SELECT =
   // V1 acceptance: the effective authority revision, read here — before the
   // facts — so a summary never records a revision newer than the facts it used.
   // Precedence fields come only through the precedence snapshot.
-  + 'authority_revision';
+  + 'authority_revision, deleted_at';
 const SOURCE_ARTIFACT_SELECT =
   'id, source_document_id, source_sha256, storage_object_version, storage_bucket, storage_path, identity_origin, media_type_sniffed, byte_length, created_at';
 const EXTRACTION_FACT_SELECT =
@@ -733,6 +733,36 @@ const VALIDATION_EXCLUDED_RELATIONSHIP_TYPES = new Set([
   'replaces',
   'voided',
 ]);
+
+/**
+ * V1 operational continuity (D-2): the documents whose current A2 authority a
+ * validation run REQUIRES. An unavailable required document holds the run
+ * (fail closed). Any other unavailable document contributes no facts and does
+ * not hold it: a detached or unrelated document, or one without current
+ * governing eligibility (archived, superseded, reference-only, duplicate,
+ * voided or soft-deleted) is history, never a current input.
+ *
+ * Required: the governing document of every family, the contract identity and
+ * pricing documents, every amendment on the governing contract's ceiling chain
+ * (contractCeilingDocumentIds, the same applicability the ceiling resolver
+ * uses), and every invoice in the validation scope. Pure.
+ */
+export function requiredGuardedDocumentIds(params: {
+  governingDocumentIds: ValidatorDocumentIdsByFamily;
+  truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
+  ceilingDocumentIds: readonly string[];
+  validationInvoiceDocumentIds: readonly string[];
+  excludedDocumentIds: ReadonlySet<string>;
+  deletedDocumentIds: ReadonlySet<string>;
+}): string[] {
+  return uniqueDocumentIds([
+    ...Object.values(params.governingDocumentIds).flat(),
+    ...params.truthCategoryDocumentIds.contract_identity,
+    ...params.truthCategoryDocumentIds.pricing,
+    ...params.ceilingDocumentIds,
+    ...params.validationInvoiceDocumentIds,
+  ]).filter((documentId) => !params.excludedDocumentIds.has(documentId) && !params.deletedDocumentIds.has(documentId));
+}
 
 export function buildExcludedValidationDocumentIds(params: {
   precedenceFamilies: readonly ResolvedDocumentPrecedenceFamily[];
@@ -1283,16 +1313,36 @@ export type ValidatorA2Generations = ReadonlyMap<string, { publicationId: string
 
 async function loadExtractionFactRows(
   documentIds: readonly string[],
-): Promise<{ rows: ValidatorExtractionFactRow[]; a2Generations: ValidatorA2Generations | null }> {
+): Promise<{ rows: ValidatorExtractionFactRow[]; a2Generations: ValidatorA2Generations | null;
+  a2Unavailable?: ReadonlyMap<string, A2AuthorityUnavailable> }> {
   if (documentIds.length === 0) return { rows: [], a2Generations: guardedA2ServingEnabled() ? new Map() : null };
 
   if (guardedA2ServingEnabled()) {
-    const reads = await Promise.all(documentIds.map(readGuardedA2DocumentRead));
-    return {
-      rows: reads.flatMap((read) => read.facts) as ValidatorExtractionFactRow[],
-      a2Generations: new Map(documentIds.map((documentId, index) => [documentId,
-        { publicationId: reads[index]!.publicationId, generationId: reads[index]!.generationId }] as const)),
-    };
+    // V1 operational continuity (D-2): a document whose current A2 authority
+    // cannot be read contributes NO facts. Whether that holds the run is
+    // decided once the project's governing scope is known
+    // (requiredGuardedDocumentIds); it is never silently ignored there.
+    const settled = await Promise.all(documentIds.map(async (documentId) => {
+      try {
+        return { documentId, read: await readGuardedA2DocumentRead(documentId) } as const;
+      } catch (error) {
+        if (error instanceof A2AuthorityUnavailable) return { documentId, unavailable: error } as const;
+        throw error;
+      }
+    }));
+    const a2Unavailable = new Map<string, A2AuthorityUnavailable>();
+    const a2Generations = new Map<string, { publicationId: string | null; generationId: string | null }>();
+    const rows: ValidatorExtractionFactRow[] = [];
+    for (const entry of settled) {
+      if ('unavailable' in entry && entry.unavailable) {
+        a2Unavailable.set(entry.documentId, entry.unavailable);
+        continue;
+      }
+      if (!('read' in entry) || !entry.read) continue;
+      rows.push(...(entry.read.facts as ValidatorExtractionFactRow[]));
+      a2Generations.set(entry.documentId, { publicationId: entry.read.publicationId, generationId: entry.read.generationId });
+    }
+    return { rows, a2Generations, a2Unavailable };
   }
 
   const admin = getSupabaseAdmin();
@@ -3791,6 +3841,8 @@ export type ValidatorSourceReads = {
   readonly guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
   /** V1 acceptance: the publication/generation each guarded fact read pinned; null when guarded serving is off. */
   readonly a2Generations?: ValidatorA2Generations | null;
+  /** V1 operational continuity (D-2): documents whose current A2 authority could not be read; they contributed no facts. */
+  readonly a2Unavailable?: ReadonlyMap<string, A2AuthorityUnavailable>;
 };
 
 /**
@@ -3893,6 +3945,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     documents,
     factRows: factRead.rows,
     a2Generations: factRead.a2Generations,
+    a2Unavailable: factRead.a2Unavailable,
     legacyRowsByDocumentId,
     overrideRows,
     reviewRows,
@@ -4014,6 +4067,20 @@ export function deriveValidatorSourceSnapshot(
     ...familyDocumentIds.invoice,
     ...activeInvoiceDocumentIds(documents, excludedValidationDocumentIds),
   ]);
+  // V1 operational continuity (D-2): hold the run only for required documents
+  // whose authority is unavailable; the refusal names that document.
+  if (reads.a2Unavailable && reads.a2Unavailable.size > 0) {
+    const required = requiredGuardedDocumentIds({
+      governingDocumentIds, truthCategoryDocumentIds,
+      ceilingDocumentIds: contractCeilingDocumentIds({ families: precedenceFamilies, relationships: documentRelationships }),
+      validationInvoiceDocumentIds, excludedDocumentIds: excludedValidationDocumentIds,
+      deletedDocumentIds: new Set(documents.filter((document) => document.deleted_at != null).map((document) => document.id)),
+    });
+    for (const documentId of [...required].sort()) {
+      const refusal = reads.a2Unavailable.get(documentId);
+      if (refusal) throw refusal;
+    }
+  }
   const syntheticInvoices = synthesizeInvoicesFromLegacyExtractions({
     legacyRowsByDocumentId,
     invoiceDocumentIds: validationInvoiceDocumentIds,

@@ -23,6 +23,16 @@ vi.mock('../supabaseAdmin', () => ({
   getSupabaseAdmin: vi.fn(),
 }));
 
+// V1 operator authority integrity (S4): an approved snapshot allows only while
+// it is a current approval. These fixtures model a current approval unless a
+// test says otherwise (approvalEligibility.test.ts / approvalFreshness.test.ts
+// cover the eligibility rule itself).
+const { eligibility } = vi.hoisted(() => ({ eligibility: vi.fn() }));
+vi.mock('../approvalEligibility', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../approvalEligibility')>()),
+  currentApprovalEligibility: eligibility,
+}));
+
 function expectAllowed(result: ApprovalCheckResult): asserts result is AllowedApprovalCheckResult {
   expect(result.status).toBe('allowed');
 }
@@ -38,6 +48,7 @@ function expectUnknown(result: ApprovalCheckResult): asserts result is UnknownAp
 describe('approvalEnforcement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    eligibility.mockImplementation(async () => ({ current: true, snapshot: null }));
   });
 
   describe('canProjectProceed', () => {
@@ -104,6 +115,16 @@ describe('approvalEnforcement', () => {
       expect(result.snapshot).toBe(snapshot);
       expect(result.reason).toContain('requires review');
       expect(result.reason).toContain('2 invoices');
+    });
+
+    it('V1 S4: returns unknown (fail closed) when the approved snapshot is not a current approval', async () => {
+      vi.mocked(approvalSnapshots.getLatestApprovalSnapshot).mockResolvedValue({
+        project_id: 'project-123', approval_status: 'approved', total_billed: 10000, total_supported: 10000, at_risk_amount: 0,
+        blocked_amount: null, invoice_count: 3, blocked_invoice_count: 0, needs_review_invoice_count: 0, approved_invoice_count: 3,
+        finding_ids: [], billing_group_ids: null, validation_trigger_source: 'auto',
+      } as unknown as ProjectApprovalSnapshot);
+      eligibility.mockResolvedValue({ current: false, snapshot: null, reason: 'inputs_changed' });
+      expectUnknown(await canProjectProceed('project-123'));
     });
 
     it('returns allowed when snapshot has approved status', async () => {

@@ -338,6 +338,16 @@ async function loadValidationTriggerMetrics(
   };
 }
 
+/**
+ * V1 operator authority integrity (S4): the project's current validation
+ * inputs hash, computed exactly as a trigger computes it. Throws when the inputs
+ * cannot be loaded (e.g. the strict loader refuses an incomplete source), in
+ * which case no earlier approval can be current.
+ */
+export async function loadCurrentValidationInputsSnapshotHash(projectId: string): Promise<string> {
+  return (await loadValidationTriggerMetrics(projectId)).inputsSnapshotHash;
+}
+
 export async function runValidationFlow(params: {
   projectId: string;
   source: ValidationTriggerSource;

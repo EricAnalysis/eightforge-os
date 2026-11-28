@@ -21,6 +21,7 @@
  */
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { currentApprovalEligibility } from '@/lib/server/approvalEligibility';
 import {
   getLatestApprovalSnapshot,
   type ProjectApprovalSnapshot,
@@ -63,6 +64,12 @@ export type ApprovalActionResult = {
   tasks_updated: number;
   errors: string[];
   executed_at: string;
+  /**
+   * V1 operator authority integrity (S4): whether the snapshot acted on is a
+   * current approval. False means nothing was planned or written.
+   */
+  approval_current?: boolean | null;
+  approval_not_current_reason?: string;
 };
 
 export type ExecuteApprovalActionsParams = {
@@ -510,6 +517,21 @@ export async function executeApprovalActions(
 
     if (snapshot.approval_status === 'not_evaluated') {
       return result;
+    }
+
+    // V1 operator authority integrity (S4): a snapshot handed over by the run
+    // that just persisted it is current by construction. Any other snapshot
+    // (a manual or recovery re-trigger) is acted on only while it is current;
+    // a stale snapshot plans and writes nothing. Existing tasks stay as history.
+    if (params.snapshot) {
+      result.approval_current = true;
+    } else {
+      const eligibility = await currentApprovalEligibility(projectId, { readLatestSnapshot: async () => snapshot });
+      result.approval_current = eligibility.current;
+      if (eligibility.current === false) {
+        result.approval_not_current_reason = eligibility.reason;
+        return result;
+      }
     }
 
     // Resolve invoice snapshots

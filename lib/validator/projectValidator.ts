@@ -1828,6 +1828,11 @@ export function buildFactsByDocumentId(params: {
       // from the governed inventory (or an authorized human correction); the
       // persisted trace carries the extractor's unproven value.
       if (params.injectLegacyBlobFacts === false && D1_CONTRACT_FACT_KEYS.has(canonicalFact.key)) continue;
+      // V1 operational continuity (Phase A): nor does the contract ceiling.
+      // A trace value ranks above the normalized row, so it would replace a
+      // verified ceiling or supply one A2 withheld; under guarded serving the
+      // ceiling comes only from served facts or a current operator correction.
+      if (params.injectLegacyBlobFacts === false && NTE_FACT_KEYS.some((key) => key === canonicalFact.key)) continue;
       facts.push(
         factRecord({
           documentId: document.id,

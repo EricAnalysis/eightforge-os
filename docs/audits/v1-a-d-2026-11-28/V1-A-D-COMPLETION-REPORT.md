@@ -139,14 +139,32 @@ Notes:
 | b01–b12 (D-2) | 36 | all PASS | Required D-2 controls |
 | f1, k1, s4 | 4 | all PASS | Conversational no-write; S1 key convergence; stale approval |
 | c1, c2, c3 "strict loader holds the project" | 3 FAIL | **Expected by D-2.** These expectations recorded the 9c05297 defect, where a detached document blocked validation. D-2 releases detached documents on purpose, and the same scenarios' release checks pass. |
-| o1 (4) "base correction becomes current authority", "set_governing base…", "re-approval restores…", "revision supersedes…" | 4 FAIL | **Expected by owner decision D-1.** A base correction must not override an applicable governing amendment. The same 4 failed in the P0-2 requalification run. The automatic-approval and stale-execution checks in o1 pass. |
+| o1 (4) "base correction becomes current authority", "set_governing base…", "re-approval restores…", "revision supersedes…" | 4 FAIL | The first two are expected under D-1: a base correction cannot override the applicable amendment. The latter two show corrected amendment ceiling values in Truth/Ask while strict Validator holds on its uncorrected date (R-8). Automatic-approval and stale-execution checks pass. |
 | s1 (2), s3 (2) "… governs Ask" | 4 FAIL | The checks expect the pre-S3 "Current authorized" label; Ask correctly labels the amount "Operator-corrected". The old additional claim that comparison authority was unavailable contradicted the strict loader's accepted correction and VALIDATED result; `631f7f3` replaces that claim with a direction to the current Validator. Re-run the integrated scenario on the new tree. |
 | s1 (2) "correction reaches strict Validator NTE", s3 "UI add reaches Validator" | 3 PASS | **R-1 closed by D-4.** On 85c45ec these 3 failed. |
 | s5 (2) "missing-amendment finding closed", "Validator loads with the new amendment" | 2 FAIL | **Fail-closed by design (R-4), now guided.** The newly linked amendment comes out `evidence_qualified_partial` and withholds `contract_date`. The refusal now names that field (`correctableFieldKeys: ["contract_date"]`), so the operator can correct it (D-4) or supersede or remove the amendment (b06, c1–c3). The scenario does not record that correction, so its expectations still fail. |
 
+Each failing check on `631f7f3` is reconciled individually below. Names are the harness check names, retained in `results.json`.
+
+| Scenario | Failing check | Observed result and disposition |
+|---|---|---|
+| c1 | strict loader holds the project | Loads base $833,640; stale pre-D-2 expectation. |
+| c2 | strict loader holds the project (unprocessed detached) | Loads base $833,640; stale pre-D-2 expectation. |
+| c3 | strict loader holds the project | Loads base $833,640 after detached reprocess; stale pre-D-2 expectation. |
+| o1 | base correction becomes current authority | Truth stays unavailable because Amendment 2 still governs; D-1 owner decision. |
+| o1 | set_governing base makes base ceiling current | Truth remains unavailable with the same applicable amendment; D-1 owner decision. |
+| o1 | re-approval restores the override | Truth shows corrected $833,640 while strict loader holds on partial Amendment 2; no valid re-approval. Field-level correction and run-level hold need clearer presentation (R-8). |
+| o1 | revision supersedes the prior override everywhere | Truth/Ask show revised $840,000, while strict loader still holds on the partial amendment. Correction history is preserved, but current approval is not restored (R-8). |
+| s1 | UI-key correction governs Ask | Ask says "Operator-corrected" $410,000; strict loader loads and validates. Old wording expectation. |
+| s1 | nte_amount correction governs Ask | Same $410,000 human-correction label and valid strict NTE; old wording expectation. |
+| s3 | UI add governs Ask | Ask says "Operator-corrected" $560,000; strict loader loads and validates. Old wording expectation. |
+| s3 | nte_amount add governs Ask | Same $560,000 human-correction label and valid strict NTE; old wording expectation. |
+| s5 | missing-amendment finding closed | Finding remains open because the linked amendment's `contract_date` is uncorrected; scenario omits required human step. |
+| s5 | Validator loads with the new amendment | Strict loader refuses the partial amendment; expected until date correction or retirement. |
+
 Total: 114 PASS, 13 FAIL, and every failure is accounted for:
 - 3 are expected by D-2;
-- 4 are expected by D-1;
+- 2 are expected by D-1 and 2 show a field-versus-run presentation gap (R-8);
 - 4 are harness wording drift;
 - 2 are the guided s5 hold (R-4).
 
@@ -167,7 +185,7 @@ See `V1-REMAINING-RELEASE-BACKLOG.md`. In priority order:
 2. R-3: confirmed approval-authorized task race; design and implement an atomic input-revision/lock contract across writers, then prove it on disposable PostgreSQL.
 3. R-7: rendered UX verification in a browser.
 4. Golden missing evidence (Workstream C).
-5. Workstream D code consolidation is implemented in `631f7f3`; authenticated scenario A/B browser acceptance remains open.
+5. R-8: corrected ceiling display versus held validation needs a coherent field-versus-run presentation; authenticated scenario A/B browser acceptance remains open.
 6. The inherited failures.
 
 R-1 is closed by D-4 (`c46224a`).

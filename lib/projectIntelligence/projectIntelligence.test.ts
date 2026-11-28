@@ -286,7 +286,14 @@ describe('when nothing is flagged', () => {
     const { recommendation } = read('whats_missing', sources({ findings: [], latestRunAt: null }));
     expect(recommendation.recommendedNextStep.instruction).not.toBe('Run validation, then ask again.');
     expect(recommendation.recommendedNextStep.instruction).toMatch(/names the document/);
-    expect(recommendation.recommendedNextStep.instruction).toMatch(/reprocess|archive|correction/);
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/reprocess/);
+    // Only actions the product offers an operator: Mark Superseded, Remove from project.
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/mark it superseded/);
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/remove it from the project/);
+    // A correction never releases a paused run (the strict loader still holds a
+    // required unavailable document), so guidance must not offer it as a release.
+    expect(recommendation.recommendedNextStep.instruction).not.toMatch(/record a source-bound correction/);
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/does not release paused validation/);
     expect(recommendation.recommendedNextStep.actionHref).toMatch(/activeTab=validator/);
   });
 });

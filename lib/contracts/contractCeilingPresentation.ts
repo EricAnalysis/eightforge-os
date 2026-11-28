@@ -73,7 +73,7 @@ export function ceilingHoldActionText(reason: string): string {
   switch (reason) {
     case 'stale':
     case 'failed':
-    case 'uninitialized': return 'Reprocess the document, or archive it if it does not govern this project.';
+    case 'uninitialized': return 'Reprocess the document, or, if it does not govern this project, mark it superseded in Document precedence or remove it from the project.';
     case 'pending_evidence_review':
     case 'evidence_qualified_partial': return 'Review the source; record a source-bound correction on this document if you can confirm the ceiling.';
     case 'qualification_read_failed': return 'Revalidate the project; if this persists, review the document.';

@@ -65,7 +65,7 @@ describe('responsible documents for a held contract ceiling (C-1)', () => {
   });
   it('the explanation states the reason and a supported action, never a value', () => {
     const [line] = formatCeilingHold({ kind: 'unavailable', sources: [{ documentId: 'a2', documentName: 'Amendment 2', reason: 'stale' }] });
-    expect(line).toBe('Amendment 2: its verified evidence was revoked or is out of date. Reprocess the document, or archive it if it does not govern this project.');
+    expect(line).toBe('Amendment 2: its verified evidence was revoked or is out of date. Reprocess the document, or, if it does not govern this project, mark it superseded in Document precedence or remove it from the project.');
     expect(line).not.toMatch(/\$|\d{3}/);
   });
 });

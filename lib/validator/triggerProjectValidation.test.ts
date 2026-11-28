@@ -10,8 +10,10 @@ import {
   buildValidationInputsSnapshotHash,
   loadProjectValidationPhase,
   shouldSkipUnchangedValidationInputs,
+  validationTriggerFailure,
 } from '@/lib/validator/triggerProjectValidation';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { A2AuthorityUnavailable } from '@/lib/server/guardedA2FactRead';
 import type { ProjectValidatorInput } from '@/lib/validator/shared';
 
 function effectiveInput(overrides: Record<string, unknown> = {}): ProjectValidatorInput {
@@ -52,6 +54,16 @@ function configureValidationPhaseQuery(result: {
 }
 
 describe('validation trigger input fingerprint', () => {
+  it('returns the responsible document and exact A2 state when validation is refused', () => {
+    assert.deepEqual(validationTriggerFailure(new A2AuthorityUnavailable('amendment-2', 'evidence_qualified_partial')), {
+      status: 'failed',
+      error: 'A2 authority for document amendment-2 is evidence_qualified_partial',
+      authorityFailure: { documentId: 'amendment-2', authorityStatus: 'evidence_qualified_partial' },
+    });
+    assert.deepEqual(validationTriggerFailure(new Error('database unavailable')), {
+      status: 'failed', error: 'database unavailable',
+    });
+  });
   it('changes for a same-count governed fact value change', () => {
     const before = effectiveInput();
     const after = effectiveInput({ allFacts: [{ ...before.allFacts[0], value: 'withheld' }] });

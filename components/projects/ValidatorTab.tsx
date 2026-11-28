@@ -78,6 +78,7 @@ type RevalidateTriggerResult =
   | {
       status: 'failed';
       error: string;
+      authorityFailure?: { documentId: string; authorityStatus: string };
     };
 
 type GateTone = 'critical' | 'warning' | 'success';
@@ -466,6 +467,7 @@ export function ValidatorTab({
   );
   const [evidenceLoadingId, setEvidenceLoadingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [revalidationHold, setRevalidationHold] = useState<{ documentId: string; authorityStatus: string } | null>(null);
   const [revalidateLoading, setRevalidateLoading] = useState(false);
 
   useEffect(() => {
@@ -594,6 +596,7 @@ export function ValidatorTab({
     setRevalidateLoading(true);
     setNotice(null);
     setError(null);
+    setRevalidationHold(null);
 
     try {
       const {
@@ -632,6 +635,10 @@ export function ValidatorTab({
       }
 
       if (result.status === 'failed') {
+        if (result.authorityFailure) {
+          setRevalidationHold(result.authorityFailure);
+          return;
+        }
         throw new Error(result.error || 'Validation failed. Please try again.');
       }
 
@@ -996,6 +1003,22 @@ export function ValidatorTab({
       {error ? (
         <div className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-sm text-[var(--ef-critical-soft)]">
           {error}
+        </div>
+      ) : null}
+
+      {revalidationHold ? (
+        <div className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-sm text-[var(--ef-text-primary)]">
+          <p className="font-semibold">Validation paused by unavailable document evidence</p>
+          <p className="mt-1">
+            {documents?.find((document) => document.id === revalidationHold.documentId)?.title
+              ?? documents?.find((document) => document.id === revalidationHold.documentId)?.name
+              ?? 'The affected document'} has {revalidationHold.authorityStatus.replaceAll('_', ' ')} authority.
+            Its facts cannot support a current validation decision.
+          </p>
+          <p className="mt-1">Review the source and processing status. Supply or reprocess missing evidence, or use the existing source-bound correction control for a fact you can verify. Then revalidate.</p>
+          <Link className="mt-2 inline-block font-semibold underline" href={`/platform/documents/${encodeURIComponent(revalidationHold.documentId)}`}>
+            Open affected document
+          </Link>
         </div>
       ) : null}
 

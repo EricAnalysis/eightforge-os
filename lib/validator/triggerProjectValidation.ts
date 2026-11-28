@@ -11,6 +11,7 @@ import {
 } from '@/lib/server/documentPrecedence';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { A2AuthorityUnavailable } from '@/lib/server/guardedA2FactRead';
 import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
 import {
   failAdmittedValidationRun,
@@ -291,7 +292,19 @@ export type TriggerProjectValidationResult =
   | {
       status: 'failed';
       error: string;
+      authorityFailure?: { documentId: string; authorityStatus: string };
     };
+
+/** Preserve the responsible document when guarded source loading refuses a run. */
+export function validationTriggerFailure(error: unknown): Extract<TriggerProjectValidationResult, { status: 'failed' }> {
+  return {
+    status: 'failed',
+    error: error instanceof Error ? error.message : 'Unknown validation trigger error',
+    ...(error instanceof A2AuthorityUnavailable ? {
+      authorityFailure: { documentId: error.documentId, authorityStatus: error.status },
+    } : {}),
+  };
+}
 
 export type TriggerProjectValidationOptions = {
   force?: boolean;
@@ -700,9 +713,6 @@ export async function triggerProjectValidation(
       userId: userId ?? null,
       error,
     });
-    return {
-      status: 'failed',
-      error: error instanceof Error ? error.message : 'Unknown validation trigger error',
-    };
+    return validationTriggerFailure(error);
   }
 }

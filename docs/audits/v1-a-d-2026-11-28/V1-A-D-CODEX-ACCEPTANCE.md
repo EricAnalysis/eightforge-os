@@ -16,7 +16,8 @@ Codex audited the S1–S4 branch (`041da8f`) and raised two P0 invariants. Codex
 | **P0-2** | Every approval-authorized execution rechecks current eligibility at the final mutation boundary. | `561c136` (recheck before each task insert or update), `b385b74` (PostgREST stale-write proof, wired into the authoritative stage) | Codex | `approvalFreshness.test.ts`, `approvalActionEngine.test.ts`, `approvalActions.postgrest.test.ts`, harness o1 automatic-approval check |
 | Detached freshness | A detached document's unavailable marker must not make the ceiling look stale. | `f377025` (`sameContractCeilingAuthority` compares only ceiling-document qualifications) | Codex | `contractCeilingFreshness.test.ts`; harness c1–c3 |
 | Correction history | After a save, the document page shows the persisted correction history, not the optimistic one. | `88b9dfa` | Codex | `documentFactOverrideHistoryClient.test.ts` |
-| Refused-run explanation | A refused revalidation names the responsible document. | `69bfa5f` (`authorityFailure {documentId, authorityStatus}`; ValidatorTab "Validation paused by unavailable document evidence") | Codex | `triggerProjectValidation.test.ts`; harness `authorityFailure` bodies |
+| Refused-run explanation | A refused revalidation names the responsible document. | `69bfa5f` (`authorityFailure {documentId, authorityStatus}`; ValidatorTab "Validation paused by unavailable document evidence"). Extended in `c46224a` with `correctableFieldKeys`. | Codex (+ Claude for D-4) | `triggerProjectValidation.test.ts`; harness `authorityFailure` bodies |
+| Owner decision D-4 (after the Codex audit) | A held governing document is admitted on covering current corrections, bound to the refused generation | `c46224a` | Claude | `operatorAdmission.test.ts`; harness v3 e1–e8, s1, s3 |
 
 ### P0-1 trace authority controls (required regressions)
 
@@ -76,7 +77,7 @@ See `V1-A-D-COMPLETION-REPORT.md` §4. Every gate there names the commit and tre
 
 1. Verify the final commit and tree (`V1-A-D-COMPLETION-REPORT.md` §1) and that the worktree is clean.
 2. Re-run `npx tsc --noEmit`, `npm run build`, and the focused suites listed in the completion report.
-3. Re-run the harness with fresh names. `OPRES_RUN` must start with `opc` and be a new directory; `OPRES_DB` must be a new database. Use all 27 scenarios, then compare against the classification in completion report §5.
+3. Re-run the harness with fresh names, using `opc/harness-v3` (v2 plus the D-4 controls e1–e8; built by `build-harness-v3.py`, hashes in `V3.sha256`). `OPRES_RUN` must start with `opc` and be a new directory; `OPRES_DB` must be a new database. Use all 35 scenarios, then compare against the classification in completion report §5.
 4. Re-run the PostgREST stage (`scripts/qualify-gate3-postgrest-wsl.py`). It now includes `approvalActions.postgrest.test.ts`.
 5. Re-run the SQL suites (Case A/B 83, availability 7, cross-document 13).
-6. Decide the open owner items in `V1-REMAINING-RELEASE-BACKLOG.md` (D-4 first).
+6. Review the D-4 admission rule (`operatorAdmitsUnavailableDocument`, `operatorAdmissionGap`) against the owner decision. Then decide the open owner items in `V1-REMAINING-RELEASE-BACKLOG.md` (R-2 first).

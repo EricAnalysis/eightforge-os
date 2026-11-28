@@ -23,7 +23,6 @@
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { currentApprovalEligibility } from '@/lib/server/approvalEligibility';
 import {
-  getLatestApprovalSnapshot,
   type ProjectApprovalSnapshot,
   type InvoiceApprovalSnapshot,
 } from '@/lib/server/approvalSnapshots';
@@ -76,8 +75,8 @@ export type ExecuteApprovalActionsParams = {
   projectId: string;
   organizationId: string;
   /**
-   * Pass snapshot directly to avoid an extra query.
-   * Useful when calling right after persistApprovalSnapshot().
+   * Expected persisted snapshot from the just-completed run. Its identity is
+   * checked against the latest snapshot; it never bypasses freshness checks.
    */
   snapshot?: ProjectApprovalSnapshot | null;
   /**
@@ -89,7 +88,27 @@ export type ExecuteApprovalActionsParams = {
 // Internal task upsert result
 type TaskUpsertOutcome =
   | { ok: true; task_id: string; action: 'created' | 'updated' }
-  | { ok: false; error: string };
+  | { ok: false; error: string; notCurrentReason?: string };
+
+/** A caller-supplied snapshot is an identity expectation, never an eligibility grant. */
+async function currentActionSnapshot(projectId: string, expected?: ProjectApprovalSnapshot): Promise<
+  | { current: true; snapshot: ProjectApprovalSnapshot; reason?: never }
+  | { current: false; snapshot: ProjectApprovalSnapshot | null; reason: string }
+> {
+  try {
+    const eligibility = await currentApprovalEligibility(projectId);
+    const snapshot = eligibility.snapshot;
+    if (!snapshot) return { current: false, snapshot: null, reason: 'snapshot_missing' };
+    if (snapshot.project_id !== projectId || (expected && (
+      !expected.id || expected.id !== snapshot.id || expected.project_id !== projectId
+      || expected.run_id !== snapshot.run_id || expected.approval_status !== snapshot.approval_status
+    ))) return { current: false, snapshot, reason: 'snapshot_mismatch' };
+    if (eligibility.current !== true) return { current: false, snapshot, reason: eligibility.reason };
+    return { current: true, snapshot };
+  } catch {
+    return { current: false, snapshot: null, reason: 'read_failed' };
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Action planning — pure, deterministic, no DB calls
@@ -326,6 +345,7 @@ async function upsertApprovalTask(
     description: string;
     priority: string;
     source_metadata: Record<string, unknown>;
+    expectedSnapshot: ProjectApprovalSnapshot;
   },
 ): Promise<TaskUpsertOutcome> {
   const now = new Date().toISOString();
@@ -344,6 +364,14 @@ async function upsertApprovalTask(
 
   if (findError) {
     return { ok: false, error: findError.message };
+  }
+
+  // Recheck after the existing-task lookup, immediately before either write.
+  // Every caller (including the post-validation automatic path) crosses this
+  // same gate. A changed input or a newer approval stops this execution.
+  const eligibility = await currentActionSnapshot(params.project_id, params.expectedSnapshot);
+  if (!eligibility.current) {
+    return { ok: false, error: 'Approval is no longer current', notCurrentReason: eligibility.reason };
   }
 
   if (existing) {
@@ -505,13 +533,19 @@ export async function executeApprovalActions(
   }
 
   try {
-    // Resolve snapshot
-    const snapshot = params.snapshot ?? await getLatestApprovalSnapshot(projectId);
-
-    if (!snapshot) {
+    // Resolve the current persisted snapshot for both automatic and manual
+    // calls. A supplied snapshot is checked against it, not trusted as current.
+    const initial = await currentActionSnapshot(projectId, params.snapshot ?? undefined);
+    if (!initial.snapshot) {
       result.approval_status = 'not_evaluated';
+      const reason = initial.reason ?? 'snapshot_missing';
+      if (params.snapshot || reason !== 'snapshot_missing') {
+        result.approval_current = false;
+        result.approval_not_current_reason = reason;
+      }
       return result;
     }
+    const snapshot = initial.snapshot;
 
     result.approval_status = snapshot.approval_status;
 
@@ -519,19 +553,10 @@ export async function executeApprovalActions(
       return result;
     }
 
-    // V1 operator authority integrity (S4): a snapshot handed over by the run
-    // that just persisted it is current by construction. Any other snapshot
-    // (a manual or recovery re-trigger) is acted on only while it is current;
-    // a stale snapshot plans and writes nothing. Existing tasks stay as history.
-    if (params.snapshot) {
-      result.approval_current = true;
-    } else {
-      const eligibility = await currentApprovalEligibility(projectId, { readLatestSnapshot: async () => snapshot });
-      result.approval_current = eligibility.current;
-      if (eligibility.current === false) {
-        result.approval_not_current_reason = eligibility.reason;
-        return result;
-      }
+    result.approval_current = initial.current;
+    if (!initial.current) {
+      result.approval_not_current_reason = initial.reason;
+      return result;
     }
 
     // Resolve invoice snapshots
@@ -569,7 +594,14 @@ export async function executeApprovalActions(
             amount: action.amount,
             snapshot_created_at: snapshot.created_at,
           },
+          expectedSnapshot: snapshot,
         });
+
+        if (!outcome.ok && outcome.notCurrentReason) {
+          result.approval_current = false;
+          result.approval_not_current_reason = outcome.notCurrentReason;
+          break;
+        }
 
         if (outcome.ok) {
           if (outcome.action === 'created') {

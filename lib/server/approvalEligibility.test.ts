@@ -8,7 +8,7 @@ import type { ProjectApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 const snapshot = (overrides: Partial<ProjectApprovalSnapshot> = {}) => ({
   id: 'snap-1', project_id: 'p', approval_status: 'approved', run_id: 'run-1', ...overrides,
 } as ProjectApprovalSnapshot);
-const deps = (o: { snap?: ProjectApprovalSnapshot | null; run?: { id: string; status: string; inputs_snapshot_hash: string | null } | null;
+const deps = (o: { snap?: ProjectApprovalSnapshot | null; run?: { id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null } | null;
   hash?: string | Error; runError?: boolean }) => ({
   readLatestSnapshot: async () => (o.snap === undefined ? snapshot() : o.snap),
   readRun: async () => { if (o.runError) throw new Error('read'); return o.run === undefined ? { id: 'run-1', status: 'complete', inputs_snapshot_hash: 'h1' } : o.run; },
@@ -28,6 +28,12 @@ describe('approval eligibility (S4)', () => {
   it('inputs the strict loader refuses make it not current', async () => {
     const refused = Object.assign(new Error('A2 authority for document d is evidence_qualified_partial'), { name: 'A2AuthorityUnavailable' });
     expect(await currentApprovalEligibility('p', deps({ hash: refused }))).toMatchObject({ current: false, reason: 'inputs_unavailable' });
+  });
+  it('a snapshot or run from another project is never current', async () => {
+    expect(await currentApprovalEligibility('p', deps({ snap: snapshot({ project_id: 'other' }) })))
+      .toMatchObject({ current: false, reason: 'snapshot_project_mismatch' });
+    expect(await currentApprovalEligibility('p', deps({ run: { id: 'run-1', project_id: 'other', status: 'complete', inputs_snapshot_hash: 'h1' } })))
+      .toMatchObject({ current: false, reason: 'run_project_mismatch' });
   });
   it('a snapshot whose run is missing, not complete, or absent is not current', async () => {
     expect(await currentApprovalEligibility('p', deps({ run: { id: 'run-1', status: 'failed', inputs_snapshot_hash: 'h1' } })))

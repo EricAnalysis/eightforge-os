@@ -20,6 +20,8 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
  */
 export type ApprovalNotCurrentReason =
   | 'snapshot_without_run'
+  | 'snapshot_project_mismatch'
+  | 'run_project_mismatch'
   | 'run_not_complete'
   | 'inputs_changed'
   | 'inputs_unavailable'
@@ -32,7 +34,7 @@ export type ApprovalEligibility =
 
 export type ApprovalEligibilityDependencies = Readonly<{
   readLatestSnapshot?: (projectId: string) => Promise<ProjectApprovalSnapshot | null>;
-  readRun?: (runId: string) => Promise<Readonly<{ id: string; status: string; inputs_snapshot_hash: string | null }> | null>;
+  readRun?: (runId: string) => Promise<Readonly<{ id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null }> | null>;
   /** Throws when the project's inputs cannot be loaded. */
   loadCurrentInputsHash?: (projectId: string) => Promise<string>;
 }>;
@@ -41,11 +43,11 @@ async function readRun(runId: string) {
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error('Server not configured');
   const { data, error } = await admin.from('project_validation_runs')
-    .select('id, status, inputs_snapshot_hash')
+    .select('id, project_id, status, inputs_snapshot_hash')
     .eq('id', runId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as { id: string; status: string; inputs_snapshot_hash: string | null } | null) ?? null;
+  return (data as { id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null } | null) ?? null;
 }
 
 async function loadCurrentInputsHash(projectId: string): Promise<string> {
@@ -62,6 +64,7 @@ export async function currentApprovalEligibility(
   const snapshot = await (deps.readLatestSnapshot ?? getLatestApprovalSnapshot)(projectId);
   if (!snapshot) return { current: null, snapshot: null };
   const notCurrent = (reason: ApprovalNotCurrentReason): ApprovalEligibility => ({ current: false, snapshot, reason });
+  if (snapshot.project_id !== projectId) return notCurrent('snapshot_project_mismatch');
   if (!snapshot.run_id) return notCurrent('snapshot_without_run');
   let run: Awaited<ReturnType<typeof readRun>>;
   try {
@@ -69,6 +72,7 @@ export async function currentApprovalEligibility(
   } catch {
     return notCurrent('read_failed');
   }
+  if (run?.project_id && run.project_id !== projectId) return notCurrent('run_project_mismatch');
   if (!run || run.status !== 'complete' || !run.inputs_snapshot_hash) return notCurrent('run_not_complete');
   let currentHash: string;
   try {

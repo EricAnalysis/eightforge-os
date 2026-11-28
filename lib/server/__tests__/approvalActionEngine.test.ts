@@ -18,6 +18,16 @@ vi.mock('../approvalSnapshots', () => ({
   getLatestApprovalSnapshot: vi.fn(),
 }));
 
+// These tests exercise action planning and task mapping. Freshness behavior is
+// tested against the real eligibility rule in approvalFreshness.test.ts.
+vi.mock('../approvalEligibility', () => ({
+  currentApprovalEligibility: vi.fn(async (projectId: string) => {
+    const { getLatestApprovalSnapshot } = await import('../approvalSnapshots');
+    const snapshot = await getLatestApprovalSnapshot(projectId);
+    return snapshot ? { current: true, snapshot } : { current: null, snapshot: null };
+  }),
+}));
+
 // Mock supabaseAdmin — provide a chainable builder that resolves to { data, error }
 vi.mock('../supabaseAdmin', () => {
   const allowedWorkflowTaskSources = new Set(['decision_engine', 'manual', 'system', 'approval_engine']);
@@ -372,6 +382,7 @@ describe('executeApprovalActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     supabaseMockState.workflowTasks = [];
+    vi.mocked(approvalSnapshots.getLatestApprovalSnapshot).mockResolvedValue(null);
   });
 
   it('returns not_evaluated when no snapshot exists', async () => {
@@ -402,8 +413,9 @@ describe('executeApprovalActions', () => {
     expect(result.actions_planned).toHaveLength(0);
   });
 
-  it('uses provided snapshot directly without querying DB', async () => {
+  it('checks a provided snapshot against the persisted current snapshot', async () => {
     const snapshot = makeProjectSnapshot({ approval_status: 'approved' });
+    vi.mocked(approvalSnapshots.getLatestApprovalSnapshot).mockResolvedValue(snapshot);
 
     await executeApprovalActions({
       projectId: 'project-123',
@@ -411,8 +423,7 @@ describe('executeApprovalActions', () => {
       snapshot,
     });
 
-    // getLatestApprovalSnapshot should never be called when snapshot is provided
-    expect(approvalSnapshots.getLatestApprovalSnapshot).not.toHaveBeenCalled();
+    expect(approvalSnapshots.getLatestApprovalSnapshot).toHaveBeenCalledWith('project-123');
   });
 
   it('returns error gracefully when admin client is unavailable', async () => {
@@ -469,6 +480,7 @@ describe('executeApprovalActions', () => {
       approval_status: 'blocked',
       invoice_number: 'INV-003',
     });
+    vi.mocked(approvalSnapshots.getLatestApprovalSnapshot).mockResolvedValue(snapshot);
 
     const result = await executeApprovalActions({
       projectId: 'project-123',
@@ -495,6 +507,7 @@ describe('executeApprovalActions', () => {
       invoice_number: 'INV-003',
       billed_amount: 3187500,
     });
+    vi.mocked(approvalSnapshots.getLatestApprovalSnapshot).mockResolvedValue(snapshot);
 
     const result = await executeApprovalActions({
       projectId: 'project-123',

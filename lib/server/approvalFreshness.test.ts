@@ -7,10 +7,13 @@ import type { ProjectApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 // is complete and that run's inputs equal the project's inputs now. Run-d1 (disposable qualification) showed an `approved` snapshot planning
 // "Project approved — ready for export" after the governing source changed and
 // every revalidation was refused.
-const { latestSnapshot, currentHash, writes } = vi.hoisted(() => ({
+const { latestSnapshot, currentHash, writes, taskRow, runRow } = vi.hoisted(() => ({
   latestSnapshot: vi.fn(),
   currentHash: vi.fn(),
   writes: [] as Array<{ table: string; op: string; value?: unknown }>,
+  taskRow: { current: null as null | { id: string } },
+  runRow: { current: { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1' } as
+    { id: string; project_id: string; status: string; inputs_snapshot_hash: string | null } | null },
 }));
 
 vi.mock('@/lib/server/approvalSnapshots', () => ({ getLatestApprovalSnapshot: latestSnapshot }));
@@ -21,7 +24,8 @@ vi.mock('@/lib/server/supabaseAdmin', () => ({
       const chain: Record<string, unknown> = {
         select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain,
         maybeSingle: async () => ({ error: null,
-          data: table === 'project_validation_runs' ? { id: 'run-1', status: 'complete', inputs_snapshot_hash: 'h1' } : null }),
+          data: table === 'project_validation_runs' ? runRow.current
+            : table === 'workflow_tasks' ? taskRow.current : null }),
         insert: (value: unknown) => { writes.push({ table, op: 'insert', value }); return { select: () => ({ single: async () => ({ data: { id: 't' }, error: null }) }), then: (r: (v: unknown) => unknown) => r({ error: null }) }; },
         update: (value: unknown) => { writes.push({ table, op: 'update', value }); return { eq: async () => ({ error: null }) }; },
         then: (resolve: (value: unknown) => unknown) => resolve({ data: [], error: null }),
@@ -42,6 +46,8 @@ const snapshot = (approval_status: string, run_id: string | null = 'run-1') => (
 beforeEach(() => {
   vi.clearAllMocks();
   writes.length = 0;
+  taskRow.current = null;
+  runRow.current = { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1' };
   currentHash.mockResolvedValue('h1');
 });
 
@@ -96,10 +102,79 @@ describe('approval actions are never planned from a stale approval (S4)', () => 
     expect(result.actions_planned.map((action) => action.action_type)).toEqual(['mark_project_ready', 'generate_approval_log']);
     expect(result.approval_current).toBe(true);
   });
-  it('a snapshot handed over by the run that just persisted it is used as is (it is current by construction)', async () => {
+  it('a supplied snapshot whose source changed before execution is refused', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
     currentHash.mockResolvedValue('h2');
     const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: snapshot('approved') });
-    expect(result.actions_planned.map((action) => action.action_type)).toEqual(['mark_project_ready', 'generate_approval_log']);
-    expect(currentHash).not.toHaveBeenCalled();
+    expect(result.approval_current).toBe(false);
+    expect(result.actions_planned).toEqual([]);
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+    expect(currentHash).toHaveBeenCalled();
+  });
+
+  it('a historical or cross-project supplied approval cannot create tasks', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    for (const supplied of [
+      { ...snapshot('approved'), id: 'old-snap' },
+      { ...snapshot('approved'), project_id: 'other-project' },
+    ]) {
+      const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: supplied });
+      expect(result.approval_current).toBe(false);
+      expect(result.approval_not_current_reason).toBe('snapshot_mismatch');
+      expect(result.actions_planned).toEqual([]);
+      expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+    }
+  });
+
+  it.each(['insert', 'update'])('rechecks immediately before a task %s', async (kind) => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    taskRow.current = kind === 'update' ? { id: 'existing-task' } : null;
+    currentHash.mockResolvedValueOnce('h1').mockResolvedValue('h2');
+    const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: snapshot('approved') });
+    expect(result.approval_current).toBe(false);
+    expect(result.approval_not_current_reason).toBe('inputs_changed');
+    expect(result.tasks_created + result.tasks_updated).toBe(0);
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+  });
+
+  it('stops remaining actions when inputs change between task writes', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    currentHash.mockResolvedValueOnce('h1').mockResolvedValueOnce('h1').mockResolvedValue('h2');
+    const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org' });
+    expect(result.tasks_created + result.tasks_updated).toBe(1);
+    expect(result.approval_current).toBe(false);
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toHaveLength(1);
+  });
+
+  it('a missing or failed current input lookup refuses a supplied snapshot', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    for (const failure of [new Error('missing inputs'), new Error('lookup failed')]) {
+      currentHash.mockRejectedValue(failure);
+      const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: snapshot('approved') });
+      expect(result.approval_current).toBe(false);
+      expect(result.actions_planned).toEqual([]);
+      expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+    }
+  });
+
+  it('stale retries remain refused and a later valid reapproval can execute repeatedly', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    currentHash.mockResolvedValue('h2');
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const stale = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: snapshot('approved') });
+      expect(stale.approval_current).toBe(false);
+      expect(stale.tasks_created + stale.tasks_updated).toBe(0);
+    }
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+
+    const reapproved = { ...snapshot('approved', 'run-2'), id: 'snap-2' };
+    latestSnapshot.mockResolvedValue(reapproved);
+    runRow.current = { id: 'run-2', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h2' };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const current = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: reapproved });
+      expect(current.approval_current).toBe(true);
+      expect(current.actions_planned.map((action) => action.action_type)).toEqual(['mark_project_ready', 'generate_approval_log']);
+    }
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toHaveLength(4);
   });
 });

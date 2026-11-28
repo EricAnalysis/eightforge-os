@@ -118,6 +118,24 @@ INSERT INTO public.extraction_source_artifacts(organization_id, source_document_
   SELECT 'e2e00000-0000-4000-8000-000000000003', ('e2e00000-0000-4000-8000-0000000001' || n)::uuid,
     repeat(CASE WHEN n = 20 THEN '7' ELSE '8' END, 64), 'v1', 'application/pdf', 1, 'documents', 'e2e/' || n
   FROM generate_series(20, 21) n;
+-- V1 operator authority integrity (lib/server/factCorrectionRoute.postgrest.test.ts):
+-- a fourth organization only. Actor 97, project 306, contracts 30 and 31 with
+-- distinct source bytes, unpublished (the route reads the document's machine
+-- fact history before it writes; fact rows are publication-bound, so it is empty).
+INSERT INTO public.organizations(id, name) VALUES ('e2e00000-0000-4000-8000-000000000004', 'correction route org');
+INSERT INTO auth.users(id) VALUES ('e2e00000-0000-4000-8000-000000000097');
+INSERT INTO public.user_profiles(id, organization_id, role)
+  VALUES ('e2e00000-0000-4000-8000-000000000097', 'e2e00000-0000-4000-8000-000000000004', 'member');
+INSERT INTO public.projects(id, organization_id, name)
+  VALUES ('e2e00000-0000-4000-8000-000000000306', 'e2e00000-0000-4000-8000-000000000004', 'correction route');
+INSERT INTO public.documents(id, organization_id, project_id, name, storage_path, document_type)
+  SELECT ('e2e00000-0000-4000-8000-0000000001' || n)::uuid, 'e2e00000-0000-4000-8000-000000000004',
+    'e2e00000-0000-4000-8000-000000000306', 'doc ' || n, 'e2e/' || n, 'contract' FROM generate_series(30, 31) n;
+INSERT INTO public.extraction_source_artifacts(organization_id, source_document_id, source_sha256,
+    storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path)
+  SELECT 'e2e00000-0000-4000-8000-000000000004', ('e2e00000-0000-4000-8000-0000000001' || n)::uuid,
+    repeat(CASE WHEN n = 30 THEN '5' ELSE '6' END, 64), 'v1', 'application/pdf', 1, 'documents', 'e2e/' || n
+  FROM generate_series(30, 31) n;
 UPDATE extraction_authority_private.canonical_authority_mode SET mode = 'authoritative', reason = 'disposable rate-row e2e';
 SQL
 
@@ -135,7 +153,7 @@ RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2
 RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative \
   npx vitest run lib/server/governedScopedFactRead.postgrest.test.ts --reporter verbose --testTimeout=120000
 # V1 atomic, source-bound authority mutations (authoritative phase).
-RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative   npx vitest run lib/server/authorityMutations.postgrest.test.ts --reporter verbose --testTimeout=120000
+RATE_ROWS_E2E_URL="${url}" RATE_ROWS_E2E_JWT_SECRET="${jwt_secret}" RATE_ROWS_E2E_MODE=authoritative   npx vitest run lib/server/authorityMutations.postgrest.test.ts lib/server/factCorrectionRoute.postgrest.test.ts --reporter verbose --testTimeout=120000
 
 # Processing Hold: held, with one admission for the hold document (document 9).
 admission="$(node -e "process.stdout.write(require('crypto').randomUUID())")"

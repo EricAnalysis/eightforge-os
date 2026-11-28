@@ -140,7 +140,7 @@ export async function POST(
   }
   const { data: machineExtractions, error: machineExtractionsError } = await admin
     .from('document_extractions')
-    .select('id, document_id, source, field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, confidence, page_number')
+    .select('id, document_id, source, field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, confidence')
     .eq('organization_id', organizationId)
     .eq('document_id', documentId)
     .not('field_key', 'is', null)
@@ -181,7 +181,9 @@ export async function POST(
       ? {
           value: extractionValue(machineExtraction as Record<string, unknown>),
           confidence: typeof machineExtraction.confidence === 'number' ? machineExtraction.confidence : null,
-          page: typeof machineExtraction.page_number === 'number' ? machineExtraction.page_number : null,
+          // document_extractions fact rows carry no page (V1 S2: the route
+          // selected a column the schema never had, failing every correction).
+          page: null,
           source_label: 'document_extractions',
           field_key: storedFieldKey,
         }

@@ -11,7 +11,8 @@
 | Branch | `claude/v1-operational-continuity` (local, unpushed) |
 | Worktree | `C:/Dev/eightforge-os-opcontinuity` |
 | Base | `041da8f` (S1–S4 report; tree `643e0cd`) |
-| Final implementation commit | `c46224a` (tree `59a8c07`), D-4. The previous tip, `85c45ec` (tree `c207d54`), was fully gated before D-4 (§4.2). |
+| D-4 baseline | `c46224abd5ce27085885cc642a42a336dfab13b0` (tree `59a8c07`); report commit `e0ea26796655a78f5c11b00a86a5b76b6da104e4` (tree `55c00824c2346f4e780b420d43323be38722a5df`). The worktree was clean before continuation. |
+| Final implementation commit | `631f7f3ae650502cac878f2e23060b1609433645` (tree `003ec61c3bc6ede517592017f6ec10a01ad10410`), after D-4 admission fix `19a3a755d4692b506f9effc9637677aa5ec0ae23`. |
 | Report commit | the commit that adds this file (see `git log -1 -- docs/audits/v1-a-d-2026-11-28/`) |
 | Migrations | 208, unchanged. No schema change. |
 
@@ -34,7 +35,9 @@ Codex's independent audit checkout (`C:/Dev/eightforge-operator-authority-indepe
 | B (guidance accuracy) | Offer only resolutions that actually release a paused run; name only real controls | `85c45ec` | Done. This change came from final qualification s1/s3. |
 | B (D-4) | A held governing document is admitted on covering operator corrections. Its refusal names the fields still to correct. | `c46224a` | Done (owner decision D-4, 2026-11-28); R-1 closed |
 | C | Golden and extraction qualification | none | Missing evidence recorded; nothing fabricated (backlog §C) |
-| D | Operator UX consolidation | none (audit only) | Code-supported state documented; rendered verification open (R-7) |
+| B (D-4 edge) | Empty-withheld pending evidence cannot be released by unrelated corrections | `19a3a75` | Done in the admission boundary; zero-withheld admission requires a current ceiling or contract-date correction. |
+| D | Operator UX consolidation | `631f7f3` | Project review actions, finding return link, resolution vocabulary, readiness guidance, and Ask's partial-correction copy improved. Rendered end-to-end verification remains open (R-7). |
+| R-3 | Approval check-to-write race | no fix | **Confirmed defect.** Deterministic insert and update interleavings persist one task after the authority hash changes. A shared atomic freshness contract across all input writers is required; see §6. |
 
 ## 3. Source-of-truth paths and downstream consumers
 
@@ -58,6 +61,31 @@ Codex's independent audit checkout (`C:/Dev/eightforge-operator-authority-indepe
   - the trigger result's `authorityFailure.correctableFieldKeys` and the ValidatorTab paused banner (`pausedValidationActionText`).
 
 ## 4. Gates
+
+### 4.0 Continuation after D-4
+
+On implementation head `631f7f3`, the D-4 edge review passed seven focused Vitest files (84 tests). The operator/Ask changes passed `lib/ask/conditionalCeilingRoutes.test.ts` and `components/validator/ValidatorDecisionExecutionPanel.test.tsx` (22 tests). `npx tsc --noEmit` passed after both commits. The production build passed with an 8 GB Node heap and disposable public Supabase placeholders; all 69 pages generated. Existing pdfjs externalization warnings remained. Older gates in §§4.1–4.2 are historical proof, not runs on this tree.
+
+**Integrated replay on the exact implementation tree:** `opc/harness-v3` ran all 35 scenarios in a fresh database `opc_final_631f7f3` and fresh output `C:/Dev/eightforge-opres-evidence/opc/runs/final-631f7f3/`. The driver exited 0; 127 checks yielded **114 pass / 13 fail**. The failing scenario/check set is identical to the D-4 baseline (empty set difference), and every failure is classified in §5. `results.json` SHA-256: `BDF1234DE094A7A10357BF1FBABBFDA8890075B621069320989CDE258FAC3866`; `probe.log` SHA-256: `FBAE5C1167BC9853D0991F093525662DA76034F80DE5CF5D5A587EDD3EC78DCC`. Driver log: `opc/final-631f7f3-driver.log` (SHA-256 `B040535901F0C21096746428AC13FE3C55256AFD3B4380120CD57EBBCB288066`). The separate zero-withheld unrelated-correction control is a focused unit regression; harness v3 does not contain that case.
+
+In the new replay, s1's operator correction loads a $410,000 NTE and s3/e4 load $560,000; all three show `VALIDATED`. Ask now labels each amount "Operator-corrected" and directs comparison questions to current Validator. The four s1/s3 Ask check failures persist because harness v3 still requires the older "Current authorized" wording. That stale expectation is retained as historical evidence and needs a versioned harness amendment in independent acceptance, rather than editing the preserved run.
+
+The three inherited architecture test files were run once on this implementation tree, serially, with ample headroom: 74 passed and the same four assertions failed (two frozen import-edge assertions, the Linear replay literal assertion, and the disposable service-role duplicate-path assertion). The failure payloads match the prior D-4 and 041da8f evidence. This is a focused inherited-failure check, not a clean full-suite pass. The full D-4 Vitest run and its load-sensitive timeout analysis remain in §4.1.
+
+### 4.0.1 Rendered operator verification
+
+An isolated browser scenario A/B pass was attempted. No authenticated local application stack is available: Docker Desktop's daemon is absent, no local app listener exists on the checked ports, and the local `npm run start -- -p 3217` command was rejected by the execution runtime before launch. The disposable PostgreSQL/PostgREST harness is API-level and does not provide a signed-in browser session. There are no screenshots or rendered action results. **Rendered UX acceptance is open (R-7).** Code inspection, component tests, TypeScript, and build do not substitute for it.
+
+| Scenario | Code and API evidence | Rendered/action evidence still needed |
+|---|---|---|
+| A — normal review | Project header links Documents/Facts, Validator findings/evidence, and Audit; Validator evidence targets carry source and finding context; Truth/Validator/Audit routes compile. | Signed-in traversal from project list through source evidence and back to the same finding, then Audit, with readable status and live links. |
+| B — human resolution | D-4 harness previously exercised source-bound corrections, strict NTE validation, Truth, and audit API data; `19a3a75` narrows empty-withheld admission; document return preserves `findingId`. | A pending/partial governing source corrected through the document UI, followed by actual revalidation, updated Truth/Validator and persisted Audit, with screenshots or browser observations. |
+
+### 4.0.2 UX reviewer verdict
+
+**Pass with concerns for the scoped code changes; rendered acceptance open.** The existing project and document components remain the only workflow surfaces. Key remaining issue: the authenticated correction-to-revalidation journey and status behavior have not been observed in a browser. Minimal next fix is any defect demonstrated by that pass. Regression risk is a stale or unsupported finding return when the finding disappears after revalidation; the route falls back to the current issue list. Suggested test is scenario A/B on a disposable seeded stack. Positive finding: evidence links already retain source page/fact targets, and the new return path retains finding context without duplicating the document detail view.
+
+The R-3 control is deliberately red on baseline `e0ea267`: both a task insert and update wrote one task after an injected source-hash change. Its replayable patch and logs are in `C:/Dev/eightforge-opres-evidence/opc/r3-race-2026-11-28/`. This is a mocked interleaving, not a PostgreSQL concurrency test. No R-3 production fix is claimed.
 
 ### 4.1 Final tree, D-4 (`c46224a`, tree `59a8c07`)
 
@@ -112,7 +140,7 @@ Notes:
 | f1, k1, s4 | 4 | all PASS | Conversational no-write; S1 key convergence; stale approval |
 | c1, c2, c3 "strict loader holds the project" | 3 FAIL | **Expected by D-2.** These expectations recorded the 9c05297 defect, where a detached document blocked validation. D-2 releases detached documents on purpose, and the same scenarios' release checks pass. |
 | o1 (4) "base correction becomes current authority", "set_governing base…", "re-approval restores…", "revision supersedes…" | 4 FAIL | **Expected by owner decision D-1.** A base correction must not override an applicable governing amendment. The same 4 failed in the P0-2 requalification run. The automatic-approval and stale-execution checks in o1 pass. |
-| s1 (2), s3 (2) "… governs Ask" | 4 FAIL | **Harness wording drift.** The checks expect the pre-S3 Ask text. The actual Ask answer serves the corrected value labelled "Operator-corrected contract ceiling: $410,000 / $560,000". |
+| s1 (2), s3 (2) "… governs Ask" | 4 FAIL | The checks expect the pre-S3 "Current authorized" label; Ask correctly labels the amount "Operator-corrected". The old additional claim that comparison authority was unavailable contradicted the strict loader's accepted correction and VALIDATED result; `631f7f3` replaces that claim with a direction to the current Validator. Re-run the integrated scenario on the new tree. |
 | s1 (2) "correction reaches strict Validator NTE", s3 "UI add reaches Validator" | 3 PASS | **R-1 closed by D-4.** On 85c45ec these 3 failed. |
 | s5 (2) "missing-amendment finding closed", "Validator loads with the new amendment" | 2 FAIL | **Fail-closed by design (R-4), now guided.** The newly linked amendment comes out `evidence_qualified_partial` and withholds `contract_date`. The refusal now names that field (`correctableFieldKeys: ["contract_date"]`), so the operator can correct it (D-4) or supersede or remove the amendment (b06, c1–c3). The scenario does not record that correction, so its expectations still fail. |
 
@@ -122,28 +150,28 @@ Total: 114 PASS, 13 FAIL, and every failure is accounted for:
 - 4 are harness wording drift;
 - 2 are the guided s5 hold (R-4).
 
-No failure is a fail-open: in every failing check the Validator refuses rather than enforcing a wrong value.
+No fail-open was observed among these 13 checks. The strict loader **loads** in c1–c3 and s1/s3; it holds in o1's amendment cases and s5. These are distinct behaviors, not one refusal class.
 
 **Refusal guidance observed in the run (`correctableFieldKeys`):**
 - `["nte_amount"]`: b02 and a2 (conditional contract), e3, e8.
 - `["contract_date"]`: s5, and o1's linked amendment.
-- `[]` (any one verifiable correction): b03 and s3, where the document withholds nothing.
+- `[]` (a current ceiling or contract-date correction): b03 and s3, where the document withholds nothing. The earlier "any correction" rule was corrected in `19a3a75`.
 - Absent (no correction path): stale and failed documents.
 
-**D-4 nuance (accepted under the rule as decided).** When a pending document withholds nothing, any one current correction admits it. This cannot fabricate a ceiling: the admitted document contributes only that correction, and the ceiling resolver still applies the document's unavailable ceiling marker. An amendment admitted on an unrelated correction therefore leaves the ceiling held (C-2), not served.
+**D-4 edge correction.** The previous empty-withheld branch admitted a pending document after an unrelated correction. The corrected branch requires a current source-bound ceiling or contract-date correction. Explicit withheld fields still require complete coverage; stale and failed publications remain excluded. Legitimate s3 human correction remains available.
 
 ## 6. Remaining blockers
 
 See `V1-REMAINING-RELEASE-BACKLOG.md`. In priority order:
 1. R-2: production census (owner-run, read only).
-2. R-7: rendered UX verification in a browser.
-3. R-3: P0-2 check-to-write interval (accept or schedule).
+2. R-3: confirmed approval-authorized task race; design and implement an atomic input-revision/lock contract across writers, then prove it on disposable PostgreSQL.
+3. R-7: rendered UX verification in a browser.
 4. Golden missing evidence (Workstream C).
-5. Workstream D consolidation (vocabulary, controls) is not started; audit only.
+5. Workstream D code consolidation is implemented in `631f7f3`; authenticated scenario A/B browser acceptance remains open.
 6. The inherited failures.
 
 R-1 is closed by D-4 (`c46224a`).
 
 ## 7. Safe to commit?
 
-Yes, locally, as reviewable commits. Every commit is minimal, has its own message, and passes the gates in §4. It is not safe to release: `V1_RELEASE_HOLD` stays until R-2 has run, the rendered verification (R-7) is done, and an independent audit accepts.
+Yes, locally, as reviewable commits. `V1_RELEASE_HOLD` stays until R-3 is closed, R-2 has run, rendered verification is complete, missing Golden evidence is supplied, and an independent audit accepts.

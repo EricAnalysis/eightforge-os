@@ -50,7 +50,14 @@ The boundary is at admission (guarded mode only), not in `currentCeilingFact`. C
 | Automatic post-validation execution still runs for a current approval | harness o1 automatic-approval check. The run is marked complete before `executeApprovalActions`, so the recheck sees the new run as current. |
 | Approval status and the proceed gate | S4 `approval_current`; `canProjectProceed` fails closed (unknown) |
 
-**Residual (recorded, not closed):** eligibility is rechecked immediately before each task write, but there is no database-level fence between the check and the write. A concurrent input change inside that interval is not excluded. Closing it needs an atomic RPC or a constraint, which would be a schema change and is out of scope.
+**New R-3 finding (confirmed, not closed):** a deterministic interleaving after the final eligibility read and before the task insert or update writes one task under a stale approval. The controls and replayable patch are in `C:/Dev/eightforge-opres-evidence/opc/r3-race-2026-11-28/`. The mocked interleaving is not a database concurrency qualification, but the separate PostgREST requests and lack of a shared fence leave the same interval in production. Closing it requires a scoped atomic input-revision or locking contract across the hash-affecting input writers. Do not accept or waive this as a sequential-test gap.
+
+## Continuation after D-4
+
+- Verify baseline `c46224abd5ce27085885cc642a42a336dfab13b0` and report commit `e0ea26796655a78f5c11b00a86a5b76b6da104e4` are ancestors of implementation `631f7f3ae650502cac878f2e23060b1609433645` (tree `003ec61c3bc6ede517592017f6ec10a01ad10410`).
+- Review `19a3a75`: an empty-withheld pending document now needs a current ceiling or contract-date correction. The unrelated-correction admission bug was reproduced and corrected; focused tests passed. Explicit withheld, stale, failed, conflicting, and relationship cases remain in the edge matrix. Integrated replay on the final tree is reported in the completion addendum.
+- Review `631f7f3`: project review actions, finding-context return, fact-versus-finding guidance, readiness copy, and Ask wording for an operator correction on a partial publication. Ask still does not synthesize a billed comparison; current Validator is the decision surface.
+- Preserve `V1_RELEASE_HOLD`. No production census, push, merge, deployment, or feature activation is claimed.
 
 ## 2. Reused audit evidence
 
@@ -75,9 +82,9 @@ See `V1-A-D-COMPLETION-REPORT.md` §4. Every gate there names the commit and tre
 
 ## 5. Independent acceptance instructions
 
-1. Verify the final commit and tree (`V1-A-D-COMPLETION-REPORT.md` §1) and that the worktree is clean.
-2. Re-run `npx tsc --noEmit`, `npm run build`, and the focused suites listed in the completion report.
-3. Re-run the harness with fresh names, using `opc/harness-v3` (v2 plus the D-4 controls e1–e8; built by `build-harness-v3.py`, hashes in `V3.sha256`). `OPRES_RUN` must start with `opc` and be a new directory; `OPRES_DB` must be a new database. Use all 35 scenarios, then compare against the classification in completion report §5.
-4. Re-run the PostgREST stage (`scripts/qualify-gate3-postgrest-wsl.py`). It now includes `approvalActions.postgrest.test.ts`.
-5. Re-run the SQL suites (Case A/B 83, availability 7, cross-document 13).
-6. Review the D-4 admission rule (`operatorAdmitsUnavailableDocument`, `operatorAdmissionGap`) against the owner decision. Then decide the open owner items in `V1-REMAINING-RELEASE-BACKLOG.md` (R-2 first).
+1. Verify the final commit/tree, ancestry, and clean worktree (`V1-A-D-COMPLETION-REPORT.md` §1 and continuation addendum).
+2. Review the R-3 race patch and its failing insert/update controls. Require an atomic freshness design and a disposable PostgreSQL concurrent proof before clearing R-3. Preserve valid execution, idempotency, and historical approvals.
+3. Review D-4 empty-withheld admission against the owner rule. Re-run the focused admission, Ask, and operator UI tests; `npx tsc --noEmit` and the build are the affected integrated gates. Reuse SQL and unchanged corpus proof where dependency identity remains valid.
+4. Re-run the 35-scenario harness with fresh `OPRES_RUN` and `OPRES_DB` identifiers, comparing every one of the 13 historical failures with the new tree. Do not overwrite `opc/runs/d4-c46224a` or the continuation run.
+5. On a seeded non-production browser stack, complete scenario A (Project → Documents → Truth → Validator → Findings → Evidence → Audit) and scenario B (held evidence → source correction → revalidation → Truth/Validator → Audit). Record rendered observations and action results; code inspection alone is not acceptance.
+6. Obtain the read-only production correction census from the owner, the exact Golden workbook and PDF or manifest decision, and an operator-confirmed pricing page range. Reconcile the four inherited Vitest failures separately; do not call load-sensitive full-suite timeouts a clean pass.

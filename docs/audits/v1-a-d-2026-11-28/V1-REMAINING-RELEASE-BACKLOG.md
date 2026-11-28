@@ -1,7 +1,7 @@
 # V1 remaining release backlog (after A–D)
 
 **Date:** 2026-11-28
-**Branch:** `claude/v1-operational-continuity` (local, unpushed). Final implementation `c46224a` (tree `59a8c07`).
+**Branch:** `claude/v1-operational-continuity` (local, unpushed). D-4 baseline `c46224a`; continuation implementation `631f7f3` (tree `003ec61`).
 
 `V1_RELEASE_HOLD` stays in force.
 
@@ -11,13 +11,13 @@ The decision rule is the 2026-11-28 owner rule. An automation limit is not a V1 
 
 | # | Item | Class | Why it blocks | What closes it |
 |---|---|---|---|---|
-| R-1 | ~~Correction cannot release a held governing contract~~ | **Closed** by D-4 (`c46224a`, owner decision 2026-11-28) | A required document whose own evidence is `pending_evidence_review` or `evidence_qualified_partial` is admitted when its current source-bound corrections cover every field its current generation withholds. The withheld read must be the same publication and generation as the refusal, and the S1 ceiling rule applies. Stale, failed and uninitialized documents are never admitted. Harness v3: s1 and s3 now validate; e1–e8 pass. | — |
+| R-1 | ~~Correction cannot release a held governing contract~~ | **Closed** by D-4 (`c46224a`) and edge fix (`19a3a75`) | A required pending or partial document is admitted only on current source-bound corrections that cover its withheld fields. With zero withheld fields, a current ceiling or contract-date correction is required; unrelated corrections cannot release it. Publication/generation binding, the S1 ceiling rule, and stale/failed refusal remain. | Final integrated replay on continuation tree |
 | R-2 | Production census not run | Release prerequisite | Active `contract_ceiling` / `nte_amount` corrections in production must be known before S1's one-correction rule ships. Two current corrections fail closed. | Owner runs `scripts/sql/census-v1-ceiling-corrections.sql` (read only) |
-| R-3 | P0-2 check-to-write interval | Residual risk, documented | Eligibility is rechecked before each task write, but there is no atomic fence. An input change committed inside the interval is not excluded. | Accept for V1, or schedule an atomic RPC (a schema change, needs scoping) |
+| R-3 | P0-2 check-to-write interval | **Confirmed release blocker** | Deterministic insert and update interleavings change the current input hash after the last eligibility read and each still writes one approval task. Separate PostgREST read/write requests have no shared transaction or fence. Evidence: `opc/r3-race-2026-11-28/R3-FINDINGS.md`. | Review and implement a scoped atomic input-revision/lock contract across all hash-affecting writers, then prove zero-write stale refusal and valid retry on disposable PostgreSQL. A task-only RPC or extra read is insufficient. |
 | R-4 | Linked partial amendment holds the run (s5) | Fail-closed, now guided | The amendment withholds `contract_date`. The refusal names that field (`correctableFieldKeys`) and the paused banner lists it. The operator can correct it (D-4) or supersede or remove the amendment (b06). | Nothing further for V1 |
 | R-5 | D-1 project-level override | Recorded gap (owner decision D-1) | A base correction does not override an applicable governing amendment. This is intended, and the four o1 expectations that assume the opposite fail by design. There is no project-level override. | Post-V1 feature, if wanted |
 | R-6 | D-3 override withdrawal | Deferred post-V1 (owner decision) | No withdrawal route. A correction can only be superseded by a new one. | Post-V1 |
-| R-7 | Rendered UX not verified | Manual verification gate | CeilingHoldNotice, the ValidatorTab paused banner, the guidance link (`?activeTab=validator#project-validator`, which is read by `readActiveTabFromLocation`) and the correction-history refresh are proven by unit tests and route handlers, not in a browser. | A browser pass on a disposable stack |
+| R-7 | Rendered UX and actions not verified | Manual verification gate | `631f7f3` adds discoverable project review actions, a return link to the selected finding, clear fact-correction versus finding-outcome copy, readiness guidance, and accurate Ask copy for partial human corrections. These changes and D-4 correction history are code/test verified; authenticated scenario A/B actions are not browser verified. | Browser pass on a seeded disposable stack, including source correction, revalidation, Truth, Validator, and Audit |
 
 ## Inherited failures (present before this branch; not waived)
 
@@ -35,12 +35,14 @@ The decision rule is the 2026-11-28 owner rule. An automation limit is not a V1 
 | Pinned workbook `ticket_query_20260404_191302.xlsx` (`86cb49a0…`) | Absent. Searched again on 2026-11-28 under the Desktop corpus root. | The file, or an owner decision to register the complete export `ticket_query_20261118_191925.xlsx` (`958cbb2b…`) on the basis of the proved G5 lineage |
 | Invoice 2026-007 cover PDF | Absent | The source PDF |
 | Golden pricing page range | None. Pricing scope is fail-closed without an operator-confirmed range (`lib/contracts/pricingSourceScope.ts`, since 2026-08-13). | An operator-confirmed range (`contract_upload_guidance`); then the parity test is run with the same guidance |
-| Pricing parity "authored-correction row 6.9 must survive assembly" | Fails, identically on `4855e85`. A consequence of the missing range: zero canonical-eligible rate rows. | Closes with the page range. Not a code defect; expected values were not changed. |
+| Pricing parity "authored-correction row 6.9 must survive assembly" | Fails, identically on `4855e85`. The current positive test omits required operator page guidance and gets zero canonical-eligible rate rows; other zero-row passes are vacuous. This is a missing positive-path qualification, not evidence that row 6.9 passes. | Operator-confirmed range on the exact source, then positive and withholding parity checks. Do not change Golden values to make this pass. |
 
-## Workstream D — operator UX (code-supported state, audited 2026-11-28)
+## Workstream D — operator UX (implemented in `631f7f3`, rendered acceptance open)
 
 - **Navigation.** The Validator tab is addressable (`?activeTab=validator#project-validator`), and guidance and resolution cases link to it. The Truth row and Validator workspace show `CeilingHoldNotice`, which links the responsible document.
-- **Correct vs override vs resolve.** One write path exists: the document page records a source-bound correction (`facts/override`), shown as "Operator-corrected" in Ask (S3). "Override" appears as a label in `ProjectFactsForge`, `ResolutionWorkspace` and `ValidatorDecisionExecutionPanel`; "Resolve" and "Mark resolved" are finding workflow, not authority. Consolidating the vocabulary is post-V1 and was not started.
+- **Correct vs override vs resolve.** Project actions link directly to Documents/Facts, Validator findings/evidence, and Audit. The Validator action panel now says Confirm/Correct/Override records a finding outcome in Execution and does not change source facts or governing authority. Fact correction stays on the document route, followed by revalidation. Other legacy labels outside this V1 flow need a separate review.
 - **Paused validation (D-4).** The ValidatorTab banner says which fields to correct (`pausedValidationActionText`) when corrections can release the document. Otherwise it says to reprocess, supersede or remove the document, and that a correction alone does not release it.
 - **Retirement controls actually offered.** "Mark Superseded" / "Mark Active" (Document precedence) and "Remove from project" (document page). The product has no "archive document" or "reference-only" control, although the API and harness can set those statuses. Guidance and hold text name only the offered controls (85c45ec, c46224a).
-- **Unverified.** Rendered layout and copy (R-7).
+- **Finding return.** Evidence URLs carry `findingId`; the document route now returns to that selected finding in Validator.
+- **Ask.** Partial-document human corrections are labelled as operator corrections. Ask directs billing comparison questions to the current Validator without claiming that the accepted human correction is unavailable.
+- **Unverified.** Authenticated rendered layout and scenario A/B action results (R-7).

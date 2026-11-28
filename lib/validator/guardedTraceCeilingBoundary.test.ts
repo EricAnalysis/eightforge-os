@@ -45,6 +45,55 @@ describe('guarded Validator: the processing trace never supplies the contract ce
     expect(ceiling({ guarded: true, factRows: [] as unknown as typeof verified })).toEqual({ value: null, source: null, traceCeilingFacts: 0 });
   });
 
+  it.each([
+    { nte_amount: 999999, contract_ceiling: 750000 },
+    { nte_amount: '$999,999', contract_ceiling: '750000' },
+    { nte_amount: { amount: 999999 }, contract_ceiling: [750000] },
+  ])('withholds both trace ceiling aliases even when they disagree or have different shapes', (traceFacts) => {
+    const variantDocuments = documents.map((document) => ({
+      ...document,
+      intelligence_trace: {
+        classification: { family: 'contract' },
+        facts: { ...traceFacts, project_code: 'P-1' },
+      },
+    }));
+    const { factsByDocumentId } = buildFactsByDocumentId({
+      documents: variantDocuments, factRows: verified, legacyRowsByDocumentId: new Map(),
+      overrideRows: [], reviewRows: [], injectLegacyBlobFacts: false,
+    });
+    expect(currentCeilingFact(factsByDocumentId, DOC)?.value).toBe(833640);
+    expect((factsByDocumentId.get(DOC) ?? []).filter((fact) =>
+      fact.source === 'canonical_contract_intelligence'
+      && ['nte_amount', 'contract_ceiling'].includes(fact.key))).toEqual([]);
+  });
+
+  it('preserves the independently verified ceiling on an amendment while withholding its trace value', () => {
+    const amendmentId = 'doc-amendment';
+    const amendment = {
+      ...documents[0]!, id: amendmentId, title: 'Amendment 1', name: 'amendment.pdf',
+      intelligence_trace: {
+        classification: { family: 'contract' },
+        facts: { nte_amount: 999999, contract_ceiling: 999999 },
+      },
+    };
+    const amendmentFact = {
+      ...verified[0]!, id: 'fact-amendment-ceiling', document_id: amendmentId,
+      field_key: 'contract_ceiling', field_value_number: 850000,
+    };
+    const { factsByDocumentId } = buildFactsByDocumentId({
+      documents: [documents[0]!, amendment], factRows: [verified[0]!, amendmentFact],
+      legacyRowsByDocumentId: new Map(), overrideRows: [], reviewRows: [],
+      injectLegacyBlobFacts: false,
+    });
+    expect(currentCeilingFact(factsByDocumentId, DOC)?.value).toBe(833640);
+    expect(currentCeilingFact(factsByDocumentId, amendmentId)).toMatchObject({
+      value: 850000, source: 'normalized_row',
+    });
+    expect((factsByDocumentId.get(amendmentId) ?? []).some((fact) =>
+      fact.source === 'canonical_contract_intelligence'
+      && ['nte_amount', 'contract_ceiling'].includes(fact.key))).toBe(false);
+  });
+
   it('a current operator correction still governs', () => {
     expect(ceiling({ guarded: true, overrideRows: override(840000) })).toMatchObject({ value: 840000, source: 'human_override' });
   });

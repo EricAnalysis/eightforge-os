@@ -228,14 +228,14 @@ function evidenceRecommendation(params: Readonly<{
       // V1 operational continuity: not "run validation, then ask again" (a loop
       // when validation is refused). The Validator names the document whose
       // evidence pauses validation; these are the supported ways to resolve it.
-      // A correction is not one of them: it governs Project Truth and Ask, but the
-      // Validator still holds a required document whose evidence is unavailable
-      // (final qualification s1/s3), so promising it would be a dead end.
+      // A correction releases it only when the document's evidence is awaiting
+      // review and the corrections cover every field it withholds (D-4); the
+      // Validator names those fields, so guidance points there.
       recommendedNextStep: { kind: 'operator_judgment_required',
         instruction: unread ? 'Ask again shortly.'
           : 'Open the Validator and revalidate. If validation is paused, it names the document whose evidence is unavailable: '
             + 'reprocess that document, or, if it does not govern this project, mark it superseded in Document precedence or remove it from the project. Then revalidate. '
-            + 'A correction updates Project Truth and Ask but does not release paused validation.',
+            + 'If its evidence is awaiting review, the Validator lists the fields to correct on that document instead.',
         actionHref: unread ? null : `/platform/projects/${encodeURIComponent(context.projectId)}?activeTab=validator#project-validator` },
       evidenceRefs: identity, confidence: 'low',
       missingInformation: [unread ? 'The current findings.' : 'A completed validation run.'], needsHumanReview: true };

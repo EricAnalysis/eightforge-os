@@ -292,7 +292,7 @@ export type TriggerProjectValidationResult =
   | {
       status: 'failed';
       error: string;
-      authorityFailure?: { documentId: string; authorityStatus: string };
+      authorityFailure?: { documentId: string; authorityStatus: string; correctableFieldKeys?: readonly string[] };
     };
 
 /** Preserve the responsible document when guarded source loading refuses a run. */
@@ -301,7 +301,8 @@ export function validationTriggerFailure(error: unknown): Extract<TriggerProject
     status: 'failed',
     error: error instanceof Error ? error.message : 'Unknown validation trigger error',
     ...(error instanceof A2AuthorityUnavailable ? {
-      authorityFailure: { documentId: error.documentId, authorityStatus: error.status },
+      authorityFailure: { documentId: error.documentId, authorityStatus: error.status,
+        ...(error.correctableFieldKeys ? { correctableFieldKeys: error.correctableFieldKeys } : {}) },
     } : {}),
   };
 }

@@ -48,6 +48,7 @@ import { collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
 import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/contracts/types';
 import {
   correctionSourceBinding,
+  isContractCeilingFieldKey,
   isDocumentFactOverridesTableUnavailableError,
   selectCurrentCeilingCorrection,
   type DocumentFactOverrideRow,
@@ -58,7 +59,7 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
+import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentRead, readGuardedWithheldStates } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
   governContractRateRows,
@@ -734,6 +735,67 @@ const VALIDATION_EXCLUDED_RELATIONSHIP_TYPES = new Set([
   'replaces',
   'voided',
 ]);
+
+/**
+ * V1 D-4: what the governed scoped read says a refused document withholds, at
+ * the publication and generation it read. Only the withheld field keys are used;
+ * no scoped value ever becomes a Validator fact.
+ */
+export type GuardedWithheldState = Readonly<{
+  status: string;
+  publicationId: string | null;
+  generationId: string | null;
+  withheldFieldKeys: readonly string[];
+}>;
+
+/** States whose machine evidence is unverified rather than lost; only these can be admitted (D-4). */
+const OPERATOR_ADMISSIBLE_A2_STATUSES: ReadonlySet<string> = new Set(['pending_evidence_review', 'evidence_qualified_partial']);
+
+/**
+ * V1 D-4 (owner decision, 2026-11-28): a required document whose own evidence
+ * is pending review or partially verified is admitted to the strict run when
+ * the operator's CURRENT corrections on that document (active and bound to its
+ * current source) cover every field its current generation withholds. The
+ * document then contributes only those corrections: its machine facts stay
+ * withheld. Pure and fail closed. Never admitted when:
+ *  - the state is anything else (stale, failed, uninitialized, read failures);
+ *  - the withheld read is missing, or is not of the same publication,
+ *    generation and status as the refused read;
+ *  - the document carries no current correction;
+ *  - two current ceiling corrections conflict (the S1 rule), or any withheld
+ *    field lacks a current correction.
+ */
+export function operatorAdmitsUnavailableDocument(params: OperatorAdmissionParams): boolean {
+  const gap = operatorAdmissionGap(params);
+  return gap !== null && gap.length === 0 && params.currentCorrectionFieldKeys.length > 0;
+}
+
+type OperatorAdmissionParams = {
+  refusal: A2AuthorityUnavailable;
+  withheld: GuardedWithheldState | undefined;
+  currentCorrectionFieldKeys: readonly string[];
+};
+
+/**
+ * V1 D-4: the fields that still need a current source-bound correction before
+ * the document can be admitted (sorted; a ceiling key is reported once, as
+ * `nte_amount`, and two conflicting ceiling corrections report it again: one
+ * new correction supersedes both). Null when no correction can admit it.
+ */
+export function operatorAdmissionGap(params: OperatorAdmissionParams): readonly string[] | null {
+  const { refusal, withheld } = params;
+  if (!OPERATOR_ADMISSIBLE_A2_STATUSES.has(refusal.status)) return null;
+  if (!withheld || !refusal.pinned || refusal.pinned.generationId == null || refusal.pinned.publicationId == null) return null;
+  if (withheld.status !== refusal.status || withheld.generationId !== refusal.pinned.generationId
+    || withheld.publicationId !== refusal.pinned.publicationId) return null;
+  const keys = [...new Set(params.currentCorrectionFieldKeys)];
+  const ceiling = selectCurrentCeilingCorrection(keys.map((fieldKey) => ({ fieldKey })));
+  const gap = new Set(withheld.withheldFieldKeys
+    .filter((fieldKey) => isContractCeilingFieldKey(fieldKey) ? ceiling.status !== 'selected' : !keys.includes(fieldKey))
+    .map((fieldKey) => isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : fieldKey));
+  if (ceiling.status === 'conflict') gap.add('nte_amount');
+  return [...gap].sort();
+}
 
 /**
  * V1 operational continuity (D-2): the documents whose current A2 authority a
@@ -3857,6 +3919,12 @@ export type ValidatorSourceReads = {
   readonly a2Generations?: ValidatorA2Generations | null;
   /** V1 operational continuity (D-2): documents whose current A2 authority could not be read; they contributed no facts. */
   readonly a2Unavailable?: ReadonlyMap<string, A2AuthorityUnavailable>;
+  /**
+   * V1 D-4: the withheld fields of each refused document in an admissible state,
+   * from the governed scoped read. Null when that read failed (nothing admitted);
+   * absent when no refused document was admissible.
+   */
+  readonly a2Withheld?: ReadonlyMap<string, GuardedWithheldState> | null;
 };
 
 /**
@@ -3880,6 +3948,16 @@ export async function loadValidatorSourceSnapshot(
   projectId: string,
 ): Promise<ValidatorSourceSnapshot> {
   return deriveValidatorSourceSnapshot(await loadValidatorSourceReads(projectId));
+}
+
+async function loadGuardedWithheldStates(
+  project: ValidatorProjectRow,
+  a2Unavailable: ReadonlyMap<string, A2AuthorityUnavailable> | undefined,
+): Promise<ReadonlyMap<string, GuardedWithheldState> | null | undefined> {
+  if (!a2Unavailable || ![...a2Unavailable.values()].some((refusal) => OPERATOR_ADMISSIBLE_A2_STATUSES.has(refusal.status))) {
+    return undefined;
+  }
+  return readGuardedWithheldStates(project.organization_id, project.id);
 }
 
 /** Every read for one execution. Reads only; derives nothing that a hypothesis could change. */
@@ -3954,12 +4032,18 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     ]))
     : null;
 
+  // V1 D-4: only when a refused document's evidence is unverified (not lost) is
+  // its withheld field list read, from the governed scoped read: one snapshot,
+  // interpreted and invariant-checked by the existing reader.
+  const a2Withheld = await loadGuardedWithheldStates(project, factRead.a2Unavailable);
+
   return {
     project,
     documents,
     factRows: factRead.rows,
     a2Generations: factRead.a2Generations,
     a2Unavailable: factRead.a2Unavailable,
+    a2Withheld,
     legacyRowsByDocumentId,
     overrideRows,
     reviewRows,
@@ -4092,7 +4176,19 @@ export function deriveValidatorSourceSnapshot(
     });
     for (const documentId of [...required].sort()) {
       const refusal = reads.a2Unavailable.get(documentId);
-      if (refusal) throw refusal;
+      if (!refusal) continue;
+      // V1 D-4: the operator's current corrections can admit it (only those
+      // corrections serve from it); otherwise the run is held, naming it and,
+      // when corrections could admit it, the fields still to correct.
+      const admission = {
+        refusal,
+        withheld: reads.a2Withheld?.get(documentId),
+        currentCorrectionFieldKeys: [...new Set(sourceBoundOverrideRows
+          .filter((row) => row.document_id === documentId && row.is_active).map((row) => row.field_key))],
+      };
+      if (operatorAdmitsUnavailableDocument(admission)) continue;
+      const gap = operatorAdmissionGap(admission);
+      throw gap === null ? refusal : new A2AuthorityUnavailable(refusal.documentId, refusal.status, refusal.pinned, gap);
     }
   }
   const syntheticInvoices = synthesizeInvoicesFromLegacyExtractions({

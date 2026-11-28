@@ -290,10 +290,10 @@ describe('when nothing is flagged', () => {
     // Only actions the product offers an operator: Mark Superseded, Remove from project.
     expect(recommendation.recommendedNextStep.instruction).toMatch(/mark it superseded/);
     expect(recommendation.recommendedNextStep.instruction).toMatch(/remove it from the project/);
-    // A correction never releases a paused run (the strict loader still holds a
-    // required unavailable document), so guidance must not offer it as a release.
-    expect(recommendation.recommendedNextStep.instruction).not.toMatch(/record a source-bound correction/);
-    expect(recommendation.recommendedNextStep.instruction).toMatch(/does not release paused validation/);
+    // A correction releases a paused run only for evidence awaiting review, on
+    // the fields the Validator names (D-4); guidance never offers it generally.
+    expect(recommendation.recommendedNextStep.instruction).not.toMatch(/record a source-bound correction you can verify/);
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/lists the fields to correct/);
     expect(recommendation.recommendedNextStep.actionHref).toMatch(/activeTab=validator/);
   });
 });

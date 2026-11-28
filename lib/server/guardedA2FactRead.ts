@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
 
 type GuardedFactRow = {
   publication_status: string;
@@ -19,7 +20,18 @@ type GuardedFactRow = {
 };
 
 export class A2AuthorityUnavailable extends Error {
-  constructor(readonly documentId: string, readonly status: string) {
+  /**
+   * V1 D-4: the publication and generation the refused read pinned, when it
+   * pinned one, so an operator admission can be bound to exactly that state.
+   */
+  constructor(readonly documentId: string, readonly status: string,
+    readonly pinned: Readonly<{ publicationId: string | null; generationId: string | null }> | null = null,
+    /**
+     * V1 D-4: when the document could be admitted on operator corrections, the
+     * fields still needing a current source-bound correction (empty: any one
+     * correction the operator can verify). Null when corrections cannot admit it.
+     */
+    readonly correctableFieldKeys: readonly string[] | null = null) {
     super(`A2 authority for document ${documentId} is ${status}`);
     this.name = 'A2AuthorityUnavailable';
   }
@@ -67,7 +79,10 @@ export async function readGuardedA2DocumentRead(documentId: string): Promise<{
   if (rows.some((row) => row.publication_status !== 'complete'
     || row.publication_id !== rows[0].publication_id
     || row.generation_id !== rows[0].generation_id)) {
-    throw new A2AuthorityUnavailable(documentId, rows[0]?.publication_status ?? 'inconsistent');
+    const consistent = rows.every((row) => row.publication_id === rows[0].publication_id
+      && row.generation_id === rows[0].generation_id);
+    throw new A2AuthorityUnavailable(documentId, rows[0]?.publication_status ?? 'inconsistent',
+      consistent ? { publicationId: rows[0].publication_id, generationId: rows[0].generation_id } : null);
   }
   const facts = rows.filter((row) => row.fact_id !== null).map((row) => {
     if (!row.fact_id || !row.field_key || !row.field_type || !row.fact_created_at) {
@@ -109,3 +124,25 @@ type GuardedA2DocumentFact = {
   data: Record<string, unknown> | null;
   created_by: string | null;
 };
+
+/**
+ * V1 D-4: the withheld field keys of every project document at the publication
+ * and generation the governed scoped read pinned (one database snapshot,
+ * interpreted and invariant-checked by readScopedProjectFacts). Only keys leave
+ * here: no scoped value becomes a complete-authority fact. Null when the read
+ * is not a clean 'read'.
+ */
+export async function readGuardedWithheldStates(organizationId: string, projectId: string): Promise<ReadonlyMap<string, Readonly<{
+  status: string; publicationId: string | null; generationId: string | null; withheldFieldKeys: readonly string[];
+}>> | null> {
+  const admin = getSupabaseAdmin();
+  if (!admin) return null;
+  const read = await readScopedProjectFacts(admin, organizationId, projectId);
+  if (read.status !== 'read') return null;
+  return new Map(read.documents.map((document) => [document.documentId, {
+    status: document.status,
+    publicationId: document.publicationId,
+    generationId: document.generationId,
+    withheldFieldKeys: [...new Set(document.withheld.map((fact) => fact.fieldKey))].sort(),
+  }] as const));
+}

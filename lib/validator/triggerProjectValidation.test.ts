@@ -60,6 +60,13 @@ describe('validation trigger input fingerprint', () => {
       error: 'A2 authority for document amendment-2 is evidence_qualified_partial',
       authorityFailure: { documentId: 'amendment-2', authorityStatus: 'evidence_qualified_partial' },
     });
+    // V1 D-4: a refusal that corrections could release carries the fields to correct.
+    assert.deepEqual(validationTriggerFailure(new A2AuthorityUnavailable('contract-1', 'pending_evidence_review',
+      { publicationId: 'p', generationId: 'g' }, ['nte_amount'])), {
+      status: 'failed',
+      error: 'A2 authority for document contract-1 is pending_evidence_review',
+      authorityFailure: { documentId: 'contract-1', authorityStatus: 'pending_evidence_review', correctableFieldKeys: ['nte_amount'] },
+    });
     assert.deepEqual(validationTriggerFailure(new Error('database unavailable')), {
       status: 'failed', error: 'database unavailable',
     });

@@ -2,6 +2,7 @@
 
 import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
 import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
+import { pausedValidationActionText } from '@/lib/validator/pausedValidationGuidance';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -79,7 +80,7 @@ type RevalidateTriggerResult =
   | {
       status: 'failed';
       error: string;
-      authorityFailure?: { documentId: string; authorityStatus: string };
+      authorityFailure?: { documentId: string; authorityStatus: string; correctableFieldKeys?: readonly string[] };
     };
 
 type GateTone = 'critical' | 'warning' | 'success';
@@ -468,7 +469,9 @@ export function ValidatorTab({
   );
   const [evidenceLoadingId, setEvidenceLoadingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [revalidationHold, setRevalidationHold] = useState<{ documentId: string; authorityStatus: string } | null>(null);
+  const [revalidationHold, setRevalidationHold] = useState<{
+    documentId: string; authorityStatus: string; correctableFieldKeys?: readonly string[];
+  } | null>(null);
   const [revalidateLoading, setRevalidateLoading] = useState(false);
 
   useEffect(() => {
@@ -1017,7 +1020,7 @@ export function ValidatorTab({
               ?? 'The affected document'} has {revalidationHold.authorityStatus.replaceAll('_', ' ')} authority.
             Its facts cannot support a current validation decision.
           </p>
-          <p className="mt-1">Review the source and processing status. Supply or reprocess missing evidence, or use the existing source-bound correction control for a fact you can verify. Then revalidate.</p>
+          <p className="mt-1">{pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}</p>
           <Link className="mt-2 inline-block font-semibold underline" href={`/platform/documents/${encodeURIComponent(revalidationHold.documentId)}`}>
             Open affected document
           </Link>

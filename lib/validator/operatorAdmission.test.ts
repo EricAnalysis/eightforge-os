@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { A2AuthorityUnavailable } from '@/lib/server/guardedA2FactRead';
+import { operatorAdmissionGap, operatorAdmitsUnavailableDocument, type GuardedWithheldState } from '@/lib/validator/projectValidator';
+import { pausedValidationActionText } from '@/lib/validator/pausedValidationGuidance';
+
+// V1 D-4 (owner decision 2026-11-28): a required document whose own evidence is
+// pending review or partially verified is admitted to the strict Validator only
+// when the operator's current corrections cover every field its current
+// generation withholds, at the same publication and generation the strict read
+// refused. Everything else stays held (fail closed).
+const pinned = { publicationId: 'pub-1', generationId: 'gen-1' };
+const refusal = (status: string, pin: typeof pinned | null = pinned) => new A2AuthorityUnavailable('doc-1', status, pin);
+const withheld = (status: string, keys: string[], extra: Partial<GuardedWithheldState> = {}): GuardedWithheldState => ({
+  status, publicationId: 'pub-1', generationId: 'gen-1', withheldFieldKeys: keys, ...extra,
+});
+const admits = (r: A2AuthorityUnavailable, w: GuardedWithheldState | undefined, keys: string[]) =>
+  operatorAdmitsUnavailableDocument({ refusal: r, withheld: w, currentCorrectionFieldKeys: keys });
+
+describe('operator admission of a held governing document (D-4)', () => {
+  it('admits a pending contract whose only withheld field is the corrected ceiling (s1)', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', ['nte_amount']), ['nte_amount'])).toBe(true);
+  });
+  it('a correction stored under the UI ceiling key covers a withheld nte_amount (S1 rule)', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', ['nte_amount']), ['contract_ceiling'])).toBe(true);
+  });
+  it('admits a pending contract that withholds nothing once the operator adds the missing ceiling (s3)', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', []), ['nte_amount'])).toBe(true);
+  });
+  it('admits a partial amendment only when every withheld field is corrected', () => {
+    const state = withheld('evidence_qualified_partial', ['nte_amount', 'project_code']);
+    expect(admits(refusal('evidence_qualified_partial'), state, ['nte_amount'])).toBe(false);
+    expect(admits(refusal('evidence_qualified_partial'), state, ['nte_amount', 'project_code'])).toBe(true);
+  });
+  it('never admits without a current correction', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', []), [])).toBe(false);
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', ['nte_amount']), [])).toBe(false);
+  });
+  it('a correction on another field does not cover a withheld ceiling', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', ['nte_amount']), ['project_code'])).toBe(false);
+  });
+  it('two current ceiling corrections are ambiguous and admit nothing', () => {
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', ['nte_amount']),
+      ['nte_amount', 'contract_ceiling'])).toBe(false);
+    expect(admits(refusal('pending_evidence_review'), withheld('pending_evidence_review', []),
+      ['nte_amount', 'contract_ceiling'])).toBe(false);
+  });
+  it('never admits lost or unread evidence, whatever the corrections', () => {
+    for (const status of ['stale', 'failed', 'uninitialized', 'read_failed', 'not_configured', 'document_unavailable', 'inconsistent']) {
+      expect(admits(refusal(status), withheld(status, []), ['nte_amount'])).toBe(false);
+    }
+  });
+  it('binds to the refused publication, generation and status', () => {
+    const r = refusal('pending_evidence_review');
+    expect(admits(r, withheld('pending_evidence_review', [], { generationId: 'gen-2' }), ['nte_amount'])).toBe(false);
+    expect(admits(r, withheld('pending_evidence_review', [], { publicationId: 'pub-2' }), ['nte_amount'])).toBe(false);
+    expect(admits(r, withheld('evidence_qualified_partial', []), ['nte_amount'])).toBe(false);
+    expect(admits(refusal('pending_evidence_review', null), withheld('pending_evidence_review', []), ['nte_amount'])).toBe(false);
+    expect(admits(refusal('pending_evidence_review', { publicationId: 'pub-1', generationId: null as unknown as string }),
+      withheld('pending_evidence_review', [], { generationId: null }), ['nte_amount'])).toBe(false);
+  });
+  it('a missing withheld read admits nothing', () => {
+    expect(admits(refusal('pending_evidence_review'), undefined, ['nte_amount'])).toBe(false);
+  });
+});
+
+describe('what the operator still has to correct (D-4)', () => {
+  const gap = (r: A2AuthorityUnavailable, w: GuardedWithheldState | undefined, keys: string[]) =>
+    operatorAdmissionGap({ refusal: r, withheld: w, currentCorrectionFieldKeys: keys });
+  it('names the withheld ceiling once, under its correction key', () => {
+    expect(gap(refusal('pending_evidence_review'), withheld('pending_evidence_review', ['contract_ceiling', 'nte_amount']), []))
+      .toEqual(['nte_amount']);
+  });
+  it('names every uncovered withheld field, sorted', () => {
+    expect(gap(refusal('evidence_qualified_partial'), withheld('evidence_qualified_partial', ['project_code', 'nte_amount', 'effective_date']),
+      ['effective_date'])).toEqual(['nte_amount', 'project_code']);
+  });
+  it('asks for one new ceiling correction when two conflict', () => {
+    expect(gap(refusal('pending_evidence_review'), withheld('pending_evidence_review', []), ['nte_amount', 'contract_ceiling']))
+      .toEqual(['nte_amount']);
+  });
+  it('an empty gap with no correction yet means any one verifiable correction', () => {
+    expect(gap(refusal('pending_evidence_review'), withheld('pending_evidence_review', []), [])).toEqual([]);
+  });
+  it('is null whenever corrections cannot admit the document', () => {
+    expect(gap(refusal('stale'), withheld('stale', []), [])).toBeNull();
+    expect(gap(refusal('pending_evidence_review'), undefined, [])).toBeNull();
+    expect(gap(refusal('pending_evidence_review'), withheld('pending_evidence_review', [], { generationId: 'gen-2' }), [])).toBeNull();
+  });
+});
+
+describe('paused validation action text (D-4)', () => {
+  it('names the fields to correct when corrections can release the run', () => {
+    expect(pausedValidationActionText(['nte_amount', 'project_code'])).toBe(
+      'Record a source-bound correction on this document for: contract ceiling (NTE), project code, then revalidate. '
+      + 'If it does not govern this project, mark it superseded in Document precedence or remove it from the project.');
+  });
+  it('asks for any verifiable correction when nothing specific is withheld', () => {
+    expect(pausedValidationActionText([])).toMatch(/^Record a source-bound correction on this document for a fact you can verify/);
+  });
+  it('never offers a correction when one cannot release the run', () => {
+    const text = pausedValidationActionText(null);
+    expect(text).toMatch(/^Reprocess the document\./);
+    expect(text).toMatch(/A correction alone does not release this document\./);
+  });
+});

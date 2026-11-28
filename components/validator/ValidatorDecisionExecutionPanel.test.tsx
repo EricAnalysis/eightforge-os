@@ -34,6 +34,7 @@ describe('ValidatorDecisionExecutionPanel primary workflow', () => {
     for (const label of ['Confirm', 'Correct', 'Override']) expect(html).toContain(`>${label}</button>`);
     expect(html).toContain('data-testid="secondary-rate-link"');
     expect(html).toContain('Link Rate Manually');
+    expect(html).toContain('They do not change a source fact or governing authority.');
     // Collapsed until the operator asks for it; never replaces the decision panel.
     expect(html).not.toContain(RATE_LINK_PANEL_MARKER);
     expect(html.indexOf('>Override</button>')).toBeLessThan(html.indexOf('Link Rate Manually'));

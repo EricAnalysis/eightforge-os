@@ -622,6 +622,7 @@ export default function DocumentDetailPage({
   const requestedRateRowId = searchParams.get('rateRowId');
   const requestedAction = searchParams.get('action');
   const requestedDecisionId = searchParams.get('decisionId');
+  const requestedFindingId = searchParams.get('findingId');
   const requestedTabParam = searchParams.get('tab');
   const requestedTab =
     requestedTabParam === 'extraction' ||
@@ -1615,16 +1616,20 @@ export default function DocumentDetailPage({
     : null;
   const navigationValidatorHref =
     requestedSource === 'project' && requestedProjectId
-      ? `/platform/projects/${requestedProjectId}#project-validator`
+      ? `/platform/projects/${requestedProjectId}${requestedFindingId ? `?findingId=${encodeURIComponent(requestedFindingId)}` : ''}#project-validator`
       : null;
   const projectDocumentsHref = project
     ? buildProjectDocumentsForgeHref(project.id, doc.id)
     : null;
   const backToDocumentsHref = '/platform/documents';
   const primaryBackHref =
-    detailContext.mode === 'project' && projectHref ? projectHref : backToDocumentsHref;
+    detailContext.mode === 'project' && navigationValidatorHref && requestedFindingId
+      ? navigationValidatorHref
+      : detailContext.mode === 'project' && projectHref ? projectHref : backToDocumentsHref;
   const primaryBackLabel =
-    detailContext.mode === 'project' && projectHref ? 'Back to Project' : 'Back to Documents';
+    detailContext.mode === 'project' && navigationValidatorHref && requestedFindingId
+      ? 'Back to Finding'
+      : detailContext.mode === 'project' && projectHref ? 'Back to Project' : 'Back to Documents';
   const secondaryBackHref =
     detailContext.mode === 'project' ? backToDocumentsHref : projectHref;
   const secondaryBackLabel =

@@ -141,7 +141,9 @@ export async function readAskContractCeiling(
         result.comparableCeiling = { amount: ceiling.value.value, documentId: ceiling.documentId,
           publicationId: observed.publicationId, generationId: observed.generationId };
       } else {
-        result.support.push('Complete authority for billing comparisons and enforcement is unavailable.');
+        result.support.push(operator
+          ? 'Ask does not calculate a billing comparison from this partial document publication. Review the current Validator result for the effect of the operator correction.'
+          : 'Complete authority for billing comparisons and enforcement is unavailable.');
       }
       if (note?.kind === 'future_increase' && note.documentId === ceiling.documentId) {
         const increase = noteAnswer(note);

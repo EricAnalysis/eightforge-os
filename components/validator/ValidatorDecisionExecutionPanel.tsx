@@ -72,7 +72,7 @@ export function ValidatorDecisionExecutionPanel({
         Decision &amp; Execution
       </p>
       <div className="rounded-sm border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3 py-2 text-[11px] leading-5 text-[var(--ef-warning-soft)]">
-        Any action below creates an Execution record. Validator never mutates canonical truth directly.
+        Confirm, Correct, and Override record a finding outcome in Execution. They do not change a source fact or governing authority. To correct a fact, open its document evidence and revalidate.
       </div>
     </div>
   );

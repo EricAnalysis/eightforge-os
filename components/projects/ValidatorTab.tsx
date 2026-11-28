@@ -712,6 +712,7 @@ export function ValidatorTab({
     }
 
     const requestedIssueId = searchParams.get('selectedIssue');
+    const requestedFindingId = searchParams.get('findingId');
     const requestedDecisionId = searchParams.get('decisionId');
     const requestedExecutionItemId = searchParams.get('executionItemId');
 
@@ -723,6 +724,7 @@ export function ValidatorTab({
           )
         : null)
       ?? (requestedIssueId ? issueObjects.find((issue) => issue.issueId === requestedIssueId) : null)
+      ?? (requestedFindingId ? issueObjects.find((issue) => issue.findingId === requestedFindingId) : null)
       ?? (requestedDecisionId ? issueObjects.find((issue) => issue.decisionId === requestedDecisionId) : null);
 
     if (requested) {
@@ -936,7 +938,7 @@ export function ValidatorTab({
             </button>
             {gateDisplayState === 'not_ready' ? (
               <p className="basis-full text-xs leading-5 text-[var(--ef-text-secondary)]">
-                No blockers are open. Revalidate the project to refresh the approval state.
+                Approval needs a current completed validation. Check the readiness gaps and any unavailable evidence below, address the cause, then revalidate.
               </p>
             ) : null}
           </div>

@@ -166,6 +166,18 @@ describe('guarded Ask ceiling authority', () => {
     expect(answer).not.toContain('Operator-corrected');
   });
 
+  it('directs a partial-document operator correction to the current Validator without denying its authority', async () => {
+    setFacts(observed(base.id, 'pending_evidence_review', null));
+    readCorrections.mockResolvedValue([{ documentId: base.id, fieldKey: 'nte_amount', overrideId: 'o1', value: 410000,
+      displaySource: 'human_corrected', machine: null, sourceBinding: 'current' }]);
+    const { answer, relationships } = await (await askProject(post('project', { projectId: 'project-1',
+      question: 'What contract ceiling can I use to approve this invoice?' }))).json();
+    expect(answer).toContain('Operator-corrected contract ceiling: $410,000');
+    expect(answer).toContain('Review the current Validator result');
+    expect(answer).not.toContain('Complete authority for billing comparisons and enforcement is unavailable.');
+    expect(relationships).toBeUndefined();
+  });
+
   it('returns an unresolved-applicability notice, not an authorization, when the source calls the ceiling estimated', async () => {
     readNote.mockResolvedValue({ ...note, kind: 'applicability_unresolved', statedAmount: 833640,
       condition: 'Increasing this estimated NTE requires Board approval.' });

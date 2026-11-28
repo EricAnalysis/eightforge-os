@@ -1537,6 +1537,18 @@ export function ProjectOverview({
             />
           </div>
 
+          <div className="flex flex-wrap gap-2 pt-2" aria-label="Project review actions">
+            <a href="#project-documents" className="rounded-sm border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-3 py-2 text-[11px] font-bold text-[#BFDBFE] hover:border-[#3B82F6]">
+              Review documents and facts
+            </a>
+            <a href="#project-validator" className="rounded-sm border border-[#2F3B52] px-3 py-2 text-[11px] font-bold text-[#E5EDF7] hover:border-[#3B82F6]">
+              Review findings and evidence{requiredReviewCount > 0 ? ` (${requiredReviewCount})` : ''}
+            </a>
+            <a href="#project-audit" className="rounded-sm border border-[#2F3B52] px-3 py-2 text-[11px] font-bold text-[#E5EDF7] hover:border-[#3B82F6]">
+              View audit history
+            </a>
+          </div>
+
           <div className="pt-2">
             <ProjectAdminControls
               project={model.project}

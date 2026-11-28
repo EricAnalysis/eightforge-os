@@ -3,6 +3,9 @@ import { resolveActiveExtractionFacts, type ActiveExtractionFactRow } from '@/li
 import { randomUUID } from 'node:crypto';
 import { canonicalEffectiveFactKey, effectiveFactKeyAliases } from '@/lib/effectiveFacts';
 import {
+  CONTRACT_CEILING_CORRECTION_KEY,
+  CONTRACT_CEILING_FIELD_KEYS,
+  isContractCeilingFieldKey,
   isDocumentFactOverrideActionType,
   mapDocumentFactOverrideRow,
   validateCorrectionValue,
@@ -105,7 +108,13 @@ export async function POST(
   // the correction to the document's current verified source, refuses a
   // changed predecessor set (a concurrent replacement), and appends the
   // journal with the mutation. Retries with the same requestId are idempotent.
-  const aliasKeys = effectiveFactKeyAliases(fieldKey);
+  // V1 operator authority integrity (S1): the contract ceiling is one field
+  // under both of its keys. Its predecessors are every active ceiling
+  // correction on the document, whichever key they were saved under, so one
+  // correction supersedes them all; it is stored under the canonical key.
+  const ceilingField = isContractCeilingFieldKey(fieldKey);
+  const storedFieldKey = ceilingField ? CONTRACT_CEILING_CORRECTION_KEY : fieldKey;
+  const aliasKeys = ceilingField ? [...CONTRACT_CEILING_FIELD_KEYS] : effectiveFactKeyAliases(fieldKey);
   const { data: activeOverrides, error: activeOverridesError } = await admin
     .from('document_fact_overrides')
     .select('id, field_key, value_json, raw_value, action_type, reason, created_at')
@@ -139,7 +148,8 @@ export async function POST(
   if (machineExtractionsError) return jsonError(machineExtractionsError.message, 500);
   if ((machineExtractions?.length ?? 0) >= 1000) return jsonError('Complete machine observation history is required before recording a review.', 409);
   const machineRows = ((machineExtractions ?? []) as ActiveExtractionFactRow[])
-    .filter(row => canonicalEffectiveFactKey(row.field_key) === canonicalEffectiveFactKey(fieldKey));
+    .filter(row => ceilingField ? isContractCeilingFieldKey(row.field_key)
+      : canonicalEffectiveFactKey(row.field_key) === canonicalEffectiveFactKey(fieldKey));
   const machineResolution = resolveActiveExtractionFacts(machineRows);
   const machineExtraction = machineResolution.conflicts.length > 0
     ? null : machineRows[0] ?? null;
@@ -158,7 +168,7 @@ export async function POST(
     previousOverride,
     insertedOverride: {
       id: overrideId,
-      field_key: fieldKey,
+      field_key: storedFieldKey,
       value_json: effectiveValue,
       raw_value: reapprove ? previousOverride!.raw_value : rawValue,
       action_type: actionType,
@@ -166,14 +176,14 @@ export async function POST(
       supersedes_override_id: previousOverride?.id ?? null,
     },
     originalMachineValue: machineResolution.conflicts.length > 0
-      ? { value: null, extraction_conflict: machineResolution.conflicts[0], source_label: 'document_extractions', field_key: fieldKey }
+      ? { value: null, extraction_conflict: machineResolution.conflicts[0], source_label: 'document_extractions', field_key: storedFieldKey }
       : machineExtraction
       ? {
           value: extractionValue(machineExtraction as Record<string, unknown>),
           confidence: typeof machineExtraction.confidence === 'number' ? machineExtraction.confidence : null,
           page: typeof machineExtraction.page_number === 'number' ? machineExtraction.page_number : null,
           source_label: 'document_extractions',
-          field_key: fieldKey,
+          field_key: storedFieldKey,
         }
       : null,
   });
@@ -184,7 +194,7 @@ export async function POST(
     p_actor_id: actorId,
     p_override_id: overrideId,
     p_request_id: requestId,
-    p_field_key: fieldKey,
+    p_field_key: storedFieldKey,
     p_alias_keys: aliasKeys,
     p_value_json: effectiveValue,
     p_raw_value: rawValue,
@@ -226,7 +236,7 @@ export async function POST(
     id: result.override_id,
     organization_id: organizationId,
     document_id: documentId,
-    field_key: fieldKey,
+    field_key: storedFieldKey,
     value_json: result.value_json,
     raw_value: reapprove ? previousOverride!.raw_value : rawValue,
     action_type: actionType,

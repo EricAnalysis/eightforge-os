@@ -111,6 +111,27 @@ describe('correction route over the atomic source-bound mutation', () => {
     assert.equal(requestRevalidationMock.mock.calls.length, 1);
   });
 
+  it('V1 operator authority integrity S1: a ceiling correction under either key supersedes every active ceiling correction and is stored as nte_amount', async () => {
+    install({ overrides: [active('by-page', 'contract_ceiling', 900000), active('by-api', 'nte_amount', 833640), active('other', 'vendor_name', 'Acme')] });
+    const response = await post({ fieldKey: 'contract_ceiling', valueJson: 840000, actionType: 'correct', requestId: 'req-ceiling' });
+    assert.equal(response.status, 200);
+    const args = rpcCalls[0]!.args;
+    assert.equal(args.p_field_key, 'nte_amount');
+    assert.deepEqual([...(args.p_alias_keys as string[])].sort(), ['contract_ceiling', 'nte_amount']);
+    assert.deepEqual([...(args.p_expected_active_ids as string[])].sort(), ['by-api', 'by-page']);
+    const body = await response.json() as { override: { fieldKey: string } };
+    assert.equal(body.override.fieldKey, 'nte_amount');
+  });
+
+  it('V1 operator authority integrity S1: a non-ceiling field keeps its own key and predecessor set', async () => {
+    install({ overrides: [active('by-page', 'contract_ceiling', 900000), active('date', 'effective_date', '2026-01-01')] });
+    const response = await post({ fieldKey: 'effective_date', valueJson: '2026-02-01', actionType: 'correct', requestId: 'req-date' });
+    assert.equal(response.status, 200);
+    const args = rpcCalls[0]!.args;
+    assert.equal(args.p_field_key, 'effective_date');
+    assert.deepEqual(args.p_expected_active_ids, ['date']);
+  });
+
   it('V1 final closure B-01: a correction without the reviewed source is refused before any write', async () => {
     install({ overrides: [active('old', 'nte_amount', 150000)] });
     const response = await post({ fieldKey: 'nte_amount', valueJson: 175000, actionType: 'correct', reviewedSourceSha256: null });

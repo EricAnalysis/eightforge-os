@@ -48,6 +48,7 @@ import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/cont
 import {
   correctionSourceBinding,
   isDocumentFactOverridesTableUnavailableError,
+  selectCurrentCeilingCorrection,
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
 import {
@@ -3152,10 +3153,21 @@ export function buildContractPricingExecution(
   };
 }
 
-function currentCeilingFact(
+/**
+ * The document's ceiling value for the shared resolver. V1 operator authority
+ * integrity (S1): operator corrections (`human_override`, already bound to the
+ * current source at load) are selected by the same rule Project Truth applies,
+ * across both ceiling keys. Two of them are ambiguous and nothing serves; the
+ * fact-priority key order must never choose between them.
+ */
+export function currentCeilingFact(
   factsByDocumentId: Map<string, ValidatorFactRecord[]>, documentId: string,
 ): ValidatorFactRecord | null {
-  const fact = findFirstFactRecord(factsByDocumentId, [documentId], NTE_FACT_KEYS);
+  const records = findFactRecords(factsByDocumentId, [documentId], NTE_FACT_KEYS);
+  const correction = selectCurrentCeilingCorrection(records
+    .filter((record) => record.source === 'human_override').map((record) => ({ fieldKey: record.key, record })));
+  if (correction.status === 'conflict') return null;
+  const fact = correction.status === 'selected' ? correction.entry.record : records[0] ?? null;
   return fact && toNumber(fact.value) != null ? fact : null;
 }
 

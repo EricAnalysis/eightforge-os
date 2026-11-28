@@ -63,7 +63,42 @@ export function isDocumentFactOverrideActionType(
 const CORRECTION_DATE_FIELD_KEYS: ReadonlySet<string> = new Set([
   'contract_date', 'executed_date', 'effective_date', 'expiration_date', 'term_start_date', 'term_end_date',
 ]);
-const CORRECTION_AMOUNT_FIELD_KEYS: ReadonlySet<string> = new Set(['nte_amount', 'contract_ceiling']);
+/**
+ * V1 operator authority integrity (S1): the raw field keys that carry the
+ * contract ceiling. The extractor and the API use `nte_amount`; the document
+ * page canonicalizes the same fact to `contract_ceiling`. They are one field
+ * for corrections, and `nte_amount` is the key a correction is stored under.
+ */
+export const CONTRACT_CEILING_FIELD_KEYS = ['nte_amount', 'contract_ceiling'] as const;
+export const CONTRACT_CEILING_CORRECTION_KEY = 'nte_amount';
+const CORRECTION_AMOUNT_FIELD_KEYS: ReadonlySet<string> = new Set(CONTRACT_CEILING_FIELD_KEYS);
+
+export function isContractCeilingFieldKey(fieldKey: string): boolean {
+  return CORRECTION_AMOUNT_FIELD_KEYS.has(fieldKey);
+}
+
+export type CeilingCorrectionSelection<T> =
+  | Readonly<{ status: 'none' }>
+  | Readonly<{ status: 'selected'; entry: T }>
+  | Readonly<{ status: 'conflict'; entries: readonly T[] }>;
+
+/**
+ * The one rule both ceiling consumers apply to a document's corrections
+ * (Project Truth/Ask/presentation through `governedCeilingTruthValue`, the
+ * Validator and strict finance through `currentCeilingFact`). The caller passes
+ * only the document's CURRENT corrections (active and bound to its current
+ * source). Exactly one ceiling correction serves; more than one is ambiguous and
+ * nothing is chosen (never by key order or recency): the ceiling is unavailable
+ * until an operator records one correction, which supersedes both.
+ */
+export function selectCurrentCeilingCorrection<T extends { readonly fieldKey: string }>(
+  currentCorrections: readonly T[],
+): CeilingCorrectionSelection<T> {
+  const ceiling = currentCorrections.filter((entry) => isContractCeilingFieldKey(entry.fieldKey));
+  if (ceiling.length === 0) return { status: 'none' };
+  if (ceiling.length === 1) return { status: 'selected', entry: ceiling[0] };
+  return { status: 'conflict', entries: ceiling };
+}
 
 function isCalendarIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

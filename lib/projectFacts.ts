@@ -35,7 +35,7 @@ import {
   type ResolvedDocumentPrecedenceFamily,
   type ResolvedDocumentPrecedenceRecord,
 } from '@/lib/documentPrecedence';
-import { validateCorrectionValue } from '@/lib/documentFactOverrides';
+import { isContractCeilingFieldKey, selectCurrentCeilingCorrection, validateCorrectionValue } from '@/lib/documentFactOverrides';
 import {
   blockerFindingCount,
   infoFindingCount,
@@ -1736,14 +1736,16 @@ function governedCeilingTruthValue(
   documentId: string | null | undefined,
 ): { value: number; origin: GovernedD1TruthValue['origin'] } | null {
   if (!documentId) return null;
-  const corrections = (authority.corrections ?? []).filter((c) => c.documentId === documentId && c.fieldKey === 'nte_amount'
-    && c.sourceBinding === 'current');
-  if (corrections.length === 1) {
-    const raw = corrections[0].value;
+  // V1 operator authority integrity (S1): the shared ceiling-correction rule,
+  // across both ceiling keys; the Validator applies the same rule.
+  const selection = selectCurrentCeilingCorrection((authority.corrections ?? []).filter((c) => c.documentId === documentId
+    && isContractCeilingFieldKey(c.fieldKey) && c.sourceBinding === 'current'));
+  if (selection.status === 'selected') {
+    const raw = selection.entry.value;
     const value = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN;
     return Number.isFinite(value) && value > 0 ? { value, origin: 'human_correction' } : null;
   }
-  if (corrections.length > 1) return null;
+  if (selection.status === 'conflict') return null;
   const document = (authority.documents ?? []).find((d) => d.documentId === documentId);
   if (!document || document.duplicateOfDocumentId !== null) return null;
   const facts = document.facts.filter((fact) => fact.fieldKey === 'nte_amount');

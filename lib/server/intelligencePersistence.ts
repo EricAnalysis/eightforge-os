@@ -715,7 +715,7 @@ async function loadDocumentRow(
 ): Promise<DocumentRow | null> {
   const { data, error } = await admin
     .from('documents')
-    .select('id, title, name, document_type, project_id, projects(name)')
+    .select('id, title, name, document_type, project_id, projects!documents_project_id_fkey(name)')
     .eq('id', documentId)
     .eq('organization_id', organizationId)
     .maybeSingle();

@@ -22,9 +22,9 @@ import { loadPrecedenceAwareRelatedDocs } from '@/lib/server/documentPrecedence'
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 const DOCUMENT_SELECT =
-  'id, title, name, document_type, document_subtype, status, created_at, storage_path, project_id, projects(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace, current_source_sha256';
+  'id, title, name, document_type, document_subtype, status, created_at, storage_path, project_id, projects!documents_project_id_fkey(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace, current_source_sha256';
 const LEGACY_DOCUMENT_SELECT =
-  'id, title, name, document_type, status, created_at, storage_path, project_id, projects(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace';
+  'id, title, name, document_type, status, created_at, storage_path, project_id, projects!documents_project_id_fkey(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace';
 const MUTATION_DOCUMENT_SELECT =
   'id, title, name, document_type, processing_status, project_id, deleted_at';
 

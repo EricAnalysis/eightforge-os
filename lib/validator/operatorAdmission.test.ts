@@ -112,11 +112,11 @@ describe('what the operator still has to correct (D-4)', () => {
 describe('paused validation action text (D-4)', () => {
   it('names the fields to correct when corrections can release the run', () => {
     expect(pausedValidationActionText(['nte_amount', 'project_code'])).toBe(
-      'Record a source-bound correction on this document for: contract ceiling (NTE), project code, then revalidate. '
+      'On this document, use Override on each of these facts: contract ceiling (NTE), project code, then revalidate. '
       + 'If it does not govern this project, mark it superseded in Document precedence or remove it from the project.');
   });
   it('names the admissible authority facts when nothing specific is withheld', () => {
-    expect(pausedValidationActionText([])).toMatch(/^Record a source-bound correction on this document for a missing contract ceiling or contract date you can verify/);
+    expect(pausedValidationActionText([])).toMatch(/^On this document, use Override on a missing contract ceiling or contract date you can verify/);
   });
   it('never offers a correction when one cannot release the run', () => {
     const text = pausedValidationActionText(null);

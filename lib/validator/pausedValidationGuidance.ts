@@ -12,13 +12,18 @@ function fieldLabel(fieldKey: string): string {
  * non-null only when the document's evidence is awaiting review and current
  * source-bound corrections can admit it; then it names the fields still to
  * correct. Otherwise a correction cannot release the run. Presentation only.
+ *
+ * R-7 (rendered): on the document page "Override" records the source-bound
+ * correction (facts/override) that admission counts; "Correct" records a fact
+ * review, which neither Project Truth nor admission uses. So the action names
+ * Override.
  */
 export function pausedValidationActionText(correctableFieldKeys: readonly string[] | null): string {
   if (correctableFieldKeys === null) {
     return `Reprocess the document. ${RETIRE} Then revalidate. A correction alone does not release this document.`;
   }
   const record = correctableFieldKeys.length === 0
-    ? 'Record a source-bound correction on this document for a missing contract ceiling or contract date you can verify from the source'
-    : `Record a source-bound correction on this document for: ${correctableFieldKeys.map(fieldLabel).join(', ')}`;
+    ? 'On this document, use Override on a missing contract ceiling or contract date you can verify from the source'
+    : `On this document, use Override on each of these facts: ${correctableFieldKeys.map(fieldLabel).join(', ')}`;
   return `${record}, then revalidate. ${RETIRE}`;
 }

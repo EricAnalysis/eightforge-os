@@ -9,9 +9,9 @@ describe('approval not current (R-8)', () => {
     for (const reason of ['run_not_complete', 'snapshot_without_run'] as const) {
       expect(approvalNotCurrentText(reason)).toMatch(/not backed by a completed validation run/);
     }
-    for (const reason of ['inputs_unavailable', 'read_failed'] as const) {
-      expect(approvalNotCurrentText(reason)).toMatch(/could not be read/);
-    }
+    // R-7 (rendered, o1): a held run reports inputs_unavailable; say it may be paused.
+    expect(approvalNotCurrentText('inputs_unavailable')).toMatch(/cannot run on the current documents \(it is paused/);
+    expect(approvalNotCurrentText('read_failed')).toMatch(/could not be read/);
     for (const reason of ['snapshot_project_mismatch', 'run_project_mismatch'] as const) {
       expect(approvalNotCurrentText(reason)).toMatch(/does not belong to this project/);
     }

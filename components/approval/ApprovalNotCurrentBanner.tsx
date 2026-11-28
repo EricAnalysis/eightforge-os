@@ -15,6 +15,7 @@ export function approvalNotCurrentText(reason: ApprovalNotCurrentReason | null):
     case 'snapshot_without_run':
       return 'The last approval is not backed by a completed validation run, so it is not used.';
     case 'inputs_unavailable':
+      return 'Validation cannot run on the current documents (it is paused, or its inputs could not be read), so the last approval is not used.';
     case 'read_failed':
       return 'The current validation inputs could not be read, so the last approval is not used.';
     case 'snapshot_project_mismatch':

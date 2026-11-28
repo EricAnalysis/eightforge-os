@@ -225,8 +225,14 @@ function evidenceRecommendation(params: Readonly<{
       answer: unread
         ? "This project's findings could not be read just now, so nothing can be concluded about what it needs."
         : 'Validation has not finished for this project, so there is no reliable list of what it needs yet.',
+      // V1 operational continuity: not "run validation, then ask again" (a loop
+      // when validation is refused). The Validator names the document whose
+      // evidence pauses validation; these are the supported ways to resolve it.
       recommendedNextStep: { kind: 'operator_judgment_required',
-        instruction: unread ? 'Ask again shortly.' : 'Run validation, then ask again.', actionHref: null },
+        instruction: unread ? 'Ask again shortly.'
+          : 'Open the Validator and revalidate. If validation is paused, it names the document whose evidence is unavailable: '
+            + 'reprocess that document, archive it if it does not govern this project, or record a source-bound correction you can verify. Then revalidate.',
+        actionHref: unread ? null : `/platform/projects/${encodeURIComponent(context.projectId)}?activeTab=validator#project-validator` },
       evidenceRefs: identity, confidence: 'low',
       missingInformation: [unread ? 'The current findings.' : 'A completed validation run.'], needsHumanReview: true };
   }

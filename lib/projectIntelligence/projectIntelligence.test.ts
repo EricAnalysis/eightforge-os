@@ -281,6 +281,14 @@ describe('when nothing is flagged', () => {
     expect(recommendation.recommendedNextStep.kind).toBe('operator_judgment_required');
     expect(recommendation.confidence).toBe('low');
   });
+
+  it('V1: never sends the operator in a loop; it points to where the Validator names the responsible document', () => {
+    const { recommendation } = read('whats_missing', sources({ findings: [], latestRunAt: null }));
+    expect(recommendation.recommendedNextStep.instruction).not.toBe('Run validation, then ask again.');
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/names the document/);
+    expect(recommendation.recommendedNextStep.instruction).toMatch(/reprocess|archive|correction/);
+    expect(recommendation.recommendedNextStep.actionHref).toMatch(/activeTab=validator/);
+  });
 });
 
 describe('findings that are not about a source', () => {

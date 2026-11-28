@@ -1192,6 +1192,38 @@ export function contractCeilingDocumentIds(params: ContractCeilingPrecedence): s
   return scope ? [...scope.applicable.map((document) => document.id), scope.governor.id] : [];
 }
 
+export type CeilingHoldSource = Readonly<{
+  documentId: string;
+  /** The document's display name, from the precedence record. */
+  documentName: string | null;
+  /** A generation status (stale, failed, uninitialized, pending_evidence_review, …), or why else it holds. */
+  reason: string;
+}>;
+
+/**
+ * V1 operational continuity (C-1/C-2): the documents responsible for an
+ * UNAVAILABLE contract ceiling, from the same scope and qualification markers
+ * the resolver used (no second decision). Governing amendments whose authority
+ * cannot be read come first, in precedence order; when the qualifications
+ * could not be read at all the governing contract is named. Detached,
+ * supplemental or ineligible documents never appear: they do not decide the
+ * ceiling. An empty list means no governing source is unavailable (the ceiling
+ * is simply not stated or not verified).
+ */
+export function unavailableCeilingSources(params: ContractCeilingPrecedence): CeilingHoldSource[] {
+  const scope = applicableCeilingDocuments(params);
+  if (!scope) return [];
+  const name = (document: { title?: string | null; name?: string | null }) => document.title?.trim() || document.name?.trim() || null;
+  if (params.ceilingQualificationsUnavailable) {
+    return [{ documentId: scope.governor.id, documentName: name(scope.governor), reason: 'qualification_read_failed' }];
+  }
+  const markers = new Map((params.ceilingQualifications ?? []).filter(isUnavailableCeilingSource)
+    .map((entry) => [entry.documentId, entry.generationStatus ?? 'unavailable'] as const));
+  return [...scope.applicable, scope.governor]
+    .filter((document) => markers.has(document.id))
+    .map((document) => ({ documentId: document.id, documentName: name(document), reason: markers.get(document.id)! }));
+}
+
 /**
  * The ceiling authority a reader relied on is still current: the same ceiling
  * documents, revisions, relationships and applicability statements (including

@@ -30,6 +30,8 @@ import {
   resolveContractCeilingSource,
   resolveDocumentTruthCategoryIds,
   type ContractCeilingQualification,
+  type CeilingHoldSource,
+  unavailableCeilingSources,
   type DocumentRelationshipRecord,
   type GoverningDocumentFamily,
   type ResolvedDocumentPrecedenceFamily,
@@ -169,8 +171,15 @@ export type CanonicalProjectTruthState =
   | 'unresolved'
   | 'requires_review';
 
+/** V1 operational continuity (C-1): the documents that hold an unavailable or conflicting ceiling. */
+export type CanonicalProjectCeilingHold = Readonly<{
+  kind: 'unavailable' | 'conflict';
+  sources: readonly CeilingHoldSource[];
+}>;
+
 export type CanonicalProjectTruthRow = {
   ceilingPresentation?: ContractCeilingPresentation;
+  ceilingHold?: CanonicalProjectCeilingHold;
   key: string;
   label: string;
   value: string;
@@ -326,6 +335,7 @@ export type CanonicalProjectValidatorCoverageItem = {
 
 export type CanonicalProjectValidatorWorkspace = {
   ceilingPresentation?: ContractCeilingPresentation;
+  ceilingHold?: CanonicalProjectCeilingHold;
   status_items: CanonicalProjectValidatorStatusItem[];
   relationship_blocks: CanonicalProjectValidatorRelationshipBlock[];
   coverage_items: CanonicalProjectValidatorCoverageItem[];
@@ -1753,10 +1763,16 @@ function governedCeilingTruthValue(
   return { value: facts[0].valueNumber, origin: facts[0].scope };
 }
 
-export function resolveGovernedContractCeiling(
+/**
+ * The precedence the governed ceiling resolves over: the read qualifications
+ * plus an unavailable marker for every document whose own ceiling claim is held.
+ * Shared by the resolver and by the hold explanation (C-1/C-2), so both see the
+ * same sources.
+ */
+function withHeldCeilingClaims(
   precedence: Parameters<typeof resolveContractCeilingSource>[0],
   authority: Pick<CanonicalProjectGovernedAuthorityInput, 'documents' | 'corrections'>,
-) {
+): Parameters<typeof resolveContractCeilingSource>[0] {
   // A document whose own ceiling claim is held (served only as scoped evidence of
   // a partial generation, or withheld) cannot establish that the ceiling it
   // amends still governs: for an applicable amendment that is unavailable
@@ -1768,12 +1784,42 @@ export function resolveGovernedContractCeiling(
       ? [{ documentId: document.documentId, publicationId: document.publicationId, generationId: document.generationId,
         pageNumber: null, sentence: '', availability: 'unavailable', generationStatus: document.status }]
       : []);
-  const params = heldCeilingClaims.length === 0 ? precedence
+  return heldCeilingClaims.length === 0 ? precedence
     : { ...precedence, ceilingQualifications: [...(precedence.ceilingQualifications ?? []), ...heldCeilingClaims] };
-  return resolveContractCeilingSource(params, (documentId, isBase) => {
+}
+
+export function resolveGovernedContractCeiling(
+  precedence: Parameters<typeof resolveContractCeilingSource>[0],
+  authority: Pick<CanonicalProjectGovernedAuthorityInput, 'documents' | 'corrections'>,
+) {
+  return resolveContractCeilingSource(withHeldCeilingClaims(precedence, authority), (documentId, isBase) => {
     const current = governedCeilingTruthValue(authority, documentId);
     return current && (isBase || current.origin !== 'verified_scoped') ? current : null;
   });
+}
+
+/**
+ * V1 operational continuity (C-1): why the governed ceiling is not available,
+ * and which documents are responsible. Null when the ceiling resolves or when no
+ * governing source is held (then it is simply not stated or not verified).
+ */
+export function governedCeilingHold(
+  precedence: Parameters<typeof resolveContractCeilingSource>[0],
+  authority: Pick<CanonicalProjectGovernedAuthorityInput, 'documents' | 'corrections'>,
+  documents: readonly { id: string; title?: string | null; name?: string | null }[] = [],
+): CanonicalProjectCeilingHold | null {
+  const resolved = resolveGovernedContractCeiling(precedence, authority);
+  const label = (id: string) => {
+    const document = documents.find((entry) => entry.id === id);
+    return document?.title?.trim() || document?.name?.trim() || null;
+  };
+  if (resolved.status === 'conflict') {
+    return { kind: 'conflict', sources: resolved.documentIds.map((documentId) => ({ documentId, documentName: label(documentId), reason: 'conflict' })) };
+  }
+  if (resolved.status !== 'unavailable') return null;
+  const sources = unavailableCeilingSources(withHeldCeilingClaims(precedence, authority))
+    .map((source) => ({ ...source, documentName: source.documentName ?? label(source.documentId) }));
+  return sources.length > 0 ? { kind: 'unavailable', sources } : null;
 }
 
 function governedD1TruthState(value: GovernedD1TruthValue | null): CanonicalProjectTruthState {
@@ -3489,6 +3535,10 @@ function resolveContractTruthRows(params: {
   const ceiling = params.governedAuthority
     ? resolveGovernedContractCeiling(ceilingPrecedence, params.governedAuthority)
     : null;
+  // V1 operational continuity (C-1): the responsible documents, when held.
+  const ceilingHold = params.governedAuthority
+    ? governedCeilingHold(ceilingPrecedence, params.governedAuthority, params.documents)
+    : null;
   const storedCeilingCandidates = params.facts.stored_contract_facts === 'current'
     ? readValidationSummaryEvidenceSet(params.validationSummary)?.ceiling_candidates
     : undefined;
@@ -3579,10 +3629,10 @@ function resolveContractTruthRows(params: {
         })
       : unavailableTruthRow('governing_contract', 'Governing Contract', 'Project truth'),
     ceilingConflict
-      ? truthRow({
+      ? { ...truthRow({
           key: 'contract_ceiling', label: 'Contract Ceiling', value: 'Conflicting amendment ceilings',
           source_label: GOVERNED_EVIDENCE_SOURCE_LABEL, state: 'conflicted',
-        })
+        }), ...(ceilingHold ? { ceilingHold } : {}) }
       : params.governedAuthority
       // Under governed serving only a current governed ceiling (or an
       // authorized correction) resolves; the trace, analysis blob and the
@@ -3597,7 +3647,8 @@ function resolveContractTruthRows(params: {
                 source_label: governed.origin === 'human_correction' ? 'Human correction' : GOVERNED_EVIDENCE_SOURCE_LABEL,
                 state: governed.origin === 'verified_scoped' ? 'derived' : 'resolved',
               })
-            : unavailableTruthRow('contract_ceiling', 'Contract Ceiling', GOVERNED_EVIDENCE_SOURCE_LABEL);
+            : { ...unavailableTruthRow('contract_ceiling', 'Contract Ceiling', GOVERNED_EVIDENCE_SOURCE_LABEL),
+              ...(ceilingHold ? { ceilingHold } : {}) };
         })()
       // V1 final closure: the stored Validator summary is a historical
       // calculation. Its ceiling is presented as current only when the summary
@@ -5173,6 +5224,7 @@ export function resolveCanonicalProjectValidatorWorkspace(params: {
 
   return {
     ceilingPresentation: findTruthRow(truthSections, 'contract', 'contract_ceiling')?.ceilingPresentation,
+    ceilingHold: findTruthRow(truthSections, 'contract', 'contract_ceiling')?.ceilingHold,
     status_items: [
       {
         key: 'approval_status',

@@ -1,6 +1,7 @@
 'use client';
 
 import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
+import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
 import Link from 'next/link';
 import type { MouseEvent, ReactNode } from 'react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -687,7 +688,7 @@ function TruthSheetRow({ row }: { row: CanonicalProjectTruthRow }) {
         <p className="text-[12px] text-[#C7D2E3]">
           {row.value}
         </p>
-        {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />}
+        {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />} {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
       </div>
 
       <div>
@@ -836,7 +837,7 @@ function TruthSnapshotCard({
                 <p className="mt-2 text-[12px] text-[#E5EDF7]">
                   {row.value}
                 </p>
-                {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />}
+                {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />} {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
               </div>
               <span className={`shrink-0 rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] ${toneBadgeClass(tone)}`}>
                 {truthStateLabel(row.state)}

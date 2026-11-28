@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  contractCeilingNoteSource, contractCeilingNoteTitle, isHeldCeilingNote, type ContractCeilingPresentation,
+  contractCeilingNoteSource, contractCeilingNoteTitle, formatCeilingHold, isHeldCeilingNote, type ContractCeilingPresentation,
 } from '@/lib/contracts/contractCeilingPresentation';
 import { contractCeilingDocumentIds, sameContractCeilingAuthority } from '@/lib/documentPrecedence';
-import { resolveGovernedContractCeiling } from '@/lib/projectFacts';
+import { governedCeilingHold, resolveGovernedContractCeiling } from '@/lib/projectFacts';
 import { readContractCeilingPresentation } from '@/lib/server/contractCeilingPresentation';
 import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { readScopedProjectCorrections, readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
@@ -110,8 +110,16 @@ export async function readAskContractCeiling(
     const corrections = await readScopedProjectCorrections(admin, projectScope.organizationId, facts);
     if (!corrections) return unavailable;
     const ceiling = resolveGovernedContractCeiling(precedence, { documents: facts.documents, corrections });
+    // V1 operational continuity (C-1): name the governing documents that hold
+    // the ceiling, why, and the supported action. Served only after the final
+    // freshness recheck, like every other answer here.
+    const holdLines = async () => {
+      const hold = governedCeilingHold(precedence, { documents: facts.documents, corrections }, precedence.documents);
+      return hold && await isCurrentRead() ? formatCeilingHold(hold) : [];
+    };
     if (ceiling.status === 'conflict') {
-      return { ...unavailable, answer: 'The authorized contract ceiling is unavailable because governing amendments conflict.' };
+      return { ...unavailable, answer: 'The authorized contract ceiling is unavailable because governing amendments conflict.',
+        support: await holdLines() };
     }
 
     if (ceiling.status === 'selected') {
@@ -146,7 +154,13 @@ export async function readAskContractCeiling(
     const note = await readContractCeilingPresentation(admin, projectScope, precedence, { facts, corrections });
     if (!isHeldCeilingNote(note) || (options.documentId && note.documentId !== options.documentId
         && !(note.kind === 'applicability_unresolved' && note.statedDocumentId === options.documentId))
-      || !await isCurrentRead()) return unavailable;
+      || !await isCurrentRead()) {
+      if (ceiling.status === 'unavailable' && !options.documentId) {
+        const lines = await holdLines();
+        if (lines.length > 0) return { ...unavailable, support: lines };
+      }
+      return unavailable;
+    }
     const result = noteAnswer(note);
     result.support.push('The authorized ceiling is unavailable for billing comparisons and enforcement.');
     return result;

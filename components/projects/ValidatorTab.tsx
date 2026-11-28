@@ -1,6 +1,7 @@
 'use client';
 
 import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
+import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -906,6 +907,7 @@ export function ValidatorTab({
               </p>
             ) : null}
             {validatorWorkspace?.ceilingPresentation && <ContractCeilingNote note={validatorWorkspace.ceilingPresentation} />}
+            {validatorWorkspace?.ceilingHold && <CeilingHoldNotice hold={validatorWorkspace.ceilingHold} />}
           </div>
 
           <div className="flex flex-wrap gap-2">

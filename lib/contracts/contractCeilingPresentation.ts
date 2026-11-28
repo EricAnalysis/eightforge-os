@@ -53,6 +53,45 @@ export function contractCeilingNoteSource(note: ContractCeilingPresentation): st
   return note.documentName + ' · Ceiling on page ' + note.amountPage;
 }
 
+/** V1 operational continuity (C-1): why a governing source holds the ceiling, in operator words. */
+export function ceilingHoldReasonText(reason: string): string {
+  switch (reason) {
+    case 'stale': return 'its verified evidence was revoked or is out of date';
+    case 'failed': return 'its processing failed';
+    case 'uninitialized': return 'it has not been processed';
+    case 'pending_evidence_review':
+    case 'evidence_qualified_partial': return 'its ceiling evidence is not fully verified';
+    case 'qualification_read_failed': return 'its amendment conditions could not be read';
+    case 'conflict': return 'it states a ceiling that conflicts with another governing amendment';
+    case 'applicability_unresolved': return 'it qualifies the stated ceiling, so its applicability is unresolved';
+    default: return 'its current evidence is unavailable';
+  }
+}
+
+/** The existing operator action that can resolve the hold. */
+export function ceilingHoldActionText(reason: string): string {
+  switch (reason) {
+    case 'stale':
+    case 'failed':
+    case 'uninitialized': return 'Reprocess the document, or archive it if it does not govern this project.';
+    case 'pending_evidence_review':
+    case 'evidence_qualified_partial': return 'Review the source; record a source-bound correction on this document if you can confirm the ceiling.';
+    case 'qualification_read_failed': return 'Revalidate the project; if this persists, review the document.';
+    case 'conflict': return 'Set precedence or supersede one amendment in Document precedence.';
+    case 'applicability_unresolved': return 'Review this amendment; record a source-bound correction on it if you can confirm the applicable ceiling.';
+    default: return 'Review the document.';
+  }
+}
+
+export type CeilingHoldExplanation = Readonly<{ kind: 'unavailable' | 'conflict' | 'unresolved';
+  sources: readonly Readonly<{ documentId: string; documentName: string | null; reason: string }>[] }>;
+
+/** One line per responsible document: name, reason and the supported action. */
+export function formatCeilingHold(hold: CeilingHoldExplanation): string[] {
+  return hold.sources.map((source) => `${source.documentName ?? 'A governing document'}: `
+    + `${ceilingHoldReasonText(source.reason)}. ${ceilingHoldActionText(source.reason)}`);
+}
+
 export function isContractCeilingQuestion(question: string): boolean {
   return /\b(?:ceiling|n\.?\s*t\.?\s*e|not[\s\p{Pd}]+to[\s\p{Pd}]+exceed|contract(?:ual)?\s+(?:cap|limit)|maximum\s+(?:amount\s+)?payable)\b/iu.test(question);
 }

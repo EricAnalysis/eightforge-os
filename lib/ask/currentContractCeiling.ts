@@ -121,8 +121,13 @@ export async function readAskContractCeiling(
       const note = await readContractCeilingPresentation(admin, projectScope, precedence, { facts, corrections });
       if (!await isCurrentRead()) return unavailable;
       const scoped = ceiling.value.origin === 'verified_scoped';
-      const result = verifiedAnswer(ceiling.value.value,
-        scoped ? 'Verified scoped contract ceiling' : 'Current authorized contract ceiling', source);
+      // V1 S3: an operator correction is operator authority, not a statement of the document.
+      const operator = ceiling.value.origin === 'human_correction';
+      const result = verifiedAnswer(ceiling.value.value, operator ? 'Operator-corrected contract ceiling'
+        : scoped ? 'Verified scoped contract ceiling' : 'Current authorized contract ceiling', source);
+      if (operator) {
+        result.support.push(`Recorded by an operator as a correction on ${source.title ?? source.name}; it is not a value verified from the document text.`);
+      }
       const observed = facts.documents.find((doc) => doc.documentId === ceiling.documentId);
       if (!scoped && observed?.status === 'complete' && observed.publicationId && observed.generationId) {
         result.comparableCeiling = { amount: ceiling.value.value, documentId: ceiling.documentId,

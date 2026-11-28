@@ -5,8 +5,9 @@ import { POST as askProjectOverview } from '@/app/api/projects/[id]/ask/route';
 import { resolveDocumentPrecedence, type DocumentPrecedenceRecord, type DocumentRelationshipRecord } from '@/lib/documentPrecedence';
 import type { GovernedDocument } from '@/lib/canonical/governedFacts';
 
-const { readNote, readFacts, readPrecedence, retrieve, eligibility, documentRecords, reviewRows } = vi.hoisted(() => ({
+const { readNote, readFacts, readCorrections, readPrecedence, retrieve, eligibility, documentRecords, reviewRows } = vi.hoisted(() => ({
   readNote: vi.fn(),
+  readCorrections: vi.fn(async () => [] as object[]),
   readFacts: vi.fn(),
   readPrecedence: vi.fn(),
   retrieve: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock('@/lib/server/contractCeilingPresentation', () => ({ readContractCeiling
 vi.mock('@/lib/server/documentPrecedence', () => ({ loadProjectDocumentPrecedenceSnapshot: readPrecedence,
   loadContractCeilingPrecedence: readPrecedence }));
 vi.mock('@/lib/server/governedScopedFactRead', () => ({
-  readScopedProjectFacts: readFacts, readScopedProjectCorrections: async () => [],
+  readScopedProjectFacts: readFacts, readScopedProjectCorrections: () => readCorrections(),
 }));
 vi.mock('@/lib/server/guardedA2FactRead', () => ({ guardedA2ServingEnabled: () => true }));
 vi.mock('@/lib/ask/retrieval', () => ({ retrieveProjectTruth: retrieve }));
@@ -108,6 +109,7 @@ describe('guarded Ask ceiling authority', () => {
     setPrecedence();
     setFacts(observed(base.id, 'pending_evidence_review', null));
     readNote.mockResolvedValue(null);
+    readCorrections.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -132,6 +134,36 @@ describe('guarded Ask ceiling authority', () => {
     expect(answer.sources[0]).toMatchObject({ documentId: 'document-1', page: 2 });
     expect(answer.relationships).toBeUndefined();
     expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  it('V1 S3: describes an operator-corrected ceiling as an operator correction, never as the documents own statement', async () => {
+    setFacts(observed(base.id, 'complete', 833640));
+    readCorrections.mockResolvedValue([{ documentId: base.id, fieldKey: 'nte_amount', overrideId: 'o1', value: 840000,
+      displaySource: 'human_corrected', machine: 'governing', sourceBinding: 'current' }]);
+    const question = 'What contract ceiling can I use to approve this invoice?';
+    for (const response of [
+      await askProject(post('project', { projectId: 'project-1', question })),
+      await askProjectOverview(post('overview', { question }), { params: Promise.resolve({ id: 'project-1' }) }),
+    ]) {
+      const { answer } = await response.json();
+      expect(answer).toContain('Operator-corrected contract ceiling: $840,000');
+      expect(answer).toContain('Recorded by an operator as a correction on Signed agreement');
+      expect(answer).not.toContain('Current authorized contract ceiling');
+    }
+    const document = await documentQuestion();
+    const body = await document.json();
+    expect(body.answer).toContain('Operator-corrected contract ceiling: $840,000');
+    // The source document stays named as where the correction was recorded, not as stating the value.
+    expect(JSON.stringify(body)).toContain('Recorded by an operator as a correction on Signed agreement');
+    expect(JSON.stringify(body)).not.toContain('Current authorized contract ceiling');
+  });
+
+  it('V1 S3: a machine-verified ceiling keeps its current-authority wording', async () => {
+    setFacts(observed(base.id, 'complete', 833640));
+    const { answer } = await (await askProject(post('project', { projectId: 'project-1',
+      question: 'What contract ceiling can I use to approve this invoice?' }))).json();
+    expect(answer).toContain('Current authorized contract ceiling: $833,640');
+    expect(answer).not.toContain('Operator-corrected');
   });
 
   it('returns an unresolved-applicability notice, not an authorization, when the source calls the ceiling estimated', async () => {

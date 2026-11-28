@@ -20,6 +20,8 @@ export type ContractCeilingPresentation = {
      */
     statedDocumentId?: string;
     statedDocumentName?: string;
+    /** Set when the stated amount is an operator correction, not the document's own statement. */
+    statedOrigin?: 'human_correction';
   }
   | { kind: 'future_increase' }
 );
@@ -37,7 +39,8 @@ export function contractCeilingNoteTitle(note: ContractCeilingPresentation): str
     return "Authorization conditional · Stated NTE " + currency.format(note.statedAmount);
   }
   if (note.kind === 'applicability_unresolved') {
-    return "Contractual applicability unresolved · Stated NTE " + currency.format(note.statedAmount);
+    return "Contractual applicability unresolved · " + (note.statedOrigin === 'human_correction' ? 'Operator-corrected NTE ' : 'Stated NTE ')
+      + currency.format(note.statedAmount);
   }
   return 'Additional authorization required for an increase';
 }

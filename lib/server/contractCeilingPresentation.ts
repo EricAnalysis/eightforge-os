@@ -42,7 +42,7 @@ export async function readContractCeilingPresentation(
       const stated = precedence.documents.find((document) => document.id === ceiling.documentId);
       const amendmentRead = governed.documents.find((document) => document.documentId === qualifying?.documentId);
       if (!qualifying || !qualifying.publicationId || !qualifying.generationId
-        || !amendment || !stated || !amendmentRead || ceiling.value.origin === 'human_correction'
+        || !amendment || !stated || !amendmentRead
         || amendmentRead.publicationId !== qualifying.publicationId || amendmentRead.generationId !== qualifying.generationId
         || !Number.isFinite(ceiling.value.value) || ceiling.value.value <= 0) return null;
       const current = await loadContractCeilingPrecedence(admin, scope);
@@ -58,6 +58,9 @@ export async function readContractCeilingPresentation(
         statedAmount: ceiling.value.value,
         statedDocumentId: stated.id,
         statedDocumentName: stated.title || stated.name,
+        // V1 S3: a base correction does not settle an amendment-qualified ceiling,
+        // and its value is shown as operator-corrected, not as the base's statement.
+        ...(ceiling.value.origin === 'human_correction' ? { statedOrigin: 'human_correction' as const } : {}),
       };
     }
     const sourceId = ceiling.status === 'selected' ? ceiling.documentId : governorId;

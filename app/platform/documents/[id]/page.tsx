@@ -14,6 +14,7 @@ import type {
   DocumentFactOverrideActionType,
   DocumentFactOverrideRecord,
 } from '@/lib/documentFactOverrides';
+import { loadCurrentDocumentFactOverrides } from '@/lib/documentFactOverrideHistoryClient';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { redirectIfUnauthorized } from '@/lib/redirectIfUnauthorized';
@@ -931,16 +932,20 @@ export default function DocumentDetailPage({
         return { ok: false, error: 'Override response was incomplete' };
       }
 
-      setFactOverrides((prev) => {
-        const next = prev
-          .filter((override) => override.id !== created.id)
-          .map((override) =>
-            override.fieldKey === created.fieldKey
-              ? { ...override, isActive: false }
-              : override,
-          );
-        return [created, ...next];
-      });
+      try {
+        // The write can supersede aliases, and another operator may replace it
+        // before this response arrives. Display the committed server state.
+        const current = await loadCurrentDocumentFactOverrides({
+          documentId: id,
+          organizationId: orgId,
+          accessToken: session.access_token,
+        });
+        setFactOverrides(current);
+      } catch {
+        // The correction committed. Keep the old display until a full refresh
+        // succeeds rather than inventing which correction is now active.
+        setRefreshKey((key) => key + 1);
+      }
 
       return { ok: true };
     } catch {

@@ -415,7 +415,10 @@ export async function runValidationFlow(params: {
     params.inputsSnapshotHash,
     params.triggerEntity,
     authorityMetadata,
-    ...(params.admittedRunId ? [params.admittedRunId, params.admittedLeaseToken] as const : []),
+    params.admittedRunId,
+    params.admittedLeaseToken,
+    // V1 R-3: the revision the strict loader read first, before any input.
+    sourceSnapshot.project.authority_input_revision ?? null,
   );
   scheduleCanonicalProjectTruthShadowPublication({
     projectId: params.projectId,

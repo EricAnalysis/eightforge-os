@@ -25,16 +25,18 @@ export type ApprovalNotCurrentReason =
   | 'run_not_complete'
   | 'inputs_changed'
   | 'inputs_unavailable'
+  | 'inputs_unfenced'
   | 'read_failed';
 
 export type ApprovalEligibility =
   | Readonly<{ current: null; snapshot: null }>
-  | Readonly<{ current: true; snapshot: ProjectApprovalSnapshot }>
+  | Readonly<{ current: true; snapshot: ProjectApprovalSnapshot; /** V1 R-3: the fence revision of the snapshot's run. */ inputsAuthorityRevision: number }>
   | Readonly<{ current: false; snapshot: ProjectApprovalSnapshot; reason: ApprovalNotCurrentReason }>;
 
 export type ApprovalEligibilityDependencies = Readonly<{
   readLatestSnapshot?: (projectId: string) => Promise<ProjectApprovalSnapshot | null>;
-  readRun?: (runId: string) => Promise<Readonly<{ id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null }> | null>;
+  readRun?: (runId: string) => Promise<Readonly<{ id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null;
+    inputs_authority_revision?: number | null }> | null>;
   /** Throws when the project's inputs cannot be loaded. */
   loadCurrentInputsHash?: (projectId: string) => Promise<string>;
 }>;
@@ -43,11 +45,12 @@ async function readRun(runId: string) {
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error('Server not configured');
   const { data, error } = await admin.from('project_validation_runs')
-    .select('id, project_id, status, inputs_snapshot_hash')
+    .select('id, project_id, status, inputs_snapshot_hash, inputs_authority_revision')
     .eq('id', runId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as { id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null } | null) ?? null;
+  return (data as { id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null;
+    inputs_authority_revision?: number | null } | null) ?? null;
 }
 
 async function loadCurrentInputsHash(projectId: string): Promise<string> {
@@ -74,13 +77,19 @@ export async function currentApprovalEligibility(
   }
   if (run?.project_id && run.project_id !== projectId) return notCurrent('run_project_mismatch');
   if (!run || run.status !== 'complete' || !run.inputs_snapshot_hash) return notCurrent('run_not_complete');
+  // V1 R-3: an approval can authorize a write only through the fence, which
+  // needs the revision the run's inputs were read at.
+  const revision = run.inputs_authority_revision;
+  if (typeof revision !== 'number') return notCurrent('inputs_unfenced');
   let currentHash: string;
   try {
     currentHash = await (deps.loadCurrentInputsHash ?? loadCurrentInputsHash)(projectId);
   } catch {
     return notCurrent('inputs_unavailable');
   }
-  return currentHash === run.inputs_snapshot_hash ? { current: true, snapshot } : notCurrent('inputs_changed');
+  return currentHash === run.inputs_snapshot_hash
+    ? { current: true, snapshot, inputsAuthorityRevision: revision }
+    : notCurrent('inputs_changed');
 }
 
 /** Approval statuses that grant something an action may rely on. */

@@ -222,7 +222,7 @@ const PACK_FINANCIAL_INTEGRITY = 'financial_integrity';
 const PACK_TICKET_INTEGRITY = 'ticket_integrity';
 
 const PROJECT_SELECT =
-  'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase';
+  'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase, authority_input_revision';
 export const VALIDATOR_DOCUMENT_SELECT =
   'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace, current_source_sha256, current_source_artifact_id, '
   // V1 acceptance: the effective authority revision, read here — before the

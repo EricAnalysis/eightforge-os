@@ -24,7 +24,7 @@ vi.mock('../approvalEligibility', () => ({
   currentApprovalEligibility: vi.fn(async (projectId: string) => {
     const { getLatestApprovalSnapshot } = await import('../approvalSnapshots');
     const snapshot = await getLatestApprovalSnapshot(projectId);
-    return snapshot ? { current: true, snapshot } : { current: null, snapshot: null };
+    return snapshot ? { current: true, snapshot, inputsAuthorityRevision: 0 } : { current: null, snapshot: null };
   }),
 }));
 
@@ -68,6 +68,15 @@ vi.mock('../supabaseAdmin', () => {
   return {
     getSupabaseAdmin: vi.fn(() => ({
       from: (table: string) => makeChain(table, { data: null, error: null }),
+      // V1 R-3: approval tasks are written only through the fenced RPC, which
+      // always records source 'approval_engine'.
+      rpc: (name: string, args: Record<string, unknown>) => {
+        if (name !== 'write_approval_task_fenced') return Promise.resolve({ data: null, error: null });
+        const inserted = { task_type: args.p_task_type, title: args.p_title, source: 'approval_engine',
+          id: `task-${supabaseMockState.workflowTasks.length + 1}` };
+        supabaseMockState.workflowTasks.push(inserted);
+        return Promise.resolve({ data: [{ task_id: inserted.id, task_action: 'created' }], error: null });
+      },
     })),
   };
 });

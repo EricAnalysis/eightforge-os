@@ -18,6 +18,8 @@ export function approvalNotCurrentText(reason: ApprovalNotCurrentReason | null):
       return 'Validation cannot run on the current documents (it is paused, or its inputs could not be read), so the last approval is not used.';
     case 'read_failed':
       return 'The current validation inputs could not be read, so the last approval is not used.';
+    case 'inputs_unfenced':
+      return 'The last validation ran before approval writes were fenced to its inputs, so its approval is not used.';
     case 'snapshot_project_mismatch':
     case 'run_project_mismatch':
       return 'The stored approval does not belong to this project\'s validation, so it is not used.';

@@ -68,6 +68,12 @@ export type ValidatorProjectRow = {
   validation_status?: string | null;
   validation_summary_json?: unknown;
   validation_phase?: ProjectValidationPhase | null;
+  /**
+   * V1 R-3: the project's authority-input revision, read FIRST by the strict
+   * loader (before any other input), so a run can record the revision its
+   * inputs were read at. Any later input change bumps it.
+   */
+  authority_input_revision?: number | null;
 };
 
 export type ValidatorDocumentRow = {

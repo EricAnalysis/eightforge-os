@@ -53,7 +53,7 @@ describe.skipIf(!url || !secret || mode !== 'authoritative')('approval freshness
     expect(project.error).toBeNull();
     const run = await service.from('project_validation_runs').insert({
       id: runId, project_id: projectId, triggered_by: 'manual', rule_version: 'p0-2', status: 'complete',
-      inputs_snapshot_hash: hash,
+      inputs_snapshot_hash: hash, inputs_authority_revision: 0,
     });
     expect(run.error).toBeNull();
     const { data: approval, error: approvalError } = await service.from('project_approval_snapshots').insert({
@@ -100,5 +100,58 @@ describe.skipIf(!url || !secret || mode !== 'authoritative')('approval freshness
     expect(after.find((task) => task.task_type === 'approval_generate_log')).toMatchObject({
       source: 'approval_engine', status: 'open',
     });
+  });
+
+  // V1 R-3: the application-level recheck passes (inputs hash unchanged, as if
+  // it ran just before the change), then a real input write bumps the project's
+  // authority revision. The fenced task write must refuse and leave every
+  // persisted task row unchanged.
+  it('refuses an approval task write after a concurrent input change, leaving task rows unchanged', async () => {
+    const service = client();
+    adminRef.current = service;
+    const organizationId = randomUUID();
+    const projectId = randomUUID();
+    const runId = randomUUID();
+    const hash = 'c'.repeat(40);
+    expect((await service.from('organizations').insert({ id: organizationId, name: 'r3 fence disposable' })).error).toBeNull();
+    expect((await service.from('projects').insert({ id: projectId, organization_id: organizationId, name: 'r3 fence' })).error).toBeNull();
+    expect((await service.from('project_validation_runs').insert({
+      id: runId, project_id: projectId, triggered_by: 'manual', rule_version: 'r3', status: 'complete',
+      inputs_snapshot_hash: hash, inputs_authority_revision: 0,
+    })).error).toBeNull();
+    const { data: approval } = await service.from('project_approval_snapshots').insert({
+      project_id: projectId, run_id: runId, approval_status: 'approved', invoice_count: 0,
+    }).select().single();
+    const { error: taskError } = await service.from('workflow_tasks').insert({
+      organization_id: organizationId, project_id: projectId, task_type: 'approval_mark_ready',
+      title: 'Prior task', description: 'Retained history', status: 'open', priority: 'medium',
+      source: 'approval_engine', source_metadata: { marker: 'before' }, details: {},
+    });
+    expect(taskError).toBeNull();
+    const tasks = async () => (await service.from('workflow_tasks').select('*').eq('project_id', projectId).order('task_type')).data ?? [];
+    const revision = async () => (await service.from('projects').select('authority_input_revision').eq('id', projectId).single()).data?.authority_input_revision;
+    const before = await tasks();
+    expect(await revision()).toBe(0);
+
+    // A validation input changes (rule state is one of the fenced input tables).
+    expect((await service.from('project_validation_rule_state').insert({ project_id: projectId, rule_id: 'r3_fence_rule' })).error).toBeNull();
+    expect(await revision()).toBe(1);
+
+    currentHash.mockResolvedValue(hash);
+    const stale = await executeApprovalActions({ projectId, organizationId, snapshot: approval as never });
+    expect(stale).toMatchObject({ approval_current: false, approval_not_current_reason: 'inputs_changed', tasks_created: 0, tasks_updated: 0 });
+    expect(await tasks()).toEqual(before);
+
+    // A fresh run at the new revision is current again and writes normally.
+    const runId2 = randomUUID();
+    expect((await service.from('project_validation_runs').insert({
+      id: runId2, project_id: projectId, triggered_by: 'manual', rule_version: 'r3', status: 'complete',
+      inputs_snapshot_hash: hash, inputs_authority_revision: 1,
+    })).error).toBeNull();
+    const { data: approval2 } = await service.from('project_approval_snapshots').insert({
+      project_id: projectId, run_id: runId2, approval_status: 'approved', invoice_count: 0,
+    }).select().single();
+    const current = await executeApprovalActions({ projectId, organizationId, snapshot: approval2 as never });
+    expect(current).toMatchObject({ approval_current: true, tasks_created: 1, tasks_updated: 1, errors: [] });
   });
 });

@@ -669,6 +669,20 @@ async function closeSuppressedContractDecisions(params: {
   return closed;
 }
 
+/**
+ * V1 R-3: stamp the revision the run's inputs were read at, before the side
+ * effects that execute approval actions. The approval task write is fenced on
+ * it (public.write_approval_task_fenced).
+ */
+async function recordInputsAuthorityRevision(runId: string, revision: number | null): Promise<void> {
+  if (revision == null) return;
+  const { error } = await requireAdminClient()
+    .from('project_validation_runs')
+    .update({ inputs_authority_revision: revision })
+    .eq('id', runId);
+  if (error) throw new Error(`Failed to record the inputs authority revision for run ${runId}: ${error.message}`);
+}
+
 async function markRunComplete(
   runId: string,
   findings: readonly ValidationFinding[],
@@ -1001,6 +1015,12 @@ export async function persistValidationRun(
   admittedRunId?: string,
   /** V1-R1: the lease token the worker received when it claimed the admitted run. */
   admittedLeaseToken?: string,
+  /**
+   * V1 R-3: the authority-input revision the run's inputs were read at. Recorded
+   * on the completed run before any approval action executes; absent means the
+   * run is unfenced and its approval is not current.
+   */
+  inputsAuthorityRevision?: number | null,
 ): Promise<PersistValidationRunResult> {
   const findings = persistableFindingsForResult(result);
   const persistedFindings: PersistableValidationFinding[] = [];
@@ -1173,6 +1193,7 @@ export async function persistValidationRun(
       await markRunComplete(runId, effectivePersistedFindings);
       await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
     }
+    await recordInputsAuthorityRevision(runId, inputsAuthorityRevision ?? null);
 
     const completedRunId = runId;
     const sideEffectContext = { projectId, runId: completedRunId };

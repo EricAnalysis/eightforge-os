@@ -7,19 +7,27 @@ import type { ProjectApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 // is complete and that run's inputs equal the project's inputs now. Run-d1 (disposable qualification) showed an `approved` snapshot planning
 // "Project approved — ready for export" after the governing source changed and
 // every revalidation was refused.
-const { latestSnapshot, currentHash, writes, taskRow, runRow } = vi.hoisted(() => ({
+const { latestSnapshot, currentHash, writes, taskRow, runRow, fence } = vi.hoisted(() => ({
   latestSnapshot: vi.fn(),
   currentHash: vi.fn(),
   writes: [] as Array<{ table: string; op: string; value?: unknown }>,
   taskRow: { current: null as null | { id: string } },
-  runRow: { current: { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1' } as
-    { id: string; project_id: string; status: string; inputs_snapshot_hash: string | null } | null },
+  runRow: { current: { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 0 } as
+    { id: string; project_id: string; status: string; inputs_snapshot_hash: string | null; inputs_authority_revision?: number | null } | null },
+  fence: { refuse: null as null | string },
 }));
 
 vi.mock('@/lib/server/approvalSnapshots', () => ({ getLatestApprovalSnapshot: latestSnapshot }));
 vi.mock('@/lib/validator/triggerProjectValidation', () => ({ loadCurrentValidationInputsSnapshotHash: currentHash }));
 vi.mock('@/lib/server/supabaseAdmin', () => ({
   getSupabaseAdmin: () => ({
+    // V1 R-3: the fenced task write. A refusal leaves no task write.
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name !== 'write_approval_task_fenced') return { data: null, error: null };
+      if (fence.refuse) return { data: null, error: { code: '55000', message: fence.refuse } };
+      writes.push({ table: 'workflow_tasks', op: 'rpc', value: args });
+      return { data: [{ task_id: taskRow.current?.id ?? 't', task_action: taskRow.current ? 'updated' : 'created' }], error: null };
+    },
     from(table: string) {
       const chain: Record<string, unknown> = {
         select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain,
@@ -47,7 +55,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   writes.length = 0;
   taskRow.current = null;
-  runRow.current = { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1' };
+  runRow.current = { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 0 };
+  fence.refuse = null;
   currentHash.mockResolvedValue('h1');
 });
 
@@ -169,12 +178,38 @@ describe('approval actions are never planned from a stale approval (S4)', () => 
 
     const reapproved = { ...snapshot('approved', 'run-2'), id: 'snap-2' };
     latestSnapshot.mockResolvedValue(reapproved);
-    runRow.current = { id: 'run-2', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h2' };
+    runRow.current = { id: 'run-2', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h2', inputs_authority_revision: 3 };
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const current = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: reapproved });
       expect(current.approval_current).toBe(true);
       expect(current.actions_planned.map((action) => action.action_type)).toEqual(['mark_project_ready', 'generate_approval_log']);
     }
     expect(writes.filter((write) => write.table === 'workflow_tasks')).toHaveLength(4);
+  });
+
+  // V1 R-3: the recheck alone is not atomic. The database fence refuses a write
+  // whose run revision is no longer the project's, and nothing is written.
+  it('a fenced refusal (revision moved after the recheck) writes no task and stops execution', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    fence.refuse = 'approval_inputs_changed';
+    const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org' });
+    expect(result.tasks_created + result.tasks_updated).toBe(0);
+    expect(result.approval_current).toBe(false);
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+  });
+  it('the fenced write carries the run revision the approval was computed at', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    runRow.current = { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 5 };
+    await executeApprovalActions({ projectId: 'p', organizationId: 'org' });
+    const fenced = writes.filter((write) => write.op === 'rpc');
+    expect(fenced.length).toBeGreaterThan(0);
+    expect(fenced.every((write) => (write.value as { p_expected_authority_revision: number }).p_expected_authority_revision === 5)).toBe(true);
+  });
+  it('an unfenced run (no revision) is not current and writes nothing', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    runRow.current = { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: null };
+    const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org' });
+    expect(result.approval_current).toBe(false);
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
   });
 });

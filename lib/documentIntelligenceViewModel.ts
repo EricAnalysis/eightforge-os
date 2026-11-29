@@ -15,6 +15,7 @@ import {
 import {
   correctionSourceBinding,
   displaySourceFromActionType,
+  isContractCeilingFieldKey,
   type DocumentFactDisplaySource,
   type DocumentFactOverrideActionType,
   type DocumentFactOverrideRecord,
@@ -216,6 +217,12 @@ export type DocumentFact = {
   reviewedAt: string | null;
   reviewNotes: string | null;
   reviewHistory: DocumentFactReviewHistoryItem[];
+  /**
+   * V1 R-9: a value a fact *review* recorded that no canonical consumer applies
+   * (a contract-ceiling review: Project Truth, the S1 rule and guarded validation
+   * read only source-bound corrections). Shown as a note, never as the value.
+   */
+  unappliedReviewDisplay?: string | null;
   humanDefinedSchedule: boolean;
   overrideHistory: DocumentFactOverrideHistoryItem[];
   /** Pipeline normalizeNode resolution path (undefined for adapter-only facts). */
@@ -3037,6 +3044,17 @@ function applyFactReviews(
       latest.reviewedValueJson,
     );
     const reviewedDisplay = formatFactValue(latest.reviewedValueJson, resolvedValueType);
+    if (isContractCeilingFieldKey(fact.fieldKey)) {
+      // V1 R-9: Project Truth and guarded validation never apply a review to the
+      // ceiling, so it must not read as the effective value (only a source-bound
+      // correction can be). The machine value stays the display.
+      return {
+        ...reviewedBase,
+        reviewState: 'reviewed',
+        statusLabel: 'Review note (not applied)',
+        unappliedReviewDisplay: reviewedDisplay,
+      };
+    }
     return {
       ...reviewedBase,
       valueType: resolvedValueType,

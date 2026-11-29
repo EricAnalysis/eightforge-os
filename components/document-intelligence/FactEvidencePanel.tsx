@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { DocumentAnchorCaptureMode } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
-import type { DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
 import type { DocumentEvidenceAnchor, DocumentFact } from '@/lib/documentIntelligenceViewModel';
 
 function anchorClass(active: boolean): string {
@@ -273,7 +273,27 @@ function editorValueForFact(fact: DocumentFact): string {
   return String(candidate);
 }
 
-function parseOverrideValue(fact: DocumentFact, value: string): {
+const MONEY_INPUT = /^-?\$?\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/;
+
+/** V1 R-9: the normalized value the correction will record, for the preview. */
+export function correctionPreview(fact: DocumentFact, value: string): Readonly<{
+  ok: true; display: string; value: unknown; magnitudeWarning: boolean;
+}> | Readonly<{ ok: false; error: string }> {
+  const parsed = parseOverrideValue(fact, value);
+  if (!parsed.ok) return parsed;
+  const isAmount = fact.valueType === 'currency' || fact.valueType === 'number';
+  const display = isAmount && typeof parsed.value === 'number'
+    ? (fact.valueType === 'currency'
+      ? parsed.value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+      : parsed.value.toLocaleString('en-US'))
+    : Array.isArray(parsed.value) ? parsed.value.join(', ') : String(parsed.value);
+  const machine = typeof fact.machineValue === 'number' ? fact.machineValue : Number(fact.machineValue);
+  const magnitudeWarning = isAmount && typeof parsed.value === 'number' && Number.isFinite(machine) && machine !== 0
+    && parsed.value !== 0 && (Math.abs(parsed.value / machine) >= 10 || Math.abs(parsed.value / machine) <= 0.1);
+  return { ok: true, display, value: parsed.value, magnitudeWarning };
+}
+
+export function parseOverrideValue(fact: DocumentFact, value: string): {
   ok: true;
   value: unknown;
 } | {
@@ -289,7 +309,17 @@ function parseOverrideValue(fact: DocumentFact, value: string): {
       if (trimmed === 'false') return { ok: true, value: false };
       return { ok: false, error: 'Boolean values must be true or false' };
     case 'number':
-    case 'currency':
+    case 'currency': {
+      // V1 R-9: amounts must read as one amount. Grouping commas must be well
+      // formed and cents at most two digits, so "$410,000410000" (an appended
+      // edit) or "4,10,000" is refused rather than silently parsed.
+      if (!MONEY_INPUT.test(trimmed)) {
+        return { ok: false, error: 'Enter one amount, such as 410000 or $410,000.00' };
+      }
+      const numeric = Number(trimmed.replace(/[$,\s]/g, ''));
+      if (!Number.isFinite(numeric)) return { ok: false, error: 'Enter a valid amount' };
+      return { ok: true, value: numeric };
+    }
     case 'percent': {
       const sanitized = trimmed.replace(/[$,%\s]/g, '').replace(/,/g, '');
       const numeric = Number(sanitized);
@@ -400,6 +430,7 @@ function ValueEditor({
     <input
       type="text"
       value={value}
+      onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => onChange(event.target.value)}
       className="w-full rounded-lg border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-2 text-sm text-[var(--ef-text-primary)]"
       placeholder={fact.valueType === 'percent' ? 'e.g. 12.5%' : 'Enter the corrected value'}
@@ -504,6 +535,7 @@ export function FactEvidencePanel({
   onStartAnchorCapture,
   onCancelAnchorCapture,
   variant = 'default',
+  authorityHref = null,
 }: {
   fact: DocumentFact | null;
   activeAnchorId: string | null;
@@ -527,9 +559,13 @@ export function FactEvidencePanel({
   onStartAnchorCapture: (mode: DocumentAnchorCaptureMode) => void;
   onCancelAnchorCapture: () => void;
   variant?: 'default' | 'workspace';
+  /** V1 R-9: where governing authority is set for this document's project (Document precedence). */
+  authorityHref?: string | null;
 }) {
+  // V1 R-9: Correct value records the one source-bound correction (facts/override).
+  // Authority (which document governs) is not a fact edit; it is set in
+  // Document precedence. A review never changes a value.
   const [editorMode, setEditorMode] = useState<
-    | { kind: 'review_correction' }
     | {
       kind: 'override';
       actionType: DocumentFactOverrideActionType;
@@ -537,6 +573,8 @@ export function FactEvidencePanel({
     }
     | null
   >(null);
+  const [authorityInfoOpen, setAuthorityInfoOpen] = useState(false);
+  const [magnitudeConfirmed, setMagnitudeConfirmed] = useState(false);
   const [valueInput, setValueInput] = useState('');
   const [rawValueInput, setRawValueInput] = useState('');
   const [reasonInput, setReasonInput] = useState('');
@@ -580,17 +618,15 @@ export function FactEvidencePanel({
     : -1;
   const activeAnchorLabel = activeAnchorIndex >= 0 ? `A${activeAnchorIndex + 1}` : 'Unavailable';
   const overrideTypeLabel =
-    editorMode?.kind === 'override'
-      ? editorMode.captureAfterSave === 'region'
-        ? 'Manual region override'
-        : editorMode.captureAfterSave === 'text'
-          ? 'Manual text override'
-          : primaryAction === 'add'
-            ? 'Manual add override'
-            : 'Manual correction override'
-      : primaryAction === 'add'
-      ? 'Manual add override'
-      : 'Manual correction override';
+    editorMode?.captureAfterSave === 'region'
+      ? 'Correct value, then mark its source region'
+      : editorMode?.captureAfterSave === 'text'
+        ? 'Correct value, then select its source text'
+        : primaryAction === 'add'
+          ? 'Add missing value'
+          : 'Correct value';
+  const preview = editorMode ? correctionPreview(fact, valueInput) : null;
+  const needsMagnitudeConfirmation = Boolean(preview && preview.ok && preview.magnitudeWarning);
   const reviewStatusLabel = fact.reviewStatus ? reviewLabel(fact.reviewStatus) : 'not reviewed';
   const reviewedAtLabel = fact.reviewedAt ? formatTimestamp(fact.reviewedAt) : null;
 
@@ -599,17 +635,11 @@ export function FactEvidencePanel({
     captureAfterSave: 'text' | 'region' | null = null,
   ) => {
     setEditorMode({ kind: 'override', actionType, captureAfterSave });
+    setAuthorityInfoOpen(false);
+    setMagnitudeConfirmed(false);
     setValueInput(editorValueForFact(fact));
     setRawValueInput(fact.displaySource === 'auto' ? (fact.rawValue ?? '') : '');
     setReasonInput('');
-    setSaveError(null);
-  };
-
-  const openReviewCorrectionEditor = () => {
-    setEditorMode({ kind: 'review_correction' });
-    setValueInput(editorValueForFact(fact));
-    setRawValueInput('');
-    setReasonInput(fact.reviewNotes ?? '');
     setSaveError(null);
   };
 
@@ -635,37 +665,14 @@ export function FactEvidencePanel({
     }
   };
 
-  const saveReviewCorrection = async () => {
-    const parsed = parseOverrideValue(fact, valueInput);
-    if (!parsed.ok) {
-      setSaveError(parsed.error);
-      return;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-    const result = await onSaveFactReview({
-      fieldKey: fact.fieldKey,
-      reviewStatus: 'corrected',
-      reviewedValueJson: parsed.value,
-      notes: reasonInput.trim().length > 0 ? reasonInput.trim() : null,
-    });
-    setSaving(false);
-
-    if (!result.ok) {
-      setSaveError(result.error);
-      return;
-    }
-
-    setEditorMode(null);
-    setReasonInput('');
-    setShowHistory(true);
-  };
-
   const saveOverride = async () => {
     const parsed = parseOverrideValue(fact, valueInput);
     if (!parsed.ok) {
       setSaveError(parsed.error);
+      return;
+    }
+    if (needsMagnitudeConfirmation && !magnitudeConfirmed) {
+      setSaveError('Confirm the amount: it differs from the extracted value by 10 times or more.');
       return;
     }
 
@@ -675,7 +682,7 @@ export function FactEvidencePanel({
       fieldKey: fact.fieldKey,
       valueJson: parsed.value,
       rawValue: rawValueInput.trim().length > 0 ? rawValueInput.trim() : null,
-      actionType: editorMode?.kind === 'override' ? editorMode.actionType : primaryAction,
+      actionType: editorMode ? editorMode.actionType : primaryAction,
       reason: reasonInput.trim().length > 0 ? reasonInput.trim() : null,
     });
     setSaving(false);
@@ -689,7 +696,7 @@ export function FactEvidencePanel({
     setRawValueInput('');
     setReasonInput('');
     setShowHistory(true);
-    if (editorMode?.kind === 'override' && editorMode.captureAfterSave) {
+    if (editorMode?.captureAfterSave) {
       onStartAnchorCapture(editorMode.captureAfterSave);
     }
   };
@@ -816,7 +823,7 @@ export function FactEvidencePanel({
                 disabled={reviewSaving}
                 className="rounded-lg border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-3 py-2 text-[11px] font-medium text-[var(--ef-success-soft)] hover:bg-[var(--ef-success)]/15 disabled:cursor-default disabled:opacity-50"
               >
-                {machineMissing ? 'Confirm missing' : 'Confirm'}
+                {machineMissing ? 'Confirm missing' : 'Confirm value'}
               </button>
               <button
                 type="button"
@@ -830,19 +837,35 @@ export function FactEvidencePanel({
               </button>
               <button
                 type="button"
-                onClick={openReviewCorrectionEditor}
-                className="rounded-lg border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-primary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-primary)] hover:border-[var(--ef-purple-primary-a30)]"
-              >
-                Correct
-              </button>
-              <button
-                type="button"
                 onClick={() => openOverrideEditor(primaryAction)}
                 className="rounded-lg bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white hover:bg-[var(--ef-purple-glow)]"
               >
-                Override
+                {primaryAction === 'add' ? 'Add value' : 'Correct value'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthorityInfoOpen((open) => !open); setEditorMode(null); }}
+                className="rounded-lg border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-primary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-primary)] hover:border-[var(--ef-purple-primary-a30)]"
+              >
+                Override authority
               </button>
             </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-[var(--ef-text-soft)]">
+              Confirm and Needs Review record a review. Correct value records a source-bound correction that
+              Project Truth and validation use. Override authority changes which document governs.
+            </p>
+            {authorityInfoOpen ? (
+              <div className="mt-3 rounded-lg border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ef-text-secondary)]" data-testid="override-authority-info">
+                <p>
+                  Authority is not changed on a fact. To decide which document governs (for example, an amendment over
+                  the base contract), use Document precedence on the project: mark a document superseded or active.
+                  To fix a value this document states, use Correct value.
+                </p>
+                {authorityHref ? (
+                  <a className="mt-2 inline-block font-semibold underline" href={authorityHref}>Open Document precedence</a>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {captureMode ? (
@@ -855,9 +878,16 @@ export function FactEvidencePanel({
             </div>
           ) : null}
 
+          {fact.unappliedReviewDisplay && !activeOverrideId ? (
+            <div className="mt-3 rounded-xl border border-[var(--ef-warning-a20)] bg-[var(--ef-warning-bg)] px-3 py-3 text-[11px] text-[var(--ef-warning-soft)]" data-testid="unapplied-review-note">
+              A review recorded {fact.unappliedReviewDisplay} for this fact. Project Truth and validation do not apply a
+              review to the contract ceiling. Use Correct value to record it as a source-bound correction.
+            </div>
+          ) : null}
+
           {activeOverride ? (
             <div className="mt-3 rounded-xl border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] px-3 py-3 text-[11px] text-[var(--ef-text-primary)]">
-              <p className="font-semibold">Current override</p>
+              <p className="font-semibold">{activeOverride.isActive ? 'Current correction' : 'Last correction'}</p>
               <p className="mt-2">{activeOverride.valueDisplay}</p>
               {activeOverride.reason ? <p className="mt-2 text-[var(--ef-text-soft)]">Reason: {activeOverride.reason}</p> : null}
             </div>
@@ -880,14 +910,14 @@ export function FactEvidencePanel({
                     onClick={() => startManualOverride('text')}
                     className="rounded-lg border border-[var(--ef-border-white-10)] bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-secondary)] hover:bg-white/[0.06]"
                   >
-                    Manual text override
+                    Correct from selected text
                   </button>
                   <button
                     type="button"
                     onClick={() => startManualOverride('region')}
                     className="rounded-lg border border-[var(--ef-border-white-10)] bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-secondary)] hover:bg-white/[0.06]"
                   >
-                    Manual region override
+                    Correct from marked region
                   </button>
                 </>
               )
@@ -907,20 +937,41 @@ export function FactEvidencePanel({
             <div className="mt-3 rounded-xl border border-[var(--ef-purple-primary-a20)] bg-[var(--ef-surface-elevated)] px-4 py-4">
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">Override type</label>
+                  <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">Action</label>
                   <div className="rounded-lg border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-2 text-sm text-[var(--ef-text-primary)]">
-                    {editorMode.kind === 'review_correction' ? 'Corrected review' : overrideTypeLabel}
+                    {overrideTypeLabel} (source-bound correction on this document)
                   </div>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">Override value</label>
-                  <ValueEditor fact={fact} value={valueInput} onChange={setValueInput} />
+                  <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">Corrected value</label>
+                  <ValueEditor fact={fact} value={valueInput} onChange={(next) => { setValueInput(next); setMagnitudeConfirmed(false); }} />
+                  <p className="mt-1 text-[11px] text-[var(--ef-text-soft)]" data-testid="correction-preview">
+                    {preview == null
+                      ? null
+                      : preview.ok
+                        ? `Will record ${preview.display} (extracted: ${fact.machineDisplay}).`
+                        : preview.error}
+                  </p>
+                  {needsMagnitudeConfirmation ? (
+                    <label className="mt-1 flex items-start gap-2 text-[11px] text-[var(--ef-warning-soft)]">
+                      <input type="checkbox" checked={magnitudeConfirmed} onChange={(event) => setMagnitudeConfirmed(event.target.checked)} />
+                      This amount differs from the extracted value by 10 times or more. I checked it against the source.
+                    </label>
+                  ) : null}
                 </div>
 
-                {editorMode.kind === 'override' ? (
+                {isContractCeilingFieldKey(fact.fieldKey) ? (
+                  <p className="rounded-lg border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ef-text-secondary)]" data-testid="ceiling-correction-effect">
+                    This corrects the ceiling stated on this document. It becomes the project ceiling only while this
+                    document governs it: an applicable governing amendment&apos;s ceiling still takes precedence. After
+                    saving, revalidate and check Contract Ceiling in Project Truth.
+                  </p>
+                ) : null}
+
+                {editorMode ? (
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">Raw value (optional)</label>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">Source wording (optional)</label>
                     <input
                       type="text"
                       value={rawValueInput}
@@ -933,14 +984,14 @@ export function FactEvidencePanel({
 
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-secondary)]">
-                    {editorMode.kind === 'review_correction' ? 'Reason' : 'Reason'}
+                    Reason
                   </label>
                   <textarea
                     value={reasonInput}
                     onChange={(event) => setReasonInput(event.target.value)}
                     rows={2}
                     className="w-full rounded-lg border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-2 text-sm text-[var(--ef-text-primary)]"
-                    placeholder="Why this operator override should replace the extracted value"
+                    placeholder="What in the source supports this value"
                   />
                 </div>
 
@@ -958,15 +1009,11 @@ export function FactEvidencePanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={editorMode.kind === 'review_correction' ? saveReviewCorrection : saveOverride}
-                    disabled={saving}
+                    onClick={saveOverride}
+                    disabled={saving || (preview != null && !preview.ok) || (needsMagnitudeConfirmation && !magnitudeConfirmed)}
                     className="rounded-lg bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white hover:bg-[var(--ef-purple-glow)] disabled:cursor-default disabled:opacity-50"
                   >
-                    {saving
-                      ? 'Saving...'
-                      : editorMode.kind === 'review_correction'
-                        ? 'Save corrected review'
-                        : 'Apply Override'}
+                    {saving ? 'Saving...' : 'Save correction'}
                   </button>
                   <button
                     type="button"

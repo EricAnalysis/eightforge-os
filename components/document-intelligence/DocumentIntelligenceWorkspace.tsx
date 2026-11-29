@@ -87,6 +87,7 @@ export function DocumentIntelligenceWorkspace({
   initialPage,
   navigationKey,
   variant = 'default',
+  authorityHref = null,
 }: {
   model: DocumentIntelligenceViewModel;
   signedUrl: string | null;
@@ -130,6 +131,8 @@ export function DocumentIntelligenceWorkspace({
   initialSelectedFieldKey?: string | null;
   initialPage?: number | null;
   navigationKey?: string | null;
+  /** V1 R-9: where governing authority is set (Document precedence), passed to the fact panel. */
+  authorityHref?: string | null;
   variant?: 'default' | 'workspace';
 }) {
   const requestedFactId = useMemo(
@@ -285,6 +288,7 @@ export function DocumentIntelligenceWorkspace({
               canMarkRateSchedule={canMarkRateSchedule}
               onStartAnchorCapture={setCaptureMode}
               onCancelAnchorCapture={() => setCaptureMode(null)}
+              authorityHref={authorityHref}
               variant="workspace"
             />
           </aside>
@@ -346,6 +350,7 @@ export function DocumentIntelligenceWorkspace({
               canMarkRateSchedule={canMarkRateSchedule}
               onStartAnchorCapture={setCaptureMode}
               onCancelAnchorCapture={() => setCaptureMode(null)}
+              authorityHref={authorityHref}
             />
           </div>
         </div>

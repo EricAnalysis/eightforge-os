@@ -6094,3 +6094,38 @@ describe('deriveLedgerInsightSignals', () => {
     assert.equal(signals?.crossDocComparisonDebt, true);
   });
 });
+
+// V1 R-9: a fact review never reads as the effective contract ceiling. Project
+// Truth and guarded validation apply only source-bound corrections to it.
+describe('R-9: a ceiling review is a note, not the effective value', () => {
+  const ceilingModel = (extra: { factReviews?: DocumentFactReviewRecord[]; factOverrides?: DocumentFactOverrideRecord[] }) => buildModel({
+    documentId: 'doc-r9', documentType: 'contract', documentName: 'agreement.pdf', documentTitle: 'Agreement',
+    preferredExtraction: {},
+    executionTrace: { facts: { contract_ceiling: 833640 }, decisions: [], flow_tasks: [],
+      generated_at: '2026-03-23T14:00:00Z', engine_version: 'document_intelligence:v2', extracted: {} },
+    ...extra,
+  });
+
+  it('keeps the machine ceiling as the value and records the review as unapplied', () => {
+    const fact = getFact(ceilingModel({ factReviews: [makeFactReview({ id: 'r1', documentId: 'doc-r9', fieldKey: 'contract_ceiling',
+      reviewStatus: 'corrected', reviewedValueJson: 900000, reviewedAt: '2026-03-24T10:00:00Z' })] }), 'contract_ceiling');
+    assert.equal(fact.humanValue, null);
+    assert.notEqual(fact.displaySource, 'human_corrected');
+    // The display is exactly what it is without the review (the review changes nothing effective).
+    assert.equal(fact.displayValue, getFact(ceilingModel({}), 'contract_ceiling').displayValue);
+    assert.equal(fact.unappliedReviewDisplay, '$900,000');
+    assert.equal(fact.statusLabel, 'Review note (not applied)');
+  });
+
+  it('a source-bound correction is still the effective value, and the review history stays', () => {
+    const fact = getFact(ceilingModel({
+      factReviews: [makeFactReview({ id: 'r1', documentId: 'doc-r9', fieldKey: 'contract_ceiling', reviewStatus: 'corrected',
+        reviewedValueJson: 900000, reviewedAt: '2026-03-24T10:00:00Z' })],
+      factOverrides: [makeFactOverride({ id: 'o1', documentId: 'doc-r9', fieldKey: 'contract_ceiling', valueJson: 840000,
+        actionType: 'correct', createdAt: '2026-03-24T11:00:00Z' })],
+    }), 'contract_ceiling');
+    assert.equal(fact.humanValue, 840000);
+    assert.equal(fact.displaySource, 'human_corrected');
+    assert.equal(fact.reviewHistory.length, 1);
+  });
+});

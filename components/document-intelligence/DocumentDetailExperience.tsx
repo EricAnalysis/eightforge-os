@@ -1010,6 +1010,9 @@ export function DocumentDetailExperience({
                   onSaveFactAnchor={onSaveFactAnchor}
                   onSaveRateScheduleAnchor={onSaveRateScheduleAnchor}
                   variant="workspace"
+                  authorityHref={resolutionProjectId
+                    ? `/platform/projects/${encodeURIComponent(resolutionProjectId)}?activeTab=documents#project-documents`
+                    : null}
                 />
               </div>
             </section>

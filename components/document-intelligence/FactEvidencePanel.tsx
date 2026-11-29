@@ -880,8 +880,8 @@ export function FactEvidencePanel({
 
           {fact.unappliedReviewDisplay && !activeOverrideId ? (
             <div className="mt-3 rounded-xl border border-[var(--ef-warning-a20)] bg-[var(--ef-warning-bg)] px-3 py-3 text-[11px] text-[var(--ef-warning-soft)]" data-testid="unapplied-review-note">
-              A review recorded {fact.unappliedReviewDisplay} for this fact. Project Truth and validation do not apply a
-              review to the contract ceiling. Use Correct value to record it as a source-bound correction.
+              A review recorded {fact.unappliedReviewDisplay} for this fact. Project Truth, validation and Ask do not apply
+              a review value. Use Correct value to record it as a source-bound correction.
             </div>
           ) : null}
 

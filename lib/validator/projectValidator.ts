@@ -446,13 +446,14 @@ function makeFactEvidence(
 /**
  * Gate 3 D1: the governed D1 values among one document's Validator facts.
  * Under guarded serving normalized rows are the complete governed generation;
- * human reviews, overrides and region assertions are the authorized
- * correction paths. Trace, blob and section-signal facts never qualify.
+ * overrides and region assertions are the authorized correction paths. Trace,
+ * blob and section-signal facts never qualify. V1 R-10: a review is not a
+ * correction (it can only re-affirm the governed value), so it ranks nowhere.
  */
 function governedD1ValuesFromFacts(facts: readonly ValidatorFactRecord[]): Map<string, GovernedD1Value> {
   const values = new Map<string, GovernedD1Value>();
   const rank = (source: ValidatorFactRecord['source']) =>
-    source === 'human_override' || source === 'human_review' || source === 'human_assertion' ? 2
+    source === 'human_override' || source === 'human_assertion' ? 2
       : source === 'normalized_row' ? 1 : 0;
   for (const fact of facts) {
     if (!D1_CONTRACT_FACT_KEYS.has(fact.key) || rank(fact.source) === 0) continue;
@@ -1847,7 +1848,6 @@ export function buildFactsByDocumentId(params: {
   const factsByDocumentId = new Map<string, ValidatorFactRecord[]>();
   const normalizedByDocumentId = new Map<string, ValidatorExtractionFactRow[]>();
   const overridesByDocumentId = new Map<string, DocumentFactOverrideRow[]>();
-  const reviewsByDocumentId = new Map<string, DocumentFactReviewRow[]>();
 
   for (const row of params.factRows) {
     if (row.status != null && row.status !== 'active') continue;
@@ -1860,12 +1860,6 @@ export function buildFactsByDocumentId(params: {
     const existing = overridesByDocumentId.get(row.document_id) ?? [];
     existing.push(row);
     overridesByDocumentId.set(row.document_id, existing);
-  }
-
-  for (const row of params.reviewRows) {
-    const existing = reviewsByDocumentId.get(row.document_id) ?? [];
-    existing.push(row);
-    reviewsByDocumentId.set(row.document_id, existing);
   }
 
   for (const document of params.documents) {
@@ -1970,41 +1964,13 @@ export function buildFactsByDocumentId(params: {
       );
     }
 
-    const reviewsByField = new Map<string, DocumentFactReviewRow[]>();
-    for (const row of reviewsByDocumentId.get(document.id) ?? []) {
-      const existing = reviewsByField.get(row.field_key) ?? [];
-      existing.push(row);
-      reviewsByField.set(row.field_key, existing);
-    }
-
-    for (const [fieldKey, reviews] of reviewsByField.entries()) {
-      // A confirmed transcription supplies no authorization for a ceiling held by A2.
-      if (params.injectLegacyBlobFacts === false && NTE_FACT_KEYS.some((key) => key === fieldKey)) continue;
-      const latest = reviews[0] ?? null;
-      if (
-        latest == null
-        || (latest.review_status !== 'corrected' && latest.review_status !== 'confirmed')
-        || latest.reviewed_value_json == null
-      ) {
-        continue;
-      }
-
-      const note = latest.notes && latest.notes.trim().length > 0
-        ? `Human-reviewed fact: ${latest.notes.trim()}`
-        : latest.review_status === 'corrected'
-          ? 'Human-reviewed fact correction.'
-          : 'Human-confirmed fact value.';
-      facts.push(
-        factRecord({
-          documentId: document.id,
-          key: fieldKey,
-          value: latest.reviewed_value_json,
-          source: 'human_review',
-          fieldType: null,
-          note,
-        }),
-      );
-    }
+    // V1 R-10 (owner decision): a fact review is not a canonical correction,
+    // and Project Truth never reads reviews. A review therefore yields no
+    // Validator fact: not a value (corrected), and not operator provenance on a
+    // machine value (confirmed), which would mark lines operator-asserted or
+    // switch the contract context where Truth does not. Only source-bound
+    // corrections (below) and region assertions carry operator authority. The
+    // review rows themselves are untouched history.
 
     const overridesByField = new Map<string, DocumentFactOverrideRow[]>();
     for (const row of overridesByDocumentId.get(document.id) ?? []) {

@@ -147,14 +147,11 @@ function matchingEvidence(trace: DocumentExecutionTrace | null, factKey: AskFact
   });
 }
 
-function latestReview(
-  reviews: DocumentFactReviewRow[],
-): DocumentFactReviewRow | null {
-  return reviews
-    .filter((review) => ['confirmed', 'corrected'].includes(review.review_status))
-    .sort((left, right) => new Date(right.reviewed_at).getTime() - new Date(left.reviewed_at).getTime())[0] ?? null;
-}
-
+/**
+ * V1 R-10 (owner decision): a fact review is not a canonical correction, so
+ * only an active source-bound correction answers here. `reviews` is accepted
+ * for call-site stability and is history only: a review value never answers.
+ */
 export function effectiveReviewedFactForAskDocument(params: {
   factKey: AskFactKey;
   overrides: DocumentFactOverrideRow[];
@@ -165,18 +162,16 @@ export function effectiveReviewedFactForAskDocument(params: {
   support: string[];
 } | null {
   const override = params.overrides.find((row) => row.is_active) ?? null;
-  const review = latestReview(params.reviews);
   const anchor = params.anchors.find((row) => row.is_primary) ?? params.anchors[0] ?? null;
   const overrideValue = override
     ? scalarFactValue(override.value_json) ?? scalarFactValue(override.raw_value)
     : null;
-  const reviewValue = review ? scalarFactValue(review.reviewed_value_json) : null;
-  const value = overrideValue ?? reviewValue;
+  const value = overrideValue;
   if (value == null) return null;
 
   const factName = factLabel(params.factKey);
   const support = [
-    `${factName}: ${formatFactValue(params.factKey, value)} (${override ? 'manual override' : 'reviewed fact'}).`,
+    `${factName}: ${formatFactValue(params.factKey, value)} (manual override).`,
   ];
 
   if (anchor) {

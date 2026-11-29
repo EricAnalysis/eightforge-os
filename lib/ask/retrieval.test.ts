@@ -104,20 +104,36 @@ describe('ask project retrieval', () => {
     assert.equal(safe.facts[0]?.value, 'AUGUST 26, 2025');
   });
 
-  it('allows existing corrected human review to resolve the key', async () => {
-    const resolved = await retrieveConflict(conflictRows, { documents: [currentDocument], document_fact_reviews: [{ id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z', reviewed_source_sha256: CURRENT_SHA }] });
+  // V1 R-10: the operator value that resolves a conflict is a source-bound
+  // correction (document_fact_overrides), never a review.
+  const correction = { id: 'correction', document_id: 'doc-1', field_key: 'expiration_date', value_json: '2025-08-26', raw_value: '2025-08-26', created_at: '2026-05-02T00:00:00Z', is_active: true };
+  const review = { id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z' };
+
+  it('allows a current source-bound correction to resolve the key', async () => {
+    const resolved = await retrieveConflict(conflictRows, { documents: [currentDocument], document_fact_overrides: [{ ...correction, reviewed_source_sha256: CURRENT_SHA }] });
     assert.equal(resolved.factConflicts?.length, 0);
     assert.equal(resolved.facts.length, 1);
-    assert.equal(resolved.facts[0]?.sourceKind, 'human_review');
+    assert.equal(resolved.facts[0]?.sourceKind, 'human_override');
     assert.equal(resolved.facts[0]?.value, '2025-08-26');
   });
 
-  it('holds a review bound to a replaced source, an unbound review, or one whose source cannot be read', async () => {
-    const review = { id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z' };
+  it('R-10: a current corrected review alone does not resolve the key, and is kept as history only', async () => {
+    const held = await retrieveConflict(conflictRows, { documents: [currentDocument], document_fact_reviews: [{ ...review, reviewed_source_sha256: CURRENT_SHA }] });
+    assert.equal(held.factConflicts?.length, 1);
+    assert.equal(held.facts.length, 0);
+  });
+
+  it('R-10: a confirmation matching one side of a conflict does not select it', async () => {
+    const held = await retrieveConflict(conflictRows, { documents: [currentDocument], document_fact_reviews: [{ ...review, review_status: 'confirmed', reviewed_value_json: '2022-01-29', reviewed_source_sha256: CURRENT_SHA }] });
+    assert.equal(held.factConflicts?.length, 1);
+    assert.equal(held.facts.length, 0);
+  });
+
+  it('holds a correction bound to a replaced source, an unbound correction, or one whose source cannot be read', async () => {
     for (const extra of [
-      { documents: [currentDocument], document_fact_reviews: [{ ...review, reviewed_source_sha256: 'b'.repeat(64) }] },
-      { documents: [currentDocument], document_fact_reviews: [{ ...review, reviewed_source_sha256: null }] },
-      { documents: [], document_fact_reviews: [{ ...review, reviewed_source_sha256: CURRENT_SHA }] },
+      { documents: [currentDocument], document_fact_overrides: [{ ...correction, reviewed_source_sha256: 'b'.repeat(64) }] },
+      { documents: [currentDocument], document_fact_overrides: [{ ...correction, reviewed_source_sha256: null }] },
+      { documents: [], document_fact_overrides: [{ ...correction, reviewed_source_sha256: CURRENT_SHA }] },
     ]) {
       const held = await retrieveConflict(conflictRows, extra);
       assert.equal(held.factConflicts?.length, 1);
@@ -125,12 +141,11 @@ describe('ask project retrieval', () => {
     }
   });
 
-  it('binds a review to the document\'s current source identity', async () => {
-    const review = { id: 'review', document_id: 'doc-1', field_key: 'expiration_date', review_status: 'corrected', reviewed_value_json: '2025-08-26', reviewed_at: '2026-05-02T00:00:00Z' };
+  it('binds a correction to the document\'s current source identity', async () => {
     const published = { ...currentDocument, current_source_sha256: 'c'.repeat(64) };
-    const served = await retrieveConflict(conflictRows, { documents: [published], document_fact_reviews: [{ ...review, reviewed_source_sha256: 'c'.repeat(64) }] });
-    assert.equal(served.facts[0]?.sourceKind, 'human_review');
-    const held = await retrieveConflict(conflictRows, { documents: [published], document_fact_reviews: [{ ...review, reviewed_source_sha256: CURRENT_SHA }] });
+    const served = await retrieveConflict(conflictRows, { documents: [published], document_fact_overrides: [{ ...correction, reviewed_source_sha256: 'c'.repeat(64) }] });
+    assert.equal(served.facts[0]?.sourceKind, 'human_override');
+    const held = await retrieveConflict(conflictRows, { documents: [published], document_fact_overrides: [{ ...correction, reviewed_source_sha256: CURRENT_SHA }] });
     assert.equal(held.facts.length, 0);
   });
 

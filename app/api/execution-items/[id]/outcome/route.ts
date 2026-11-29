@@ -151,26 +151,8 @@ async function verifyCanonicalTruthMutation(params: {
     };
   }
 
-  try {
-    const reviewResult = await params.admin
-      .from('document_fact_reviews')
-      .select('id, document_id, field_key, review_status, reviewed_at, reviewed_source_sha256')
-      .eq('organization_id', params.organizationId)
-      .in('document_id', targets.documentIds)
-      .in('review_status', ['corrected', 'confirmed'])
-      .gte('reviewed_at', createdAt)
-      .limit(10);
-    if (!reviewResult.error && ((reviewResult.data ?? []) as Record<string, unknown>[])
-      .some((row) => matchesTarget(row) && boundToCurrentSource(row))) {
-      return { verified: true, checked: true, warning: null };
-    }
-  } catch {
-    return {
-      verified: false,
-      checked: false,
-      warning: 'canonical_mutation_review_check_unavailable',
-    };
-  }
+  // V1 R-10: a fact review is not a canonical mutation. Only a source-bound
+  // correction (checked above) verifies a "Correct" outcome.
 
   return {
     verified: false,

@@ -15,11 +15,11 @@ import {
 import {
   correctionSourceBinding,
   displaySourceFromActionType,
-  isContractCeilingFieldKey,
   type DocumentFactDisplaySource,
   type DocumentFactOverrideActionType,
   type DocumentFactOverrideRecord,
 } from '@/lib/documentFactOverrides';
+import { sameFactValue } from '@/lib/factReviewAuthority';
 import { extractNode } from '@/lib/pipeline/nodes/extractNode';
 import { normalizeNode } from '@/lib/pipeline/nodes/normalizeNode';
 import {
@@ -3004,6 +3004,16 @@ function applyFactReviews(
   }
 
   if (latest.reviewStatus === 'confirmed') {
+    if (latest.reviewedValueJson != null && !sameFactValue(latest.reviewedValueJson, fact.machineValue)) {
+      // V1 R-10: a confirmation carrying a different value is not a correction.
+      return {
+        ...reviewedBase,
+        reviewState: 'reviewed',
+        statusLabel: 'Review note (not applied)',
+        unappliedReviewDisplay: formatFactValue(latest.reviewedValueJson,
+          resolvedValueTypeForDisplay(fact.fieldKey, fact.valueType, latest.reviewedValueJson)),
+      };
+    }
     if (latest.reviewedValueJson != null) {
       const resolvedValueType = resolvedValueTypeForDisplay(
         fact.fieldKey,
@@ -3043,27 +3053,14 @@ function applyFactReviews(
       fact.valueType,
       latest.reviewedValueJson,
     );
-    const reviewedDisplay = formatFactValue(latest.reviewedValueJson, resolvedValueType);
-    if (isContractCeilingFieldKey(fact.fieldKey)) {
-      // V1 R-9: Project Truth and guarded validation never apply a review to the
-      // ceiling, so it must not read as the effective value (only a source-bound
-      // correction can be). The machine value stays the display.
-      return {
-        ...reviewedBase,
-        reviewState: 'reviewed',
-        statusLabel: 'Review note (not applied)',
-        unappliedReviewDisplay: reviewedDisplay,
-      };
-    }
+    // V1 R-9 (ceiling) and R-10 (every field): no consumer applies a corrected
+    // review, so it must not read as the effective value (only a source-bound
+    // correction can be). The machine value stays the display.
     return {
       ...reviewedBase,
-      valueType: resolvedValueType,
       reviewState: 'reviewed',
-      statusLabel: reviewStatusLabel(latest.reviewStatus),
-      displaySource: 'human_corrected',
-      displayValue: reviewedDisplay,
-      humanValue: latest.reviewedValueJson,
-      humanDisplay: reviewedDisplay,
+      statusLabel: 'Review note (not applied)',
+      unappliedReviewDisplay: formatFactValue(latest.reviewedValueJson, resolvedValueType),
     };
   }
 

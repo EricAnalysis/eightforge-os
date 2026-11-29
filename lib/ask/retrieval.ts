@@ -1,3 +1,4 @@
+import { reviewValueMayApply } from '@/lib/factReviewAuthority';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   loadCurrentSourceShaByDocumentId, sourceBoundDecisions,
@@ -663,6 +664,13 @@ async function loadFactEnhancements(params: {
     }
   }
 
+  const machineValuesByKey = new Map<string, unknown[]>();
+  for (const fact of params.facts) {
+    if (!fact.fieldKey) continue;
+    const key = `${fact.extractedFrom}:${fact.fieldKey}`;
+    machineValuesByKey.set(key, [...(machineValuesByKey.get(key) ?? []), fact.value]);
+  }
+
   return params.facts.map((fact) => {
     const key = fact.fieldKey ? `${fact.extractedFrom}:${fact.fieldKey}` : null;
     const override = key ? overrideByKey.get(key) ?? null : null;
@@ -671,8 +679,12 @@ async function loadFactEnhancements(params: {
     const overriddenValue = override ? overrideValue(override.value_json) ?? override.raw_value : null;
     // A source-current transcription does not qualify a guarded monetary limit.
     const guardedCeiling = guardedA2ServingEnabled() && isContractCeilingField(fact.fieldKey ?? fact.label);
-    const acceptedReview = !guardedCeiling && review && (review.review_status === 'confirmed' || review.review_status === 'corrected')
-      && review.reviewed_value_json != null ? review : null;
+    // V1 R-10: a review never supplies a value; a confirmation may only
+    // re-affirm the value already on the fact.
+    const acceptedReview = !guardedCeiling && review && reviewValueMayApply({
+      reviewStatus: review.review_status, reviewedValue: review.reviewed_value_json,
+      machineValues: key ? machineValuesByKey.get(key) ?? [fact.value] : [fact.value],
+    }) ? review : null;
     const reviewedValue = acceptedReview ? overrideValue(acceptedReview.reviewed_value_json) : null;
 
     return {
@@ -717,8 +729,10 @@ async function resolveAskMachineFacts(params: {
   const projectFacts = params.facts.filter((fact) => fact.extractedFrom.startsWith('project:'));
   const documentFacts = params.facts.filter((fact) => !fact.extractedFrom.startsWith('project:'));
   const enhanced = [...projectFacts, ...await loadFactEnhancements({ ...params, facts: documentFacts })];
+  // V1 R-10: only a source-bound correction resolves a conflict. A review
+  // never selects among conflicting machine values.
   const humanKeys = new Set(enhanced
-    .filter((fact) => fact.sourceKind === 'human_override' || fact.sourceKind === 'human_review')
+    .filter((fact) => fact.sourceKind === 'human_override')
     .map((fact) => askFactKey(fact.extractedFrom, fact.fieldKey ?? fact.label)));
   const unresolved = conflicts.filter((conflict) => !humanKeys.has(askFactKey(conflict.documentId ?? '', conflict.fieldKey)));
   const conflictKeys = new Set(conflicts.map((conflict) => askFactKey(conflict.documentId ?? '', conflict.fieldKey)));
@@ -726,7 +740,7 @@ async function resolveAskMachineFacts(params: {
   // Preserve the existing stable ranking/lineage order for non-conflicting facts.
   for (const fact of enhanced) {
     const key = askFactKey(fact.extractedFrom, fact.fieldKey ?? fact.label);
-    if (conflictKeys.has(key) && fact.sourceKind !== 'human_override' && fact.sourceKind !== 'human_review') continue;
+    if (conflictKeys.has(key) && fact.sourceKind !== 'human_override') continue;
     const identity = `${key}:${fact.sourceKind}:${JSON.stringify(fact.value)}`;
     if (!unique.has(identity)) unique.set(identity, fact);
   }

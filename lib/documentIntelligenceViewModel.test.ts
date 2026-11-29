@@ -1184,7 +1184,10 @@ describe('document intelligence view model', () => {
     assert.equal(billedAmount.statusLabel, 'confirmed');
   });
 
-  it('uses reviewed corrections when no active override exists', () => {
+  // V1 R-10 (owner decision): a corrected review is not a canonical correction.
+  // It is kept as review history and shown as an unapplied note; the machine
+  // value stays the display. Only a source-bound correction is effective.
+  it('keeps a corrected review as an unapplied note when no active override exists', () => {
     const documentId = 'invoice-review-corrected-doc';
 
     const model = buildModel({
@@ -1232,15 +1235,17 @@ describe('document intelligence view model', () => {
     });
 
     const billedAmount = getFact(model, 'billed_amount');
-    assert.equal(billedAmount.displaySource, 'human_corrected');
-    assert.equal(billedAmount.displayValue, '$10,100');
+    assert.notEqual(billedAmount.displaySource, 'human_corrected');
+    assert.equal(billedAmount.displayValue, '$9,800');
     assert.equal(billedAmount.machineDisplay, '$9,800');
-    assert.equal(billedAmount.humanDisplay, '$10,100');
+    assert.equal(billedAmount.humanValue, null);
+    assert.equal(billedAmount.unappliedReviewDisplay, '$10,100');
+    assert.equal(billedAmount.statusLabel, 'Review note (not applied)');
+    // Review history is preserved.
     assert.equal(billedAmount.reviewState, 'reviewed');
     assert.equal(billedAmount.reviewStatus, 'corrected');
     assert.equal(billedAmount.reviewedAt, '2026-03-25T09:10:00Z');
     assert.equal(billedAmount.reviewNotes, 'Corrected after remittance review.');
-    assert.equal(billedAmount.statusLabel, 'reviewed correction');
   });
 
   it('creates a persisted fact row for human-added values with no machine extraction', () => {
@@ -5051,8 +5056,10 @@ describe('normalizeInvoiceSurfaceLineItem passthrough and InvoiceSurface ledger 
     },
   } as Record<string, unknown>;
 
-  it('builds InvoiceSurface extraction from reviewed and overridden facts before stale machine values', () => {
-    const model = buildModel({
+  // V1 R-10: the operator total is a source-bound correction; a corrected
+  // review of it alone leaves the machine total in place.
+  it('builds InvoiceSurface extraction from source-bound corrections before stale machine values', () => {
+    const build = (totalDecision: 'correction' | 'review') => buildModel({
       documentId: 'invoice-effective-facts',
       documentType: 'invoice',
       documentName: 'invoice.pdf',
@@ -5086,8 +5093,16 @@ describe('normalizeInvoiceSurfaceLineItem passthrough and InvoiceSurface ledger 
           actionType: 'correct',
           createdAt: '2026-05-06T10:00:00.000Z',
         }),
+        ...(totalDecision === 'correction' ? [makeFactOverride({
+          id: 'override-total',
+          documentId: 'invoice-effective-facts',
+          fieldKey: 'total_amount',
+          valueJson: 13_282,
+          actionType: 'correct',
+          createdAt: '2026-05-06T10:01:00.000Z',
+        })] : []),
       ],
-      factReviews: [
+      factReviews: totalDecision === 'review' ? [
         makeFactReview({
           id: 'review-total',
           documentId: 'invoice-effective-facts',
@@ -5096,13 +5111,18 @@ describe('normalizeInvoiceSurfaceLineItem passthrough and InvoiceSurface ledger 
           reviewedValueJson: 13_282,
           reviewedAt: '2026-05-06T10:01:00.000Z',
         }),
-      ],
+      ] : [],
     });
 
+    const model = build('correction');
     assert.equal(model.invoiceExtraction?.contractorName, 'Corrected Vendor LLC');
     assert.equal(model.invoiceExtraction?.vendor_name, 'Corrected Vendor LLC');
     assert.equal(model.invoiceExtraction?.totalAmount, 13_282);
     assert.equal(model.invoiceExtraction?.lineItems?.[0]?.unitPrice, 14.5);
+
+    const reviewOnly = build('review');
+    assert.equal(reviewOnly.invoiceExtraction?.totalAmount, 916);
+    assert.equal(reviewOnly.invoiceExtraction?.contractorName, 'Corrected Vendor LLC');
   });
 
   it('carries confirmed invoice_line_items provenance onto the invoice surface extraction', () => {

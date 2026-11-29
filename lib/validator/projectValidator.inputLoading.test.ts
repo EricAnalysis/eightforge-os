@@ -847,6 +847,8 @@ describe('project validator input loading', () => {
     );
   });
 
+  // V1 R-10: the operator lines are a source-bound correction; the same
+  // payload on a corrected review alone is history and does not apply.
   it('keeps corrected effective invoice facts higher priority than synthesized recovery', () => {
     const documentId = 'invoice-doc-effective-correction';
     const legacyRowsByDocumentId = new Map<string, ValidatorLegacyExtractionRow>([[
@@ -903,29 +905,35 @@ describe('project validator input loading', () => {
       line_total: 475,
       evidence_refs: ['operator:p1:line:1'],
     }];
-    const facts = buildFactsByDocumentId({
-      documents,
-      factRows: [],
-      legacyRowsByDocumentId,
-      overrideRows: [],
-      reviewRows: [{
-        id: 'review-effective-correction',
-        organization_id: 'org-1',
-        document_id: documentId,
-        field_key: 'line_items',
-        review_status: 'corrected',
-        reviewed_value_json: correctedLines,
-        reviewed_by: 'operator-1',
-        reviewed_at: '2026-07-22T10:00:00Z',
-        notes: 'Confirmed corrected billing key.',
-      }],
-    });
-    const effective = applyEffectiveInvoiceFacts({
-      invoices: synthetic.invoices,
-      invoiceLines: synthetic.invoiceLines,
-      factsByDocumentId: facts.factsByDocumentId,
-      invoiceDocumentIds: [documentId],
-    });
+    const review = {
+      id: 'review-effective-correction',
+      organization_id: 'org-1',
+      document_id: documentId,
+      field_key: 'line_items',
+      review_status: 'corrected' as const,
+      reviewed_value_json: correctedLines,
+      reviewed_by: 'operator-1',
+      reviewed_at: '2026-07-22T10:00:00Z',
+      notes: 'Confirmed corrected billing key.',
+    };
+    const correction = [{
+      id: 'correction-effective', organization_id: 'org-1', document_id: documentId, field_key: 'line_items',
+      value_json: correctedLines, raw_value: null, action_type: 'correct', reason: 'Confirmed corrected billing key.',
+      created_by: 'operator-1', created_at: '2026-07-22T10:00:00Z', is_active: true,
+      supersedes_override_id: null, reviewed_source_sha256: 'a'.repeat(64),
+    }] as unknown as Parameters<typeof buildFactsByDocumentId>[0]['overrideRows'];
+    const effectiveWith = (decisions: Pick<Parameters<typeof buildFactsByDocumentId>[0], 'overrideRows' | 'reviewRows'>) =>
+      applyEffectiveInvoiceFacts({
+        invoices: synthetic.invoices,
+        invoiceLines: synthetic.invoiceLines,
+        factsByDocumentId: buildFactsByDocumentId({
+          documents, factRows: [], legacyRowsByDocumentId, ...decisions,
+        }).factsByDocumentId,
+        invoiceDocumentIds: [documentId],
+      });
+    const effective = effectiveWith({ overrideRows: correction, reviewRows: [review] });
+    const reviewOnly = effectiveWith({ overrideRows: [], reviewRows: [review] });
+    assert.notEqual(reviewOnly.invoiceLines[0]?.billing_rate_key, 'OPERATOR-CONFIRMED-KEY');
 
     assert.equal(synthetic.invoiceLines.length, 1);
     assert.equal(synthetic.invoiceLines[0]?.rate_code, '5A');

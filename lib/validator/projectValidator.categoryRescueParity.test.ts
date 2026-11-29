@@ -105,7 +105,8 @@ const INVOICE_LINE_ID = `fact:${INVOICE_DOCUMENT_ID}:line:1`;
 const VALIDATION_RUN_ID = 'validation-run-category-rescue';
 const INPUTS_SNAPSHOT_HASH = 'category-rescue-inputs-snapshot';
 
-type OperatorScenario = 'human_override' | 'human_review';
+// V1 R-10: 'no_operator_decision' is the control a review-only run must equal.
+type OperatorScenario = 'human_override' | 'human_review' | 'no_operator_decision';
 type PricingBranch = 'structural_wins' | 'persisted_wins';
 
 type FixtureState = {
@@ -565,6 +566,32 @@ describe('project validator rescued-category parity', () => {
     scenario,
     pricingBranch,
   }) => {
+    if (scenario === 'human_review') {
+      // V1 R-10 (owner decision): a fact review is not a canonical correction.
+      // The confirmation carries rate_schedule_present=true with no machine
+      // value under guarded serving, so it would establish the value on its
+      // own; it must change nothing. The run equals the no-decision control.
+      configureFixture('no_operator_decision', pricingBranch);
+      const control = await runProjectValidation(PROJECT_ID);
+      configureFixture('human_review', pricingBranch);
+      const reviewed = await runProjectValidation(PROJECT_ID);
+      const shape = (run: typeof reviewed) => ({
+        findings: run.result.findings.map((finding) => ({
+          ruleId: finding.rule_id, severity: finding.severity, actual: finding.actual, status: finding.status,
+          disposition: finding.finding_disposition, approvalGateEffect: finding.approval_gate_effect,
+        })),
+        exposure: run.result.exposure,
+        validationUnits: run.result.cross_document_rate_verification?.validation_units.map((unit) => ({
+          invoiceLineId: unit.invoice_line_id, contractRateFound: unit.contract_rate_found,
+          contractRate: unit.contract_rate, comparisonStatus: unit.comparison_status,
+        })),
+        rateScheduleItems: run.input.factLookups.rateScheduleItems,
+      });
+      assert.deepEqual(shape(reviewed), shape(control));
+      assert.equal(reviewed.input.factsByDocumentId.get(CONTRACT_DOCUMENT_ID)
+        ?.some((fact) => fact.source === 'human_review'), false);
+      return;
+    }
     configureFixture(scenario, pricingBranch);
     const { input, result } = await runProjectValidation(PROJECT_ID);
 

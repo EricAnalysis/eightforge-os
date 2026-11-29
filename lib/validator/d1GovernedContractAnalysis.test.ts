@@ -86,10 +86,20 @@ describe('Gate 3 D1: Validator contract analysis under guarded serving', () => {
     const analysis = execute(true, [
       fact('expiration_date', '2026-04-24', 'normalized_row'),
       fact('expiration_date', '2026-05-10', 'human_override'),
-      fact('contractor_name', 'Phillips Heavy, Inc.', 'human_review'),
+      fact('contractor_name', 'Phillips Heavy, Inc.', 'human_override'),
     ]);
     expect(analysis?.term_model.expiration_date?.value).toBe('2026-05-10');
     expect(analysis?.contract_identity.contractor_name?.value).toBe('Phillips Heavy, Inc.');
+  });
+
+  // V1 R-10: a review is not a correction. The Validator no longer emits review
+  // facts at all; even one injected directly does not rank over the governed row.
+  it('R-10: a review fact never ranks as a D1 correction', () => {
+    const analysis = execute(true, [
+      fact('expiration_date', '2026-04-24', 'normalized_row'),
+      fact('expiration_date', '2026-05-10', 'human_review'),
+    ]);
+    expect(analysis?.term_model.expiration_date?.value).toBe('2026-04-24');
   });
 
   it('governContractAnalysisD1 never adds a field the analysis did not carry', () => {

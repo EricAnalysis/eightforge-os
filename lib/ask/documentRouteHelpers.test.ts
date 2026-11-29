@@ -64,6 +64,23 @@ describe('ask document retrieval helpers', () => {
     assert.match(result?.support.join('\n') ?? '', /p\.3/);
   });
 
+  // V1 R-10: a review alone (corrected, or a valued confirmation) never answers.
+  it('R-10: a review without a source-bound correction does not resolve the fact', () => {
+    for (const reviewStatus of ['corrected', 'confirmed'] as const) {
+      const result = effectiveReviewedFactForAskDocument({
+        factKey: 'contractor_name',
+        overrides: [],
+        reviews: [{
+          id: 'review-1', organization_id: 'org-1', document_id: 'doc-1', field_key: 'contractor_name',
+          review_status: reviewStatus, reviewed_value_json: { value: 'Reviewed Contractor LLC' },
+          reviewed_by: 'user-1', reviewed_at: '2026-04-30T00:00:00Z', notes: null,
+        }],
+        anchors: [],
+      });
+      assert.equal(result, null);
+    }
+  });
+
   it('surfaces project validation context before intelligence trace fallback support', () => {
     const support = findingSupportRowsForAskDocument({
       documentId: 'doc-1',

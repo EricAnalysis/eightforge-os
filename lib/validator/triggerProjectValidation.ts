@@ -418,7 +418,9 @@ export async function runValidationFlow(params: {
     params.admittedRunId,
     params.admittedLeaseToken,
     // V1 R-3: the revision the strict loader read first, before any input.
-    sourceSnapshot.project.authority_input_revision ?? null,
+    // Absent (e.g. a snapshot without its project row) leaves the run unfenced,
+    // which fails closed: its approval is not current.
+    sourceSnapshot?.project?.authority_input_revision ?? null,
   );
   scheduleCanonicalProjectTruthShadowPublication({
     projectId: params.projectId,

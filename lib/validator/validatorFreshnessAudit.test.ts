@@ -61,6 +61,12 @@ describe('validator freshness shadow wiring', () => {
       // Authority metadata: null here because this harness stubs validation and
       // returns no execution context.
       null,
+      // No admitted run (no admitted id or lease token).
+      undefined,
+      undefined,
+      // V1 R-3: the inputs authority revision. Null because this harness stubs
+      // validation with no source snapshot; the run is then unfenced (fails closed).
+      null,
     );
     expect(mocks.schedulePublication).toHaveBeenCalledWith({
       projectId: 'project-1',

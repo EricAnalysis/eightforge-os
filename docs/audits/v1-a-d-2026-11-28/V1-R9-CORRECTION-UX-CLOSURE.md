@@ -95,3 +95,18 @@ Real app (`next dev`) against the disposable local Supabase stack from R-7 (`C:/
 3. The reason stays optional, matching the existing mutation contract.
 4. Browser coverage is a dev build, admin role only. The text- and region-capture correction flows were not exercised in the browser.
 5. Case 2 (amendment) and case 3 (non-governing base) rely on the integrated harness for the same route rather than a new browser run.
+
+## 9. R-10 census (2026-11-29, follow-up)
+
+- **Script.** `scripts/sql/census-v1-legacy-contract-reviews.sql`, inside `BEGIN READ ONLY … ROLLBACK`; it creates nothing.
+  - It mirrors the Validator: current-source reviews first, then the latest per (document, field); a review is counted when it is `corrected` or valued `confirmed`, the field is not a ceiling key, and the document is live.
+  - A counted review is shadowed when an active, current-source correction exists on the same field.
+  - Sections: (1) all valued reviews; (2) counted vs shadowed by field; (3) the adjudication list of counted, unshadowed reviews; (4) totals.
+- **Consumers.** Confirmed by search: the Validator and Ask's generic retrieval read reviews; no governed Truth module does.
+- **Local result (R-7 stack, seeded from harness data).** 0 counted reviews. The only valued reviews are the 3 contract-ceiling reviews created during R-7, which are excluded by design. Evidence: `C:/Dev/eightforge-r7-stack/evidence/r10/census-r7-stack.txt`.
+- **Positive control** (`evidence/r10/census-positive-control.sql`, one transaction, rolled back; 0 control rows remain afterwards).
+  - A corrected `executed_date` on the current source was counted and listed.
+  - A review bound to another source was not counted.
+  - A review shadowed by an active correction was counted as shadowed.
+  - A `needs_followup` review with no value was ignored.
+- **Not run.** Production. That is the owner's read-only step, the same as the S1 ceiling-correction census (R-2).

@@ -59,6 +59,11 @@ import {
 } from '@/lib/documentFactReviews';
 import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import {
+  MAX_VALIDATION_LOAD_ATTEMPTS,
+  ValidationInputsChangedError,
+  readProjectAuthorityInputRevision,
+} from '@/lib/validator/validationInputsFence';
 import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentRead, readGuardedWithheldStates } from '@/lib/server/guardedA2FactRead';
 import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
 import {
@@ -3938,8 +3943,34 @@ async function loadGuardedWithheldStates(
   return readGuardedWithheldStates(project.organization_id, project.id);
 }
 
-/** Every read for one execution. Reads only; derives nothing that a hypothesis could change. */
+/**
+ * Every read for one execution. Reads only; derives nothing that a hypothesis could change.
+ *
+ * V1 R-3: the reads are one validated snapshot. The project row (with its
+ * authority-input revision) is read first; after the last input read, the
+ * revision is read again. Only an unchanged revision accepts the set (see
+ * validationInputsFence.ts for the exact guarantee). A changed revision
+ * discards it and reloads, up to MAX_VALIDATION_LOAD_ATTEMPTS, then refuses.
+ * An unavailable revision (both reads null) is carried as null: the run is
+ * then unfenced, and the completion boundary refuses it.
+ */
 export async function loadValidatorSourceReads(projectId: string): Promise<ValidatorSourceReads> {
+  let observed = '';
+  for (let attempt = 1; attempt <= MAX_VALIDATION_LOAD_ATTEMPTS; attempt += 1) {
+    const reads = await loadValidatorSourceReadsOnce(projectId);
+    const admin = getSupabaseAdmin();
+    if (!admin) throw new Error('Server validation client is not configured.');
+    const startRevision = typeof reads.project.authority_input_revision === 'number'
+      ? reads.project.authority_input_revision
+      : null;
+    const endRevision = await readProjectAuthorityInputRevision(admin as never, projectId);
+    if (startRevision === endRevision) return reads;
+    observed = `attempt ${attempt}: revision ${startRevision ?? 'unavailable'} at start, ${endRevision ?? 'unavailable'} at end`;
+  }
+  throw new ValidationInputsChangedError('changed_during_load', projectId, observed);
+}
+
+async function loadValidatorSourceReadsOnce(projectId: string): Promise<ValidatorSourceReads> {
   const project = await loadProject(projectId);
   const documents = await loadProjectDocuments(project);
   const documentIds = documents.map((document) => document.id);

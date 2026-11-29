@@ -14,6 +14,10 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { A2AuthorityUnavailable } from '@/lib/server/guardedA2FactRead';
 import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
 import {
+  MAX_VALIDATION_LOAD_ATTEMPTS,
+  ValidationInputsChangedError,
+} from '@/lib/validator/validationInputsFence';
+import {
   failAdmittedValidationRun,
   persistValidationRun,
   RULE_VERSION,
@@ -395,10 +399,41 @@ export async function runValidationFlow(params: {
   if (Boolean(params.sourceSnapshot) !== Boolean(params.validatorInput)) {
     throw new Error('Prepared validation input and source snapshot must travel together');
   }
-  const { result, input, sourceSnapshot } = params.sourceSnapshot && params.validatorInput
+  // V1 R-3: if the completion boundary refuses because the inputs changed after
+  // they were read, the result is discarded (the run is recorded failed) and an
+  // ordinary run is re-executed on a freshly loaded snapshot and hash, a
+  // bounded number of times. An admitted run is not retried: its reservation
+  // is bound to the admitted inputs hash, so it fails through its owner.
+  let prepared = params.sourceSnapshot && params.validatorInput
+    ? { sourceSnapshot: params.sourceSnapshot, validatorInput: params.validatorInput, inputsSnapshotHash: params.inputsSnapshotHash }
+    : null;
+  let inputsSnapshotHash = params.inputsSnapshotHash;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await executeAndPersistValidation({ ...params, inputsSnapshotHash, prepared });
+      return;
+    } catch (error) {
+      const retryable = error instanceof ValidationInputsChangedError && error.reason === 'inputs_changed'
+        && !params.admittedRunId && attempt < MAX_VALIDATION_LOAD_ATTEMPTS;
+      if (!retryable) throw error;
+      const metrics = await loadValidationTriggerMetrics(params.projectId);
+      prepared = {
+        sourceSnapshot: metrics.sourceSnapshot,
+        validatorInput: metrics.validatorInput,
+        inputsSnapshotHash: metrics.inputsSnapshotHash,
+      };
+      inputsSnapshotHash = metrics.inputsSnapshotHash;
+    }
+  }
+}
+
+async function executeAndPersistValidation(params: Parameters<typeof runValidationFlow>[0] & {
+  prepared: { sourceSnapshot: ValidatorSourceSnapshot; validatorInput: ProjectValidatorInput; inputsSnapshotHash: string } | null;
+}): Promise<void> {
+  const { result, input, sourceSnapshot } = params.prepared
     ? {
-      ...executeProjectValidation(params.validatorInput),
-      sourceSnapshot: params.sourceSnapshot,
+      ...executeProjectValidation(params.prepared.validatorInput),
+      sourceSnapshot: params.prepared.sourceSnapshot,
     }
     : await runProjectValidation(params.projectId);
   // The execution context assembled during validation carries the authority
@@ -417,9 +452,8 @@ export async function runValidationFlow(params: {
     authorityMetadata,
     params.admittedRunId,
     params.admittedLeaseToken,
-    // V1 R-3: the revision the strict loader read first, before any input.
-    // Absent (e.g. a snapshot without its project row) leaves the run unfenced,
-    // which fails closed: its approval is not current.
+    // V1 R-3: the revision of the validated snapshot (read first and confirmed
+    // unchanged after the last input read). Absent, the run cannot complete.
     sourceSnapshot?.project?.authority_input_revision ?? null,
   );
   scheduleCanonicalProjectTruthShadowPublication({

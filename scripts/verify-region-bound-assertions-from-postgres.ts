@@ -155,6 +155,7 @@ check(read.status === 'ok', 'read back');
 const chain = read.rows.filter((row) => row.anchor_key === 'p9:adapter');
 check(chain.length === 2, 'history kept: both reviews persisted');
 const current = (digest: string): ReadonlyMap<string, CurrentDocumentEvidence> => new Map([[DOCUMENT, {
+  sourceArtifactId: base.sourceArtifactId,
   pageRepresentationDigestByPage: new Map([[9, digest]]),
   reconstructionRowObservationIds: new Map<string, readonly string[]>(),
 }]]);

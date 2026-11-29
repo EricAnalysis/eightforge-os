@@ -36,7 +36,7 @@ BEGIN
   IF v_second->>'status' IS DISTINCT FROM 'admitted' OR v_second->>'run_id' = v_first->>'run_id' THEN
     RAISE EXCEPTION 'failed attempt was not recoverable';
   END IF;
-  UPDATE public.project_validation_runs SET status = 'complete' WHERE id = (v_second->>'run_id')::uuid;
+  UPDATE public.project_validation_runs SET status = 'complete', inputs_authority_revision = 0 WHERE id = (v_second->>'run_id')::uuid; -- V1 R-3: bound revision
   IF (pg_temp.admit(repeat('a', 40)))->>'status' IS DISTINCT FROM 'unchanged'
      OR (pg_temp.admit(repeat('b', 40)))->>'status' IS DISTINCT FROM 'admitted' THEN
     RAISE EXCEPTION 'completed hash replay or changed hash admission is wrong';
@@ -51,7 +51,7 @@ ALTER TABLE public.activity_events ADD CONSTRAINT fixture_validation_journal_una
 
 DO $$
 BEGIN
-  UPDATE public.project_validation_runs SET status = 'complete' WHERE project_id = 'eaf26000-0000-4000-8000-000000000002';
+  UPDATE public.project_validation_runs SET status = 'complete', inputs_authority_revision = 0 WHERE project_id = 'eaf26000-0000-4000-8000-000000000002'; -- V1 R-3: bound revision
   BEGIN
     PERFORM pg_temp.admit(repeat('c', 40));
     RAISE EXCEPTION 'admission survived rejected journal';

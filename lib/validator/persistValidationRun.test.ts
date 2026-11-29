@@ -4,9 +4,11 @@ import { beforeEach, describe, it, vi } from 'vitest';
 import {
   buildEvidenceInserts,
   extractUuidPrefix,
-  persistValidationRun,
+  persistValidationRun as persistValidationRunImpl,
 } from '@/lib/validator/persistValidationRun';
 import { ValidationOwnershipLostError } from '@/lib/validator/persistValidationRun';
+import { ValidationInputsChangedError } from '@/lib/validator/validationInputsFence';
+import { executeApprovalActions } from '@/lib/server/approvalActionEngine';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
 import { syncValidatorDecisions } from '@/lib/validator/validatorDecisionSync';
@@ -66,6 +68,19 @@ vi.mock('@/lib/server/approvalActionEngine', () => ({
     tasks_updated: 0,
   }),
 }));
+
+/**
+ * V1 R-3: a run completes only bound to the revision its inputs were read at
+ * (a missing revision fails closed; see the R-3 describe block below). These
+ * persistence tests are about findings and effects, so this wrapper supplies
+ * the revision the mock project is at (0) when a call does not pass one.
+ */
+const persistValidationRun = (...args: Parameters<typeof persistValidationRunImpl>) => {
+  const filled = [...args] as unknown[];
+  while (filled.length < 10) filled.push(undefined);
+  if (filled[9] === undefined) filled[9] = 0;
+  return persistValidationRunImpl(...(filled as Parameters<typeof persistValidationRunImpl>));
+};
 
 const DOCUMENT_ID = '18550bfc-c057-4aae-bfa3-db896e36edb0';
 const FINDING_ID = '074f8b55-cdb2-4829-9dab-e0e99e938336';
@@ -186,7 +201,49 @@ class MockDatabase {
     code: 'GOLDEN',
     validation_status: null,
     validation_summary_json: null,
+    authority_input_revision: 0,
   }];
+
+  /** V1 R-3: completion calls, and an optional fault on the next one. */
+  completionCalls: Record<string, unknown>[] = [];
+  /** 'lost_response': commit, then report a transport error (the client never saw the result). */
+  nextCompletionFault: 'lost_response' | null = null;
+
+  /**
+   * Mirrors public.complete_validation_run_bound (migration 20261129020000):
+   * under the project lock it refuses unless the inputs revision is current,
+   * then publishes project state, binds the revision and completes the run.
+   */
+  async rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { code?: string; message: string } | null }> {
+    if (name !== 'complete_validation_run_bound') {
+      return { data: null, error: { message: `unexpected rpc ${name}` } };
+    }
+    this.completionCalls.push(args);
+    const refuse = (message: string) => ({ data: null, error: { code: '55000', message } });
+    if (args.p_inputs_authority_revision == null) return refuse('validation_inputs_unfenced');
+    const project = this.projects.find((row) => row.id === args.p_project_id);
+    if (!project) return refuse('validation_project_not_found');
+    // This mock reuses one id for every inserted run; the run being completed
+    // is the one of them still running (a real id is unique).
+    const candidates = this.runs.filter((row) => row.id === args.p_run_id && row.project_id === args.p_project_id);
+    const run = candidates.find((row) => row.status === 'running') ?? candidates[candidates.length - 1];
+    if (!run) return refuse('validation_run_not_found');
+    if (run.status === 'complete') {
+      return run.inputs_authority_revision === args.p_inputs_authority_revision
+        ? { data: 'already_complete', error: null }
+        : refuse('validation_run_completed_at_other_revision');
+    }
+    if (run.status !== 'running') return refuse('validation_run_not_running');
+    if (project.authority_input_revision !== args.p_inputs_authority_revision) return refuse('validation_inputs_changed');
+    Object.assign(project, { validation_status: args.p_validation_status, validation_summary_json: args.p_validation_summary });
+    Object.assign(run, { status: 'complete', ...(args.p_counts as Row), completed_at: '2026-11-29T00:00:00.000Z',
+      inputs_authority_revision: args.p_inputs_authority_revision });
+    if (this.nextCompletionFault === 'lost_response') {
+      this.nextCompletionFault = null;
+      return { data: null, error: { code: '08006', message: 'connection terminated' } };
+    }
+    return { data: 'completed', error: null };
+  }
 
   runs: Row[] = [];
   evidenceRows: Row[] = [];
@@ -1450,16 +1507,25 @@ class OwnedRunDatabase extends MockDatabase {
     }
     if (name === 'complete_precedence_validation_run') {
       if (this.renewals.length >= this.loseAfterRenewals) this.leaseValid = false;
+      // V1 R-3: the admitted completion is bound to the inputs revision too.
+      if (args.p_inputs_authority_revision == null) {
+        return { data: null, error: { code: '55000', message: 'validation_inputs_unfenced' } };
+      }
       const owned = this.owned(args);
+      if (owned && this.projects[0].authority_input_revision !== args.p_inputs_authority_revision) {
+        this.completions.push(false);
+        return { data: null, error: { code: '55000', message: 'validation_inputs_changed' } };
+      }
       this.completions.push(owned);
       if (owned) {
         Object.assign(this.projects[0], { validation_status: args.p_validation_status, validation_summary_json: args.p_validation_summary });
         Object.assign(this.runs.find((row) => row.id === args.p_run_id)!, { status: 'complete',
-          ...(args.p_counts as Row), completed_at: '2026-11-26T00:01:00.000Z' });
+          ...(args.p_counts as Row), completed_at: '2026-11-26T00:01:00.000Z',
+          inputs_authority_revision: args.p_inputs_authority_revision });
       }
       return { data: owned, error: null };
     }
-    return { data: null, error: { message: `unexpected rpc ${name}` } };
+    return super.rpc(name, args);
   }
 }
 
@@ -1476,6 +1542,7 @@ describe('admitted precedence run ownership (V1-R1)', () => {
     assert.deepEqual(db.completions, [true]);
     assert.equal(db.renewals.length, 2);
     assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].inputs_authority_revision, 0);
     assert.equal(db.runs[0].findings_count, 1);
     assert.equal(db.projects[0].validation_status, 'BLOCKED');
     assert.ok(db.projects[0].validation_summary_json);
@@ -1523,5 +1590,77 @@ describe('admitted precedence run ownership (V1-R1)', () => {
     assert.equal(db.findings.length, findingsBefore);
     assert.deepEqual(db.completions, []);
     assert.equal(db.projects[0].validation_summary_json, null);
+  });
+});
+
+// V1 R-3 (independent audit remediation): completion, the bound inputs
+// revision and the project validation state are one database transaction.
+describe('V1 R-3: validation completion is bound to the inputs revision', () => {
+  it('missing input revision: refused before any write (no run, no published state)', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual'),
+      (error) => error instanceof ValidationInputsChangedError && error.reason === 'inputs_unfenced');
+    assert.deepEqual(db.runs, []);
+    assert.equal(db.projects[0].validation_status, null);
+    assert.deepEqual(db.completionCalls, []);
+    assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 0);
+  });
+
+  it('successful completion binds the revision with the run and the project state', async () => {
+    const db = new MockDatabase();
+    db.projects[0].authority_input_revision = 7;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual', undefined, 'h', undefined, null,
+      undefined, undefined, 7);
+    assert.equal(db.completionCalls.length, 1);
+    assert.equal(db.completionCalls[0]?.p_inputs_authority_revision, 7);
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].inputs_authority_revision, 7);
+    assert.equal(db.projects[0].validation_status, 'BLOCKED');
+    // No separate write ever made the run complete or stamped its revision.
+    assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 1);
+  });
+
+  it('inputs changed after loading: refused, nothing published, run failed, no approval execution', async () => {
+    const db = new MockDatabase();
+    db.projects[0].authority_input_revision = 8; // an input write committed after the inputs were read at 7
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual', undefined, 'h', undefined, null,
+      undefined, undefined, 7), (error) => error instanceof ValidationInputsChangedError && error.reason === 'inputs_changed');
+    assert.equal(db.runs[0].status, 'failed');
+    assert.equal(db.runs[0].inputs_authority_revision, undefined);
+    assert.equal(db.projects[0].validation_status, null);
+    assert.equal(db.projects[0].validation_summary_json, null);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
+    assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 0);
+  });
+
+  it('a lost completion response is retried idempotently and the completed run is never marked failed', async () => {
+    const db = new MockDatabase();
+    db.nextCompletionFault = 'lost_response';
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    assert.equal(db.completionCalls.length, 2);
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].inputs_authority_revision, 0);
+  });
+
+  it('an admitted run completes bound to its revision and is refused when the inputs changed', async () => {
+    const bound = new OwnedRunDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(bound as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID, bound.leaseToken, 0);
+    assert.equal(bound.runs[0].inputs_authority_revision, 0);
+
+    vi.clearAllMocks();
+    const stale = new OwnedRunDatabase();
+    stale.projects[0].authority_input_revision = 1;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(stale as unknown as AdminClient);
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID, stale.leaseToken, 0), (error) => error instanceof ValidationInputsChangedError);
+    assert.equal(stale.runs[0].status, 'running');
+    assert.equal(stale.projects[0].validation_summary_json, null);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
   });
 });

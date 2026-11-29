@@ -77,17 +77,18 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   -- Production observations: before the fix, first with the fix (twice), and a preview run.
+  -- V1 R-3 (20261129020000): a complete run carries the revision its inputs were read at.
   INSERT INTO public.project_validation_runs (id, project_id, triggered_by, rule_version, status,
-    deployment_revision, deployment_environment, rule_catalogue_fingerprint, created_at)
+    deployment_revision, deployment_environment, rule_catalogue_fingerprint, created_at, inputs_authority_revision)
   VALUES
     ('b84b0000-0000-4000-8000-000000000201', 'b84b0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete',
-      repeat('1', 40), 'production', 'rule-catalogue-v1:sha256:' || repeat('a', 64), '2026-10-01T00:00:00Z'),
+      repeat('1', 40), 'production', 'rule-catalogue-v1:sha256:' || repeat('a', 64), '2026-10-01T00:00:00Z', 0),
     ('b84b0000-0000-4000-8000-000000000202', 'b84b0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete',
-      repeat('2', 40), 'production', 'rule-catalogue-v1:sha256:' || repeat('a', 64), '2026-10-02T00:00:00Z'),
+      repeat('2', 40), 'production', 'rule-catalogue-v1:sha256:' || repeat('a', 64), '2026-10-02T00:00:00Z', 0),
     ('b84b0000-0000-4000-8000-000000000203', 'b84b0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete',
-      repeat('2', 40), 'production', 'rule-catalogue-v1:sha256:' || repeat('a', 64), '2026-10-03T00:00:00Z'),
+      repeat('2', 40), 'production', 'rule-catalogue-v1:sha256:' || repeat('a', 64), '2026-10-03T00:00:00Z', 0),
     ('b84b0000-0000-4000-8000-000000000204', 'b84b0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete',
-      repeat('3', 40), 'preview', NULL, '2026-10-01T12:00:00Z');
+      repeat('3', 40), 'preview', NULL, '2026-10-01T12:00:00Z', 0);
   -- Ordinary run updates still work; the producer cannot be rewritten.
   UPDATE public.project_validation_runs SET findings_count = 1 WHERE id = 'b84b0000-0000-4000-8000-000000000201';
   BEGIN

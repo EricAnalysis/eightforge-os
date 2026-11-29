@@ -46,11 +46,12 @@ END
 $b84m_source_identity$;
 -- Production revisions this organization's units came from: two Validator
 -- runs, one extraction with a mapping pin; one preview run is not production.
+-- V1 R-3 (20261129020000): a complete run carries the revision its inputs were read at.
 INSERT INTO public.project_validation_runs (project_id, triggered_by, rule_version, status, deployment_revision,
-  deployment_environment)
-VALUES ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('c', 40), 'production'),
-       ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('d', 40), 'production'),
-       ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('f', 40), 'preview');
+  deployment_environment, inputs_authority_revision)
+VALUES ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('c', 40), 'production', 0),
+       ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('d', 40), 'production', 0),
+       ('b84e0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete', repeat('f', 40), 'preview', 0);
 DO $b84m_extraction_identity$
 BEGIN
   IF NOT EXISTS (

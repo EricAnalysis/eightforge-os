@@ -25,8 +25,10 @@ LANGUAGE sql AS $$
     p_hash, 'sync', 'test', NULL, NULL, NULL) $$;
 CREATE FUNCTION pg_temp.p() RETURNS uuid LANGUAGE sql IMMUTABLE AS $$ SELECT 'eaf26500-0000-4000-8000-000000000002'::uuid $$;
 CREATE FUNCTION pg_temp.complete(p_run uuid, p_token uuid, p_status text DEFAULT 'VALIDATED') RETURNS boolean LANGUAGE sql AS $$
+  -- V1 R-3 (20261129020000): completion binds the project's current inputs revision.
   SELECT public.complete_precedence_validation_run(pg_temp.p(), p_run, p_token, p_status,
-    jsonb_build_object('status', p_status, 'run', p_run), '{"findings_count":1,"critical_count":0,"warning_count":1,"info_count":0}') $$;
+    jsonb_build_object('status', p_status, 'run', p_run), '{"findings_count":1,"critical_count":0,"warning_count":1,"info_count":0}',
+    (SELECT authority_input_revision FROM public.projects WHERE id = pg_temp.p())) $$;
 CREATE FUNCTION pg_temp.expire(p_run uuid) RETURNS void LANGUAGE sql AS $$
   UPDATE public.project_validation_runs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE id = p_run $$;
 

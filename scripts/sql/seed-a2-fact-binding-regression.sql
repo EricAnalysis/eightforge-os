@@ -10,8 +10,9 @@ INSERT INTO public.documents(id, organization_id, project_id, name, storage_path
   ('a2fb0000-0000-4000-8000-000000000302', 'a2fb0000-0000-4000-8000-000000000101',
    'a2fb0000-0000-4000-8000-000000000201', 'legacy.pdf', 'a2fb/legacy.pdf', 'contract');
 -- Historical validation evidence that fact publication must never touch.
-INSERT INTO public.project_validation_runs (project_id, triggered_by, rule_version, status)
-VALUES ('a2fb0000-0000-4000-8000-000000000201', 'manual', '1.0.0', 'complete');
+-- V1 R-3 (20261129020000): a complete run carries the revision its inputs were read at.
+INSERT INTO public.project_validation_runs (project_id, triggered_by, rule_version, status, inputs_authority_revision)
+VALUES ('a2fb0000-0000-4000-8000-000000000201', 'manual', '1.0.0', 'complete', 0);
 -- Production-shaped history for the legacy document: one pre-A1 blob and the
 -- legacy writer's active fact rows, with no A1 authority and no A2 generation.
 -- The A1/A2 guards are disabled only for this seeding statement block.

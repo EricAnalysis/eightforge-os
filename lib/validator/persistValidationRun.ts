@@ -1,3 +1,7 @@
+import {
+  ValidationInputsChangedError,
+  completionRefusal,
+} from '@/lib/validator/validationInputsFence';
 import type { ProjectTruthAuthorityMetadata } from '@/lib/canonical/authority/canonicalExecutionContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
@@ -669,43 +673,6 @@ async function closeSuppressedContractDecisions(params: {
   return closed;
 }
 
-/**
- * V1 R-3: stamp the revision the run's inputs were read at, before the side
- * effects that execute approval actions. The approval task write is fenced on
- * it (public.write_approval_task_fenced).
- */
-async function recordInputsAuthorityRevision(runId: string, revision: number | null): Promise<void> {
-  if (revision == null) return;
-  const { error } = await requireAdminClient()
-    .from('project_validation_runs')
-    .update({ inputs_authority_revision: revision })
-    .eq('id', runId);
-  if (error) throw new Error(`Failed to record the inputs authority revision for run ${runId}: ${error.message}`);
-}
-
-async function markRunComplete(
-  runId: string,
-  findings: readonly ValidationFinding[],
-): Promise<void> {
-  const admin = requireAdminClient();
-  const summary = summarizeFindings(findings);
-  const { error } = await admin
-    .from('project_validation_runs')
-    .update({
-      status: 'complete',
-      findings_count: summary.findings_count,
-      critical_count: summary.critical_count,
-      warning_count: summary.warning_count,
-      info_count: summary.info_count,
-      completed_at: new Date().toISOString(),
-    })
-    .eq('id', runId);
-
-  if (error) {
-    throw new Error(`Failed to finalize validation run ${runId}: ${error.message}`);
-  }
-}
-
 async function createValidationRunActivityEvent(params: {
   project: ProjectValidationActivityContext;
   runId: string;
@@ -794,28 +761,6 @@ export function buildPersistedValidationSummary(
   return authorityMetadata
     ? { ...summary, project_truth_authority: authorityMetadata }
     : summary;
-}
-
-async function updateProjectValidationState(
-  projectId: string,
-  result: ValidatorResult,
-  authorityMetadata?: ProjectTruthAuthorityMetadata | null,
-): Promise<void> {
-  const admin = requireAdminClient();
-  // It identifies which authority produced this result, which exact registry
-  // and frozen sources backed it, and which truth domains it actually governed.
-  const summary = buildPersistedValidationSummary(result.summary, authorityMetadata);
-  const { error } = await admin
-    .from('projects')
-    .update({
-      validation_status: result.status,
-      validation_summary_json: summary,
-    })
-    .eq('id', projectId);
-
-  if (error) {
-    throw new Error(`Failed to update project validation state for ${projectId}: ${error.message}`);
-  }
 }
 
 function applyExecutionItemLinksToFindings(params: {
@@ -952,14 +897,17 @@ export async function failAdmittedValidationRun(
 
 export async function markValidationRunFailed(runId: string, admitted = false): Promise<void> {
   const admin = requireAdminClient();
+  // Only an unfinished run is failed: a run the database already completed
+  // (e.g. a completion whose response was lost) stays complete.
   const update = admin.from('project_validation_runs')
     .update({
       status: 'failed',
       completed_at: new Date().toISOString(),
     })
-    .eq('id', runId);
+    .eq('id', runId)
+    .in('status', ['pending', 'running']);
   const { error } = await (admitted
-    ? update.eq('precedence_admitted', true).in('status', ['pending', 'running'])
+    ? update.eq('precedence_admitted', true)
     : update);
 
   if (error) {
@@ -968,6 +916,29 @@ export async function markValidationRunFailed(runId: string, admitted = false): 
       error: error.message,
     });
   }
+}
+
+/**
+ * V1 R-3: call a completion function. A 55000 refusal of stale or unfenced
+ * inputs becomes ValidationInputsChangedError. Any other failure is retried
+ * once: completion is idempotent at the same revision, so a retry after a lost
+ * response returns the committed result instead of completing twice.
+ */
+async function completeRunBound<T>(
+  projectId: string,
+  runId: string,
+  call: () => PromiseLike<{ data: T; error: { code?: unknown; message?: unknown; details?: unknown } | null }>,
+): Promise<T> {
+  let lastError = 'unknown error';
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const { data, error } = await call();
+    if (!error) return data;
+    const refusal = completionRefusal(error, projectId);
+    if (refusal) throw refusal;
+    lastError = typeof error.message === 'string' ? error.message : String(error.message);
+    if (error.code === '55000') break;
+  }
+  throw new Error(`Failed to complete validation run ${runId}: ${lastError}`);
 }
 
 function logValidationSideEffectFailure(
@@ -1022,6 +993,12 @@ export async function persistValidationRun(
    */
   inputsAuthorityRevision?: number | null,
 ): Promise<PersistValidationRunResult> {
+  // V1 R-3: a run completes only bound to the revision its inputs were read
+  // at. Without one it cannot complete, so nothing is written for it.
+  if (typeof inputsAuthorityRevision !== 'number') {
+    throw new ValidationInputsChangedError('inputs_unfenced', projectId);
+  }
+  const boundRevision = inputsAuthorityRevision;
   const findings = persistableFindingsForResult(result);
   const persistedFindings: PersistableValidationFinding[] = [];
   let runId: string | null = null;
@@ -1175,25 +1152,36 @@ export async function persistValidationRun(
       actorId: triggeredByUserId,
     });
 
+    // V1 R-3: completion, the bound inputs revision and the project validation
+    // state are one database transaction, under the project row lock the input
+    // writers bump through. It refuses (55000) if the revision moved since the
+    // inputs were read, and then nothing is published. V1-R1: for an admitted
+    // run it is also fenced on ownership; a worker that lost ownership
+    // publishes nothing, and nothing below (Decisions, Execution, approvals,
+    // events) runs for it.
+    const validationSummary = buildPersistedValidationSummary(effectiveResult.summary, authorityMetadata);
     if (ownership) {
-      // V1-R1: the project summary and the run's completion are one fenced
-      // transaction: a worker that lost ownership publishes neither, and
-      // nothing below (Decisions, Execution, approvals, events) runs for it.
-      const { data, error } = await requireAdminClient().rpc('complete_precedence_validation_run', {
+      const data = await completeRunBound(projectId, runId, () => requireAdminClient().rpc('complete_precedence_validation_run', {
         p_project_id: projectId,
         p_run_id: ownership.runId,
         p_lease_token: ownership.leaseToken,
         p_validation_status: effectiveResult.status,
-        p_validation_summary: buildPersistedValidationSummary(effectiveResult.summary, authorityMetadata),
+        p_validation_summary: validationSummary,
         p_counts: findingSummary,
-      });
-      if (error) throw new Error(`Failed to complete validation run ${ownership.runId}: ${error.message}`);
+        p_inputs_authority_revision: boundRevision,
+      }));
       if (data !== true) throw new ValidationOwnershipLostError(ownership.runId, 'completion');
     } else {
-      await markRunComplete(runId, effectivePersistedFindings);
-      await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
+      const completedRun = runId;
+      await completeRunBound(projectId, completedRun, () => requireAdminClient().rpc('complete_validation_run_bound', {
+        p_project_id: projectId,
+        p_run_id: completedRun,
+        p_inputs_authority_revision: boundRevision,
+        p_validation_status: effectiveResult.status,
+        p_validation_summary: validationSummary,
+        p_counts: findingSummary,
+      }));
     }
-    await recordInputsAuthorityRevision(runId, inputsAuthorityRevision ?? null);
 
     const completedRunId = runId;
     const sideEffectContext = { projectId, runId: completedRunId };

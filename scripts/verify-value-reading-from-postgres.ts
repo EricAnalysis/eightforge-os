@@ -164,6 +164,7 @@ for (const outcome of ['forgewing_used_unchanged', 'forgewing_used_then_edited',
 }
 
 const current = (digest: string): ReadonlyMap<string, CurrentDocumentEvidence> => new Map([[DOCUMENT, {
+  sourceArtifactId: draft.binding.sourceArtifactId,
   pageRepresentationDigestByPage: new Map([[8, digest]]),
   reconstructionRowObservationIds: new Map<string, readonly string[]>(),
 }]]);

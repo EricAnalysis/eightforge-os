@@ -52,6 +52,8 @@ The boundary is at admission (guarded mode only), not in `currentCeilingFact`. C
 
 **New R-3 finding (confirmed, not closed):** a deterministic interleaving after the final eligibility read and before the task insert or update writes one task under a stale approval. The controls and replayable patch are in `C:/Dev/eightforge-opres-evidence/opc/r3-race-2026-11-28/`. The mocked interleaving is not a database concurrency qualification, but the separate PostgREST requests and lack of a shared fence leave the same interval in production. Closing it requires a scoped atomic input-revision or locking contract across the hash-affecting input writers. Do not accept or waive this as a sequential-test gap.
 
+**Update 2026-11-29 (branch `claude/v1-r3-r10-authority`).** R-3 is now fenced, pending independent audit. A shared project authority-input revision is bumped by triggers on all 21 input tables. The fenced task-write RPC refuses with 55000 unless the run's revision is unchanged. Proof: disposable PostgreSQL, both interleavings. R-10 is closed in code (reviews never govern the Validator or Ask). See `V1-R3-R10-AUTHORITY-CLOSURE.md` (§7 gives the audit steps). The original finding above is kept as the audit record.
+
 ## Continuation after D-4
 
 - Verify baseline `c46224abd5ce27085885cc642a42a336dfab13b0` and report commit `e0ea26796655a78f5c11b00a86a5b76b6da104e4` are ancestors of implementation `631f7f3ae650502cac878f2e23060b1609433645` (tree `003ec61c3bc6ede517592017f6ec10a01ad10410`).

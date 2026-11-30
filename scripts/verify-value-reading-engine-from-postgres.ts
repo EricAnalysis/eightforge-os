@@ -76,9 +76,13 @@ const extraction = { extraction: { content_layers_v1: { pdf: {
 // replay role is created bare. Mirror that for the two tables the engine reads.
 db.runSql(`GRANT SELECT ON public.documents, public.document_extractions TO service_role;
   SELECT json_build_object('granted', true);`);
-db.runSql(`INSERT INTO public.document_extractions (document_id, organization_id, data)
-  VALUES (${sqlLiteral(DOCUMENT)}, ${sqlLiteral(ORG)}, ${sqlLiteral(JSON.stringify(extraction))}::jsonb)
-  RETURNING json_build_object('id', id);`);
+if (process.env.B43_PRE_A1_SEED === '1') {
+  db.runSql(`INSERT INTO public.document_extractions (document_id, organization_id, data)
+    VALUES (${sqlLiteral(DOCUMENT)}, ${sqlLiteral(ORG)}, ${sqlLiteral(JSON.stringify(extraction))}::jsonb)
+    RETURNING json_build_object('id', id);`);
+  console.log('B4.3 ENGINE EXTRACTION SEED: PASS');
+  process.exit(0);
+}
 
 const [stump, hauling] = regionAssertionEntryTargets(extraction, DOCUMENT);
 check(stump && hauling, 'fixture extraction yields two open priced lines');

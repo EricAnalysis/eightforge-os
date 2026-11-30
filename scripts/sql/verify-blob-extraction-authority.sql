@@ -232,7 +232,7 @@ BEGIN
   v_failed := false;
   BEGIN
     DELETE FROM public.documents WHERE id = 'f9100000-0000-4000-8000-000000000011';
-  EXCEPTION WHEN foreign_key_violation OR insufficient_privilege THEN v_failed := true;
+  EXCEPTION WHEN foreign_key_violation OR restrict_violation OR insufficient_privilege THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'published document deletion dropped history'; END IF;
   v_failed := false;

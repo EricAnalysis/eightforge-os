@@ -2936,11 +2936,11 @@ WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
   npx --no-install vite-node --config vitest.config.ts \
     scripts/verify-value-reading-from-postgres.ts
 
-# B4.3 value-reading engine: typed outcomes, then the engine end to end with a
-# permitted fixture provider (no network, no model).
+# B4.3's extraction fixture is inserted before A1's publication guard. The
+# engine assertion runs after current-source identity is added by the full replay.
 run_fixture scripts/sql/verify-forgewing-value-reading-outcomes.sql
 B42_DATABASE_URL="${replay_database_url}" \
-WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
+WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL:B43_PRE_A1_SEED" B43_PRE_A1_SEED=1 \
   npx --no-install vite-node --config vitest.config.ts \
     scripts/verify-value-reading-engine-from-postgres.ts
 
@@ -2966,6 +2966,10 @@ for migration in "${migrations[@]}"; do
     fi
   fi
 done
+B42_DATABASE_URL="${replay_database_url}" \
+WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
+  npx --no-install vite-node --config vitest.config.ts \
+    scripts/verify-value-reading-engine-from-postgres.ts
 "${psql[@]}" --set="expected_migration_count=${#migrations[@]}" <<'SQL'
 SELECT 1 / CASE WHEN
   (SELECT count(*) FROM supabase_migrations.schema_migrations)

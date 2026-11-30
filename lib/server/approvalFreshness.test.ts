@@ -7,7 +7,7 @@ import type { ProjectApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 // is complete and that run's inputs equal the project's inputs now. Run-d1 (disposable qualification) showed an `approved` snapshot planning
 // "Project approved — ready for export" after the governing source changed and
 // every revalidation was refused.
-const { latestSnapshot, currentHash, writes, taskRow, runRow, fence } = vi.hoisted(() => ({
+const { latestSnapshot, currentHash, writes, taskRow, runRow, fence, projectRevision } = vi.hoisted(() => ({
   latestSnapshot: vi.fn(),
   currentHash: vi.fn(),
   writes: [] as Array<{ table: string; op: string; value?: unknown }>,
@@ -15,6 +15,8 @@ const { latestSnapshot, currentHash, writes, taskRow, runRow, fence } = vi.hoist
   runRow: { current: { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 0 } as
     { id: string; project_id: string; status: string; inputs_snapshot_hash: string | null; inputs_authority_revision?: number | null } | null },
   fence: { refuse: null as null | string },
+  // The project's authority input revision now; null = still at the run's revision.
+  projectRevision: { current: null as null | number, reads: [] as number[] },
 }));
 
 vi.mock('@/lib/server/approvalSnapshots', () => ({ getLatestApprovalSnapshot: latestSnapshot }));
@@ -33,7 +35,11 @@ vi.mock('@/lib/server/supabaseAdmin', () => ({
         select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain,
         maybeSingle: async () => ({ error: null,
           data: table === 'project_validation_runs' ? runRow.current
-            : table === 'workflow_tasks' ? taskRow.current : null }),
+            : table === 'workflow_tasks' ? taskRow.current
+            : table === 'projects' ? { authority_input_revision: projectRevision.reads.length
+                ? projectRevision.reads.shift()
+                : projectRevision.current ?? runRow.current?.inputs_authority_revision ?? 0 }
+            : null }),
         insert: (value: unknown) => { writes.push({ table, op: 'insert', value }); return { select: () => ({ single: async () => ({ data: { id: 't' }, error: null }) }), then: (r: (v: unknown) => unknown) => r({ error: null }) }; },
         update: (value: unknown) => { writes.push({ table, op: 'update', value }); return { eq: async () => ({ error: null }) }; },
         then: (resolve: (value: unknown) => unknown) => resolve({ data: [], error: null }),
@@ -57,6 +63,8 @@ beforeEach(() => {
   taskRow.current = null;
   runRow.current = { id: 'run-1', project_id: 'p', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 0 };
   fence.refuse = null;
+  projectRevision.current = null;
+  projectRevision.reads = [];
   currentHash.mockResolvedValue('h1');
 });
 
@@ -85,6 +93,13 @@ describe('canProjectProceed uses current approval eligibility (S4)', () => {
     latestSnapshot.mockResolvedValue(snapshot('not_evaluated'));
     currentHash.mockResolvedValue('h2');
     expect(await canProjectProceed('p')).toMatchObject({ status: 'allowed' });
+  });
+  // V1 validation publication hardening: the run's bound revision must still be
+  // the project's (the fenced writer's contract), even when the hash matches.
+  it('an approved snapshot whose run revision is behind the project does not allow', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    projectRevision.current = 1;
+    expect(await canProjectProceed('p')).toMatchObject({ status: 'unknown' });
   });
 });
 
@@ -204,6 +219,24 @@ describe('approval actions are never planned from a stale approval (S4)', () => 
     const fenced = writes.filter((write) => write.op === 'rpc');
     expect(fenced.length).toBeGreaterThan(0);
     expect(fenced.every((write) => (write.value as { p_expected_authority_revision: number }).p_expected_authority_revision === 5)).toBe(true);
+  });
+  it('a run revision behind the project (unchanged hash) plans and writes nothing', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    projectRevision.current = 2;
+    const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org' });
+    expect(result.approval_current).toBe(false);
+    expect(result.approval_not_current_reason).toBe('inputs_changed');
+    expect(result.actions_planned).toEqual([]);
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
+  });
+  it('a revision move between the plan and the task write is caught by the recheck', async () => {
+    latestSnapshot.mockResolvedValue(snapshot('approved'));
+    projectRevision.reads = [0];
+    projectRevision.current = 1;
+    const result = await executeApprovalActions({ projectId: 'p', organizationId: 'org', snapshot: snapshot('approved') });
+    expect(result.approval_current).toBe(false);
+    expect(result.approval_not_current_reason).toBe('inputs_changed');
+    expect(writes.filter((write) => write.table === 'workflow_tasks')).toEqual([]);
   });
   it('an unfenced run (no revision) is not current and writes nothing', async () => {
     latestSnapshot.mockResolvedValue(snapshot('approved'));

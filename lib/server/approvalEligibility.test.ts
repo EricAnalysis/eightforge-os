@@ -9,11 +9,19 @@ const snapshot = (overrides: Partial<ProjectApprovalSnapshot> = {}) => ({
   id: 'snap-1', project_id: 'p', approval_status: 'approved', run_id: 'run-1', ...overrides,
 } as ProjectApprovalSnapshot);
 const deps = (o: { snap?: ProjectApprovalSnapshot | null; run?: { id: string; project_id?: string; status: string; inputs_snapshot_hash: string | null; inputs_authority_revision?: number | null } | null;
-  hash?: string | Error; runError?: boolean }) => ({
-  readLatestSnapshot: async () => (o.snap === undefined ? snapshot() : o.snap),
-  readRun: async () => { if (o.runError) throw new Error('read'); return o.run === undefined ? { id: 'run-1', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 0 } : o.run; },
-  loadCurrentInputsHash: async () => { if (o.hash instanceof Error) throw o.hash; return o.hash ?? 'h1'; },
-});
+  hash?: string | Error; runError?: boolean; projectRevision?: number | null | Error }) => {
+  const run = o.run === undefined ? { id: 'run-1', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 0 } : o.run;
+  return {
+    readLatestSnapshot: async () => (o.snap === undefined ? snapshot() : o.snap),
+    readRun: async () => { if (o.runError) throw new Error('read'); return run; },
+    loadCurrentInputsHash: async () => { if (o.hash instanceof Error) throw o.hash; return o.hash ?? 'h1'; },
+    // Unless a case says otherwise the project is still at the run's revision.
+    readProjectRevision: async () => {
+      if (o.projectRevision instanceof Error) throw o.projectRevision;
+      return o.projectRevision !== undefined ? o.projectRevision : (run?.inputs_authority_revision ?? 0);
+    },
+  };
+};
 
 describe('approval eligibility (S4)', () => {
   it('no snapshot: nothing to be current about', async () => {
@@ -64,5 +72,32 @@ describe('approval eligibility (S4)', () => {
   it('a current approval carries its run revision for the fenced write', async () => {
     expect(await currentApprovalEligibility('p', deps({ run: { id: 'run-1', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 7 } })))
       .toMatchObject({ current: true, inputsAuthorityRevision: 7 });
+  });
+  // V1 validation publication hardening: the eligibility read applies the same
+  // revision contract as the fenced writer, so it never reports current an
+  // approval every fenced write would refuse.
+  it('a run bound at an older revision than the project is not current, even with an unchanged inputs hash', async () => {
+    expect(await currentApprovalEligibility('p', deps({ projectRevision: 1 })))
+      .toMatchObject({ current: false, reason: 'inputs_changed' });
+  });
+  it('a stale revision is decided before the inputs are loaded', async () => {
+    let loaded = false;
+    const d = { ...deps({ projectRevision: 3 }), loadCurrentInputsHash: async () => { loaded = true; return 'h1'; } };
+    expect(await currentApprovalEligibility('p', d)).toMatchObject({ current: false, reason: 'inputs_changed' });
+    expect(loaded).toBe(false);
+  });
+  it('an unreadable project revision is not current (fail closed)', async () => {
+    expect(await currentApprovalEligibility('p', deps({ projectRevision: new Error('read') })))
+      .toMatchObject({ current: false, reason: 'read_failed' });
+    expect(await currentApprovalEligibility('p', deps({ projectRevision: null })))
+      .toMatchObject({ current: false, reason: 'read_failed' });
+  });
+  it('the run revision equal to the project revision with unchanged inputs is current', async () => {
+    expect(await currentApprovalEligibility('p', deps({ run: { id: 'run-1', status: 'complete', inputs_snapshot_hash: 'h1', inputs_authority_revision: 4 }, projectRevision: 4 })))
+      .toMatchObject({ current: true, inputsAuthorityRevision: 4 });
+  });
+  it('a current revision does not excuse changed inputs', async () => {
+    expect(await currentApprovalEligibility('p', deps({ hash: 'h2', projectRevision: 0 })))
+      .toMatchObject({ current: false, reason: 'inputs_changed' });
   });
 });

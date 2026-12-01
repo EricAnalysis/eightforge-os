@@ -3,7 +3,7 @@ import {
   DATE_RANGE_RE,
   INVOICE_NUMBER_RE,
   THROUGH_ONLY_RE,
-} from '@/lib/invoices/invoiceParser';
+} from './invoicePatterns';
 import { anyDateToIso } from './dateTransforms';
 import { cleanInvoicePartyName, invoiceStatusTransform, normalizeCanonicalInvoiceNumber } from './invoiceNames';
 import { claimSpanId, type ClaimSpan, type ClaimSpanPage, type ClaimSpanTransform } from './claimSpans';

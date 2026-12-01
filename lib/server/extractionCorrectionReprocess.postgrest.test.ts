@@ -238,6 +238,10 @@ describe.skipIf(!url || !secret)('extraction correction end to end: Nodes, corre
     const events = await journal();
     expect(events).toHaveLength(1);
     expect(events[0].new_value).toMatchObject({ override_id: rows[0].id, reviewed_source_sha256: sha(original) });
+    // F-1: the journal states what the machine published for the field, with its proof state and publication.
+    expect(events[0].new_value).toMatchObject({ original_machine_value: ids.machine1,
+      original_machine_evidence_verdict: 'pending', original_machine_withholding_reason: 'claim_role_unproven',
+      original_machine_publication_id: ids.publication1, reviewed_publication_id: ids.publication1 });
     expect(revalidationMock).toHaveBeenCalledWith(expect.objectContaining({ projectId: PROJECT, factId: rows[0].id }));
     Object.assign(ids, { override: rows[0].id, event1: events[0].id });
     const review = await documentReview();
@@ -334,7 +338,9 @@ describe.skipIf(!url || !secret)('extraction correction end to end: Nodes, corre
       supersedes_override_id: ids.override, created_by: ACTOR });
     const events = await journal();
     expect(events).toHaveLength(2);
-    expect(events[1].new_value).toMatchObject({ override_id: after[1].id, reviewed_source_sha256: sha(changed) });
+    expect(events[1].new_value).toMatchObject({ override_id: after[1].id, reviewed_source_sha256: sha(changed),
+      original_machine_publication_id: auth.current_publication_id, reviewed_publication_id: auth.current_publication_id });
+    expect(events[1].new_value.original_machine_value).toBe(ids.machine1);
     const reviewAfter = await documentReview();
     expect(reviewAfter.fact?.displaySource).toBe('human_corrected');
     const truthAfter = await projectTruth();

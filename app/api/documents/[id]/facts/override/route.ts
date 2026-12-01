@@ -12,6 +12,7 @@ import {
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
 import { buildDocumentOverrideActivityInput } from '@/lib/documentFactActivity';
+import { readPublishedMachineFactValue } from '@/lib/server/publishedMachineFactValue';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { requestFactOverrideRevalidation } from '@/lib/validator/revalidationRequests';
@@ -153,6 +154,12 @@ export async function POST(
   const machineResolution = resolveActiveExtractionFacts(machineRows);
   const machineExtraction = machineResolution.conflicts.length > 0
     ? null : machineRows[0] ?? null;
+  // F-1: under authoritative extraction the machine's reading of this field is
+  // an A2 candidate of the current publication, not a fact row; journal it
+  // (with its proof state) instead of recording no machine value.
+  const publishedMachine = machineRows.length === 0
+    ? await readPublishedMachineFactValue(admin, { documentId, fieldKeys: aliasKeys })
+    : null;
 
   const overrideId = randomUUID();
   const requestId = typeof body.requestId === 'string' && body.requestId.trim().length > 0
@@ -187,6 +194,8 @@ export async function POST(
           source_label: 'document_extractions',
           field_key: storedFieldKey,
         }
+      : publishedMachine
+      ? { ...publishedMachine, page: null }
       : null,
   });
 

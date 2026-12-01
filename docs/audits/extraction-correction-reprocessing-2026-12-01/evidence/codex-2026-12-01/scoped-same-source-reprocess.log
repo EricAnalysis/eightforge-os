@@ -1,0 +1,14 @@
+WSL disposable cluster /tmp/ef_v1_sql_a420ddcb port 56046: postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+REPLAY PASS 214 migrations (last 20261129060000_v1_validation_run_member_delete_removed.sql)
+PASS scoped-same-source-reprocess.sql (1 PASS lines)
+NOTICE:  QUALIFY copy=1 owner=normalization status=evidence_qualified_partial candidates=13 verified=5 reasons={"verified": 5, "claim_span_invalid": 1, "claim_role_unproven": 5, "claim_evidence_missing": 1, "claim_obligation_unproven": 1}
+NOTICE:  QUALIFY copy=1 owner=normalization fields={"owner_name": ["pending", "claim_role_unproven"], "vendor_name": ["unsupported", "claim_span_invalid"], "contract_date": ["pending", "claim_role_unproven"], "executed_date": ["pending", "claim_role_unproven"], "effective_date": ["pending", "claim_role_unproven"], "contractor_name": ["verified", null], "expiration_date": ["pending", "claim_role_unproven"], "term_start_date": ["verified", null], "contractor_name_source": ["pending", "claim_evidence_missing"], "fema_reference_present": ["verified", null], "insurance_requirements": ["pending", "claim_obligation_unproven"], "time_and_materials_present": ["verified", null], "permit_or_tdec_reference_present": ["verified", null]}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows status=pending_evidence_review candidates=0 verified=0 reasons={}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows fields={}
+NOTICE:  QUALIFY copy=1 reader served=0 rows=[]
+NOTICE:  QUALIFY copy=1 artifact=30000000-0000-4000-8000-000000000201 sha256=8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9 bytes=7275 priced_pages=[] family=none
+NOTICE:  PROBE correction=98b1887b-6417-416d-b6ff-43eac7887db3, event=5a4754df-c23d-428b-b244-de68039c5b6e, reviewed_sha=8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9, first_publication=eadc6332-8ce9-4b44-a489-d5f52405c6b0, first_extraction=a778fc30-0d64-4ad0-845c-4f0ea9c3d7d3, first_generation=a51faff1-5acc-4fc2-8ed8-7d3b6f1fc366
+NOTICE:  PROBE second_publication=e1b58244-db45-4e80-8bdc-0e4772ef4ad1, second_extraction=39ed5940-f221-4914-a1eb-8b1c9e99f439, second_generation=a1efdbfb-4f6a-46a1-b74e-12b8cc2a0740, machine_raw_effective_date=February 28, 2027, governed_machine_effective_date=[{"date": null, "text": null, "field": "effective_date", "scope": "withheld"}], correction_effective_date="2026-03-01"
+NOTICE:  PROBE_SAME_SOURCE_CORRECTION_PERSISTED=PASS
+EXIT 0 after 182s
+RUNNER_EXIT_CODE=0

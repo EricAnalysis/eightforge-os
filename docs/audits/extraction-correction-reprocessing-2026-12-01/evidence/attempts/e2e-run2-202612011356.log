@@ -1,0 +1,116 @@
+WSL disposable cluster /tmp/ef_pgrst_130a4d41 postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+FRESH REPLAY: PASS (214 migrations, last 20261129060000_v1_validation_run_member_delete_removed.sql)
+SEED: organization, actor, project, contract document row (no extraction, artifact or correction)
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-fwx
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+ECR_EVIDENCE {"stage":"original_machine_output","source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","source_artifact_id":"7a668731-91cd-4c64-8299-77cca5077dbd","publication_id":"0f216dc7-9067-4df6-9cb1-6e326f896be0","preferred_extraction_id":"be08ce72-d065-45c8-930a-42615295ffec","normalization_generation":{"id":"65589891-70b6-47df-9301-e21939f5d2a3","status":"evidence_qualified_partial","attempt_ordinal":1},"machine_effective_date":"February 28, 2027"}
+
+ ✓ lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output 2813ms
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective 348ms
+   → expected undefined to be 'human_corrected' // Object.is equality
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream 519ms
+   → expected { …(10) } to match object { Object (id, is_active, ...) }
+(6 matching properties omitted from actual)
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance 469ms
+   → expected { …(10) } to match object { Object (id, is_active, ...) }
+(7 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective
+AssertionError: expected undefined to be 'human_corrected' // Object.is equality
+
+- Expected: 
+"human_corrected"
+
++ Received: 
+undefined
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:227:40
+    225|     expect(revalidationMock).toHaveBeenCalledWith(expect.objectContain…
+    226|     const review = await documentReview();
+    227|     expect(review.fact?.displaySource).toBe('human_corrected');
+       |                                        ^
+    228|     expect(review.continuity?.kind).toBe('current');
+    229|     Object.assign(ids, { override: rows[0].id, event1: events[0].id });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+AssertionError: expected { …(10) } to match object { Object (id, is_active, ...) }
+(6 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "id": undefined,
++   "id": "53158d2d-8db9-4b89-88d7-7fc9f3aeded3",
+    "is_active": true,
+    "reviewed_source_sha256": "8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9",
+    "value_json": "2026-03-01",
+  }
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:249:21
+    247|     const rows = await overrides();
+    248|     expect(rows).toHaveLength(1);
+    249|     expect(rows[0]).toMatchObject({ id: ids.override, is_active: true,…
+       |                     ^
+    250|     // 8-9: Document Review shows the correction as effective and the …
+    251|     const review = await documentReview();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+AssertionError: expected { …(10) } to match object { Object (id, is_active, ...) }
+(7 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "id": undefined,
++   "id": "53158d2d-8db9-4b89-88d7-7fc9f3aeded3",
+    "is_active": true,
+    "reviewed_source_sha256": "8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9",
+  }
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:287:21
+    285|     const rows = await overrides();
+    286|     expect(rows).toHaveLength(1);
+    287|     expect(rows[0]).toMatchObject({ id: ids.override, is_active: true,…
+       |                     ^
+    288|     const review = await documentReview();
+    289|     expect(review.fact?.displaySource).not.toBe('human_corrected');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)
+   Start at  13:57:46
+   Duration  11.36s (transform 3.28s, setup 0ms, collect 6.62s, tests 4.16s, environment 0ms, prepare 205ms)
+
+
+FAIL lib/server/extractionCorrectionReprocess.postgrest.test.ts [3 failed | 1 passed (4)]
+EXTRACTION CORRECTION E2E (WSL): FAIL

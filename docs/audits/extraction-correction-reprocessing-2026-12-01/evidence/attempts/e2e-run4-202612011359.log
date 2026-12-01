@@ -1,0 +1,85 @@
+WSL disposable cluster /tmp/ef_pgrst_db9d3e70 postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+FRESH REPLAY: PASS (214 migrations, last 20261129060000_v1_validation_run_member_delete_removed.sql)
+SEED: organization, actor, project, contract document row (no extraction, artifact or correction)
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-fwx
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+ECR_EVIDENCE {"stage":"original_machine_output","source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","source_artifact_id":"2e2ee647-b568-44a1-adc8-237a3eacfa82","publication_id":"c220e1e2-70ac-442f-9ea7-76f74a60ba67","preferred_extraction_id":"b1c26ad2-abea-49f0-ab75-c0020264dc00","normalization_generation":{"id":"ca33e28b-3cde-4b47-b821-56e0a1110cea","status":"evidence_qualified_partial","attempt_ordinal":1},"machine_effective_date":"February 28, 2027"}
+
+ ✓ lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output 12951ms
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective
+ECR_EVIDENCE {"stage":"correction_applied","override":{"id":"08df5161-ee8a-4413-8a26-0b0da755ed9f","field_key":"effective_date","value_json":"2026-03-01","is_active":true,"created_by":"ec000000-0000-4000-8000-000000000099","reason":"Page 1 states Effective date: March 1, 2026","reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","supersedes_override_id":null,"request_id":"953344fc-0c9c-4acb-8f8a-964ce569c23a","created_at":"2026-12-01T14:01:30.817245-05:00"},"journal_event":{"id":"02c8c46b-ae70-4029-9c2a-9acb139c0ccd","event_type":"override_applied","entity_id":"ec000000-0000-4000-8000-000000000101","changed_by":"ec000000-0000-4000-8000-000000000099","new_value":{"reason":"Page 1 states Effective date: March 1, 2026","evidence":null,"field_key":"effective_date","raw_value":null,"new_status":"active","reapproval":false,"value_json":"2026-03-01","action_type":"correct","document_id":"ec000000-0000-4000-8000-000000000101","override_id":"08df5161-ee8a-4413-8a26-0b0da755ed9f","document_title":"Master services agreement","effective_value":"2026-03-01","original_machine_value":null,"reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","supersedes_override_id":null,"reviewed_publication_id":"c220e1e2-70ac-442f-9ea7-76f74a60ba67","superseded_override_ids":[],"original_machine_confidence":null,"reviewed_source_artifact_id":"2e2ee647-b568-44a1-adc8-237a3eacfa82","operator_reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9"},"created_at":"2026-12-01T14:01:30.817245-05:00"},"document_review":{"fact_key":"executed_date","display_value":"2026-03-01","machine_display":"2026-03-01","display_source":"human_corrected"}}
+
+ ✓ lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective 960ms
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream 1730ms
+   → expected undefined to be '2026-03-01' // Object.is equality
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance 3864ms
+   → A2 authority for document ec000000-0000-4000-8000-000000000101 is evidence_qualified_partial
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+AssertionError: expected undefined to be '2026-03-01' // Object.is equality
+
+- Expected: 
+"2026-03-01"
+
++ Received: 
+undefined
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:264:36
+    262|     const truth = await projectTruth();
+    263|     expect(truth.correction).toMatchObject({ overrideId: ids.override,…
+    264|     expect(truth.effective?.value).toBe(CORRECTED);
+       |                                    ^
+    265|     // 11: the Validator's input carries the operator value.
+    266|     const validated = await validator();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+A2AuthorityUnavailable: A2 authority for document ec000000-0000-4000-8000-000000000101 is evidence_qualified_partial
+ ❯ deriveValidatorSourceSnapshot lib/validator/projectValidator.ts:4200:38
+    4198|       if (operatorAdmitsUnavailableDocument(admission)) continue;
+    4199|       const gap = operatorAdmissionGap(admission);
+    4200|       throw gap === null ? refusal : new A2AuthorityUnavailable(refusa…
+       |                                      ^
+    4201|     }
+    4202|   }
+ ❯ loadValidatorSourceSnapshot lib/validator/projectValidator.ts:3933:10
+ ❯ Module.runProjectValidation lib/validator/projectValidator.ts:4693:26
+ ❯ validator lib/server/extractionCorrectionReprocess.postgrest.test.ts:185:21
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:298:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { documentId: 'ec000000-0000-4000-8000-000000000101', status: 'evidence_qualified_partial', pinned: { publicationId: '8f00d868-22ae-469d-8cb0-908617401d11', generationId: '0a4f3e09-ef07-4770-9307-65a15f06293e' }, correctableFieldKeys: [ 'contract_date', 'contractor_name_source', 'effective_date', 'executed_date', 'expiration_date', 'insurance_requirements', 'owner_name', 'vendor_name' ] }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  14:00:50
+   Duration  46.70s (transform 13.25s, setup 0ms, collect 25.75s, tests 19.55s, environment 0ms, prepare 346ms)
+
+
+FAIL lib/server/extractionCorrectionReprocess.postgrest.test.ts [2 failed | 2 passed (4)]
+EXTRACTION CORRECTION E2E (WSL): FAIL

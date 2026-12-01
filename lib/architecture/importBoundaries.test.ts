@@ -65,6 +65,22 @@ const CANONICAL_PRODUCTION_EDGES = new Set([
   'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/comparison/authorityComparisonFlag',
   'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/comparison/authorityComparisonPersistence',
   'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/comparison/runProjectTruthAuthorityComparison',
+  // ── Gate 3 / V1 authority edges (sealed 2026-12-01, owner-accepted) ──
+  // Added by reviewed Gate 3 / V1 work without extending this seal; each was
+  // triaged and accepted individually (V1-VALIDATION-PUBLICATION-HARDENING §9).
+  // Validation-input fingerprint (ecf82e0): the trigger hashes the resolved
+  // effective inputs with the same canonical JSON identity projectValidator is
+  // already sealed to (pure functions; no authority read).
+  'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/publication/projectTruthPublicationIdentity',
+  // P-C governed scoped fact reader (277a1af): the database decides authority in
+  // read_a2_scoped_project_facts; governedFacts only interprets those rows and
+  // states completeness. projectFacts imports its types only.
+  'lib/projectFacts.ts -> @/lib/canonical/governedFacts',
+  'lib/server/governedScopedFactRead.ts -> @/lib/canonical/governedFacts',
+  // D1 contract semantic authority (4855e85): the Validator takes D1 contract
+  // values (dates, parties, clauses) from the governed A2 inventory instead of
+  // the extractor's unproven values.
+  'lib/validator/projectValidator.ts -> @/lib/canonical/d1ContractFields',
 ]);
 
 const COMPARISON_ROOT = 'lib/canonical/comparison';

@@ -137,7 +137,10 @@ Everything else is unchanged:
 | Result lock (migration 213 + B8.4b fixture; see §11) | `c30cf32ef249ea9932fabf64343100c0a27c0869` | `456dbea756d73b2b4bd3ecdb762985d2149a1727` (213 migrations) |
 | Report update (§11) | `b6f39727ff44e306d8d926951286a8e0a131ab86` | `7060286144f01c3cdf20052c3a9c7b3948271a7d` |
 | Linear boundary test drift (test-only, 1 file) | `7bcffdd488b165ea3b3c7edd0c3de3b9befb1ad5` | `9c9e650352df47aedeb37727ff1fab0fcacb2299` |
-| Report update (§8, §9) | the commit after `7bcffdd` on `claude/v1-validation-publication-hardening` | — |
+| Report updates (§8, §9; triage) | `204664e`, `03710fb` | — |
+| Bootstrap `BYPASSRLS` reassert (test-infra, 1 line) | `b696d42` | — |
+| Invoice patterns moved into the extraction layer (product code, pure move, 3 files) | `9db6a1b3b5c3f8179f28c3011aa086c9695a6ef9` | `0d108835de4d8c48d8b069bb83b2decab8cdfc2b` |
+| Report update (§9 fixes) | the commit after `9db6a1b` on `claude/v1-validation-publication-hardening` | — |
 
 All commits are local and unpushed. The fixture commit changes no migration and no application code (`git diff --stat dcd8d25 36e0f9e` lists only the two fixture files), so the code-level results in §4–§7 (controls, eligibility, D1–D3, Step-0, PostgREST, tsc, build) still apply unchanged. Neither fixture is part of Step-0 or CI; both run standalone.
 
@@ -154,7 +157,11 @@ None for this scope. These remain open and are outside it:
 - **Two other pre-existing architecture test failures** (not touched; found while running all of `lib/architecture`, 44 files: 42 pass, 3 tests fail in 2 files). They fail identically in the clean checkout at `f5d1b9c` (`arch-base-f5d1b9c.log`), and none of the files involved changed since `9797b22`.
   - `importBoundaries.test.ts`: 2 tests report unexpected production import edges against the frozen exception list.
   - `replayServiceRoleFidelity.test.ts`: 1 test reports `scripts/sql/gate3-disposable-bootstrap.sql: duplicate_object path does not reassert BYPASSRLS`.
-  - Triage (2026-12-01): none is a runtime defect. All three come from Gate 3 / V1 commits that are not on `main`, so `main` is unaffected. None is fixed yet.
+  - Triage (2026-12-01): none is a runtime defect. All three come from Gate 3 / V1 commits that are not on `main`, so `main` is unaffected.
+  - **Fixed 2026-12-01 (owner: "apply both"):** rows 1 and 2 of the table below. Row 3 (the canonical seal) stays open, pending a reviewer's acceptance of the 4 edges.
+    - `b696d42` (bootstrap): on throwaway clusters with a pre-created plain `service_role`, `rolbypassrls` is `f` before and `t` after. The two 28-line files differ only in that line (`bootstrap-bypassrls.log`). The fresh path is unchanged: ownership concurrency replays 213 migrations and OC1–OC3 PASS (`triage-fix-ownership-concurrency-*.log`).
+    - `9db6a1b` (invoice patterns): the 4 definitions move byte-for-byte to `lib/extraction/claimEvidence/invoicePatterns.ts` (no imports). `invoiceParser` and `invoiceClaimSpans` import from there.
+    - Results: all of `lib/architecture` plus the 10 invoice / claim-evidence test files ran, 54 files: **645 passed, 1 failed** (only the open canonical-seal test). The layer rule and `replayServiceRoleFidelity` now pass. `tsc` exit 0. A clean production build at `9db6a1b` exits 0 (69/69 pages); its 2 "package seems invalid" warnings also appear in the `f5d1b9c` build (`triage-fix-*.log`).
 
     | Failure | Introduced by | Classification | Recommended fix |
     |---|---|---|---|

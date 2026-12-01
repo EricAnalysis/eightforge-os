@@ -90,17 +90,30 @@ BEGIN
     ('b84b0000-0000-4000-8000-000000000204', 'b84b0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'complete',
       repeat('3', 40), 'preview', NULL, '2026-10-01T12:00:00Z', 0);
   -- Ordinary run updates still work; the producer cannot be rewritten.
-  UPDATE public.project_validation_runs SET findings_count = 1 WHERE id = 'b84b0000-0000-4000-8000-000000000201';
+  -- V1 result lock (20261129050000): a completed run is final, so the ordinary
+  -- update and the producer checks use an unfinished (development) run, which
+  -- isolates the producer-identity guard; the completed run refuses any change.
+  INSERT INTO public.project_validation_runs (id, project_id, triggered_by, rule_version, status,
+    deployment_revision, deployment_environment)
+  VALUES ('b84b0000-0000-4000-8000-000000000205', 'b84b0000-0000-4000-8000-000000000021', 'manual', '1.0.0', 'running',
+    repeat('5', 40), 'development');
+  UPDATE public.project_validation_runs SET findings_count = 1 WHERE id = 'b84b0000-0000-4000-8000-000000000205';
+  IF NOT FOUND THEN RAISE EXCEPTION 'ordinary run update refused'; END IF;
   BEGIN
     UPDATE public.project_validation_runs SET deployment_revision = repeat('9', 40)
-    WHERE id = 'b84b0000-0000-4000-8000-000000000201';
+    WHERE id = 'b84b0000-0000-4000-8000-000000000205';
     RAISE EXCEPTION 'run producer identity rewritten';
   EXCEPTION WHEN restrict_violation THEN NULL;
   END;
   BEGIN
     UPDATE public.project_validation_runs SET deployment_environment = NULL
-    WHERE id = 'b84b0000-0000-4000-8000-000000000201';
+    WHERE id = 'b84b0000-0000-4000-8000-000000000205';
     RAISE EXCEPTION 'run producer environment erased';
+  EXCEPTION WHEN restrict_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE public.project_validation_runs SET findings_count = 1 WHERE id = 'b84b0000-0000-4000-8000-000000000201';
+    RAISE EXCEPTION 'completed run result rewritten';
   EXCEPTION WHEN restrict_violation THEN NULL;
   END;
 END

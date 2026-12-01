@@ -140,7 +140,9 @@ Everything else is unchanged:
 | Report updates (§8, §9; triage) | `204664e`, `03710fb` | — |
 | Bootstrap `BYPASSRLS` reassert (test-infra, 1 line) | `b696d42` | — |
 | Invoice patterns moved into the extraction layer (product code, pure move, 3 files) | `9db6a1b3b5c3f8179f28c3011aa086c9695a6ef9` | `0d108835de4d8c48d8b069bb83b2decab8cdfc2b` |
-| Report update (§9 fixes) | the commit after `9db6a1b` on `claude/v1-validation-publication-hardening` | — |
+| Report update (§9 fixes) | `0895eaf` | — |
+| Canonical seal: 4 reviewed edges added (test-only, owner-accepted) | `ab27ea138dddc67e4e24f622dd944ae2243d7bf2` | `207b20190783c2429735f1020f7662d5977dae98` |
+| Report update (§9 seal) | the commit after `ab27ea1` on `claude/v1-validation-publication-hardening` | — |
 
 All commits are local and unpushed. The fixture commit changes no migration and no application code (`git diff --stat dcd8d25 36e0f9e` lists only the two fixture files), so the code-level results in §4–§7 (controls, eligibility, D1–D3, Step-0, PostgREST, tsc, build) still apply unchanged. Neither fixture is part of Step-0 or CI; both run standalone.
 
@@ -158,7 +160,8 @@ None for this scope. These remain open and are outside it:
   - `importBoundaries.test.ts`: 2 tests report unexpected production import edges against the frozen exception list.
   - `replayServiceRoleFidelity.test.ts`: 1 test reports `scripts/sql/gate3-disposable-bootstrap.sql: duplicate_object path does not reassert BYPASSRLS`.
   - Triage (2026-12-01): none is a runtime defect. All three come from Gate 3 / V1 commits that are not on `main`, so `main` is unaffected.
-  - **Fixed 2026-12-01 (owner: "apply both"):** rows 1 and 2 of the table below. Row 3 (the canonical seal) stays open, pending a reviewer's acceptance of the 4 edges.
+  - **Row 3 closed 2026-12-01 by `ab27ea1`** (owner: "Add the 4 canonical edges to the seal"). The 4 edges are in `CANONICAL_PRODUCTION_EDGES` under a "Gate 3 / V1 authority edges" amendment block, each with its commit and purpose. No production code changed. All of `lib/architecture` passes: **44/44 files, 499/499 tests** (`seal-vitest-202612010533.log`).
+  - **Fixed 2026-12-01 (owner: "apply both"):** rows 1 and 2 of the table below.
     - `b696d42` (bootstrap): on throwaway clusters with a pre-created plain `service_role`, `rolbypassrls` is `f` before and `t` after. The two 28-line files differ only in that line (`bootstrap-bypassrls.log`). The fresh path is unchanged: ownership concurrency replays 213 migrations and OC1–OC3 PASS (`triage-fix-ownership-concurrency-*.log`).
     - `9db6a1b` (invoice patterns): the 4 definitions move byte-for-byte to `lib/extraction/claimEvidence/invoicePatterns.ts` (no imports). `invoiceParser` and `invoiceClaimSpans` import from there.
     - Results: all of `lib/architecture` plus the 10 invoice / claim-evidence test files ran, 54 files: **645 passed, 1 failed** (only the open canonical-seal test). The layer rule and `replayServiceRoleFidelity` now pass. `tsc` exit 0. A clean production build at `9db6a1b` exits 0 (69/69 pages); its 2 "package seems invalid" warnings also appear in the `f5d1b9c` build (`triage-fix-*.log`).

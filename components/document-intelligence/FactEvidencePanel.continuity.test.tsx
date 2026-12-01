@@ -112,3 +112,17 @@ describe('C-2: field correction links', () => {
       .toBe('/platform/documents/doc-1?fieldKey=effective_date&action=manual_override');
   });
 });
+
+describe('C-2: a field link resolves aliases and never opens the editor on a fallback fact', () => {
+  it('finds the page ceiling fact from the refusal key, and nothing for an unknown key', async () => {
+    const { resolveRequestedFactId } = await import('./DocumentIntelligenceWorkspace');
+    const facts = [{ id: 'f-date', fieldKey: 'effective_date' }, { id: 'f-ceiling', fieldKey: 'contract_ceiling' }];
+    const model = { facts, factById: new Map(facts.map((f) => [f.id, f])), defaultFactId: 'f-date' } as never;
+    expect(resolveRequestedFactId({ model, fieldKey: 'nte_amount' })).toBe('f-ceiling');
+    expect(resolveRequestedFactId({ model, fieldKey: 'contract_ceiling' })).toBe('f-ceiling');
+    expect(resolveRequestedFactId({ model, fieldKey: 'unknown_field' })).toBe('f-date');
+    // The workspace's explicit-match check resolves with no default, so an unknown key opens no editor.
+    const noDefault = { ...(model as object), defaultFactId: null } as never;
+    expect(resolveRequestedFactId({ model: noDefault, fieldKey: 'unknown_field' })).toBeNull();
+  });
+});

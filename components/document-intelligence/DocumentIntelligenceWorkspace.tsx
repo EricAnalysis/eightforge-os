@@ -6,7 +6,8 @@ import type {
   DocumentFactAnchorRecord,
 } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
-import type { DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import {
   RATE_SCHEDULE_KIND_FIELD_KEY,
   type DocumentIntelligenceViewModel,
@@ -36,7 +37,7 @@ function normalizeFieldKey(value: string | null | undefined): string | null {
   return normalized || null;
 }
 
-function resolveRequestedFactId(params: {
+export function resolveRequestedFactId(params: {
   model: DocumentIntelligenceViewModel;
   factId?: string | null;
   fieldKey?: string | null;
@@ -50,10 +51,19 @@ function resolveRequestedFactId(params: {
     return params.model.defaultFactId;
   }
 
+  // C-2: a link may name a fact by an alias of the key this page lists it
+  // under (a ceiling refusal names nte_amount; the page may list
+  // contract_ceiling). Exact key first, then the shared alias rules.
+  const requestedCanonical = canonicalEffectiveFactKey(normalizedFieldKey);
   return (
     params.model.facts.find(
       (fact) => normalizeFieldKey(fact.fieldKey) === normalizedFieldKey,
-    )?.id ?? params.model.defaultFactId
+    )?.id
+    ?? params.model.facts.find((fact) =>
+      (isContractCeilingFieldKey(normalizedFieldKey) && isContractCeilingFieldKey(fact.fieldKey))
+      || canonicalEffectiveFactKey(fact.fieldKey) === requestedCanonical,
+    )?.id
+    ?? params.model.defaultFactId
   );
 }
 

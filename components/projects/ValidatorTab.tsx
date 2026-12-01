@@ -2,8 +2,9 @@
 
 import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
 import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
-import { pausedValidationActionText } from '@/lib/validator/pausedValidationGuidance';
+import { correctableFieldLabel, pausedValidationActionText } from '@/lib/validator/pausedValidationGuidance';
 import Link from 'next/link';
+import { buildDocumentFieldCorrectionHref, buildProjectDocumentHref } from '@/lib/documentNavigation';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ForgeMetricCard } from '@/components/forge/ForgeMetricCard';
@@ -34,7 +35,9 @@ import {
   latestValidationAttemptBlocksRevalidate,
   latestValidationAttemptNeedsAttention,
   resolveLatestValidationAttempt,
+  resolveValidationCurrency,
   type LatestValidationAttemptFailure,
+  type ValidationCurrency,
 } from '@/lib/validator/latestValidationAttempt';
 import type {
   ValidationEvidence,
@@ -461,6 +464,7 @@ export function ValidatorTab({
   const [findings, setFindings] = useState<ValidationFinding[]>([]);
   const [latestRun, setLatestRun] = useState<ValidatorRunRow | null>(null);
   const [latestFailure, setLatestFailure] = useState<LatestValidationAttemptFailure | null>(null);
+  const [validationCurrency, setValidationCurrency] = useState<ValidationCurrency>({ kind: 'unknown' });
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [evidenceByFindingId, setEvidenceByFindingId] = useState<Record<string, ValidationEvidence[]>>(() =>
     validationEvidence.reduce<Record<string, ValidationEvidence[]>>((accumulator, evidence) => {
@@ -495,10 +499,10 @@ export function ValidatorTab({
       }
       setError(null);
 
-      const [projectResult, findingsResult, runResult] = await Promise.all([
+      const [projectResult, findingsResult, runResult, completedRunResult] = await Promise.all([
         supabase
           .from('projects')
-          .select('validation_status, validation_summary_json')
+          .select('validation_status, validation_summary_json, authority_input_revision')
           .eq('id', projectId)
           .maybeSingle(),
         supabase
@@ -510,6 +514,15 @@ export function ValidatorTab({
           .from('project_validation_runs')
           .select('id, run_at, completed_at, triggered_by, rules_applied, status, terminal_reason')
           .eq('project_id', projectId)
+          .order('run_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        // C-3: the revision the last completed run read, against the project's.
+        supabase
+          .from('project_validation_runs')
+          .select('inputs_authority_revision')
+          .eq('project_id', projectId)
+          .eq('status', 'complete')
           .order('run_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
@@ -586,6 +599,12 @@ export function ValidatorTab({
       }
       setLatestRun(nextLatestRun);
       setLatestFailure(nextLatestFailure);
+      setValidationCurrency(completedRunResult.error
+        ? { kind: 'unknown' }
+        : resolveValidationCurrency(
+          (projectResult.data as { authority_input_revision?: number | null } | null)?.authority_input_revision ?? null,
+          (completedRunResult.data ?? null) as { inputs_authority_revision?: number | null } | null,
+        ));
       setLoading(false);
     },
     [projectId, transactionDatasets],
@@ -927,6 +946,16 @@ export function ValidatorTab({
 
   return (
     <div className="space-y-6">
+      {(validationCurrency.kind === 'inputs_changed' || validationCurrency.kind === 'unbound') && !validationInProgress ? (
+        <section
+          data-testid="validator-currency"
+          className="rounded-sm border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-4 text-sm text-[var(--ef-text-primary)]"
+        >
+          <p className="font-semibold">{validationCurrency.headline}</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--ef-text-secondary)]">{validationCurrency.detail}</p>
+        </section>
+      ) : null}
+
       {attemptNeedsAttention ? (
         <section
           data-testid="validator-latest-attempt"
@@ -1090,9 +1119,22 @@ export function ValidatorTab({
             Its facts cannot support a current validation decision.
           </p>
           <p className="mt-1">{pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}</p>
-          <Link className="mt-2 inline-block font-semibold underline" href={`/platform/documents/${encodeURIComponent(revalidationHold.documentId)}`}>
-            Open affected document
-          </Link>
+          {/* C-2: open the document on each field to correct, with its correction editor open. */}
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {(revalidationHold.correctableFieldKeys ?? []).map((fieldKey) => (
+              <Link
+                key={fieldKey}
+                data-testid="validator-hold-correct-field"
+                className="inline-block font-semibold underline"
+                href={buildDocumentFieldCorrectionHref(revalidationHold.documentId, fieldKey, projectId)}
+              >
+                Correct {correctableFieldLabel(fieldKey)} on the document
+              </Link>
+            ))}
+            <Link className="inline-block font-semibold underline" href={buildProjectDocumentHref(revalidationHold.documentId, projectId)}>
+              Open affected document
+            </Link>
+          </div>
         </div>
       ) : null}
 

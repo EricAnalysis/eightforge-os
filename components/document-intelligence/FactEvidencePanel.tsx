@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { duplicatesCurrentCorrection, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
+import { missingExtractionGuidance } from '@/lib/missingExtractionGuidance';
 import type { DocumentAnchorCaptureMode } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
 import { isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
@@ -536,6 +538,8 @@ export function FactEvidencePanel({
   onCancelAnchorCapture,
   variant = 'default',
   authorityHref = null,
+  openCorrectionOnMount = false,
+  onCorrectionRequestHandled,
 }: {
   fact: DocumentFact | null;
   activeAnchorId: string | null;
@@ -546,6 +550,8 @@ export function FactEvidencePanel({
     rawValue?: string | null;
     actionType: DocumentFactOverrideActionType;
     reason?: string | null;
+    /** C-4: re-bind the held correction's value to the current source (existing facts/override re-approval). */
+    reapprove?: boolean;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onSaveFactReview: (input: {
     fieldKey: string;
@@ -561,6 +567,9 @@ export function FactEvidencePanel({
   variant?: 'default' | 'workspace';
   /** V1 R-9: where governing authority is set for this document's project (Document precedence). */
   authorityHref?: string | null;
+  /** C-2: a link asked to correct this fact; open the correction editor once on mount. */
+  openCorrectionOnMount?: boolean;
+  onCorrectionRequestHandled?: () => void;
 }) {
   // V1 R-9: Correct value records the one source-bound correction (facts/override).
   // Authority (which document governs) is not a fact edit; it is set in
@@ -583,6 +592,22 @@ export function FactEvidencePanel({
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSaving, setReviewSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [reapproveConfirmed, setReapproveConfirmed] = useState(false);
+  const [reapproving, setReapproving] = useState(false);
+  const [reapproveError, setReapproveError] = useState<string | null>(null);
+
+  // C-2: a deep link (Validator hold, evidence drawer) asked to correct this
+  // fact. Open the same editor the Correct value / Add value button opens.
+  useEffect(() => {
+    if (!openCorrectionOnMount || !fact) return;
+    const missing = fact.machineValue == null || fact.machineDisplay === 'Missing';
+    setEditorMode({ kind: 'override', actionType: missing ? 'add' : 'correct', captureAfterSave: null });
+    setValueInput(editorValueForFact(fact));
+    setRawValueInput(fact.displaySource === 'auto' ? (fact.rawValue ?? '') : '');
+    onCorrectionRequestHandled?.();
+    // Mount-only by design: the panel is keyed by fact id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const groupedAnchors = useMemo(() => (fact ? groupAnchors(fact.anchors) : []), [fact]);
   const reasons = useMemo(() => (fact ? conflictReasons(fact) : []), [fact]);
@@ -601,6 +626,17 @@ export function FactEvidencePanel({
   const activeOverrideId = fact.overrideHistory.find((item) => item.isActive)?.id ?? null;
   const activeOverride =
     fact.overrideHistory.find((item) => item.isActive) ?? fact.overrideHistory[0] ?? null;
+  // C-4 / C-5: held correction, or a current one the machine reading disagrees with.
+  const continuity = resolveCorrectionContinuity(fact);
+  // Phase 4: why a value is missing, from the pipeline's recorded reasons; never a claim of absence.
+  const missingGuidance = machineMissing && continuity.kind !== 'current'
+    ? missingExtractionGuidance({
+      fieldKey: fact.fieldKey,
+      fieldLabel: fact.fieldLabel,
+      missingSourceContext: fact.missingSourceContext ?? [],
+      anchorCount: fact.anchors.length,
+    })
+    : null;
   const normalizationExplain = fact.normalizationNotes.filter(
     (note) => !/^Raw source:/i.test(note),
   );
@@ -673,6 +709,11 @@ export function FactEvidencePanel({
     }
     if (needsMagnitudeConfirmation && !magnitudeConfirmed) {
       setSaveError('Confirm the amount: it differs from the extracted value by 10 times or more.');
+      return;
+    }
+    // C-4: a correction equal to the one already applied changes nothing.
+    if (duplicatesCurrentCorrection(continuity, parsed.value)) {
+      setSaveError('This value is already the current correction for this source. Nothing was saved.');
       return;
     }
 
@@ -797,6 +838,20 @@ export function FactEvidencePanel({
             </div>
           ) : null}
 
+          {missingGuidance ? (
+            <div className="mt-3 rounded-xl border border-[var(--ef-warning-a20)] bg-[var(--ef-background-primary)] px-3 py-3 text-[11px] leading-relaxed text-[var(--ef-text-secondary)]" data-testid="missing-extraction-guidance">
+              <p className="font-semibold text-[var(--ef-text-primary)]">{missingGuidance.headline}</p>
+              <p className="mt-2">{missingGuidance.statement}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-4">
+                {missingGuidance.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+              </ul>
+              <p className="mt-2">{missingGuidance.inspected}</p>
+              <ol className="mt-2 list-decimal space-y-1 pl-4">
+                {missingGuidance.nextSteps.map((step) => <li key={step}>{step}</li>)}
+              </ol>
+            </div>
+          ) : null}
+
           {normalizationExplain.length > 0 ? (
             <details className="mt-3 rounded-xl border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-3">
               <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ef-text-soft)]">
@@ -885,9 +940,52 @@ export function FactEvidencePanel({
             </div>
           ) : null}
 
-          {activeOverride ? (
+          {continuity.kind === 'held' ? (
+            <div className="mt-3 rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3 py-3 text-[11px] text-[var(--ef-text-primary)]" data-testid="correction-held">
+              <p className="font-semibold">Correction held: not applied</p>
+              <p className="mt-2">{continuity.correction.valueDisplay}</p>
+              <p className="mt-2 text-[var(--ef-text-secondary)]">{continuity.text}</p>
+              {continuity.canReapprove ? (
+                <div className="mt-2 space-y-2">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" checked={reapproveConfirmed} onChange={(event) => setReapproveConfirmed(event.target.checked)} />
+                    I checked {continuity.correction.valueDisplay} against the current source file.
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!reapproveConfirmed || reapproving}
+                    onClick={async () => {
+                      setReapproving(true);
+                      setReapproveError(null);
+                      const result = await onSaveFactOverride({
+                        fieldKey: fact.fieldKey,
+                        valueJson: null,
+                        actionType: continuity.correction.actionType,
+                        reapprove: true,
+                      });
+                      setReapproving(false);
+                      if (!result.ok) setReapproveError(result.error);
+                    }}
+                    className="rounded-lg bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {reapproving ? 'Re-approving...' : 'Re-approve for current source'}
+                  </button>
+                  {reapproveError ? <p className="text-[var(--ef-critical-soft)]">{reapproveError}</p> : null}
+                </div>
+              ) : null}
+            </div>
+          ) : continuity.kind === 'current' ? (
             <div className="mt-3 rounded-xl border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] px-3 py-3 text-[11px] text-[var(--ef-text-primary)]">
-              <p className="font-semibold">{activeOverride.isActive ? 'Current correction' : 'Last correction'}</p>
+              <p className="font-semibold">Current correction</p>
+              <p className="mt-2">{continuity.correction.valueDisplay}</p>
+              {activeOverride?.reason ? <p className="mt-2 text-[var(--ef-text-soft)]">Reason: {activeOverride.reason}</p> : null}
+              {continuity.disagreement ? (
+                <p className="mt-2 text-[var(--ef-warning-soft)]" data-testid="correction-disagreement">{continuity.disagreement.text}</p>
+              ) : null}
+            </div>
+          ) : activeOverride ? (
+            <div className="mt-3 rounded-xl border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] px-3 py-3 text-[11px] text-[var(--ef-text-primary)]">
+              <p className="font-semibold">Last correction</p>
               <p className="mt-2">{activeOverride.valueDisplay}</p>
               {activeOverride.reason ? <p className="mt-2 text-[var(--ef-text-soft)]">Reason: {activeOverride.reason}</p> : null}
             </div>

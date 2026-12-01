@@ -75,10 +75,10 @@ export function ceilingHoldActionText(reason: string): string {
     case 'failed':
     case 'uninitialized': return 'Reprocess the document, or, if it does not govern this project, mark it superseded in Document precedence or remove it from the project.';
     case 'pending_evidence_review':
-    case 'evidence_qualified_partial': return 'Review the source; if you can confirm the ceiling, use Override on its contract ceiling fact to record a source-bound correction.';
+    case 'evidence_qualified_partial': return 'Review the source; if you can confirm the ceiling, use Correct value (or Add value) on its contract ceiling fact to record a source-bound correction.';
     case 'qualification_read_failed': return 'Revalidate the project; if this persists, review the document.';
     case 'conflict': return 'Set precedence or supersede one amendment in Document precedence.';
-    case 'applicability_unresolved': return 'Review this amendment; if you can confirm the applicable ceiling, use Override on its contract ceiling fact to record a source-bound correction.';
+    case 'applicability_unresolved': return 'Review this amendment; if you can confirm the applicable ceiling, use Correct value (or Add value) on its contract ceiling fact to record a source-bound correction.';
     default: return 'Review the document.';
   }
 }

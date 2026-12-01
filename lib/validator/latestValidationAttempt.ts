@@ -165,3 +165,42 @@ export function validationAttemptFailureRecord(error: unknown): {
   const message = error instanceof Error ? error.message : String(error);
   return { reason_code: 'processing_error', reason: message.length > 300 ? `${message.slice(0, 297)}...` : message };
 }
+
+/**
+ * C-3 (2026-12-01): is the last completed validation built on the project's
+ * current inputs? Every input write (a correction, a reviewed value, a
+ * precedence change) moves `projects.authority_input_revision` in the
+ * writer's own transaction (R-3), and every completed run records the
+ * revision it read. When they differ, the shown result predates an input
+ * change, whatever happened to the revalidation request (ran, skipped,
+ * failed or dropped). Presentation only: approval eligibility makes the same
+ * comparison independently (`currentApprovalEligibility`).
+ */
+export type ValidationCurrency =
+  | { kind: 'current' }
+  | { kind: 'no_completed_run' }
+  | { kind: 'inputs_changed'; headline: string; detail: string }
+  | { kind: 'unbound'; headline: string; detail: string }
+  | { kind: 'unknown' };
+
+export function resolveValidationCurrency(
+  projectRevision: number | null | undefined,
+  lastCompletedRun: { inputs_authority_revision?: number | null } | null | undefined,
+): ValidationCurrency {
+  if (typeof projectRevision !== 'number') return { kind: 'unknown' };
+  if (!lastCompletedRun) return { kind: 'no_completed_run' };
+  const runRevision = lastCompletedRun.inputs_authority_revision;
+  if (typeof runRevision !== 'number') {
+    return {
+      kind: 'unbound',
+      headline: 'Revalidation needed',
+      detail: 'The last completed validation predates input tracking, so it cannot be shown to include the current documents, corrections and precedence. Revalidate the project.',
+    };
+  }
+  if (runRevision === projectRevision) return { kind: 'current' };
+  return {
+    kind: 'inputs_changed',
+    headline: 'Revalidation needed: project inputs changed',
+    detail: 'A correction, reviewed value, document or precedence change was recorded after the last completed validation, so the result shown does not include it yet. A rerun starts automatically after most changes; if none is in progress, use Revalidate Project. Approval waits for a current validation.',
+  };
+}

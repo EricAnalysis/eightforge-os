@@ -895,6 +895,8 @@ export default function DocumentDetailPage({
     rawValue?: string | null;
     actionType: DocumentFactOverrideActionType;
     reason?: string | null;
+    /** C-4: re-bind the held correction's value to the current source (existing facts/override re-approval). */
+    reapprove?: boolean;
   }): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
       const { data: { session } } = await supabase.auth.getSession();

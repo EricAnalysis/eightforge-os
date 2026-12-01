@@ -40,6 +40,12 @@ export type DocumentFactOverrideRecord = {
   supersedesOverrideId: string | null;
   /** V1 final closure: the source SHA-256 this correction was reviewed against (null = unbound). */
   reviewedSourceSha256: string | null;
+  /**
+   * C-4 (view only, never stored): set by the document view model when the
+   * database row is the active correction but its source binding is not
+   * current, so it is held rather than applied.
+   */
+  heldSourceBinding?: Exclude<CorrectionSourceBinding, 'current'> | null;
 };
 
 export const DOCUMENT_FACT_OVERRIDE_ACTION_TYPES = ['add', 'correct'] as const;

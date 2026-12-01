@@ -575,6 +575,8 @@ export function DocumentDetailExperience({
     rawValue?: string | null;
     actionType: DocumentFactOverrideActionType;
     reason?: string | null;
+    /** C-4: re-bind the held correction's value to the current source (existing facts/override re-approval). */
+    reapprove?: boolean;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onSaveFactReview: (input: {
     fieldKey: string;
@@ -632,8 +634,8 @@ export function DocumentDetailExperience({
     ? 'Generating secure source access.'
     : fileError
       ? fileError
-      : navigationAction === 'manual_override' && !isSpreadsheetDocument
-        ? 'Selected fact is focused for manual override in the evidence panel.'
+      : (navigationAction === 'manual_override' || navigationAction === 'request_correction') && !isSpreadsheetDocument
+        ? 'The requested fact is focused with its correction editor open in the evidence panel; record the corrected value with Correct value or Add value.'
         : navigationAction != null && !isSpreadsheetDocument
           ? 'Selected fact is focused in the evidence panel for confirmation or correction.'
           : selectedRateRowId
@@ -1005,6 +1007,8 @@ export function DocumentDetailExperience({
                   initialSelectedFieldKey={initialSelectedFieldKey}
                   initialPage={initialPage}
                   navigationKey={navigationKey}
+                  openCorrectionForRequestedFact={!isSpreadsheetDocument
+                    && (navigationAction === 'manual_override' || navigationAction === 'request_correction')}
                   onSaveFactOverride={onSaveFactOverride}
                   onSaveFactReview={onSaveFactReview}
                   onSaveFactAnchor={onSaveFactAnchor}

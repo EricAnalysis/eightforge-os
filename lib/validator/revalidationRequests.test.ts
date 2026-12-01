@@ -157,3 +157,38 @@ describe('revalidation requests', () => {
     assert.equal(result, null);
   });
 });
+
+describe('C-3: correction revalidation is retained and a non-start is reported', () => {
+  afterEach(() => {
+    triggerProjectValidationMock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it('retains the fact-correction request in the request lifecycle and returns its result', async () => {
+    const { retainPrecedenceValidation } = await import('@/lib/validator/triggerProjectValidation');
+    vi.mocked(retainPrecedenceValidation).mockClear();
+    triggerProjectValidationMock.mockResolvedValue({ status: 'triggered', mode: 'sync', inputsSnapshotHash: 'h' });
+    const result = await requestFactOverrideRevalidation({ projectId: 'project-1', actorId: 'user-1', factId: 'override-1' });
+    expect(vi.mocked(retainPrecedenceValidation)).toHaveBeenCalledTimes(1);
+    assert.deepEqual(result, { status: 'triggered', mode: 'sync', inputsSnapshotHash: 'h' });
+  });
+
+  it('logs a correction revalidation that was skipped (another run in flight) instead of dropping it silently', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    triggerProjectValidationMock.mockResolvedValue({ status: 'skipped', reason: 'in_flight' });
+    const result = await requestFactOverrideRevalidation({ projectId: 'project-1', factId: 'override-1' });
+    assert.deepEqual(result, { status: 'skipped', reason: 'in_flight' });
+    expect(warn).toHaveBeenCalledWith('[revalidationRequests] revalidation did not start',
+      expect.objectContaining({ kind: 'fact_correction', projectId: 'project-1', status: 'skipped', reason: 'in_flight' }));
+  });
+
+  it('retains the manual rate-link request too', async () => {
+    const { retainPrecedenceValidation } = await import('@/lib/validator/triggerProjectValidation');
+    vi.mocked(retainPrecedenceValidation).mockClear();
+    triggerProjectValidationMock.mockResolvedValue({ status: 'failed', error: 'boom' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const result = await requestManualRateLinkRevalidation({ projectId: 'project-1', linkId: 'link-1' });
+    expect(vi.mocked(retainPrecedenceValidation)).toHaveBeenCalledTimes(1);
+    assert.deepEqual(result, { status: 'failed', error: 'boom' });
+  });
+});

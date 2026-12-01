@@ -6,6 +6,7 @@ import {
   latestValidationAttemptBlocksRevalidate,
   latestValidationAttemptNeedsAttention,
   resolveLatestValidationAttempt,
+  resolveValidationCurrency,
   validationAttemptFailureRecord,
   type LatestValidationAttemptRun,
 } from '@/lib/validator/latestValidationAttempt';
@@ -86,5 +87,27 @@ describe('latest validation attempt (founder decision 2026-12-01)', () => {
     const long = validationAttemptFailureRecord(new Error('x'.repeat(400)));
     assert.equal(long.reason?.length, 300);
     assert.ok(long.reason?.endsWith('...'));
+  });
+});
+
+describe('C-3: validation currency (inputs revision)', () => {
+  it('is current only when the last completed run read the project revision', () => {
+    assert.deepEqual(resolveValidationCurrency(4, { inputs_authority_revision: 4 }), { kind: 'current' });
+  });
+  it('says revalidation is needed when a correction moved the revision after the last completed run', () => {
+    const state = resolveValidationCurrency(5, { inputs_authority_revision: 4 });
+    assert.equal(state.kind, 'inputs_changed');
+    if (state.kind === 'inputs_changed') {
+      assert.match(state.headline, /Revalidation needed/);
+      assert.match(state.detail, /does not include it yet/);
+      assert.match(state.detail, /Revalidate Project/);
+    }
+  });
+  it('treats an unbound legacy run as not shown to be current', () => {
+    assert.equal(resolveValidationCurrency(5, { inputs_authority_revision: null }).kind, 'unbound');
+  });
+  it('makes no claim without a revision or a completed run', () => {
+    assert.equal(resolveValidationCurrency(null, { inputs_authority_revision: 3 }).kind, 'unknown');
+    assert.equal(resolveValidationCurrency(3, null).kind, 'no_completed_run');
   });
 });

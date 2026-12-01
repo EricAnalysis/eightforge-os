@@ -157,6 +157,8 @@ export type DocumentFactOverrideHistoryItem = {
   createdAt: string;
   isActive: boolean;
   supersedesOverrideId: string | null;
+  /** C-4: why the database's active correction is held (not applied); null when it is not held. */
+  heldSourceBinding?: 'source_changed' | 'unbound' | 'source_unavailable' | null;
 };
 
 export type DocumentFactReviewSummary = {
@@ -3086,6 +3088,7 @@ function toOverrideHistoryItem(
     createdAt: override.createdAt,
     isActive: override.isActive,
     supersedesOverrideId: override.supersedesOverrideId,
+    heldSourceBinding: override.heldSourceBinding ?? null,
   };
 }
 
@@ -5840,10 +5843,13 @@ export function buildDocumentIntelligenceViewModel(params: BuildParams): Documen
   // source is history, not the current human value; it stays in the override
   // history as inactive. Only reviews bound to the current source apply.
   const currentSourceSha256 = params.currentSourceSha256 ?? null;
-  const sourceBoundOverrides = (params.factOverrides ?? []).map((override) =>
-    override.isActive && correctionSourceBinding(override.reviewedSourceSha256, currentSourceSha256) !== 'current'
-      ? { ...override, isActive: false }
-      : override);
+  // C-4: a held correction keeps the reason it is held, so the page can say
+  // why and offer the existing re-approval.
+  const sourceBoundOverrides = (params.factOverrides ?? []).map((override) => {
+    if (!override.isActive) return override;
+    const binding = correctionSourceBinding(override.reviewedSourceSha256, currentSourceSha256);
+    return binding === 'current' ? override : { ...override, isActive: false, heldSourceBinding: binding };
+  });
   const sourceBoundReviews = (params.factReviews ?? []).filter((review) =>
     correctionSourceBinding(review.reviewedSourceSha256, currentSourceSha256) === 'current');
   const reviewsByField = groupFactReviews(sourceBoundReviews, family);

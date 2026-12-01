@@ -14,6 +14,7 @@ import { deriveLedgerInsightSignals } from './invoiceLedgerInsights';
 import type { DocumentFactAnchorRecord } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewRecord } from '@/lib/documentFactReviews';
 import type { DocumentFactOverrideRecord } from '@/lib/documentFactOverrides';
+import { duplicatesCurrentCorrection, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import type { NormalizedDecision } from '@/lib/types/documentIntelligence';
@@ -1088,10 +1089,10 @@ describe('document intelligence view model', () => {
   // V1 final closure (Codex G-04): a decision reviewed on another source is
   // history. The machine value of the current source displays; the
   // correction stays in the override history, inactive.
-  for (const [label, reviewed, current] of [
-    ['reviewed on a replaced source', 'a'.repeat(64), CURRENT_SOURCE],
-    ['recorded before source binding', null, CURRENT_SOURCE],
-    ['current source unknown', CURRENT_SOURCE, null],
+  for (const [label, reviewed, current, heldBinding] of [
+    ['reviewed on a replaced source', 'a'.repeat(64), CURRENT_SOURCE, 'source_changed'],
+    ['recorded before source binding', null, CURRENT_SOURCE, 'unbound'],
+    ['current source unknown', CURRENT_SOURCE, null, 'source_unavailable'],
   ] as const) {
     it(`G-04: an active correction ${label} is history, not the displayed value`, () => {
       const documentId = 'invoice-prior-source-doc';
@@ -1122,8 +1123,46 @@ describe('document intelligence view model', () => {
       // The correction is kept as history, not deleted.
       assert.equal(billedAmount.overrideHistory.length, 1);
       assert.equal(billedAmount.overrideHistory[0]?.isActive, false);
+      // C-4: it says why it is held, and re-approval is offered only when the
+      // current source is known (never automatic).
+      assert.equal(billedAmount.overrideHistory[0]?.heldSourceBinding, heldBinding);
+      const continuity = resolveCorrectionContinuity(billedAmount);
+      assert.equal(continuity.kind, 'held');
+      if (continuity.kind === 'held') assert.equal(continuity.canReapprove, heldBinding !== 'source_unavailable');
     });
   }
+
+  it('C-5: a current correction the machine reading disagrees with stays effective and the difference is reported', () => {
+    const documentId = 'invoice-current-correction-doc';
+    const model = buildModel({
+      documentId,
+      documentType: 'invoice',
+      documentName: 'invoice.pdf',
+      documentTitle: 'Invoice',
+      preferredExtraction: {
+        fields: { typed_fields: { current_amount_due: 9800 } },
+        extraction: { evidence_v1: { structured_fields: { current_amount_due: 9800 } } },
+      },
+      executionTrace: {
+        facts: { billed_amount: 9800 }, decisions: [], flow_tasks: [], generated_at: '2026-03-23T16:00:00Z',
+        engine_version: 'document_intelligence:v2', extracted: { currentPaymentDue: '$9,800.00' },
+      },
+      factOverrides: [makeFactOverride({ id: 'current-correction', documentId, fieldKey: 'billed_amount', valueJson: 10100,
+        actionType: 'correct', createdAt: '2026-01-01T00:00:00Z', reviewedSourceSha256: CURRENT_SOURCE })],
+    });
+    const billedAmount = getFact(model, 'billed_amount');
+    assert.equal(billedAmount.displaySource, 'human_corrected');
+    assert.equal(billedAmount.overrideHistory[0]?.heldSourceBinding, null);
+    const continuity = resolveCorrectionContinuity(billedAmount);
+    assert.equal(continuity.kind, 'current');
+    if (continuity.kind === 'current') {
+      assert.ok(continuity.disagreement);
+      assert.match(continuity.disagreement!.text, /stays effective/);
+      assert.equal(duplicatesCurrentCorrection(continuity, 10100), true);
+      assert.equal(duplicatesCurrentCorrection(continuity, '$10,100.00'), true);
+      assert.equal(duplicatesCurrentCorrection(continuity, 9800), false);
+    }
+  });
 
   it('marks facts confirmed without replacing the extracted value', () => {
     const documentId = 'invoice-review-confirmed-doc';

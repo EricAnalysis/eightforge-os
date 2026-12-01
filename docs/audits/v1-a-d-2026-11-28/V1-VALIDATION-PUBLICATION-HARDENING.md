@@ -1,6 +1,6 @@
 # V1 validation authority publication hardening
 
-Date: 2026-11-30 (fixture update 2026-12-01). Author: Claude (Opus 5.5). Status: **VALIDATION_PUBLICATION_READY_FOR_REAUDIT**.
+Date: 2026-11-30 (fixture update and completed-run result lock, §11, 2026-12-01). Author: Claude (Opus 5.5). Status: **VALIDATION_PUBLICATION_READY_FOR_REAUDIT**.
 `V1_RELEASE_HOLD` stands. There was no production access, push, merge, deployment or feature activation. Every database used was disposable.
 
 ## 1. Baseline
@@ -133,7 +133,9 @@ Everything else is unchanged:
 | Code (migration + eligibility + tests) | `f5d1b9c60e915779d4d7e0484ee9ecac900afbd1` | `91b47726dab88de78f17b6f67fba5ba2321e00df` |
 | Report (this file + nothing else) | `dcd8d25ec62ff20dc9274eedf969618abea87f35` | `1ba97115c284aada6d17a69d8dd764f5a2ddf2fc` |
 | Fixtures (VO9 + OC3 to the 7-argument signature; test-only, 2 files) | `36e0f9eaacfa8389dc274a4a733b12247e16e66c` | `9fe6a4f65d04692eafb8c2904184e08e3cecd804` |
-| Report update (this section, §6, §9, §10) | the commit after `36e0f9e` on `claude/v1-validation-publication-hardening` | — |
+| Report update (§6, §8, §9, §10) | `07e8c34f9026a4d441adc0354f06dbaeb6c78b07` | `ac8942565fa2e3cce4afacd956bd96e87dc839f0` |
+| Result lock (migration 213 + B8.4b fixture; see §11) | `c30cf32ef249ea9932fabf64343100c0a27c0869` | `456dbea756d73b2b4bd3ecdb762985d2149a1727` (213 migrations) |
+| Report update (§11) | the commit after `c30cf32` on `claude/v1-validation-publication-hardening` | — |
 
 All commits are local and unpushed. The fixture commit changes no migration and no application code (`git diff --stat dcd8d25 36e0f9e` lists only the two fixture files), so the code-level results in §4–§7 (controls, eligibility, D1–D3, Step-0, PostgREST, tsc, build) still apply unchanged. Neither fixture is part of Step-0 or CI; both run standalone.
 
@@ -141,7 +143,9 @@ All commits are local and unpushed. The fixture commit changes no migration and 
 
 None for this scope. These remain open and are outside it:
 - ~~VO9 / OC3 fixture drift~~: **closed** by `36e0f9e` (2026-12-01). Both fixtures now use the 7-argument signature and pass in full on 211 and 212.
-- **Other member-editable output columns.** A completed run's counts and `rules_applied`, and its `status` moving away from `complete`, are still member-writable. They do not authorize anything: eligibility requires `complete`, and the fenced writer checks only revisions. A member could still make a run look failed (denial within its own organization). This was not in the three findings and is left for an explicit decision.
+- ~~Other member-editable output columns~~: **closed** by `c30cf32` (migration 213, §11, 2026-12-01). A completed run is now final for every writer.
+- **Member DELETE of runs** (`pvr_runs_delete_org`). A same-organization member can still delete a validation run, including a completed one (control D01, recorded on 212 and 213; not changed). A deleted snapshot run makes eligibility fail closed (`run_not_complete`), so it grants nothing, but it removes history and cascades to that run's findings. Closing it is a policy decision (the project-delete cascade must keep working) and is left to the owner.
+- **`lib/architecture/linearProjectionDeliveryBoundaries.test.ts`** fails on one assertion: it expects the Step-0 script to contain `--file scripts/sql/verify-linear-projection-delivery.sql`, but the script now uses `run_fixture`. Pre-existing: it fails identically at `f5d1b9c` (`rl-linear-base-f5d1b9c.log`), and the script last changed in `9797b22`. Test-only text drift; the fixture itself runs and passes in Step-0.
 - **Production census / post-deploy revalidation** of R-3 (from earlier work) remain open and need production access, which this assignment excludes.
 - **`V1_RELEASE_HOLD`** stands. Merge order is 209–211 (R-3) before 212.
 
@@ -189,3 +193,73 @@ None for this scope. These remain open and are outside it:
 
    Expect VO1–VO9 and PVA1–PVA4 PASS on 211 and 212, and `VALIDATION OWNERSHIP CONCURRENCY: PASS` at 212 and at 211.
 7. **Accept or refuse.** Accept only if the identity, publication and freshness controls hold and the D1–D3 proofs still pass. A writer that legitimately needs direct publication or identity changes would be a refusal reason. None was found.
+
+## 11. Addendum: completed run result lock (2026-12-01)
+
+Requested by the owner after §9 listed the open item: *"Lock completed run counts and status too."*
+
+### Root cause
+
+- After 212, a completed run's identity (`project_id`, `inputs_snapshot_hash`) and its bound revision were immutable.
+- Its recorded result was not. `pvr_runs_update_org` let any same-organization member update `status`, `findings_count`, `critical_count`, `warning_count`, `info_count`, `rules_applied`, `completed_at`, `run_at` and `terminal_reason`. service_role and the table owner could too.
+- 211 only requires a bound revision to *enter* `complete`, and that revision survives a status change. So a member could move a completed run out to `failed`, rewrite its counts, and move it back to `complete`. That forged a completed result that eligibility and the admission dedupe (`unchanged`) would read (control L05 on 212).
+
+### Trace (no legitimate writer is affected)
+
+| Writer | Filter | Touches a completed run? |
+|---|---|---|
+| `admit_document_precedence_validation` (reservation and lease retirement) | `status = 'pending'` / `'running'` | no |
+| `claim_` / `renew_precedence_validation_lease`, `fail_precedence_validation_run` | `pending` / `running` | no |
+| `complete_validation_run_bound`, `complete_precedence_validation_run` | return early on an already-complete run (`already_complete` / `true`, or 55000 at another revision) | no write |
+| `markValidationRunFailed` (TS) | `.in('status', ['pending','running'])` | no (0 rows) |
+| admitted `rules_applied` attach (TS) | `.eq('status','running')` + lease token | no |
+| migration 209 backfill of `inputs_authority_revision` on completed runs | historical; runs before 213 | n/a |
+
+### Change
+
+Commit `c30cf32`, tree `456dbea`, 213 migrations:
+- **Migration `20261129050000_v1_validation_run_result_lock.sql`.** It adds one `BEFORE UPDATE` trigger, `project_validation_runs_result_lock`, which fires only `WHEN (OLD.status = 'complete')`.
+  - Any change to any column except `updated_at` is refused with **23001**, for every writer, the table owner included. That is the same code the completed-run identity and revision rules use.
+  - A no-op update still succeeds.
+  - It adds no role, policy, grant, column, constraint or signature, and rewrites no row.
+  - A future maintenance migration that must rewrite completed runs has to disable the trigger explicitly.
+- **`scripts/sql/verify-improvement-lifecycle.sql` (B8.4b, a Step-0 fixture).**
+  - It asserted "ordinary run updates still work" by editing `findings_count` on a run it inserted as `complete`. Under 213 that would also make its producer-identity refusals pass for the wrong reason, because both triggers raise 23001.
+  - The ordinary update and the producer checks now use an unfinished (`development`) run, which tests the producer-identity guard on its own.
+  - The fixture also asserts that the completed run is final.
+  - No other fixture uses these rows, and the production-observation reads filter on `production`.
+
+### Results (`C:\Dev\eightforge-opres-evidence\vph\`)
+
+| Gate | 212 (base) | 213 (candidate) |
+|---|---|---|
+| Result-lock controls `rl-cases.sql` (24 checks: member, anon, service_role, owner, out-and-back loop, trusted completion/retry/admitted/fail/admission, row md5, records, history, tenant isolation) | **12 FAIL** (L01–L07, L09, L10, L19, L21, L23: failing-before) | **24/24 PASS** (`rl-controls-202612010427.log`) |
+| The 48 publication controls (`vph-controls.sql`, unchanged) | 48/48 | **48/48** |
+| Upgrade 209→212→213 over existing history (`rl-upgrade.sh`) | — | **12/12** (R0–R11): every run row and project state byte-identical; the legacy unbound completed run and bound completed run are locked; a pre-213 running run completes and is then locked; failed runs are not locked; idempotent; all 8 prior guards present |
+| D1 / D2 / D3, Claude's 210/211 controls, real-session concurrency (`rl-recheck.sh`) | — | **20 / 13 / 17 / 31 / 16**, 0 FAIL (`rl-all-202612010427.log`) |
+| SQL suites + ownership concurrency (`rl-suites.sh`) | — | VO1–VO9, PVA1–PVA4, OC1–OC3 all PASS; `REPLAY PASS 213 migrations` |
+| Full Step-0 replay | — | first run: `step0_exit=3`, stopped at the B8.4b fixture above; after the fixture change: **step0_exit=0**, `FRESH REPLAY: PASS (213 migrations)`, the same 46 fixtures and PASS lines as the 212 run (`rl-step0-202612010431.log`) |
+| PostgREST WSL runner (v14.7, sha256 verified) | — | **GATE3 POSTGREST (WSL): PASS**, all 7 stages, approvalActions 17/17 (`rl-postgrest-202612010435.log`). One earlier attempt failed before any test: PostgREST could not bind its random REST port (`Address in use`); the retry on a new port passed. |
+| vitest: every test that reads migrations or SQL fixtures (38 files) + the approval/validation focus set | — | 41 files passed, 2 skipped; **662 passed, 1 failed**. The failure is the pre-existing `linearProjectionDeliveryBoundaries` text drift (§9), identical at `f5d1b9c` |
+| `tsc` / production build | — | not rerun: `c30cf32` changes no TypeScript and nothing the build reads (a SQL migration and a SQL fixture only); the §6 results at `f5d1b9c` stand |
+
+### Codex acceptance (in addition to §10)
+
+1. `git diff --stat 07e8c34 c30cf32` should list exactly the migration and `scripts/sql/verify-improvement-lifecycle.sql`. The migration should contain one function and one trigger and nothing else.
+2. Run the controls and the upgrade check:
+
+   ```powershell
+   wsl -d Ubuntu -- bash -c "tr -d '\r' < /mnt/c/Dev/eightforge-opres-evidence/vph/rl-run.sh > /tmp/rl.sh && bash /tmp/rl.sh <ts>"
+   ```
+
+   Expect base 12 FAIL; cand 24/24; 48/48 on both.
+
+   ```powershell
+   wsl -d Ubuntu -- bash -c "tr -d '\r' < /mnt/c/Dev/eightforge-opres-evidence/vph/rl-all.sh > /tmp/rla.sh && bash /tmp/rla.sh <ts>"
+   ```
+
+   Expect upgrade 12/12; recheck 20/13/17/31/16; suites PASS; `step0_exit=0`.
+3. Write your own control for the out-and-back loop rather than trusting L05.
+4. Refusal reasons:
+   - any trusted path that must rewrite a completed run (the trace found none);
+   - a Step-0 fixture whose producer-identity refusal now passes only because of the result lock.

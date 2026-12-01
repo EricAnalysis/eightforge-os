@@ -124,5 +124,6 @@ describe('C-2: a field link resolves aliases and never opens the editor on a fal
     // The workspace's explicit-match check resolves with no default, so an unknown key opens no editor.
     const noDefault = { ...(model as object), defaultFactId: null } as never;
     expect(resolveRequestedFactId({ model: noDefault, fieldKey: 'unknown_field' })).toBeNull();
-  });
+    // The workspace module pulls in the PDF viewer; its first import is slow under load.
+  }, 30_000);
 });

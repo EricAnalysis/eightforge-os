@@ -139,7 +139,9 @@ sleep 1
 ( PGAPPNAME=vo-stale psql -At <<'SQL'
 SELECT 'stale:' || public.complete_precedence_validation_run('42000000-0000-4000-8000-000000000004',
   (SELECT run FROM public.vo_fixture WHERE k = 'oc3'), (SELECT token FROM public.vo_fixture WHERE k = 'oc3'),
-  'VALIDATED', '{"stale": true}'::jsonb, '{"findings_count":0,"critical_count":0,"warning_count":0,"info_count":0}'::jsonb);
+  'VALIDATED', '{"stale": true}'::jsonb, '{"findings_count":0,"critical_count":0,"warning_count":0,"info_count":0}'::jsonb,
+  -- V1 R-3 (20261129020000): completion binds the inputs revision the worker read.
+  (SELECT authority_input_revision FROM public.projects WHERE id = '42000000-0000-4000-8000-000000000004'));
 SQL
 ) > "$scratch/oc3-stale" 2>&1 & stale=$!
 sleep 2; activity "$scratch/oc3-activity"

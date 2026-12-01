@@ -146,7 +146,8 @@ BEGIN
     RAISE EXCEPTION 'VO9 admission crossed organizations';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-  IF has_function_privilege('authenticated', 'public.complete_precedence_validation_run(uuid,uuid,uuid,text,jsonb,jsonb)', 'EXECUTE')
+  -- V1 R-3 (20261129020000) replaced the 6-argument completion with the revision-bound 7-argument one.
+  IF has_function_privilege('authenticated', 'public.complete_precedence_validation_run(uuid,uuid,uuid,text,jsonb,jsonb,bigint)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.claim_precedence_validation_run(uuid,uuid)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.renew_precedence_validation_lease(uuid,uuid,uuid)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.fail_precedence_validation_run(uuid,uuid,uuid)', 'EXECUTE') THEN

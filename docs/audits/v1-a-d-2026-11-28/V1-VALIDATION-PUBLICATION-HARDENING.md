@@ -1,6 +1,6 @@
 # V1 validation authority publication hardening
 
-Date: 2026-11-30 (fixture update and completed-run result lock, §11, 2026-12-01). Author: Claude (Opus 5.5). Status: **VALIDATION_PUBLICATION_READY_FOR_REAUDIT**.
+Date: 2026-11-30 (fixture update and completed-run result lock, §11, and the founder product decision on historical runs, §12, 2026-12-01). Author: Claude (Opus 5.5). Status: **VALIDATION_PUBLICATION_READY_FOR_REAUDIT**.
 `V1_RELEASE_HOLD` stands. There was no production access, push, merge, deployment or feature activation. Every database used was disposable.
 
 ## 1. Baseline
@@ -143,6 +143,8 @@ Everything else is unchanged:
 | Report update (§9 fixes) | `0895eaf` | — |
 | Canonical seal: 4 reviewed edges added (test-only, owner-accepted) | `ab27ea138dddc67e4e24f622dd944ae2243d7bf2` | `207b20190783c2429735f1020f7662d5977dae98` |
 | Report update (§9 seal) | the commit after `ab27ea1` on `claude/v1-validation-publication-hardening` | — |
+| Member DELETE of runs removed (migration 214; see §12) | `6ab16ddf130b49e327cdeab5db64584b76d9bc30` | `3ed2db8cde3dbd57d99a08a94b421f023e154762` (214 migrations) |
+| Report update (§12) | the commit after `6ab16dd` | — |
 
 All commits are local and unpushed. The fixture commit changes no migration and no application code (`git diff --stat dcd8d25 36e0f9e` lists only the two fixture files), so the code-level results in §4–§7 (controls, eligibility, D1–D3, Step-0, PostgREST, tsc, build) still apply unchanged. Neither fixture is part of Step-0 or CI; both run standalone.
 
@@ -151,7 +153,8 @@ All commits are local and unpushed. The fixture commit changes no migration and 
 None for this scope. These remain open and are outside it:
 - ~~VO9 / OC3 fixture drift~~: **closed** by `36e0f9e` (2026-12-01). Both fixtures now use the 7-argument signature and pass in full on 211 and 212.
 - ~~Other member-editable output columns~~: **closed** by `c30cf32` (migration 213, §11, 2026-12-01). A completed run is now final for every writer.
-- **Member DELETE of runs** (`pvr_runs_delete_org`). A same-organization member can still delete a validation run, including a completed one (control D01, recorded on 212 and 213; not changed). A deleted snapshot run makes eligibility fail closed (`run_not_complete`), so it grants nothing, but it removes history and cascades to that run's findings. Closing it is a policy decision (the project-delete cascade must keep working) and is left to the owner.
+- ~~**Member DELETE of runs** (`pvr_runs_delete_org`)~~: **closed** by `6ab16dd` (migration 214, §12, 2026-12-01) after the founder product decision that V1 has no delete-validation-run feature. Project deletion and its cascade still work.
+- **Refused runs still write findings** (found 2026-12-01, §12; open, not fixed). V1-critical for the current-validation display.
 - ~~`linearProjectionDeliveryBoundaries.test.ts` text drift~~: **closed** by `7bcffdd` (2026-12-01).
   - The test now asserts an active `run_fixture scripts/sql/verify-linear-projection-delivery.sql` line, and a `run_fixture` helper that runs `psql --file` and returns its exit status.
   - It was mutation-checked: removing, commenting out or `|| true`-ing the line, or making the helper skip `--file` or return 0, each fails it.
@@ -295,3 +298,92 @@ Commit `c30cf32`, tree `456dbea`, 213 migrations:
 4. Refusal reasons:
    - any trusted path that must rewrite a completed run (the trace found none);
    - a Step-0 fixture whose producer-identity refusal now passes only because of the result lock.
+
+## 12. Addendum: founder product decision on current vs. historical runs (2026-12-01)
+
+The founder decided that V1 shows the latest eligible validation result, keeps completed runs as historical evidence, and has no run deletion, archive or run-management feature. This section reassesses the member-DELETE finding against that decision and answers the five questions asked.
+
+### Disposition
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Does the Validator display only the latest eligible run? | **Partly.** The approval gate, status, counts and summary come from `projects.validation_status` / `validation_summary_json`, which only a trusted completion at the current inputs revision can publish (212). The findings list does not: it is every `project_validation_findings` row with `status = 'open'`, and a refused or stale run writes those rows before its completion is refused (see the gap below). The newest run row (any status) is also read, but only for the "in progress" indicator, the rules-applied count and a fallback last-run time. |
+| 2 | Does Audit preserve the required history? | **Mostly, with gaps.** See the table below. |
+| 3 | Is direct database deletion of runs used by any legitimate workflow? | **No.** Nothing in `app/`, `lib/` or `components/` deletes a run with a user session. The server writes runs only through the service role. Project deletion (`DELETE /api/projects/[id]`) runs as the service role and cascades to runs as a referential action, which RLS does not filter. |
+| 4 | Is one narrow database-policy change necessary? | **Yes, and done.** Migration 214 drops `pvr_runs_delete_org` and nothing else (`6ab16dd`). |
+| 5 | Remaining V1-critical gap? | **One:** refused or stale runs still change the findings the Validator shows. Not fixed here: it is application code, outside the scope this decision authorized. |
+
+### Audit: what it shows (verified in code, not in the browser)
+
+The Audit tab (Project Overview → Audit) is built in `lib/projectOverview.ts` from `activity_events`, loaded by `loadProjectActivityEvents` with its default limit of the **most recent 150 events** per project. Members can only read `activity_events` (one SELECT policy, no write policies), so it is append-only from the operator's side. `components/projects/ProjectAuditForge.tsx` is not mounted anywhere.
+
+| Needed | Present? | Where |
+|---|---|---|
+| What finding was originally identified | Yes | `validation_finding_generated`: check key, rule, severity, status, problem, impact, required action, run id |
+| Which evidence supported it | **No** | Evidence anchors (source document, page, fact, record) live only in `project_validation_evidence`. The Validator shows them only for currently open findings, and no event carries them. |
+| What correction or operator decision occurred | Yes | `override_applied`, `review_recorded`, `review_correction_applied`, `execution_item_corrected` / `_overridden`, decision status changes |
+| Whether the correction was accepted | Partly, not verified end to end | The correction events are listed, but I did not trace an "accepted" state through to the Audit rendering. |
+| What later validation established | Yes, at run level | `validation_run_completed` (emitted only after a completed run): status, critical/warning counts, new and resolved finding counts, rule version. Per-finding `status_changed` events record a finding resolved as "not observed". |
+
+The smallest supported fix for the evidence gap is to add the finding's evidence references (document id, page, fact id, record id), not the values, to the `validation_finding_generated` payload, through the existing `logActivityEvent`. This is proposed only, not built.
+
+The 150-event window means long-lived projects lose older history from the Audit view, though not from the database.
+
+### Gap: refused runs still write findings (V1-critical, open)
+
+`persistValidationRun` writes findings, in this order:
+
+1. `persistFinding` inserts new open findings and rebinds carried-forward ones to the new run.
+2. `markStaleOpenFindingsResolved` resolves open findings not seen in this run, as "not observed".
+3. The completion RPC (`complete_validation_run_bound` or `complete_precedence_validation_run`) runs.
+
+When completion is refused (55000, inputs changed; or ownership lost), the run is marked failed and nothing is published. The finding writes from steps 1 and 2 are not undone, so the Validator's findings list shows a refused run's findings beside a gate published by an older run.
+
+The `validation_finding_generated` and lifecycle events from those steps also reach Audit.
+
+**Proof** (`dl-refused-run-findings-probe.log`):
+- Setup: a throwaway test on the existing mock, with inputs read at revision 7 and the project at 8. The test was never committed; the file was restored with `git checkout --`.
+- The run was refused and marked failed, and the project status stayed unpublished.
+- The prior open finding went to `resolved`, and a new open finding bound to the refused run appeared.
+- The existing test 'inputs changed after loading: refused, nothing published…' does not check findings.
+
+The next successful run reconciles the table, so the effect lasts until then.
+
+**Smallest fix (proposed, not built):** make the Validator list only open findings bound to the run that published the current project state, instead of all open findings. The underlying finding writes would stay unchanged.
+
+The alternative is to move the finding writes inside the completion transaction. That is a larger change to the completion path.
+
+### Change (migration 214, `20261129060000_v1_validation_run_member_delete_removed.sql`)
+
+`DROP POLICY IF EXISTS pvr_runs_delete_org ON public.project_validation_runs;` and nothing else.
+
+There are no role, grant, column, constraint, trigger or function changes, and no row is rewritten. With RLS enabled and no DELETE policy, an authenticated or anon DELETE matches no rows. The service role and the table owner are unaffected. The SELECT, INSERT and UPDATE policies are unchanged.
+
+Not changed, and noted for the owner: members can still DELETE and UPDATE `project_validation_findings` and `project_validation_evidence` directly (`pvf_findings_*_org`, `pve_evidence_*_org`, 20260811170000). That is the same class of path one level down. I did not trace whether any operator workflow uses those policies, so they are not proposed for removal here.
+
+### Results (`C:\Dev\eightforge-opres-evidence\vph\`)
+
+| Gate | Base (213) | Candidate (214) |
+|---|---|---|
+| Member DELETE controls `dl-cases.sql`: 14 checks covering member (own and other organization, completed, running, whole project), anon, survival of run/finding/evidence, member read, policy set, service role, owner, project-delete cascade, audit records | **FAIL** on X01 and X02: a member deleted both a completed and a running run. The later checks then fail because those rows are gone. | **14/14 PASS** (`dl-controls-202612010817.log`) |
+| Result-lock controls `rl-cases.sql` | — | **24/24 PASS**. D01 (member DELETE of a completed run) now reports `rows=0`. |
+| 48 publication controls | — | **48/48** |
+| Full Step-0 replay | — | **step0_exit=0**, `FRESH REPLAY: PASS (214 migrations)`, 46 fixtures, the same 196 PASS lines as the 213 run (order-insensitive; `dl-step0-202612010817.log`) |
+| PostgREST WSL runner | — | **GATE3 POSTGREST (WSL): PASS**, fresh 214 replay (`dl-postgrest-202612010821.log`) |
+| vitest: `lib/architecture`, `lib/validator`, approval eligibility/freshness, and every other test that reads migrations (141 files) | — | **1,546 passed, 2 failed.** Both failures were 5 s timeouts while Step-0 loaded the machine. Rerun alone, both pass: `nextConfigTracing` 8/8, `recoveryReviewBoundaries` 33/33 (`dl-vitest-*.log`). |
+| `tsc` / build | — | Not rerun: `6ab16dd` adds one SQL migration and changes nothing TypeScript or the build reads. |
+
+### Codex acceptance
+
+1. `git show --stat 6ab16dd` should list only the migration, whose only statement is the `DROP POLICY`.
+2. Run the controls:
+
+   ```powershell
+   wsl -d Ubuntu -- bash -c "tr -d '\r' < /mnt/c/Dev/eightforge-opres-evidence/vph/dl-run.sh > /tmp/dl.sh && bash /tmp/dl.sh <ts>"
+   ```
+
+   Expect base FAIL on X01/X02, cand 14/14, result lock 24/24, publication 48/48.
+3. Reasons to refuse:
+   - a legitimate user-session path that deletes runs (the trace found none);
+   - a project or organization deletion that stops cascading.
+4. Separately, decide whether the refused-run findings gap blocks V1, and which fix to take.

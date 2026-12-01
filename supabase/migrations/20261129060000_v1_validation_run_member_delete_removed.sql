@@ -1,0 +1,26 @@
+-- V1 validation run member DELETE removed (2026-12-01).
+--
+-- Founder product decision (2026-12-01): V1 has no delete-validation-run
+-- feature, and operators do not manage individual historical runs. Completed
+-- runs stay as historical evidence.
+--
+-- pvr_runs_delete_org (20260811170000) let any authenticated member of the
+-- project's organization DELETE any of its validation runs, completed ones
+-- included. A run's DELETE cascades to its findings and their evidence
+-- (project_validation_findings.run_id, project_validation_evidence.finding_id,
+-- both ON DELETE CASCADE), so one member statement could erase a completed
+-- run's recorded result and the findings and evidence behind it. 20261129050000
+-- makes a completed run final against UPDATE; this closes the DELETE path.
+--
+-- No legitimate writer uses it. Nothing in app/, lib/ or components/ deletes
+-- a run with a user session; the server writes runs only through the service
+-- role, which bypasses RLS. Project deletion (DELETE /api/projects/[id]) runs as
+-- the service role, and its cascade to runs is a referential action, which
+-- RLS does not filter, so it is unaffected.
+--
+-- Change: drop that one policy. With RLS enabled and no DELETE policy left, an
+-- authenticated or anon DELETE matches no rows. No role, grant, column,
+-- constraint, trigger or function changes; no row is rewritten. The SELECT,
+-- INSERT and UPDATE policies are unchanged.
+
+DROP POLICY IF EXISTS pvr_runs_delete_org ON public.project_validation_runs;

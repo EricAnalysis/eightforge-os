@@ -1,6 +1,6 @@
 # V1 validation authority publication hardening
 
-Date: 2026-11-30. Author: Claude (Opus 5.5). Status: **VALIDATION_PUBLICATION_READY_FOR_REAUDIT**.
+Date: 2026-11-30 (fixture update 2026-12-01). Author: Claude (Opus 5.5). Status: **VALIDATION_PUBLICATION_READY_FOR_REAUDIT**.
 `V1_RELEASE_HOLD` stands. There was no production access, push, merge, deployment or feature activation. Every database used was disposable.
 
 ## 1. Baseline
@@ -106,8 +106,8 @@ Everything else is unchanged:
 | Independent 210/211 controls (copy; V24/V26/V28 now expect the hardened result) | all 31 control IDs PASS, 0 FAIL |
 | Real-session concurrency (D2/D3 lock order) on 212 | **16/16** |
 | Repository SQL suite `verify-v1-precedence-validation-admission.sql` | PVA1–PVA4 PASS on 211 and 212 |
-| Repository SQL suite `verify-v1-validation-run-ownership.sql` | VO1–VO8 PASS on 211 and 212. VO9 errors **identically on 211 and 212**: it names the 6-argument `complete_precedence_validation_run` that migration 210 replaced. This is fixture drift that predates this change. |
-| Repository script `verify-v1-validation-ownership-concurrency.sh` (own throwaway cluster, full replay) | `REPLAY PASS 212 migrations`; OC1/OC2 PASS. OC3 errors **identically at 9797b22** (`REPLAY PASS 211`, same error): it also calls the 6-argument signature that 210 replaced. This is pre-existing fixture drift. |
+| Repository SQL suite `verify-v1-validation-run-ownership.sql` | As first run: VO1–VO8 PASS on 211 and 212; VO9 errored **identically on 211 and 212** because it named the 6-argument `complete_precedence_validation_run` that migration 210 replaced (fixture drift that predates this change). **After the fixture commit `36e0f9e` (2026-12-01): VO1–VO9 all PASS on 211 and on 212** (`fixtures-7arg-202612010412.log`). |
+| Repository script `verify-v1-validation-ownership-concurrency.sh` (own throwaway cluster, full replay) | As first run: `REPLAY PASS 212 migrations`; OC1/OC2 PASS; OC3 errored **identically at 9797b22** (`REPLAY PASS 211`, same error) on the same removed signature. **After `36e0f9e`: OC1–OC3 all PASS (lock waits observed, `stale:false`, nothing published), with a full replay at 212 and at 211** (the same migrations minus `20261129040000`) (`fixtures-7arg-202612010412.log`). |
 | Full Step-0 migration replay (212 migrations + SQL fixtures) | **step0_exit=0**. The 81 PASS lines are identical to Codex's 211 run (`q-step0-candidate-official-20261130-1548.log`) except `FRESH REPLAY: PASS (212 migrations)`. |
 | PostgREST stages (`scripts/qualify-gate3-postgrest-wsl.py`, official v14.7 binary, sha256 verified) | **GATE3 POSTGREST (WSL): PASS**, fresh replay of 212 migrations. All 7 stages pass, including authorityMutations + factCorrectionRoute + approvalActions **17/17** (`ef_pgrst_6db4eeea-*.log`). |
 | Production build (clean `npm ci` in `C:\Dev\eightforge-os-vph-build` at `f5d1b9c` / tree `91b4772`, 8 GB heap) | **exit 0**: compiled successfully, 69/69 static pages, worktree clean afterwards |
@@ -131,14 +131,16 @@ Everything else is unchanged:
 | | Commit | Tree |
 |---|---|---|
 | Code (migration + eligibility + tests) | `f5d1b9c60e915779d4d7e0484ee9ecac900afbd1` | `91b47726dab88de78f17b6f67fba5ba2321e00df` |
-| Report (this file + nothing else) | the commit after `f5d1b9c` on `claude/v1-validation-publication-hardening` | — |
+| Report (this file + nothing else) | `dcd8d25ec62ff20dc9274eedf969618abea87f35` | `1ba97115c284aada6d17a69d8dd764f5a2ddf2fc` |
+| Fixtures (VO9 + OC3 to the 7-argument signature; test-only, 2 files) | `36e0f9eaacfa8389dc274a4a733b12247e16e66c` | `9fe6a4f65d04692eafb8c2904184e08e3cecd804` |
+| Report update (this section, §6, §9, §10) | the commit after `36e0f9e` on `claude/v1-validation-publication-hardening` | — |
 
-Both commits are local and unpushed.
+All commits are local and unpushed. The fixture commit changes no migration and no application code (`git diff --stat dcd8d25 36e0f9e` lists only the two fixture files), so the code-level results in §4–§7 (controls, eligibility, D1–D3, Step-0, PostgREST, tsc, build) still apply unchanged. Neither fixture is part of Step-0 or CI; both run standalone.
 
 ## 9. Remaining blockers
 
 None for this scope. These remain open and are outside it:
-- **`verify-v1-validation-run-ownership.sql` VO9 and `verify-v1-validation-ownership-concurrency.sh` OC3** still use the 6-argument signature removed in 210. They fail identically at 9797b22 and at 212. Updating them is a separate test-only change. The stale-worker and refused-completion behaviour they target is covered on 212 by D3 and controls V06–V08 / H33–H34.
+- ~~VO9 / OC3 fixture drift~~: **closed** by `36e0f9e` (2026-12-01). Both fixtures now use the 7-argument signature and pass in full on 211 and 212.
 - **Other member-editable output columns.** A completed run's counts and `rules_applied`, and its `status` moving away from `complete`, are still member-writable. They do not authorize anything: eligibility requires `complete`, and the fenced writer checks only revisions. A member could still make a run look failed (denial within its own organization). This was not in the three findings and is left for an explicit decision.
 - **Production census / post-deploy revalidation** of R-3 (from earlier work) remain open and need production access, which this assignment excludes.
 - **`V1_RELEASE_HOLD`** stands. Merge order is 209–211 (R-3) before 212.
@@ -179,4 +181,11 @@ None for this scope. These remain open and are outside it:
 
    To see the failing-before cases, restore `lib/server/approvalEligibility.ts` from `9797b22` and run the two test files again: 6 FAIL.
 5. **Gates.** Run `tsc` (8 GB heap) and a production build from a clean `npm ci` checkout. Step-0 is in `step0.sh <db>`.
-6. **Accept or refuse.** Accept only if the identity, publication and freshness controls hold and the D1–D3 proofs still pass. A writer that legitimately needs direct publication or identity changes would be a refusal reason. None was found.
+6. **Fixtures.** `git diff --stat dcd8d25 36e0f9e` should list only `scripts/sql/verify-v1-validation-run-ownership.sql` and `scripts/verify-v1-validation-ownership-concurrency.sh`. Then run:
+
+   ```powershell
+   wsl -d Ubuntu -- bash -c "tr -d '\r' < /mnt/c/Dev/eightforge-opres-evidence/vph/fixtures-7arg.sh > /tmp/fx7.sh && bash /tmp/fx7.sh <ts>"
+   ```
+
+   Expect VO1–VO9 and PVA1–PVA4 PASS on 211 and 212, and `VALIDATION OWNERSHIP CONCURRENCY: PASS` at 212 and at 211.
+7. **Accept or refuse.** Accept only if the identity, publication and freshness controls hold and the D1–D3 proofs still pass. A writer that legitimately needs direct publication or identity changes would be a refusal reason. None was found.

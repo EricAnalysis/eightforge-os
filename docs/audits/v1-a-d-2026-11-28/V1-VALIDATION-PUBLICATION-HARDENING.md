@@ -135,7 +135,9 @@ Everything else is unchanged:
 | Fixtures (VO9 + OC3 to the 7-argument signature; test-only, 2 files) | `36e0f9eaacfa8389dc274a4a733b12247e16e66c` | `9fe6a4f65d04692eafb8c2904184e08e3cecd804` |
 | Report update (§6, §8, §9, §10) | `07e8c34f9026a4d441adc0354f06dbaeb6c78b07` | `ac8942565fa2e3cce4afacd956bd96e87dc839f0` |
 | Result lock (migration 213 + B8.4b fixture; see §11) | `c30cf32ef249ea9932fabf64343100c0a27c0869` | `456dbea756d73b2b4bd3ecdb762985d2149a1727` (213 migrations) |
-| Report update (§11) | the commit after `c30cf32` on `claude/v1-validation-publication-hardening` | — |
+| Report update (§11) | `b6f39727ff44e306d8d926951286a8e0a131ab86` | `7060286144f01c3cdf20052c3a9c7b3948271a7d` |
+| Linear boundary test drift (test-only, 1 file) | `7bcffdd488b165ea3b3c7edd0c3de3b9befb1ad5` | `9c9e650352df47aedeb37727ff1fab0fcacb2299` |
+| Report update (§8, §9) | the commit after `7bcffdd` on `claude/v1-validation-publication-hardening` | — |
 
 All commits are local and unpushed. The fixture commit changes no migration and no application code (`git diff --stat dcd8d25 36e0f9e` lists only the two fixture files), so the code-level results in §4–§7 (controls, eligibility, D1–D3, Step-0, PostgREST, tsc, build) still apply unchanged. Neither fixture is part of Step-0 or CI; both run standalone.
 
@@ -145,7 +147,14 @@ None for this scope. These remain open and are outside it:
 - ~~VO9 / OC3 fixture drift~~: **closed** by `36e0f9e` (2026-12-01). Both fixtures now use the 7-argument signature and pass in full on 211 and 212.
 - ~~Other member-editable output columns~~: **closed** by `c30cf32` (migration 213, §11, 2026-12-01). A completed run is now final for every writer.
 - **Member DELETE of runs** (`pvr_runs_delete_org`). A same-organization member can still delete a validation run, including a completed one (control D01, recorded on 212 and 213; not changed). A deleted snapshot run makes eligibility fail closed (`run_not_complete`), so it grants nothing, but it removes history and cascades to that run's findings. Closing it is a policy decision (the project-delete cascade must keep working) and is left to the owner.
-- **`lib/architecture/linearProjectionDeliveryBoundaries.test.ts`** fails on one assertion: it expects the Step-0 script to contain `--file scripts/sql/verify-linear-projection-delivery.sql`, but the script now uses `run_fixture`. Pre-existing: it fails identically at `f5d1b9c` (`rl-linear-base-f5d1b9c.log`), and the script last changed in `9797b22`. Test-only text drift; the fixture itself runs and passes in Step-0.
+- ~~`linearProjectionDeliveryBoundaries.test.ts` text drift~~: **closed** by `7bcffdd` (2026-12-01).
+  - The test now asserts an active `run_fixture scripts/sql/verify-linear-projection-delivery.sql` line, and a `run_fixture` helper that runs `psql --file` and returns its exit status.
+  - It was mutation-checked: removing, commenting out or `|| true`-ing the line, or making the helper skip `--file` or return 0, each fails it.
+  - All 4 tests in the file pass (`linear-drift-vitest-202612010502.log`).
+- **Two other pre-existing architecture test failures** (not touched; found while running all of `lib/architecture`, 44 files: 42 pass, 3 tests fail in 2 files). They fail identically in the clean checkout at `f5d1b9c` (`arch-base-f5d1b9c.log`), and none of the files involved changed since `9797b22`.
+  - `importBoundaries.test.ts`: 2 tests report unexpected production import edges against the frozen exception list.
+  - `replayServiceRoleFidelity.test.ts`: 1 test reports `scripts/sql/gate3-disposable-bootstrap.sql: duplicate_object path does not reassert BYPASSRLS`.
+  - Each needs its own triage, and they are outside this assignment.
 - **Production census / post-deploy revalidation** of R-3 (from earlier work) remain open and need production access, which this assignment excludes.
 - **`V1_RELEASE_HOLD`** stands. Merge order is 209–211 (R-3) before 212.
 

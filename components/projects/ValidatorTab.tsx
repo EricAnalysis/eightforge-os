@@ -30,6 +30,12 @@ import {
   type ValidatorTabStoredSummary,
 } from '@/lib/validator/validatorWorkspaceLoad';
 import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
+import {
+  latestValidationAttemptBlocksRevalidate,
+  latestValidationAttemptNeedsAttention,
+  resolveLatestValidationAttempt,
+  type LatestValidationAttemptFailure,
+} from '@/lib/validator/latestValidationAttempt';
 import type {
   ValidationEvidence,
   ValidationFinding,
@@ -65,7 +71,7 @@ type ValidatorProjectRow = {
 type ValidatorRunRow = Pick<
   ValidationRun,
   'id' | 'run_at' | 'completed_at' | 'triggered_by' | 'rules_applied' | 'status'
->;
+> & { terminal_reason?: string | null };
 
 type RevalidateTriggerResult =
   | {
@@ -212,10 +218,6 @@ function formatCurrency(value: number | null | undefined): string {
     currency: 'USD',
     maximumFractionDigits: 2,
   }).format(value);
-}
-
-function isRunInProgress(status: string | null | undefined): boolean {
-  return status === 'pending' || status === 'running';
 }
 
 function truthStateBadgeClass(state: CanonicalProjectTruthState): string {
@@ -458,6 +460,7 @@ export function ValidatorTab({
   const [storedSummary, setStoredSummary] = useState<ValidatorTabStoredSummary | null>(null);
   const [findings, setFindings] = useState<ValidationFinding[]>([]);
   const [latestRun, setLatestRun] = useState<ValidatorRunRow | null>(null);
+  const [latestFailure, setLatestFailure] = useState<LatestValidationAttemptFailure | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [evidenceByFindingId, setEvidenceByFindingId] = useState<Record<string, ValidationEvidence[]>>(() =>
     validationEvidence.reduce<Record<string, ValidationEvidence[]>>((accumulator, evidence) => {
@@ -505,7 +508,7 @@ export function ValidatorTab({
           .eq('status', 'open'),
         supabase
           .from('project_validation_runs')
-          .select('id, run_at, completed_at, triggered_by, rules_applied, status')
+          .select('id, run_at, completed_at, triggered_by, rules_applied, status, terminal_reason')
           .eq('project_id', projectId)
           .order('run_at', { ascending: false })
           .limit(1)
@@ -559,7 +562,30 @@ export function ValidatorTab({
         ...current,
         ...evidenceByLoadedFindingId,
       }));
-      setLatestRun((runResult.data ?? null) as ValidatorRunRow | null);
+      // The latest attempt drives the operator view (founder decision 2026-12-01).
+      // A failed run's reason is the status_changed event the server recorded on it.
+      const nextLatestRun = (runResult.data ?? null) as ValidatorRunRow | null;
+      let nextLatestFailure: LatestValidationAttemptFailure | null = null;
+      if (nextLatestRun?.status === 'failed') {
+        const failureResult = await supabase
+          .from('activity_events')
+          .select('new_value')
+          .eq('entity_type', 'project_validation_run')
+          .eq('entity_id', nextLatestRun.id)
+          .eq('event_type', 'status_changed')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const value = (failureResult.data as { new_value?: Record<string, unknown> | null } | null)?.new_value ?? null;
+        if (!failureResult.error && value) {
+          nextLatestFailure = {
+            reason_code: typeof value.reason_code === 'string' ? value.reason_code : null,
+            reason: typeof value.reason === 'string' ? value.reason : null,
+          };
+        }
+      }
+      setLatestRun(nextLatestRun);
+      setLatestFailure(nextLatestFailure);
       setLoading(false);
     },
     [projectId, transactionDatasets],
@@ -592,8 +618,14 @@ export function ValidatorTab({
     };
   }, [loadValidatorState]);
 
-  const validationInProgress = isRunInProgress(latestRun?.status);
-  const allowManualRevalidate = !validationInProgress && !revalidateLoading;
+  const latestAttempt = useMemo(
+    () => resolveLatestValidationAttempt(latestRun, latestFailure, Date.now()),
+    [latestRun, latestFailure],
+  );
+  // A pending/running row whose worker is gone (stalled) is not in progress:
+  // it must not hold the Revalidate action or keep the tab polling.
+  const validationInProgress = latestAttempt.kind === 'in_progress';
+  const allowManualRevalidate = !latestValidationAttemptBlocksRevalidate(latestAttempt) && !revalidateLoading;
 
   const triggerManualRevalidate = useCallback(async () => {
     if (!allowManualRevalidate) return;
@@ -810,11 +842,19 @@ export function ValidatorTab({
     () => buildOdpNote(issueObjects, selectedIssue),
     [issueObjects, selectedIssue],
   );
-  const lastRunAt = summary.last_run_at ?? latestRun?.completed_at ?? latestRun?.run_at ?? null;
-  const triggerSource = summary.trigger_source ?? latestRun?.triggered_by ?? null;
-  const rulesAppliedCount = Array.isArray(latestRun?.rules_applied)
-    ? latestRun.rules_applied.length
+  // These describe the published (last completed) validation shown in the gate,
+  // so they fall back to the newest run only when that run is the completed one.
+  const completedLatestRun = latestRun?.status === 'complete' ? latestRun : null;
+  const lastRunAt = summary.last_run_at ?? completedLatestRun?.completed_at ?? completedLatestRun?.run_at ?? null;
+  const triggerSource = summary.trigger_source ?? completedLatestRun?.triggered_by ?? null;
+  const rulesAppliedCount = Array.isArray(completedLatestRun?.rules_applied)
+    ? completedLatestRun.rules_applied.length
     : 0;
+  const attemptNeedsAttention = latestValidationAttemptNeedsAttention(latestAttempt);
+  const findingsWrittenByAttempt = attemptNeedsAttention
+    ? findings.filter((finding) => finding.status === 'open' && finding.run_id === latestAttempt.runId).length
+    : 0;
+  const selectedFindingFromAttempt = attemptNeedsAttention && selectedFinding?.run_id === latestAttempt.runId;
   const validatorWorkspace = useMemo(
     // undefined governed authority (no governed read supplied) stays unknown and holds.
     () => resolveValidatorTabWorkspace(loading, storedSummary, summary, currentAuthority, {
@@ -887,6 +927,33 @@ export function ValidatorTab({
 
   return (
     <div className="space-y-6">
+      {attemptNeedsAttention ? (
+        <section
+          data-testid="validator-latest-attempt"
+          className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] p-5 text-sm text-[var(--ef-text-primary)]"
+        >
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+            Latest Validation Attempt
+          </p>
+          <h2 className="mt-2 text-xl font-bold">{latestAttempt.headline}</h2>
+          <p className="mt-1 text-xs text-[var(--ef-text-secondary)]">
+            {latestAttempt.kind === 'stalled'
+              ? `Started ${formatTimestamp(latestAttempt.startedAt)}`
+              : `Ended ${formatTimestamp(latestAttempt.endedAt)}`}
+          </p>
+          <p className="mt-3">{latestAttempt.reason}</p>
+          <p className="mt-2 font-semibold">{latestAttempt.guidance}</p>
+          <p className="mt-3 text-xs leading-5 text-[var(--ef-text-secondary)]">
+            This attempt produced no validation result. The approval gate below is from the last completed
+            validation{lastRunAt ? ` (${formatTimestamp(lastRunAt)})` : ''}, not from this attempt, and a failed or
+            refused attempt makes nothing eligible for approval.
+            {findingsWrittenByAttempt > 0
+              ? ` ${findingsWrittenByAttempt} open finding${findingsWrittenByAttempt === 1 ? ' was' : 's were'} last written by this attempt before it stopped; treat ${findingsWrittenByAttempt === 1 ? 'it' : 'them'} as diagnostic, not as a validated result, until a validation completes.`
+              : ''}
+          </p>
+        </section>
+      ) : null}
+
       <section className={`rounded-sm border p-5 ${approvalGatePanelClassName(gateTone)}`}>
         <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
           <div className="max-w-3xl">
@@ -1120,6 +1187,15 @@ export function ValidatorTab({
             </div>
 
             <div className="max-h-[75vh] overflow-y-auto">
+              {selectedFindingFromAttempt ? (
+                <p
+                  data-testid="validator-finding-from-attempt"
+                  className="mb-2 rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-xs text-[var(--ef-text-primary)]"
+                >
+                  Last written by the latest validation attempt, which did not complete. Diagnostic only: it is not a
+                  validated result.
+                </p>
+              ) : null}
               <ValidatorEvidenceDrawer
                 finding={selectedFinding}
                 evidence={selectedEvidence}

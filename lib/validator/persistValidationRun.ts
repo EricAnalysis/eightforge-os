@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
 import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
+import { validationAttemptFailureRecord } from '@/lib/validator/latestValidationAttempt';
 import { finalizeDecision } from '@/lib/server/decisionClosure';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
 import {
@@ -895,7 +896,8 @@ export async function failAdmittedValidationRun(
   }
 }
 
-export async function markValidationRunFailed(runId: string, admitted = false): Promise<void> {
+/** Returns true when this call moved the run to failed. */
+export async function markValidationRunFailed(runId: string, admitted = false): Promise<boolean> {
   const admin = requireAdminClient();
   // Only an unfinished run is failed: a run the database already completed
   // (e.g. a completion whose response was lost) stays complete.
@@ -906,15 +908,47 @@ export async function markValidationRunFailed(runId: string, admitted = false): 
     })
     .eq('id', runId)
     .in('status', ['pending', 'running']);
-  const { error } = await (admitted
+  const { data, error } = await (admitted
     ? update.eq('precedence_admitted', true)
-    : update);
+    : update).select('id');
 
   if (error) {
     console.error('[persistValidationRun] failed to mark run as failed', {
       runId,
       error: error.message,
     });
+    return false;
+  }
+  return Array.isArray(data) && data.length > 0;
+}
+
+/**
+ * Record why a run stopped without completing, on the run's own audit trail:
+ * an existing `status_changed` event with a deterministic reason code
+ * (lib/validator/latestValidationAttempt). Never throws.
+ */
+async function recordValidationAttemptFailure(
+  project: ProjectValidationActivityContext,
+  runId: string,
+  error: unknown,
+  changedBy: string | undefined,
+): Promise<void> {
+  try {
+    const result = await logActivityEvent({
+      organization_id: project.organization_id,
+      project_id: project.id,
+      entity_type: 'project_validation_run',
+      entity_id: runId,
+      event_type: 'status_changed',
+      changed_by: changedBy ?? null,
+      old_value: { status: 'running' },
+      new_value: { status: 'failed', ...validationAttemptFailureRecord(error) },
+    });
+    if (!result.ok) {
+      console.error('[persistValidationRun] failed to record the validation attempt failure', { runId, error: result.error });
+    }
+  } catch (recordError) {
+    console.error('[persistValidationRun] failed to record the validation attempt failure', { runId, error: recordError });
   }
 }
 
@@ -1002,9 +1036,11 @@ export async function persistValidationRun(
   const findings = persistableFindingsForResult(result);
   const persistedFindings: PersistableValidationFinding[] = [];
   let runId: string | null = null;
+  let activityProject: ProjectValidationActivityContext | null = null;
 
   try {
     const project = await loadProjectValidationActivityContext(projectId);
+    activityProject = project;
     const previousCompletedRun = await loadPreviousCompletedRun(projectId);
     const previousFindings = previousCompletedRun
       ? await loadRunFindingIdentities(previousCompletedRun.id)
@@ -1304,8 +1340,16 @@ export async function persistValidationRun(
       persistedFindings: effectivePersistedFindings,
     };
   } catch (error) {
-    if (runId && !admittedRunId) {
-      await markValidationRunFailed(runId);
+    // Founder decision 2026-12-01: the latest attempt drives the Validator, so
+    // the reason a run stopped is recorded on the run's audit trail. An
+    // ordinary run is recorded only when this call actually failed it (a run
+    // the database already completed stays complete and gets no event). An
+    // admitted run fails through its owner; only a database refusal, which is
+    // definitive, is recorded for it here.
+    const failedHere = runId && !admittedRunId ? await markValidationRunFailed(runId) : false;
+    const refusedAdmitted = Boolean(runId && admittedRunId && error instanceof ValidationInputsChangedError);
+    if (runId && activityProject && (failedHere || refusedAdmitted)) {
+      await recordValidationAttemptFailure(activityProject, runId, error, triggeredByUserId);
     }
 
     console.error('[persistValidationRun] persistence failed', {

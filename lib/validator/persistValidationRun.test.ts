@@ -1636,6 +1636,51 @@ describe('V1 R-3: validation completion is bound to the inputs revision', () => 
     assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 0);
   });
 
+  // Founder decision 2026-12-01: the latest attempt drives the Validator, so a
+  // refused or failed run records its reason on its own audit trail.
+  function attemptFailureEvents() {
+    return vi.mocked(logActivityEvent).mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.entity_type === 'project_validation_run' && event.event_type === 'status_changed');
+  }
+
+  it('a refused run records its refusal reason on the run (status_changed, inputs_changed)', async () => {
+    const db = new MockDatabase();
+    db.projects[0].authority_input_revision = 8;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual', 'user-1', 'h', undefined, null,
+      undefined, undefined, 7), (error) => error instanceof ValidationInputsChangedError);
+    const events = attemptFailureEvents();
+    assert.equal(events.length, 1);
+    assert.equal(events[0]!.entity_id, db.runs[0].id);
+    assert.equal(events[0]!.changed_by, 'user-1');
+    assert.deepEqual(events[0]!.old_value, { status: 'running' });
+    assert.deepEqual(events[0]!.new_value, { status: 'failed', reason_code: 'inputs_changed', reason: null });
+    assert.equal(db.runs[0].status, 'failed');
+  });
+
+  it('a run that fails on a processing error records the error message', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(logActivityEvent).mockImplementation(async (event) => {
+      if (event.event_type === 'validation_finding_generated') throw new Error('finding audit write exploded');
+      return { ok: true, id: 'activity-1' };
+    });
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult(), 'manual'));
+    const events = attemptFailureEvents();
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0]!.new_value, { status: 'failed', reason_code: 'processing_error', reason: 'finding audit write exploded' });
+    assert.equal(db.runs[0].status, 'failed');
+  });
+
+  it('a completed run records no failure event', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(attemptFailureEvents().length, 0);
+  });
+
   it('a lost completion response is retried idempotently and the completed run is never marked failed', async () => {
     const db = new MockDatabase();
     db.nextCompletionFault = 'lost_response';

@@ -254,7 +254,7 @@ D-1 is implemented locally and verified by unit tests. It has **not** been brows
 
 **Owner decision: approved (2026-12-02).** `741ea9a` changes what counts toward admission (alias and provenance keys), the authority change §4 left for an owner decision. The owner approved it as implemented.
 
-**Open policy (F-3).** A field the source genuinely does not state, such as the MSA's executed date, still needs an owner rule. Either "Confirm missing" counts toward admission, or such a field cannot be released. Until that is decided, B9 may still stop at that field.
+**F-3 policy: decided (2026-12-02).** "Confirm missing" counts toward admission, with authority safeguards. See §11.
 
 **Reusable evidence (no code on these paths changed since it was recorded):**
 - B4–B8 as recorded.
@@ -270,8 +270,40 @@ B1 and B2 are re-observed as part of the recheck, because the fact ledger now li
    - The D-2 note stays honest for a field that is not listed.
 3. **B2 and D-3 on the new date facts.** The Contract Date editor prefills ISO; save returns 200 and the row is stored under `contract_date`.
 4. **B9.** Correct every listed field present in the source; the paused list shrinks with each save.
-   - If only absent fields remain, record the result against the F-3 decision.
-   - Otherwise Revalidate and expect a completed run.
+   - For a field the source does not state (the MSA's executed date), use Confirm missing instead (§11).
+   - Revalidate and expect a completed run that is **not** VALIDATED: one `SOURCES_OPERATOR_CONFIRMED_MISSING` warning per confirmed field, with the review in its evidence.
 5. **Evidence.** Screenshots under `screenshots/` with an `R-` prefix, plus the server log's `correctableFieldKeys` after each save.
 
 **Coordination.** §7's AI-specific browser acceptance belongs to Codex's branch (`codex/v1-unified-ai-activation-closure`) and is not touched here. That branch and this one must not run browser stacks at the same time on this host.
+
+## 11. Addendum: F-3 Confirm missing counts toward admission (2026-12-02)
+
+**Founder decision:** approved with authority safeguards. A field an operator confirms is missing from the source completes that document's review, so the document is admitted and unrelated checks run. Confirmation is not evidence.
+
+**Commit:** `edfe83b` (tree `d4e3044b`) on `claude/v1-operator-browser-acceptance`, local and unpushed. It reuses the D-4 admission path, the existing `missing_confirmed` review, the Validator finding model and the Document Review guidance. There is no new authority model, schema or migration.
+
+**How each safeguard is met:**
+
+| # | Safeguard | Implementation |
+|---|---|---|
+| 1 | No canonical value | The review emits no Validator fact. The R-10 tripwire passes unchanged. |
+| 2, 3 | Dependent checks stay unresolved | Checks see the field absent and keep their own semantics. With the ceiling confirmed missing, `FINANCIAL_NTE_FACT_MISSING` stays and NTE exceeded/approaching never fire. Every other finding is identical to the control run. |
+| 4 | Never reported fully cleared | Each confirmed field adds a `SOURCES_OPERATOR_CONFIRMED_MISSING` warning, so the run is FINDINGS_OPEN, never VALIDATED. |
+| 5 | Source and audit provenance | Finding evidence carries the document, field, review id/by/at, reviewed source sha256, publication and generation. |
+| 6 | Explain and recommend | The note names where the value is usually stated (`likelySourceDocument`, the same text Document Review shows) and the corrective action. Paused-run guidance now offers Confirm missing for a field the source does not state. |
+
+**Boundaries kept:**
+- An empty fact inventory is never released by confirmation.
+- A confirmation bound to a stale source hash does not count.
+- A current correction on the same field governs over a confirmation.
+- A "confirmed" (not missing) review never counts.
+
+**Gates on `edfe83b`:**
+- Vitest: `operatorConfirmedMissing` 17/17 (new) and `operatorAdmission` 28/28.
+- `lib/validator`, `missingExtractionGuidance` and `governingAuthorityFinalClosure`: 68 files / 761 tests.
+- `npx tsc --noEmit`: clean.
+- Not run: `npm run build` and the full suite (host RAM).
+
+**Browser:** not yet verified. The F-3 path is folded into step 4 of the §10 recheck. ForgeWing's own explanation of this finding belongs to Codex's branch and is not touched here. The finding's rule id, note and evidence are the inputs it can consume.
+
+`V1_RELEASE_HOLD` stands.

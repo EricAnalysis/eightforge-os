@@ -19,7 +19,8 @@ export type MissingExtractionGuidance = Readonly<{
   nextSteps: readonly string[];
 }>;
 
-function likelySourceDocument(fieldKey: string): string {
+/** Where a field's value is usually stated (also used by the Validator's confirmed-missing finding). */
+export function likelySourceDocument(fieldKey: string): string {
   const key = fieldKey.toLowerCase();
   if (isContractCeilingFieldKey(fieldKey) || /ceiling|nte|not_to_exceed/.test(key)) {
     return 'the contract, or an amendment or change order that states the ceiling';

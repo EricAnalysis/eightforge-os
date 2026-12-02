@@ -149,6 +149,13 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     requiredAction: 'Review the hinted rate schedule location, correct the guidance if needed, and re-run extraction for the contract.',
     actions: ['open_evidence_inspector', 'open_linked_documents'],
   },
+  SOURCES_OPERATOR_CONFIRMED_MISSING: {
+    title: 'Field confirmed missing from the source',
+    category: SOURCE_DOCUMENTS,
+    explanation: 'An operator confirmed this field is not stated in the document. That completes review of the field, so the rest of the document was validated, but it supplies no value: every check that needs this field stays unresolved.',
+    requiredAction: 'Find the document that states this value (usually the executed contract, an amendment or the rate schedule) and upload or link it, or correct the value if it is on this document.',
+    actions: ['upload_document', 'open_evidence_inspector'],
+  },
   FINANCIAL_AUTHORED_RATE_ROW_UNVERIFIED: {
     title: 'Contract rate row not source-verified',
     category: CONTRACT,

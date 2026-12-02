@@ -113,6 +113,7 @@ import {
   type ValidatorEvidenceResult,
   type ValidatorExtractionFactRow,
   type ValidatorFactLookups,
+  type OperatorConfirmedMissingField,
   type ValidatorFactRecord,
   type ValidatorFindingResult,
   type ValidatorLegacyExtractionRow,
@@ -144,6 +145,10 @@ import {
   PACK_AUTHORED_RATE_ROW_QUARANTINE,
   runAuthoredRateRowQuarantineRules,
 } from '@/lib/validator/rulePacks/authoredRateRowQuarantine';
+import {
+  PACK_OPERATOR_CONFIRMED_MISSING,
+  runOperatorConfirmedMissingRules,
+} from '@/lib/validator/rulePacks/operatorConfirmedMissing';
 import { HUMAN_REVIEWED_EVIDENCE_PREFIX } from '@/lib/validator/humanReviewedEvidence';
 import {
   PACK_HUMAN_REVIEW_INTEGRITY,
@@ -767,9 +772,18 @@ const OPERATOR_ADMISSIBLE_A2_STATUSES: ReadonlySet<string> = new Set(['pending_e
  *  - the state is anything else (stale, failed, uninitialized, read failures);
  *  - the withheld read is missing, or is not of the same publication,
  *    generation and status as the refused read;
- *  - the document carries no current correction;
+ *  - the document carries no current correction and no current confirmation
+ *    that a withheld field is missing;
  *  - two current ceiling corrections conflict (the S1 rule), or any withheld
- *    field lacks a current correction.
+ *    field lacks a current correction or a current confirmed-missing review.
+ *
+ * F-3 (founder decision, 2026-12-02): a current source-bound "Confirm missing"
+ * review on a withheld field completes the operator's review of that field, so
+ * it counts toward admission. It creates NO value: the admitted document still
+ * contributes only corrections, so every check needing that value sees it as
+ * missing and keeps its existing semantics, and the run records an
+ * operator-confirmed-missing finding (never a clean result). An empty withheld
+ * inventory is still released only by a ceiling or date correction.
  */
 export function operatorAdmitsUnavailableDocument(params: OperatorAdmissionParams): boolean {
   const gap = operatorAdmissionGap(params);
@@ -781,7 +795,58 @@ export function operatorAdmitsUnavailableDocument(params: OperatorAdmissionParam
     return params.currentCorrectionFieldKeys.some((key) =>
       isContractCeilingFieldKey(key) || CONTRACT_DATE_ADMISSION_KEYS.has(key));
   }
-  return params.currentCorrectionFieldKeys.length > 0;
+  return params.currentCorrectionFieldKeys.length > 0 || (params.confirmedMissingFieldKeys?.length ?? 0) > 0;
+}
+
+/**
+ * F-3: the withheld fields an admission closes only by a confirmed-missing
+ * review (no current correction covers them), as business-field keys. These are
+ * the fields the admitted document leaves without a value.
+ */
+export function operatorConfirmedMissingAdmissionKeys(params: OperatorAdmissionParams): readonly string[] {
+  if (!params.withheld) return [];
+  const corrected = new Set([...new Set(params.currentCorrectionFieldKeys)].map(canonicalEffectiveFactKey));
+  const correctedCeiling = params.currentCorrectionFieldKeys.some(isContractCeilingFieldKey);
+  const confirmed = confirmedMissingAdmissionSet(params.confirmedMissingFieldKeys);
+  const keys = new Set<string>();
+  for (const fieldKey of params.withheld.withheldFieldKeys) {
+    const key = isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : operatorAdmissionFieldKey(fieldKey);
+    const covered = isContractCeilingFieldKey(fieldKey) ? correctedCeiling : corrected.has(key);
+    if (!covered && confirmed.has(key)) keys.add(key);
+  }
+  return [...keys].sort();
+}
+
+/**
+ * F-3: a document's reviews whose LATEST current source-bound review for their
+ * field is "Confirm missing", excluding fields a current correction covers (a
+ * correction governs). Reviews never become facts (R-10); this only reports
+ * which withheld fields the operator has finished reviewing as absent.
+ */
+export function currentConfirmedMissingReviews(
+  documentReviews: readonly DocumentFactReviewRow[],
+  currentCorrectionFieldKeys: readonly string[],
+): DocumentFactReviewRow[] {
+  const corrected = new Set(currentCorrectionFieldKeys.map(canonicalEffectiveFactKey));
+  const correctedCeiling = currentCorrectionFieldKeys.some(isContractCeilingFieldKey);
+  const latest = new Map<string, DocumentFactReviewRow>();
+  for (const row of documentReviews) {
+    const prior = latest.get(row.field_key);
+    if (!prior || row.reviewed_at > prior.reviewed_at || (row.reviewed_at === prior.reviewed_at && row.id > prior.id)) {
+      latest.set(row.field_key, row);
+    }
+  }
+  return [...latest.values()]
+    .filter((row) => row.review_status === 'missing_confirmed')
+    .filter((row) => isContractCeilingFieldKey(row.field_key)
+      ? !correctedCeiling
+      : !corrected.has(canonicalEffectiveFactKey(operatorAdmissionFieldKey(row.field_key))))
+    .sort((a, b) => a.field_key.localeCompare(b.field_key));
+}
+
+function confirmedMissingAdmissionSet(fieldKeys: readonly string[] | undefined): ReadonlySet<string> {
+  return new Set((fieldKeys ?? []).map((fieldKey) =>
+    isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : operatorAdmissionFieldKey(fieldKey)));
 }
 
 const CONTRACT_DATE_ADMISSION_KEYS: ReadonlySet<string> = new Set([
@@ -819,6 +884,8 @@ type OperatorAdmissionParams = {
   refusal: A2AuthorityUnavailable;
   withheld: GuardedWithheldState | undefined;
   currentCorrectionFieldKeys: readonly string[];
+  /** F-3: fields whose latest current source-bound review is "Confirm missing" and that carry no current correction. */
+  confirmedMissingFieldKeys?: readonly string[];
 };
 
 /**
@@ -836,10 +903,12 @@ export function operatorAdmissionGap(params: OperatorAdmissionParams): readonly 
   const keys = [...new Set(params.currentCorrectionFieldKeys)];
   const ceiling = selectCurrentCeilingCorrection(keys.map((fieldKey) => ({ fieldKey })));
   const corrected = new Set(keys.map(canonicalEffectiveFactKey));
+  // F-3: a current confirmed-missing review completes review of that field (no value).
+  const confirmed = confirmedMissingAdmissionSet(params.confirmedMissingFieldKeys);
   const gap = new Set(withheld.withheldFieldKeys
     .filter((fieldKey) => isContractCeilingFieldKey(fieldKey)
-      ? ceiling.status !== 'selected'
-      : !corrected.has(operatorAdmissionFieldKey(fieldKey)))
+      ? ceiling.status !== 'selected' && !(ceiling.status === 'none' && confirmed.has('nte_amount'))
+      : !corrected.has(operatorAdmissionFieldKey(fieldKey)) && !confirmed.has(operatorAdmissionFieldKey(fieldKey)))
     .map((fieldKey) => isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : operatorAdmissionFieldKey(fieldKey)));
   if (ceiling.status === 'conflict') gap.add('nte_amount');
   return [...gap].sort();
@@ -3896,6 +3965,8 @@ export type ValidatorSourceSnapshot = {
   readonly humanReviewWithheldRows?: readonly HumanReviewWithheldRow[];
   /** Machine rate rows withheld by guarded rate-row authority (Gate 3). */
   readonly guardedRateRowWithheld?: readonly GuardedRateRowWithheld[];
+  /** F-3: withheld fields an admitted document leaves without a value (operator confirmed missing). */
+  readonly operatorConfirmedMissing?: readonly OperatorConfirmedMissingField[];
   /** Page text per document from the loaded extraction blobs (B7.1 document references). */
   readonly documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
 };
@@ -4206,6 +4277,7 @@ export function deriveValidatorSourceSnapshot(
   ]);
   // V1 operational continuity (D-2): hold the run only for required documents
   // whose authority is unavailable; the refusal names that document.
+  const operatorConfirmedMissing: OperatorConfirmedMissingField[] = [];
   if (reads.a2Unavailable && reads.a2Unavailable.size > 0) {
     const required = requiredGuardedDocumentIds({
       governingDocumentIds, truthCategoryDocumentIds,
@@ -4219,13 +4291,32 @@ export function deriveValidatorSourceSnapshot(
       // V1 D-4: the operator's current corrections can admit it (only those
       // corrections serve from it); otherwise the run is held, naming it and,
       // when corrections could admit it, the fields still to correct.
+      const currentCorrectionFieldKeys = [...new Set(sourceBoundOverrideRows
+        .filter((row) => row.document_id === documentId && row.is_active).map((row) => row.field_key))];
+      // F-3: the latest current source-bound review per field, when it is
+      // "Confirm missing" and no current correction covers the field.
+      const confirmedMissingReviews = currentConfirmedMissingReviews(
+        sourceBoundReviewRows.filter((row) => row.document_id === documentId), currentCorrectionFieldKeys);
       const admission = {
         refusal,
         withheld: reads.a2Withheld?.get(documentId),
-        currentCorrectionFieldKeys: [...new Set(sourceBoundOverrideRows
-          .filter((row) => row.document_id === documentId && row.is_active).map((row) => row.field_key))],
+        currentCorrectionFieldKeys,
+        confirmedMissingFieldKeys: confirmedMissingReviews.map((row) => row.field_key),
       };
-      if (operatorAdmitsUnavailableDocument(admission)) continue;
+      if (operatorAdmitsUnavailableDocument(admission)) {
+        // The fields this admission leaves without a value, with their review provenance.
+        for (const fieldKey of operatorConfirmedMissingAdmissionKeys(admission)) {
+          const review = confirmedMissingReviews.find((row) =>
+            (isContractCeilingFieldKey(row.field_key) ? 'nte_amount' : operatorAdmissionFieldKey(row.field_key)) === fieldKey);
+          if (!review) continue;
+          operatorConfirmedMissing.push({
+            documentId, fieldKey, reviewId: review.id, reviewedBy: review.reviewed_by, reviewedAt: review.reviewed_at,
+            reviewedSourceSha256: review.reviewed_source_sha256 ?? null,
+            publicationId: refusal.pinned?.publicationId ?? null, generationId: refusal.pinned?.generationId ?? null,
+          });
+        }
+        continue;
+      }
       const gap = operatorAdmissionGap(admission);
       throw gap === null ? refusal : new A2AuthorityUnavailable(refusal.documentId, refusal.status, refusal.pinned, gap);
     }
@@ -4345,6 +4436,7 @@ export function deriveValidatorSourceSnapshot(
     heldRegionAssertions: regionAssertionResolution.held,
     humanReviewWithheldRows: humanReviewedPricing.withheld,
     guardedRateRowWithheld: contractPricingExecution.guardedRateRowWithheld,
+    operatorConfirmedMissing,
     documentPageText: buildDocumentPageText(legacyRowsByDocumentId),
   };
 }
@@ -4585,6 +4677,7 @@ export function buildValidatorInputFromSourceSnapshot(
     projectTruthAuthority,
     humanReviewDiagnostics,
     guardedRateRowWithheld: snapshot.guardedRateRowWithheld,
+    operatorConfirmedMissing: snapshot.operatorConfirmedMissing,
     documentPageText: snapshot.documentPageText,
     a2Generations: snapshot.a2Generations ?? null,
   } satisfies ProjectValidatorInput;
@@ -4752,6 +4845,10 @@ export function executeProjectValidation(
 
   findings.push(...runAuthoredRateRowQuarantineRules(input));
   rulesApplied.push(PACK_AUTHORED_RATE_ROW_QUARANTINE);
+
+  // F-3: fields an admitted document leaves without a value are open findings.
+  findings.push(...runOperatorConfirmedMissingRules(input));
+  rulesApplied.push(PACK_OPERATOR_CONFIRMED_MISSING);
 
   // Human-reviewed values that could not be applied, and machine rows withheld
   // rather than double-counted beside them. Runs in both authority modes.

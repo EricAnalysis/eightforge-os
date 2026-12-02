@@ -113,8 +113,9 @@ describe('paused validation action text (D-4)', () => {
   it('names the fields to correct when corrections can release the run', () => {
     expect(pausedValidationActionText(['nte_amount', 'project_code'])).toBe(
       'On this document, use Correct value (or Add value) on each of these facts: contract ceiling (NTE), project code, then revalidate. '
-      + 'Enter only values this source states. If it does not state one of them, do not enter a value: '
-      + 'corrections cannot release this document and validation stays paused. '
+      + 'Enter only values this source states. If it does not state one of them, use Confirm missing on that fact '
+      + 'instead of entering a value: validation then runs without it, and every check that needs it stays unresolved until a '
+      + 'document that states it is added. '
       + 'If it does not govern this project, mark it superseded in Document precedence or remove it from the project.');
   });
   it('names the admissible authority facts when nothing specific is withheld', () => {

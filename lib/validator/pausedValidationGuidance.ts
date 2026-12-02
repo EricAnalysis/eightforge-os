@@ -28,10 +28,11 @@ export function pausedValidationActionText(correctableFieldKeys: readonly string
     return 'On this document, use Correct value (or Add value) on a missing contract ceiling or contract date you can verify '
       + `from the source, then revalidate. ${RETIRE}`;
   }
-  // D-1 Phase C (2026-12-01): a listed field the source does not state cannot be
-  // resolved by a correction (a "Confirm missing" review does not count), so the
-  // operator is told not to invent one and that the run then stays paused.
+  // F-3 (founder decision, 2026-12-02): a listed field the source does not state
+  // is resolved by "Confirm missing" (review completion, never a value). The run
+  // then proceeds without it, and checks that need it stay unresolved.
   return `On this document, use Correct value (or Add value) on each of these facts: ${correctableFieldKeys.map(correctableFieldLabel).join(', ')}, `
-    + 'then revalidate. Enter only values this source states. If it does not state one of them, do not enter a value: '
-    + `corrections cannot release this document and validation stays paused. ${RETIRE}`;
+    + 'then revalidate. Enter only values this source states. If it does not state one of them, use Confirm missing on that fact '
+    + 'instead of entering a value: validation then runs without it, and every check that needs it stays unresolved until a '
+    + `document that states it is added. ${RETIRE}`;
 }

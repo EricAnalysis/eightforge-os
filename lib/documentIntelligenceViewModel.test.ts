@@ -6216,6 +6216,8 @@ describe('R-9: a ceiling review is a note, not the effective value', () => {
     assert.equal(contractDate.machineValue, 'March 1, 2026');
     assert.equal(effectiveDate.machineValue, 'February 28, 2027');
     assert.equal(contractDate.valueType, 'date');
+    assert.equal(contractDate.fieldLabel, 'Contract Date');
+    assert.equal(effectiveDate.fieldLabel, 'Effective Date');
     assert.equal(effectiveDate.valueType, 'date');
     // The effective_date correction belongs to Effective Date only.
     assert.equal(effectiveDate.humanValue, '2026-03-01');

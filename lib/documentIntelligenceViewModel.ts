@@ -2522,6 +2522,9 @@ const FACT_FIELD_LABEL_OVERRIDES: Record<string, string> = {
   contractor_name: 'Contractor',
   client_name: 'Client',
   owner_name: 'Client',
+  // D-1: distinct contract dates must not all read "Date" (the last key segment).
+  contract_date: 'Contract Date',
+  effective_date: 'Effective Date',
   [RATE_SCHEDULE_KIND_FIELD_KEY]: 'Rate Schedule Kind',
 };
 
@@ -4128,7 +4131,7 @@ function buildAdditionalFacts(params: {
       id: factId,
       documentId: params.documentId,
       fieldKey: entry.key,
-      fieldLabel: entry.label,
+      fieldLabel: FACT_FIELD_LABEL_OVERRIDES[entry.key] ?? entry.label,
       schemaGroup: group.key,
       schemaGroupLabel: group.label,
       valueType,

@@ -30,7 +30,7 @@ import {
   resolveValidatorTabWorkspace,
   type ValidatorTabStoredSummary,
 } from '@/lib/validator/validatorWorkspaceLoad';
-import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
+import { isPersistedValidationFindingId, normalizeValidationFinding } from '@/lib/validator/findingSemantics';
 import {
   latestValidationAttemptBlocksRevalidate,
   latestValidationAttemptNeedsAttention,
@@ -800,6 +800,12 @@ export function ValidatorTab({
 
   useEffect(() => {
     if (!selectedFindingId || evidenceByFindingId[selectedFindingId]) {
+      return;
+    }
+    // D-4: a synthetic (decision-backed) finding has no stored evidence rows;
+    // querying its non-UUID id is a 400 that surfaced as a false load error.
+    if (!isPersistedValidationFindingId(selectedFindingId)) {
+      setEvidenceByFindingId((current) => ({ ...current, [selectedFindingId]: [] }));
       return;
     }
 

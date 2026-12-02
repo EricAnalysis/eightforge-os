@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
-import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
+import { isPersistedValidationFindingId, normalizeValidationFinding } from '@/lib/validator/findingSemantics';
 import { buildValidationSummary, makeFinding } from '@/lib/validator/shared';
 
 const PROJECT_ID = 'project-1';
@@ -132,5 +132,14 @@ describe('validator finding semantics', () => {
     assert.equal(summary.readiness, 'BLOCKED');
     assert.equal(summary.validator_blockers.length, 1);
     assert.ok(summary.validator_open_items.every((item) => item.problem && item.impact && item.required_action));
+  });
+});
+
+describe('D-4: only persisted finding ids key stored evidence', () => {
+  it('accepts a UUID and rejects synthetic decision ids', () => {
+    assert.equal(isPersistedValidationFindingId('451697a4-41ce-4517-bf80-013aedc576b6'), true);
+    assert.equal(isPersistedValidationFindingId('decision:451697a4-41ce-4517-bf80-013aedc576b6'), false);
+    assert.equal(isPersistedValidationFindingId(''), false);
+    assert.equal(isPersistedValidationFindingId(null), false);
   });
 });

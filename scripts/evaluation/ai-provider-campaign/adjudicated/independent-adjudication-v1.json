@@ -677,10 +677,12 @@
       "openSubQuestion": "Whether the recital establishes an executed date (no recommendation was made)."
     },
     "D-2": {
-      "status": "OPEN"
+      "status": "DECIDED",
+      "outcome": "Goodlettsville execution unverified while the contractor signature block is blank, unless another authoritative document establishes it."
     },
     "D-3": {
-      "status": "OPEN"
+      "status": "DECIDED",
+      "outcome": "AI-generated value-reader labels are candidates only; independent human verification required for ground truth."
     },
     "D-4": {
       "status": "APPROVED",
@@ -691,7 +693,8 @@
       "outcome": "Opus 5.5 not approved for the case investigator under unchanged v4 bars."
     },
     "D-6": {
-      "status": "OPEN"
+      "status": "DECIDED",
+      "outcome": "Hillsdale p1 section-specific mapping; preserve original headings, units and row provenance."
     },
     "D-7": {
       "status": "APPROVED",

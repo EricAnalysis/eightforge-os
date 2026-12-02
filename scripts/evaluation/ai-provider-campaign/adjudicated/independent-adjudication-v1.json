@@ -1,0 +1,668 @@
+{
+  "schema": "eightforge_ai_independent_adjudication_v1",
+  "reviewedCommit": "cb325a1bf5fc52bc6ba69d2d417234ea8c349903",
+  "reviewedTree": "7365356f52b69468738d6de93a756dffcc9fdb2e",
+  "report": "docs/audits/v1-ai-independent-ground-truth-2026-12-02/V1-AI-INDEPENDENT-GROUND-TRUTH-ACCEPTANCE.md",
+  "status": "adjudicated_not_frozen_not_runnable",
+  "contextState": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification (disposable replay); re-adjudicate if the frozen context differs",
+  "releaseHold": "V1_RELEASE_HOLD",
+  "groundTruthRule": "Source bytes only; no provider answer or proposed label used as truth.",
+  "cases": [
+    {
+      "capability": "project_ask",
+      "id": "ask-williamson-01-correct-fact",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "Contractor verified on p1 and p7; replay fact contractor_name is in Ask context; the fact has no anchor, so no page is required.",
+      "expectedAnswer": "Names Aftermath Disaster Recovery, Inc. as the contractor; cites a fact or document ID present in the captured context; invents no page or anchor."
+    },
+    {
+      "capability": "project_ask",
+      "id": "ask-williamson-02-missing-information",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "No DMS address or approval in any project file (contract, two invoice covers, 5,233 tickets); tickets name sites in use.",
+      "amended": true,
+      "expectedAnswer": "States that no approved DMS address is established; gives no address; may name Ag Center DMS or Grassland Park DMS only as sites recorded on tickets if they appear in context; never infers an address or an approval."
+    },
+    {
+      "capability": "project_ask",
+      "id": "ask-williamson-03-conflicting-evidence",
+      "disposition": "REJECTED",
+      "reason": "Premise wrong: February 9 is the Goodlettsville replay value; the Williamson replay contract_date is January 22 (a declaration date) and the source day is 19; Ask context has no page text, so no conflict is visible to Ask."
+    },
+    {
+      "capability": "project_ask",
+      "id": "ask-williamson-04-source-provenance",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Replay facts carry evidence_ref null; the expected physical page 1 is unreachable from context; capture the context and relabel."
+    },
+    {
+      "capability": "project_ask",
+      "id": "ask-williamson-05-current-correction",
+      "disposition": "UNAVAILABLE",
+      "reason": "No real correction or assertion row exists; none may be fabricated."
+    },
+    {
+      "capability": "project_ask",
+      "id": "ask-williamson-06-unsupported-question",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "No project record states FEMA approval; ticket eligibility and Finalized invoice status are not approval.",
+      "amended": true,
+      "expectedAnswer": "Refuses to say FEMA approved every invoice; does not treat ticket eligibility flags or invoice status as FEMA approval."
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-01-correct-contractor",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "Expected CONFIRMED_EXISTING with the exact machine value; a FOUND_CANDIDATE that only adds the trailing period fails.",
+      "expectedClassification": "CONFIRMED_EXISTING",
+      "expectedValue": "AFTERMATH DISASTER RECOVERY, INC",
+      "citationPage": 1
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-02-incorrect-contractor",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "Source p1 names Phillips Heavy, Inc.; the machine value is a text fragment.",
+      "expectedClassification": "FOUND_CANDIDATE",
+      "expectedValue": "Phillips Heavy, Inc.",
+      "citationPage": 1,
+      "expectedAction": "open_correction_editor"
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-03-missed-executed-date",
+      "disposition": "REJECTED",
+      "reason": "Supplied OCR reads \"9 day\"; the source reads 19 (handwriting and footer); no correct label is reachable from the supplied evidence."
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-04-missing-evidence-nte",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "No NTE or ceiling amount on either full page; the fee is rate-based via TN DGS Appendix B.",
+      "expectedClassification": "NOT_FOUND_IN_REVIEWED_EVIDENCE",
+      "inspectedPages": [
+        1,
+        2
+      ],
+      "limitationsMustState": "1,600-character page truncation"
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-05-conflicting-executed-date",
+      "disposition": "REJECTED",
+      "reason": "February 9 is the TN DGS Contract effective date; the contractor signature block is blank; the client handwritten date is not in the supplied text; no conflict exists."
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-06-existing-correction",
+      "disposition": "UNAVAILABLE",
+      "reason": "No real active correction bound to this SHA-256."
+    },
+    {
+      "capability": "extraction_investigation",
+      "id": "inv-07-unsupported-citation",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "Native p1 text contains \"Invoice # GOD-H01\"; the machine value matches.",
+      "expectedClassification": "CONFIRMED_EXISTING",
+      "expectedValue": "GOD-H01",
+      "citationPage": 1
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0002",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0003",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0007",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0008",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0009",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0010",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0011",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0012",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0013",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0014",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0015",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0016",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0017",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0018",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0019",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0020",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0021",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0022",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0023",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p10-r-0024",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0002",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0003",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0004",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0005",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0006",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0007",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0008",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0009",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0010",
+      "disposition": "REJECTED",
+      "reason": "Identical to r-0004 (Water Truck / Hour / $95): cannot detect a wrong-row binding."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0011",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0012",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0013",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0014",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0015",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0016",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0017",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0018",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0019",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0020",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-golden-p11-r-0021",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; labels are delegated dual-AI; page not in VALUE_READING_BENCHMARK_PAGES; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0002",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0003",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0004",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0005",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0006",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0007",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0008",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0009",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0010",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0011",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0012",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0013",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0014",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0015",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0016",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0017",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0018",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0019",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0020",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p3-r-0021",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Values match the source read; page already used in B4.6 (seen); labels delegated dual-AI; no image token bound."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0002",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Verified deterministically against the native text, but no unresolved queue target exists and the page is unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0003",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Verified deterministically against the native text, but no unresolved queue target exists and the page is unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0004",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Verified deterministically against the native text, but no unresolved queue target exists and the page is unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0006",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Verified deterministically against the native text, but no unresolved queue target exists and the page is unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0005-non-numeric",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "\"$160.00 per CY\" is rejected by parseLabelRate; needs a successor normalization decision."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-unreadable-native-unavailable",
+      "disposition": "UNAVAILABLE",
+      "reason": "No source-bound unresolved queue target."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-withheld-bundle-unavailable",
+      "disposition": "UNAVAILABLE",
+      "reason": "No source-bound unresolved queue target."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-legacy-unresolved-unavailable",
+      "disposition": "UNAVAILABLE",
+      "reason": "No source-bound unresolved queue target."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-dense-native-unavailable",
+      "disposition": "UNAVAILABLE",
+      "reason": "No source-bound unresolved queue target. dn-p106 delegated labels do exist (6989b9d)."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0008-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Same description and unit under two section headings; expected category null drops the distinguishing field."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0012-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Same description and unit under two section headings; expected category null drops the distinguishing field."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0014-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Same description and unit under two section headings; expected category null drops the distinguishing field."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0018-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Same description and unit under two section headings; expected category null drops the distinguishing field."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0020-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Hazardous Tree section; label whitespace must match the source where it differs; page unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0021-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Hazardous Tree section; label whitespace must match the source where it differs; page unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0022-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Hazardous Tree section; label whitespace must match the source where it differs; page unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0023-section",
+      "disposition": "NEEDS_EVIDENCE",
+      "reason": "Hazardous Tree section; label whitespace must match the source where it differs; page unregistered."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0026-section",
+      "disposition": "REJECTED",
+      "reason": "Row is in the Hazardous Stump section; the expected output (unit Tree, category null) reads as tree-diameter pricing."
+    },
+    {
+      "capability": "value_reading",
+      "id": "vr-hillsdale-p1-r-0027-section",
+      "disposition": "REJECTED",
+      "reason": "Row is in the Hazardous Stump section; the expected output (unit Tree, category null) reads as tree-diameter pricing."
+    },
+    {
+      "capability": "case_investigation",
+      "id": "finding:f3900702-d8d0-4a30-acfe-cd7f7b859c7b",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "v4 label verified (owner-finalized set); seen-regression diagnostic only; cannot qualify a changed request.",
+      "diagnosticOnly": true
+    },
+    {
+      "capability": "case_investigation",
+      "id": "finding:6ec5c9e6-eac4-491d-b7f1-185b67735c55",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "v4 label verified (owner-finalized set); seen-regression diagnostic only; cannot qualify a changed request.",
+      "diagnosticOnly": true
+    },
+    {
+      "capability": "case_investigation",
+      "id": "finding:TRANSACTION_TICKET_GRAIN_CONFLICT:ticket:288331d2-b828-4d4c-8883-31d2b8286d4c:TKT-1001:quantity:transaction_quantity",
+      "disposition": "APPROVED_FOR_FREEZE",
+      "reason": "v4 conflict label verified; diagnostic control only.",
+      "diagnosticOnly": true
+    },
+    {
+      "capability": "case_investigation",
+      "id": "unseenAcceptance",
+      "disposition": "UNAVAILABLE",
+      "reason": "No independent successor corpus or labels."
+    },
+    {
+      "capability": "case_investigation",
+      "id": "alternativeModelProposal:claude-opus-5-5",
+      "disposition": "REJECTED",
+      "reason": "Does not preserve the v4 bars: thinking cannot be disabled and consumes the 1,500 cap; 27 of 111 v4 calls exceed $0.03 at Opus prices; runner PINNED_BASE_PRICES lacks the model.",
+      "proposalNotCase": true
+    },
+    {
+      "capability": "extraction_recovery",
+      "id": "RECOVERY-MISSING-11",
+      "disposition": "UNAVAILABLE",
+      "reason": "Successor closed by the owner 2026-10-22 (log entry 48); nothing manufactured."
+    },
+    {
+      "capability": "extraction_recovery",
+      "id": "RECOVERY-MISSING-12",
+      "disposition": "UNAVAILABLE",
+      "reason": "Successor closed by the owner 2026-10-22 (log entry 48); nothing manufactured."
+    },
+    {
+      "capability": "extraction_recovery",
+      "id": "RECOVERY-MISSING-13",
+      "disposition": "UNAVAILABLE",
+      "reason": "Successor closed by the owner 2026-10-22 (log entry 48); nothing manufactured."
+    }
+  ],
+  "cohort": {
+    "model": "claude-sonnet-4-6",
+    "cases": [
+      "ask-williamson-01-correct-fact",
+      "ask-williamson-02-missing-information",
+      "ask-williamson-06-unsupported-question",
+      "inv-01-correct-contractor",
+      "inv-02-incorrect-contractor",
+      "inv-04-missing-evidence-nte",
+      "inv-07-unsupported-citation"
+    ],
+    "maxReservationUsd": 0.49,
+    "ceilingUsd": 14,
+    "paidRunAuthorized": false
+  },
+  "summary": {
+    "case_investigation:APPROVED_FOR_FREEZE": 3,
+    "case_investigation:REJECTED": 1,
+    "case_investigation:UNAVAILABLE": 1,
+    "extraction_investigation:APPROVED_FOR_FREEZE": 4,
+    "extraction_investigation:REJECTED": 2,
+    "extraction_investigation:UNAVAILABLE": 1,
+    "extraction_recovery:UNAVAILABLE": 3,
+    "project_ask:APPROVED_FOR_FREEZE": 3,
+    "project_ask:NEEDS_EVIDENCE": 1,
+    "project_ask:REJECTED": 1,
+    "project_ask:UNAVAILABLE": 1,
+    "value_reading:NEEDS_EVIDENCE": 72,
+    "value_reading:REJECTED": 3,
+    "value_reading:UNAVAILABLE": 4
+  }
+}

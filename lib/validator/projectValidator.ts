@@ -44,7 +44,7 @@ import {
   type GoverningDocumentFamily,
 } from '@/lib/documentPrecedence';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
-import { collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
+import { canonicalEffectiveFactKey, collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
 import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/contracts/types';
 import {
   correctionSourceBinding,
@@ -788,6 +788,33 @@ const CONTRACT_DATE_ADMISSION_KEYS: ReadonlySet<string> = new Set([
   'contract_date', 'executed_date', 'effective_date', 'expiration_date',
 ]);
 
+/**
+ * D-1 field resolution (2026-12-01): withheld A2 keys that are not business
+ * values but provenance OF one. `contractor_name_source` is the evidence_v1
+ * flag recording how the contractor name was found ('explicit_definition' or
+ * 'heuristic'); no reader consumes it as an A2 fact and Document Review hides
+ * it as internal metadata, so an operator can never correct it. An admitted
+ * document serves only the operator's corrections, so the provenance of its
+ * contractor name IS that correction: the gap names the business field
+ * (contractor name) instead, and a current contractor correction closes it.
+ * No machine provenance is ever accepted in its place.
+ */
+export const PROVENANCE_FIELD_SUBJECTS: Readonly<Record<string, string>> = {
+  contractor_name_source: 'contractor_name',
+};
+
+/**
+ * The field an operator correction must cover for a withheld key: the business
+ * field a provenance key describes, then the shared effective-fact key, the
+ * same rule the correction route uses to keep ONE active correction across
+ * alias keys (vendor_name and contractor_name are one fact there and in every
+ * effective-fact consumer). Distinct dates (contract, effective, executed,
+ * expiration) have no alias and stay distinct.
+ */
+export function operatorAdmissionFieldKey(fieldKey: string): string {
+  return canonicalEffectiveFactKey(PROVENANCE_FIELD_SUBJECTS[fieldKey] ?? fieldKey);
+}
+
 type OperatorAdmissionParams = {
   refusal: A2AuthorityUnavailable;
   withheld: GuardedWithheldState | undefined;
@@ -808,9 +835,12 @@ export function operatorAdmissionGap(params: OperatorAdmissionParams): readonly 
     || withheld.publicationId !== refusal.pinned.publicationId) return null;
   const keys = [...new Set(params.currentCorrectionFieldKeys)];
   const ceiling = selectCurrentCeilingCorrection(keys.map((fieldKey) => ({ fieldKey })));
+  const corrected = new Set(keys.map(canonicalEffectiveFactKey));
   const gap = new Set(withheld.withheldFieldKeys
-    .filter((fieldKey) => isContractCeilingFieldKey(fieldKey) ? ceiling.status !== 'selected' : !keys.includes(fieldKey))
-    .map((fieldKey) => isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : fieldKey));
+    .filter((fieldKey) => isContractCeilingFieldKey(fieldKey)
+      ? ceiling.status !== 'selected'
+      : !corrected.has(operatorAdmissionFieldKey(fieldKey)))
+    .map((fieldKey) => isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : operatorAdmissionFieldKey(fieldKey)));
   if (ceiling.status === 'conflict') gap.add('nte_amount');
   return [...gap].sort();
 }

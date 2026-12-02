@@ -24,8 +24,14 @@ export function pausedValidationActionText(correctableFieldKeys: readonly string
   if (correctableFieldKeys === null) {
     return `Reprocess the document. ${RETIRE} Then revalidate. A correction alone does not release this document.`;
   }
-  const record = correctableFieldKeys.length === 0
-    ? 'On this document, use Correct value (or Add value) on a missing contract ceiling or contract date you can verify from the source'
-    : `On this document, use Correct value (or Add value) on each of these facts: ${correctableFieldKeys.map(correctableFieldLabel).join(', ')}`;
-  return `${record}, then revalidate. ${RETIRE}`;
+  if (correctableFieldKeys.length === 0) {
+    return 'On this document, use Correct value (or Add value) on a missing contract ceiling or contract date you can verify '
+      + `from the source, then revalidate. ${RETIRE}`;
+  }
+  // D-1 Phase C (2026-12-01): a listed field the source does not state cannot be
+  // resolved by a correction (a "Confirm missing" review does not count), so the
+  // operator is told not to invent one and that the run then stays paused.
+  return `On this document, use Correct value (or Add value) on each of these facts: ${correctableFieldKeys.map(correctableFieldLabel).join(', ')}, `
+    + 'then revalidate. Enter only values this source states. If it does not state one of them, do not enter a value: '
+    + `corrections cannot release this document and validation stays paused. ${RETIRE}`;
 }

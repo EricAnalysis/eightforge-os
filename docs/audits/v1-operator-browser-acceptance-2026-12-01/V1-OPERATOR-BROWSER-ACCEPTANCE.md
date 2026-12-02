@@ -212,3 +212,25 @@ In this run Ask's deterministic surfaces were present but not tested, and no AI 
 - Correction persistence, the changed-source hold and re-approval, the disagreement display, the latest-attempt states and the currency notice all **passed** in the browser.
 
 `V1_RELEASE_HOLD` stands.
+
+## 9. Addendum: D-2, D-3 and D-4 fixed (2026-12-01)
+
+Fixed on this branch after the report, one commit per defect. Each fix was verified in the browser on a freshly re-seeded disposable stack with the same synthetic MSA (sha `8844eb62…`) uploaded through the form.
+
+| Defect | Fix | Browser result |
+|---|---|---|
+| D-2 | `isRequestedFactPresent` (exported from `DocumentIntelligenceWorkspace.tsx`, the same check that gates the editor) drives the operator note in `DocumentDetailExperience.tsx`. | `fieldKey=effective_date`: "The requested field (effective date) is not listed on this document, so no correction editor was opened…" (`FIX-D2-17-field-not-listed-note.jpg`). `fieldKey=executed_date`: the original note, with the editor open. |
+| D-3 | The date editor prefills the ISO form (`isoDatePrefill`: ISO, ISO with a time part, or "Month D, YYYY"; otherwise empty), and `parseOverrideValue` applies the server's own `isCalendarIsoDate`. | The date input shows `2026-03-01` and the preview reads "Will record 2026-03-01". Saving without touching the picker returns 200, and the row `executed_date = "2026-03-01"` is stored (`FIX-D3-18-iso-prefill-saved.jpg`). |
+| D-4 | `isPersistedValidationFindingId` (`lib/validator/findingSemantics.ts`): the Validator skips the evidence query for a synthetic `decision:` finding and records no evidence for it. | After a reload: no `project_validation_evidence` request for the synthetic id, no 400, and no "Evidence could not be loaded" notice. (The first page load after the server restart still showed the old 400s; a reload served the new module.) |
+
+**Gates:**
+- `npx tsc --noEmit`: pass (`--max-old-space-size=8192`).
+- ESLint on the changed files: clean.
+- Vitest over `components`, `lib/validator`, `lib/documentFact*` and `lib/documentIntelligence*`: 93 files, 931 tests pass, including the new D-2/D-3/D-4 tests.
+- `npm run build`: pass.
+
+**New observation, not fixed (G-7, pre-existing).** After the Executed Date correction, the disagreement notice reads "The machine extraction reads 2026-03-01; your correction 2026-03-01 stays effective…".
+- `resolveCorrectionContinuity` (`lib/documentFactCorrectionContinuity.ts`) compares the raw machine value ("March 1, 2026") with the corrected ISO value, but displays the formatted machine value.
+- This is a false disagreement for date facts whose raw machine text is in long form. It is presentation only: the correction is current and effective either way.
+
+D-1 remains open for an owner decision; the verdict stays **OPERATOR_BROWSER_DEFECTS_FOUND** until D-1 is resolved.

@@ -20,6 +20,8 @@ type ProjectAskResponse = {
   code?: string;
 };
 
+type InvestigationTurn = { role: 'user' | 'assistant'; text: string };
+
 const AI_NOT_CONFIGURED_CODE = 'ai_not_configured';
 const AI_NOT_CONFIGURED_MESSAGE = 'AI assistance is not configured for this environment.';
 
@@ -53,6 +55,8 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [model, setModel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [generalMode, setGeneralMode] = useState(false);
+  const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
 
   async function submitAsk(asked: string = question) {
     const trimmed = asked.trim();
@@ -71,20 +75,29 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
       const token = session?.access_token;
       if (!token) throw new Error('Authentication required.');
 
-      const response = await fetch(`/api/projects/${projectId}/ask`, {
+      const response = await fetch(generalMode
+        ? `/api/projects/${projectId}/forgewing` : `/api/projects/${projectId}/ask`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(projectAskRequestBody(trimmed, focusFindingId)),
+        body: JSON.stringify(generalMode
+          ? { question: trimmed, history: investigationTurns.slice(-8) }
+          : projectAskRequestBody(trimmed, focusFindingId)),
       });
       const payload = (await response.json().catch(() => ({}))) as ProjectAskResponse;
       if (!response.ok) {
         throw new Error(getProjectAskErrorMessage(payload));
       }
 
-      if (payload.recommendation) setRecommendation(payload.recommendation);
+      if (generalMode) {
+        setInvestigationTurns((prior) => [...prior,
+          { role: 'user' as const, text: trimmed },
+          { role: 'assistant' as const, text: payload.answer ?? '' },
+        ].slice(-8));
+        setQuestion('');
+      } else if (payload.recommendation) setRecommendation(payload.recommendation);
       else setAnswer(payload.answer ?? '');
       setModel(payload.model ?? null);
     } catch (submitError) {
@@ -116,7 +129,8 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
             Ask This Project
           </h3>
           <p className="mt-1 text-[11px] text-[#94A3B8]">
-            Read-only Claude explanation from scoped canonical project context.
+            {generalMode ? 'Read-only, multi-step investigation. Qualification is pending.'
+              : 'Read-only Claude explanation from scoped canonical project context.'}
           </p>
         </div>
         {model ? (
@@ -127,10 +141,37 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
       </div>
 
       <div className="space-y-3 px-4 py-4">
+        <div className="flex gap-2" role="group" aria-label="ForgeWing Ask mode">
+          <button type="button" onClick={() => { setGeneralMode(false); setError(null); }}
+            aria-pressed={!generalMode}
+            className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[11px] text-[#CBD5E1]">
+            Project Ask
+          </button>
+          <button type="button" onClick={() => { setGeneralMode(true); setError(null); }}
+            aria-pressed={generalMode}
+            className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[11px] text-[#CBD5E1]">
+            General investigation
+          </button>
+        </div>
+        {generalMode ? (
+          <div className="space-y-2" aria-live="polite">
+            {investigationTurns.map((turn, index) => (
+              <div key={index} className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#94A3B8]">
+                  {turn.role === 'user' ? 'You' : 'ForgeWing'}
+                </p>
+                <p className="whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{turn.text}</p>
+              </div>
+            ))}
+            <p className="text-[11px] text-[#94A3B8]">
+              General investigation is unavailable until its new request contract is qualified.
+            </p>
+          </div>
+        ) : null}
         {focusFindingId ? (
           <p className="text-[11px] text-[#94A3B8]">Asking about the finding you opened.</p>
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        {!generalMode ? <div className="flex flex-wrap gap-2">
           {SUGGESTED_OPERATOR_QUESTIONS.map((suggested) => (
             <button
               key={suggested}
@@ -142,13 +183,14 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
               {suggested}
             </button>
           ))}
-        </div>
+        </div> : null}
         <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             maxLength={1200}
-            placeholder="Ask for a read-only explanation of the current project truth"
+            placeholder={generalMode ? 'Ask ForgeWing to investigate across accessible evidence'
+              : 'Ask for a read-only explanation of the current project truth'}
             className="min-w-0 flex-1 rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-3 py-2 text-sm text-[#E5EDF7] outline-none placeholder:text-[#64748B] focus:border-[#3B82F6]/70"
           />
           <button
@@ -166,9 +208,9 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
           </div>
         ) : null}
 
-        {recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
+        {!generalMode && recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
 
-        {answer ? (
+        {!generalMode && answer ? (
           <div className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-4 py-3">
             <p className="whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{answer}</p>
           </div>

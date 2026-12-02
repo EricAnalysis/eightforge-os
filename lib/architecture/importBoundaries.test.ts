@@ -184,6 +184,11 @@ const FORGEWING_AUTHORIZED_CONSUMERS = new Set([
   // Its route applies the same qualification, data-policy and budget gates before
   // this model configuration can be used; suggestions never reach a truth writer.
   'app/api/projects/[id]/documents/[documentId]/investigate/route.ts',
+  // General Project Ask investigates through scoped read tools only. Its
+  // separate qualification ceiling is closed; no canonical writer is exposed.
+  'app/api/projects/[id]/forgewing/route.ts',
+  'lib/server/ai/forgewingGeneralConversation.ts',
+  'lib/server/ai/forgewingGeneralTools.ts',
 ]);
 const FORGEWING_EVALUATION_AUTHORIZED_CONSUMERS = new Set([
   // Pure B4.6.1 registration pins the adapter's source path as data only.

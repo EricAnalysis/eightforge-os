@@ -73,6 +73,75 @@ export const DocumentInvestigationModelResultSchema = z.discriminatedUnion('clas
 
 export type DocumentInvestigationModelResult = z.infer<typeof DocumentInvestigationModelResultSchema>;
 
+/**
+ * Anthropic structured-output companion to the schema above. It is a hint to
+ * the provider's generation grammar only; `DocumentInvestigationModelResultSchema`
+ * and `verifyDocumentInvestigation` below remain the one verifier, unchanged,
+ * and still reject anything this schema lets through.
+ *
+ * One flat object, not the discriminated union above: the provider's
+ * structured-output grammar rejects `oneOf`/`anyOf` unions of fully-typed
+ * variants, `uniqueItems`, array `maxItems`, and numeric `minimum`/`maximum`
+ * (claude-sonnet-4-6, 2026-11-06 probes; the same constraint applies to every
+ * other structured-output JSON Schema this codebase sends the provider).
+ * `required` here lists only the fields every classification shares; the
+ * per-classification fields (candidates / inspectedPages / limitations /
+ * reason) are typed but optional at this layer, so a reply can be well-formed
+ * here and still fail downstream with `invalid_result_schema` because it is
+ * wrong for its own classification. That downstream check is deliberate, not
+ * a gap: this schema cannot express the union, so it never tries to.
+ */
+export const DOCUMENT_INVESTIGATION_OUTPUT_JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['classification', 'fieldKey', 'explanation', 'recommendedAction'],
+  properties: {
+    classification: { type: 'string', enum: [
+      'FOUND_CANDIDATE', 'CONFIRMED_EXISTING', 'CONFLICTING_EVIDENCE',
+      'NOT_FOUND_IN_REVIEWED_EVIDENCE', 'UNAVAILABLE_OR_INCOMPLETE',
+    ] },
+    fieldKey: { type: 'string', minLength: 1, maxLength: 200 },
+    explanation: { type: 'string', minLength: 1, maxLength: 2_000 },
+    recommendedAction: { type: 'string', enum: [
+      'review_source', 'open_correction_editor', 'review_conflict',
+      'review_reapproval', 'reprocess_document', 'upload_document',
+      'continue_manual_review', 'none',
+    ] },
+    candidates: {
+      type: 'array',
+      minItems: 1,
+      items: {
+        type: 'object', additionalProperties: false,
+        required: ['value', 'citations', 'explanation'],
+        properties: {
+          value: { type: ['string', 'number', 'boolean'] },
+          explanation: { type: 'string', minLength: 1, maxLength: 2_000 },
+          citations: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object', additionalProperties: false,
+              required: ['documentId', 'pageNumber', 'excerpt'],
+              properties: {
+                documentId: { type: 'string', minLength: 1 },
+                pageNumber: { type: 'integer' },
+                excerpt: { type: 'string', minLength: 1, maxLength: 1_000 },
+                observationId: { type: 'string', minLength: 1 },
+              },
+            },
+          },
+        },
+      },
+    },
+    inspectedPages: { type: 'array', minItems: 1, items: { type: 'integer' } },
+    limitations: { type: 'string', minLength: 1, maxLength: 2_000 },
+    reason: { type: 'string', enum: [
+      'document_unavailable', 'page_text_unavailable', 'ocr_incomplete',
+      'access_refused', 'model_unavailable', 'evidence_retrieval_failed', 'context_limit',
+    ] },
+  },
+} as const;
+
 export type InvestigationPage = Readonly<{
   pageNumber: number;
   text: string;

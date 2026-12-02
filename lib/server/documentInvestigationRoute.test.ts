@@ -110,6 +110,48 @@ describe('document investigation route', () => {
     vi.unstubAllEnvs();
   });
 
+  it('v2 repair: requests structured output bound to the documented schema, not a free-form prompt', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    const create = vi.fn(async () => ({
+      content: [{ type: 'text', text: JSON.stringify({
+        classification: 'FOUND_CANDIDATE', fieldKey: 'contract_effective_date',
+        explanation: 'Found.', recommendedAction: 'open_correction_editor',
+        candidates: [{ value: '2026-03-01', explanation: 'On page one.',
+          citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }],
+      }) }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+    }));
+    provider.mockReturnValue({ messages: { create } });
+    await POST(request(), params);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      output_config: { format: { type: 'json_schema',
+        schema: expect.objectContaining({ type: 'object', additionalProperties: false }) } },
+    }), expect.anything());
+    vi.unstubAllEnvs();
+  });
+
+  it('v2 repair: a Markdown-fenced reply is not silently accepted (no fence stripper exists)', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    // Exactly the shape the paid qualification run actually returned (acc3b3d grading-report.json: FAIL,
+    // response_not_json, all 3 cases) — this is the defect the v2 contract repairs at generation time, not here.
+    provider.mockReturnValue({ messages: { create: vi.fn(async () => ({
+      content: [{ type: 'text', text: '```json\n'
+        + JSON.stringify({ classification: 'FOUND_CANDIDATE', fieldKey: 'contract_effective_date',
+          explanation: 'Found.', recommendedAction: 'open_correction_editor',
+          candidates: [{ value: '2026-03-01', explanation: 'On page one.',
+            citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }] })
+        + '\n```' }],
+      model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+    })) } });
+    const response = await POST(request(), params);
+    expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
+    expect(observe).toHaveBeenCalledWith({}, expect.objectContaining({ outcome: 'output_invalid' }));
+    vi.unstubAllEnvs();
+  });
+
   it('refuses a fabricated citation from a mocked provider', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
     activation.mockReturnValue('enabled');

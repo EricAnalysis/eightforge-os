@@ -5,7 +5,7 @@ import { duplicatesCurrentCorrection, resolveCorrectionContinuity } from '@/lib/
 import { missingExtractionGuidance } from '@/lib/missingExtractionGuidance';
 import type { DocumentAnchorCaptureMode } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
-import { isCalendarIsoDate, isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { deterministicIsoDate, isCalendarIsoDate, isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
 import type { DocumentEvidenceAnchor, DocumentFact } from '@/lib/documentIntelligenceViewModel';
 
 function anchorClass(active: boolean): string {
@@ -265,11 +265,6 @@ function actorLabel(value: string): string {
   return value.length <= 10 ? value : `${value.slice(0, 8)}...`;
 }
 
-const MONTH_NAMES = [
-  'january', 'february', 'march', 'april', 'may', 'june',
-  'july', 'august', 'september', 'october', 'november', 'december',
-];
-
 /**
  * Browser acceptance D-3 (2026-12-01): the date editor is an
  * <input type="date">, which only displays a YYYY-MM-DD value, and the server
@@ -279,16 +274,7 @@ const MONTH_NAMES = [
  * picks the date rather than the editor saving text the server refuses.
  */
 export function isoDatePrefill(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  const trimmed = value.trim();
-  const isoPrefix = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(trimmed)?.[1];
-  if (isoPrefix && isCalendarIsoDate(isoPrefix)) return isoPrefix;
-  const longForm = /^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(trimmed);
-  if (!longForm) return '';
-  const month = MONTH_NAMES.indexOf(longForm[1].toLowerCase()) + 1;
-  if (month === 0) return '';
-  const iso = `${longForm[3]}-${String(month).padStart(2, '0')}-${longForm[2].padStart(2, '0')}`;
-  return isCalendarIsoDate(iso) ? iso : '';
+  return deterministicIsoDate(value) ?? '';
 }
 
 function editorValueForFact(fact: DocumentFact): string {

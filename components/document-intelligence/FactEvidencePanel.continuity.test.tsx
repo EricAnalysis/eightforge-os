@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { DocumentFact, DocumentFactOverrideHistoryItem } from '@/lib/documentIntelligenceViewModel';
-import { comparableCorrectionValue, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
+import { comparableCorrectionValue, comparableFactValue, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
 import { missingExtractionGuidance } from '@/lib/missingExtractionGuidance';
 import { buildDocumentFieldCorrectionHref } from '@/lib/documentNavigation';
 import { FactEvidencePanel } from './FactEvidencePanel';
@@ -75,6 +75,35 @@ describe('C-5: machine output that disagrees with a current correction', () => {
     expect(comparableCorrectionValue(null)).toBeNull();
     expect(resolveCorrectionContinuity(fact({ machineValue: null, machineDisplay: 'Missing', overrideHistory: [correction({ actionType: 'add' })] })))
       .toMatchObject({ kind: 'current', disagreement: null });
+  });
+});
+
+describe('G-7: a date correction equal to the machine date is not a disagreement', () => {
+  const dateFact = (machineValue: unknown, machineDisplay: string, valueJson: unknown, valueDisplay: string) => fact({
+    id: 'fact-executed', fieldKey: 'executed_date', fieldLabel: 'Executed Date', valueType: 'date',
+    machineValue, machineDisplay, displayValue: valueDisplay,
+    overrideHistory: [correction({ fieldKey: 'executed_date', valueJson, valueDisplay })],
+  });
+  it('reads the long-form machine date as the same calendar date as the ISO correction', () => {
+    const html = render(dateFact('March 1, 2026', '2026-03-01', '2026-03-01', '2026-03-01'));
+    expect(html).toContain('Current correction');
+    expect(html).not.toContain('correction-disagreement');
+    expect(html).not.toContain('The machine extraction reads 2026-03-01; your correction 2026-03-01');
+  });
+  it('still raises a real date difference', () => {
+    const html = render(dateFact('March 1, 2026', '2026-03-01', '2026-04-01', '2026-04-01'));
+    expect(html).toContain('data-testid="correction-disagreement"');
+    expect(html).toContain('The machine extraction reads 2026-03-01; your correction 2026-04-01 stays effective');
+  });
+  it('falls back to text for a date it cannot read deterministically, so a difference is never hidden', () => {
+    expect(comparableFactValue('03/01/2026', 'date')).toBe(comparableCorrectionValue('03/01/2026'));
+    expect(resolveCorrectionContinuity(dateFact('03/01/2026', '2026-03-01', '2026-03-01', '2026-03-01')))
+      .toMatchObject({ kind: 'current', disagreement: { machineDisplay: '2026-03-01' } });
+  });
+  it('compares only date facts as dates', () => {
+    expect(comparableFactValue('March 1, 2026', 'date')).toBe(comparableFactValue('2026-03-01T00:00:00Z', 'date'));
+    expect(comparableFactValue('March 1, 2026', 'text')).not.toBe(comparableFactValue('2026-03-01', 'text'));
+    expect(comparableFactValue('$1,250.00', 'currency')).toBe(comparableCorrectionValue(1250));
   });
 });
 

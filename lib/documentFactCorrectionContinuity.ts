@@ -15,6 +15,8 @@
  * It changes no authority rule and decides nothing on its own.
  */
 
+import { deterministicIsoDate } from '@/lib/documentFactOverrides';
+
 export type ContinuityOverrideItem = Readonly<{
   id: string;
   valueJson: unknown;
@@ -25,6 +27,7 @@ export type ContinuityOverrideItem = Readonly<{
 }>;
 
 export type ContinuityFact = Readonly<{
+  valueType?: string;
   machineValue: unknown;
   machineDisplay: string;
   overrideHistory: readonly ContinuityOverrideItem[];
@@ -61,6 +64,21 @@ export function comparableCorrectionValue(value: unknown): string | null {
   return `j:${JSON.stringify(value)}`;
 }
 
+/**
+ * G-7 (2026-12-02): a fact's value reduced for the disagreement check. A date
+ * fact is compared by the calendar date it deterministically states, so the
+ * machine's "March 1, 2026" equals a correction of "2026-03-01". A date that
+ * cannot be read deterministically falls back to text, so a real difference is
+ * still raised, never hidden.
+ */
+export function comparableFactValue(value: unknown, valueType: string | undefined): string | null {
+  if (valueType === 'date') {
+    const iso = deterministicIsoDate(value);
+    if (iso) return `d:${iso}`;
+  }
+  return comparableCorrectionValue(value);
+}
+
 const HELD_TEXT: Record<'source_changed' | 'unbound' | 'source_unavailable', string> = {
   source_changed: 'This correction was recorded on an earlier version of this document\'s source file. The source has changed since, so the correction is held and not applied: Project Truth and the Validator use the machine value, or show the field as unavailable. Check the value against the current source, then re-approve it for this source or record a new value.',
   unbound: 'This correction was recorded before corrections were bound to a source file, so it is held and not applied. Check the value against the current source, then re-approve it for this source or record a new value.',
@@ -70,8 +88,8 @@ const HELD_TEXT: Record<'source_changed' | 'unbound' | 'source_unavailable', str
 export function resolveCorrectionContinuity(fact: ContinuityFact): CorrectionContinuity {
   const active = fact.overrideHistory.find((item) => item.isActive) ?? null;
   if (active) {
-    const machine = comparableCorrectionValue(fact.machineValue);
-    const corrected = comparableCorrectionValue(active.valueJson);
+    const machine = comparableFactValue(fact.machineValue, fact.valueType);
+    const corrected = comparableFactValue(active.valueJson, fact.valueType);
     const machineMissing = machine == null || fact.machineDisplay === 'Missing';
     const disagreement = !machineMissing && corrected != null && machine !== corrected
       ? {

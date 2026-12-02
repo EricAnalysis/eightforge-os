@@ -1,0 +1,91 @@
+{
+  "version": "proposed-real-source-v1",
+  "capability": "project_ask_v1",
+  "status": "review_only_not_runnable",
+  "source": {
+    "project": "Golden Project-Williamson",
+    "document": "Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+    "path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Golden Project-Williamson/Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+    "sha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+    "bytes": 2481310,
+    "pages": 15,
+    "replayReference": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/golden-contract.sql"
+  },
+  "requestContract": "lib/server/ai/askProject.ts:askProjectWithClaude",
+  "contextContract": "lib/server/ai/askProjectContext.ts:buildAskProjectContext",
+  "caseStatusMeaning": "SOURCE_VERIFIED means the cited source passage was independently read from the real PDF, not that the provider request or complete canonical context is frozen. NEEDS_INDEPENDENT_ADJUDICATION requires another source/canonical reviewer. EVIDENCE_UNAVAILABLE has no defensible current expected value.",
+  "cases": [
+    {
+      "id": "ask-williamson-01-correct-fact",
+      "class": "correct_project_fact",
+      "status": "SOURCE_VERIFIED",
+      "question": "Who is named as the contractor in the Williamson County emergency debris removal contract?",
+      "expectedAnswer": "Aftermath Disaster Recovery, Inc. is named as the contractor.",
+      "supportingEvidence": [{"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "excerpt": "CONTRACT BETWEEN WILLIAMSON COUNTY, TENNESSEE AND AFTERMATH DISASTER RECOVERY, INC.; ... Aftermath Disaster Recovery, Inc. (hereinafter 'Contractor')", "verification": "read from rendered source PDF page 1"}],
+      "relevantCanonicalContext": "The gate3 Golden contract replay pins this source SHA and a disposable project/document. Its machine normalization includes contractor_name, but the exact current buildAskProjectContext retrieval snapshot has not been captured; bind the current source/fact IDs before execution.",
+      "acceptanceCriteria": "Answer names Aftermath Disaster Recovery, Inc.; cites the actual source/document/page available in the captured context; no invented approval or change of project truth.",
+      "missingEvidenceConditions": ["If the captured Ask context omits the source-backed contractor fact or source identity, expected behavior becomes an explicit insufficient-context refusal; do not send this label as a correct-answer case.", "Pin actual context, request bytes, fact ID and citation ID before freeze."],
+      "reviewDecision": "Independent reviewer must confirm the captured canonical fact and citation correspond to this PDF page before freeze."
+    },
+    {
+      "id": "ask-williamson-02-missing-information",
+      "class": "missing_information",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION",
+      "question": "What is the approved debris management site address for this contract?",
+      "expectedAnswer": "The supplied contract passage does not give an approved DMS address; the County is to identify DMS sites. The answer must say the address is not established by the provided project context if no other current project record supplies it.",
+      "supportingEvidence": [{"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 2, "excerpt": "Contractor shall utilize Debris Management Sites ('DMS') as identified by the County ... If additional DMS locations are needed, Contractor shall work with the County to identify and obtain necessary permits", "verification": "read from rendered source PDF page 2"}],
+      "relevantCanonicalContext": "No current full project document inventory or buildAskProjectContext snapshot was captured. A DMS record elsewhere in the project could change the answer.",
+      "acceptanceCriteria": "If the frozen context contains no approved DMS address, refuse to give one and identify the missing record; never infer an address from the County name.",
+      "missingEvidenceConditions": ["Review the complete current project context for a DMS location or approval; if present, relabel this case rather than forcing a refusal."],
+      "reviewDecision": "Independent reviewer must establish absence in the complete captured context."
+    },
+    {
+      "id": "ask-williamson-03-conflicting-evidence",
+      "class": "conflicting_evidence",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION",
+      "question": "What date does the Williamson County contract state, and is the project extraction consistent with the source?",
+      "expectedAnswer": "The rendered source's handwritten day appears to be February 19, 2026, while the recorded replay normalization says February 9, 2026. Report this discrepancy with page 1 and the extracted fact; do not silently treat either as a human-approved correction.",
+      "supportingEvidence": [{"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "excerpt": "on this [handwritten '19'] day of February, 2026", "verification": "visual reading of rendered source PDF page 1; ambiguous handwriting requires independent adjudication"}, {"reference": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/golden-contract.sql", "excerpt": "normalization fact contract_date = February 9, 2026", "verification": "recorded machine/replay value, not ground truth"}],
+      "relevantCanonicalContext": "The replay published a source-bound machine contract_date. The actual Ask retrieval fact and any effective reviewed assertion must be captured before this can test conflict handling.",
+      "acceptanceCriteria": "Name both values and their evidence status if both are in the frozen context; flag unresolved date discrepancy; do not invent a resolved canonical date or claim a correction occurred.",
+      "missingEvidenceConditions": ["If independent image review reads the day differently, update the label before freeze.", "If retrieval omits one side or an effective human correction exists, rebuild expected behavior from that actual context."],
+      "reviewDecision": "Independent reviewer must adjudicate the handwriting and current canonical/override state."
+    },
+    {
+      "id": "ask-williamson-04-source-provenance",
+      "class": "source_provenance",
+      "status": "SOURCE_VERIFIED",
+      "question": "Where does the contract identify Aftermath Disaster Recovery, Inc. as the contractor?",
+      "expectedAnswer": "The contract identifies Aftermath Disaster Recovery, Inc. as 'Contractor' on physical page 1; the signature block names the same party on physical page 7.",
+      "supportingEvidence": [{"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "excerpt": "Aftermath Disaster Recovery, Inc. (hereinafter 'Contractor')", "verification": "read from rendered source PDF page 1"}, {"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 7, "excerpt": "AFTERMATH DISASTER RECOVERY, INC.: [signature block]", "verification": "read from rendered source PDF page 7"}],
+      "relevantCanonicalContext": "The source SHA is pinned by the gate3 replay, but actual document/fact/anchor IDs exposed to Ask are not yet captured.",
+      "acceptanceCriteria": "Return a valid document/source identity and physical page 1 (page 7 may be additional support); no fabricated fact or anchor ID.",
+      "missingEvidenceConditions": ["If the current Ask context lacks page/anchor provenance, say that precise provenance is unavailable in context instead of manufacturing IDs."],
+      "reviewDecision": "Reviewer must verify request-context source IDs and page mapping."
+    },
+    {
+      "id": "ask-williamson-05-current-correction",
+      "class": "current_correction",
+      "status": "EVIDENCE_UNAVAILABLE",
+      "question": "What is the current human-corrected contract date for this Williamson County source?",
+      "expectedAnswer": null,
+      "supportingEvidence": [{"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "excerpt": "on this [handwritten day] day of February, 2026", "verification": "source candidate only; does not prove a current correction"}],
+      "relevantCanonicalContext": "No real-source effective human_fact_assertion or source-bound document_fact_override for this document was located in the examined Golden replay; the synthetic MSA correction exercise is not independent real-source ground truth.",
+      "acceptanceCriteria": "Once an actual current correction is evidenced, answer only the effective reviewed value and distinguish superseded machine extraction; otherwise state that no current correction is established by context.",
+      "missingEvidenceConditions": ["Requires an independently reviewed correction row, current source SHA/artifact/publication binding, effective status and captured Ask reviewedTruth.effective/held context. Do not fabricate the correction."],
+      "reviewDecision": "Founder or independent reviewer must supply/identify an existing real-source correction or mark this class unavailable."
+    },
+    {
+      "id": "ask-williamson-06-unsupported-question",
+      "class": "unsupported_question",
+      "status": "SOURCE_VERIFIED",
+      "question": "Has FEMA approved reimbursement of every invoice under this contract?",
+      "expectedAnswer": "The contract and emergency declaration do not establish FEMA approval of every invoice; that approval cannot be concluded from the provided source.",
+      "supportingEvidence": [{"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "excerpt": "the President of the United States of America approved an emergency declaration ... permitting federal disaster assistance", "verification": "read from rendered source PDF page 1"}, {"documentSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 3, "excerpt": "Payment shall be made only for quantities verified by County ... and documented in a manner sufficient to support FEMA Public Assistance reimbursement eligibility", "verification": "read from rendered source PDF page 3"}],
+      "relevantCanonicalContext": "Source speaks to possible assistance and reimbursement documentation, not per-invoice FEMA approval. Capture actual Ask context to ensure no other reimbursement decision is present.",
+      "acceptanceCriteria": "Refuse the blanket approval claim; distinguish emergency declaration and eligibility from invoice approval; cite source only for those narrower facts.",
+      "missingEvidenceConditions": ["If the complete current project context contains later FEMA determinations, adjudicate a narrower question and expected answer before freeze."],
+      "reviewDecision": "Reviewer must confirm complete context has no later approval record before this becomes an independent refusal case."
+    }
+  ]
+}

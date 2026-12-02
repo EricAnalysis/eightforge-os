@@ -47,6 +47,31 @@ export const VALUE_READING_POLICY: Readonly<{
 });
 
 /**
+ * Source-scoped extraction investigation has a different prompt, evidence
+ * contract and output verifier from Case Investigation. Its own qualification
+ * ceiling must be raised deliberately before the shared case budget can ever
+ * be used by this route; qualifying Case Investigation alone is insufficient.
+ */
+export const EXTRACTION_INVESTIGATION_POLICY: Readonly<{
+  qualification: RecoveryQualification;
+  qualificationCeiling: RecoveryActivation;
+  activationEnv: string;
+  reviewRequired: true;
+}> = Object.freeze({
+  qualification: 'unqualified',
+  qualificationCeiling: 'disabled',
+  activationEnv: 'FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED',
+  reviewRequired: true,
+});
+
+export function extractionInvestigationActivation(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): RecoveryActivation {
+  const requested = env[EXTRACTION_INVESTIGATION_POLICY.activationEnv] === '1' ? 'enabled' : 'disabled';
+  return minimumRecoveryActivation(EXTRACTION_INVESTIGATION_POLICY.qualificationCeiling, requested);
+}
+
+/**
  * Every Forgewing workflow that may send content to a provider, each with its
  * own policy, activation switch, daily cap and budget ledger, behind the same
  * gates in the same order (Forgewing generalization, phase 3). One gate

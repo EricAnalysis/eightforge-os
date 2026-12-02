@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   decideForgewingDataPolicy,
+  EXTRACTION_INVESTIGATION_POLICY,
+  extractionInvestigationActivation,
   decideValueReadingEligibility,
   FORGEWING_WORKFLOW_POLICIES,
   forgewingWorkflowActivation,
@@ -175,6 +177,15 @@ describe('one gate module for every Forgewing workflow (generalization, phase 3)
     expect(FORGEWING_WORKFLOW_POLICIES.case_investigation).toMatchObject({ qualification: 'unqualified', reviewRequired: true });
     expect(readForgewingWorkflowDailyCap('project_ask', { FORGEWING_PROJECT_ASK_DAILY_CAP: '20', FORGEWING_VALUE_READING_DAILY_CAP: '3' })).toBe(20);
     expect(readForgewingWorkflowDailyCap('project_ask', {})).toBe(0);
+  });
+
+  it('keeps the new source investigation closed independently of case investigation', () => {
+    expect(EXTRACTION_INVESTIGATION_POLICY).toMatchObject({
+      qualification: 'unqualified', qualificationCeiling: 'disabled', reviewRequired: true,
+    });
+    expect(extractionInvestigationActivation({ FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED: '1' }))
+      .toBe('disabled');
+    expect(extractionInvestigationActivation({})).toBe('disabled');
   });
 
   it('runs every gate in order for Ask: entitlement, data policy, then budget', async () => {

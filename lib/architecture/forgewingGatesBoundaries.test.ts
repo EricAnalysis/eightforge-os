@@ -51,6 +51,8 @@ describe('Forgewing B4.1 gate boundaries', () => {
     // added here deliberately, behind the same gates.
     expect([...spenders].sort()).toEqual([
       path.join('app', 'api', 'projects', '[id]', 'ask', 'route.ts'),
+      // Operator-invoked, source-scoped extraction investigation; same gated ledger.
+      path.join('app', 'api', 'projects', '[id]', 'documents', '[documentId]', 'investigate', 'route.ts'),
       // Census D2: the extraction shadow and recovery tasks' durable budgets.
       path.join('lib', 'extraction', 'persistence', 'complianceShadow.ts'),
       path.join('lib', 'server', 'caseInvestigationRunner.ts'),

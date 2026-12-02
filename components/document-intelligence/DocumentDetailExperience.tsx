@@ -998,6 +998,7 @@ export function DocumentDetailExperience({
               </div>
               <div className="min-h-[840px]">
                 <DocumentIntelligenceWorkspace
+                  projectId={resolutionProjectId ?? null}
                   key={`${documentId}:${navigationKey ?? 'default'}:${initialSelectedFactId ?? initialSelectedFieldKey ?? selectedRateRowId ?? 'workspace'}`}
                   model={intelligenceViewModel}
                   signedUrl={signedUrl}

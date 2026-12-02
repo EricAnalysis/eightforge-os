@@ -85,6 +85,7 @@ function findAnchorIdForPage(
 
 export function DocumentIntelligenceWorkspace({
   model,
+  projectId,
   signedUrl,
   fileExt,
   filename,
@@ -101,6 +102,7 @@ export function DocumentIntelligenceWorkspace({
   openCorrectionForRequestedFact = false,
 }: {
   model: DocumentIntelligenceViewModel;
+  projectId: string | null;
   signedUrl: string | null;
   fileExt: string;
   filename: string;
@@ -305,6 +307,7 @@ export function DocumentIntelligenceWorkspace({
 
           <aside className="min-h-0 bg-[var(--ef-background-primary)]">
             <FactEvidencePanel
+              projectId={projectId}
               key={selectedFact?.id ?? 'no-fact-selected'}
               fact={selectedFact}
               activeAnchorId={activeAnchorId}
@@ -370,6 +373,7 @@ export function DocumentIntelligenceWorkspace({
           />
           <div className="shrink-0">
             <FactEvidencePanel
+              projectId={projectId}
               key={selectedFact?.id ?? 'no-fact-selected'}
               fact={selectedFact}
               activeAnchorId={activeAnchorId}

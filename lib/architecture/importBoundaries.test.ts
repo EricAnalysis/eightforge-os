@@ -180,6 +180,10 @@ const FORGEWING_AUTHORIZED_CONSUMERS = new Set([
   // entitlement, qualification and budget gates first. The answer is a
   // non-authoritative explanation that is returned, never stored.
   'app/api/projects/[id]/resolution-cases/investigation/route.ts',
+  // Selected-document extraction investigation is read-only and operator-invoked.
+  // Its route applies the same qualification, data-policy and budget gates before
+  // this model configuration can be used; suggestions never reach a truth writer.
+  'app/api/projects/[id]/documents/[documentId]/investigate/route.ts',
 ]);
 const FORGEWING_EVALUATION_AUTHORIZED_CONSUMERS = new Set([
   // Pure B4.6.1 registration pins the adapter's source path as data only.
@@ -1023,6 +1027,7 @@ describe('production architecture import boundaries', () => {
     // to non-authoritative storage and nowhere else; a further entry appearing
     // here is a deliberate architectural decision, not an accident.
     expect(forgewingProductionConsumers()).toEqual([
+      'app/api/projects/[id]/documents/[documentId]/investigate/route.ts',
       'app/api/projects/[id]/resolution-cases/investigation/route.ts',
       'app/api/projects/[id]/resolution-cases/value-reading/route.ts',
       'lib/extraction/persistence/complianceShadow.ts',

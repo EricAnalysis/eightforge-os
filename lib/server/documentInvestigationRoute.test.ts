@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { actor, admin, readSource, eligibility, reserve, provider, model, observe, activation } = vi.hoisted(() => ({
+  actor: vi.fn(), admin: vi.fn(), readSource: vi.fn(), eligibility: vi.fn(),
+  reserve: vi.fn(), provider: vi.fn(), model: vi.fn(), observe: vi.fn(), activation: vi.fn(),
+}));
+
+vi.mock('@/lib/server/getActorContext', () => ({ getActorContext: actor }));
+vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: admin }));
+vi.mock('@/lib/server/documentInvestigationRead', () => ({ readDocumentInvestigationSource: readSource }));
+vi.mock('@/lib/server/forgewingGates', () => ({
+  extractionInvestigationActivation: activation,
+  resolveForgewingWorkflowEligibility: eligibility, reserveForgewingProviderCall: reserve,
+}));
+vi.mock('@/lib/server/ai/claudeClient', () => ({ getClaudeClient: provider }));
+vi.mock('@/lib/forgewing/runtime/modelConfig', () => ({ resolveForgewingModel: model }));
+vi.mock('@/lib/server/forgewingProviderTelemetry', () => ({ recordForgewingProviderCallObservation: observe }));
+
+import { POST } from '@/app/api/projects/[id]/documents/[documentId]/investigate/route';
+
+const params = { params: Promise.resolve({ id: 'project', documentId: 'doc' }) };
+const request = (fieldKey = 'contract_effective_date') => new Request('http://localhost/investigate', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fieldKey }),
+}) as never;
+
+describe('document investigation route', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    actor.mockResolvedValue({ ok: true, actor: { actorId: 'operator', organizationId: 'org' } });
+    admin.mockReturnValue({});
+    readSource.mockResolvedValue({ status: 'ok', source: {
+      projectId: 'project', documentId: 'doc', fieldKey: 'contract_effective_date',
+      sourceSha256: 'a'.repeat(64), sourceArtifactId: 'artifact', extractionId: 'extraction',
+      machineValue: null, effectiveCorrection: null, heldCorrectionReasons: [],
+      pages: [{ pageNumber: 1, text: 'Effective Date: March 1, 2026', sourceMethod: 'pdf_text' }],
+      coverage: { suppliedPages: [1], totalPages: 1, limited: false },
+    } });
+    eligibility.mockResolvedValue({ eligible: false, reason: 'activation_disabled' });
+    activation.mockReturnValue('disabled');
+    model.mockReturnValue({ model: 'claude-sonnet-4-6', qualified: true });
+    reserve.mockResolvedValue({ status: 'reserved', reservationId: 'reservation' });
+    observe.mockResolvedValue(true);
+  });
+
+  it('requires an authenticated operator before any document read', async () => {
+    actor.mockResolvedValue({ ok: false, error: 'Unauthorized', status: 401 });
+    const response = await POST(request(), params);
+    expect(response.status).toBe(401);
+    expect(readSource).not.toHaveBeenCalled();
+  });
+
+  it('rejects a document outside the selected project', async () => {
+    readSource.mockResolvedValue({ status: 'not_found', reason: 'Document not found in this project.' });
+    const response = await POST(request(), params);
+    expect(response.status).toBe(404);
+    expect(eligibility).not.toHaveBeenCalled();
+  });
+
+  it('keeps the unqualified provider gate closed and manual correction available', async () => {
+    const response = await POST(request(), params);
+    expect(response.status).toBe(200);
+    expect((await response.json()).result).toMatchObject({
+      status: 'UNAVAILABLE_OR_INCOMPLETE', fieldKey: 'contract_effective_date',
+      recommendedAction: 'continue_manual_review', sourceIsCurrent: true,
+    });
+    expect(eligibility).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('also respects the shared workflow gate after independent qualification', async () => {
+    activation.mockReturnValue('enabled');
+    const response = await POST(request(), params);
+    expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
+    expect(eligibility).toHaveBeenCalledWith({}, {
+      organizationId: 'org', workflow: 'case_investigation', contentClasses: ['text_excerpts'],
+    });
+    expect(reserve).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unsupported field before source retrieval', async () => {
+    const response = await POST(request('delete_all_projects'), params);
+    expect(response.status).toBe(400);
+    expect(readSource).not.toHaveBeenCalled();
+  });
+
+  it('returns a verified suggestion without a correction write when a mocked provider is eligible', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    provider.mockReturnValue({ messages: { create: vi.fn(async () => ({
+      content: [{ type: 'text', text: JSON.stringify({
+        classification: 'FOUND_CANDIDATE', fieldKey: 'contract_effective_date',
+        explanation: 'The source page names this effective date.', recommendedAction: 'open_correction_editor',
+        candidates: [{ value: '2026-03-01', explanation: 'The effective date appears in the clause.',
+          citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }],
+      }) }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn',
+      usage: { input_tokens: 100, output_tokens: 50 },
+    })) } });
+    const response = await POST(request(), params);
+    expect((await response.json()).result).toMatchObject({
+      status: 'FOUND_CANDIDATE',
+      candidates: [{ value: '2026-03-01', documentId: 'doc', pageNumber: 1 }],
+    });
+    expect(reserve).toHaveBeenCalledOnce();
+    expect(observe).toHaveBeenCalledWith({}, expect.objectContaining({ outcome: 'succeeded' }));
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses a fabricated citation from a mocked provider', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    provider.mockReturnValue({ messages: { create: vi.fn(async () => ({
+      content: [{ type: 'text', text: JSON.stringify({
+        classification: 'FOUND_CANDIDATE', fieldKey: 'contract_effective_date',
+        explanation: 'A date was found.', recommendedAction: 'open_correction_editor',
+        candidates: [{ value: '2026-03-01', explanation: 'On a different page.',
+          citations: [{ documentId: 'doc', pageNumber: 99, excerpt: 'Effective Date: March 1, 2026' }] }],
+      }) }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+    })) } });
+    const response = await POST(request(), params);
+    expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
+    expect(observe).toHaveBeenCalledWith({}, expect.objectContaining({ outcome: 'output_invalid' }));
+    vi.unstubAllEnvs();
+  });
+});

@@ -7,6 +7,51 @@ import type { DocumentAnchorCaptureMode } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
 import { isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
 import type { DocumentEvidenceAnchor, DocumentFact } from '@/lib/documentIntelligenceViewModel';
+import { buildProjectDocumentHref } from '@/lib/documentNavigation';
+import { supabase } from '@/lib/supabaseClient';
+import { isSupportedInvestigationFieldKey, type DocumentInvestigationResult } from '@/lib/documentInvestigation';
+
+function investigationValueInput(value: unknown): string | null {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) return value.join('\n');
+  return null;
+}
+
+function investigationValueMatchesField(value: unknown, fieldType: DocumentFact['valueType']): boolean {
+  if (fieldType === 'date') return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value);
+  if (fieldType === 'currency' || fieldType === 'number' || fieldType === 'percent') return typeof value === 'number' && Number.isFinite(value);
+  if (fieldType === 'boolean') return typeof value === 'boolean';
+  if (fieldType === 'text') return typeof value === 'string';
+  return fieldType === 'unknown' && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean');
+}
+
+function investigationPageHref(projectId: string, documentId: string, fieldKey: string, pageNumber: number): string {
+  const base = buildProjectDocumentHref(documentId, projectId);
+  const [path, query = ''] = base.split('?');
+  const params = new URLSearchParams(query);
+  params.set('fieldKey', fieldKey);
+  params.set('page', String(pageNumber));
+  return `${path}?${params.toString()}`;
+}
+
+const INVESTIGATION_LABELS: Record<DocumentInvestigationResult['status'], string> = {
+  FOUND_CANDIDATE: 'Source-supported candidate',
+  CONFIRMED_EXISTING: 'Existing value supported',
+  CONFLICTING_EVIDENCE: 'Conflicting source evidence',
+  NOT_FOUND_IN_REVIEWED_EVIDENCE: 'Not found in reviewed evidence',
+  UNAVAILABLE_OR_INCOMPLETE: 'Evidence review incomplete',
+};
+
+const INVESTIGATION_ACTIONS: Record<DocumentInvestigationResult['recommendedAction'], string> = {
+  review_source: 'Review the cited source page.',
+  open_correction_editor: 'Review the candidate and use the correction editor if it is right.',
+  review_conflict: 'Compare the cited values and decide which one applies.',
+  review_reapproval: 'Check the current source, then use the existing reapproval control.',
+  reprocess_document: 'Use the existing document reprocessing action.',
+  upload_document: 'Upload the relevant governing document.',
+  continue_manual_review: 'Continue with manual source review and correction.',
+  none: 'No correction is needed from this investigation.',
+};
 
 function anchorClass(active: boolean): string {
   return active
@@ -363,6 +408,23 @@ export function parseOverrideValue(fact: DocumentFact, value: string): {
   }
 }
 
+export function canPrefillInvestigationCandidate(
+  result: DocumentInvestigationResult,
+  candidate: DocumentInvestigationResult['candidates'][number],
+  fact: DocumentFact,
+): boolean {
+  const input = investigationValueInput(candidate.value);
+  return result.status === 'FOUND_CANDIDATE'
+    && result.sourceIsCurrent
+    && result.fieldKey === fact.fieldKey
+    && candidate.documentId === fact.documentId
+    && Number.isInteger(candidate.pageNumber)
+    && candidate.pageNumber > 0
+    && investigationValueMatchesField(candidate.value, fact.valueType)
+    && input !== null
+    && parseOverrideValue(fact, input).ok;
+}
+
 function ValueEditor({
   fact,
   value,
@@ -538,6 +600,7 @@ export function FactEvidencePanel({
   onCancelAnchorCapture,
   variant = 'default',
   authorityHref = null,
+  projectId = null,
   openCorrectionOnMount = false,
   onCorrectionRequestHandled,
 }: {
@@ -567,6 +630,8 @@ export function FactEvidencePanel({
   variant?: 'default' | 'workspace';
   /** V1 R-9: where governing authority is set for this document's project (Document precedence). */
   authorityHref?: string | null;
+  /** Investigation is available only in an authorized project context. */
+  projectId?: string | null;
   /** C-2: a link asked to correct this fact; open the correction editor once on mount. */
   openCorrectionOnMount?: boolean;
   onCorrectionRequestHandled?: () => void;
@@ -595,6 +660,9 @@ export function FactEvidencePanel({
   const [reapproveConfirmed, setReapproveConfirmed] = useState(false);
   const [reapproving, setReapproving] = useState(false);
   const [reapproveError, setReapproveError] = useState<string | null>(null);
+  const [investigation, setInvestigation] = useState<DocumentInvestigationResult | null>(null);
+  const [investigationBusy, setInvestigationBusy] = useState(false);
+  const [investigationError, setInvestigationError] = useState<string | null>(null);
 
   // C-2: a deep link (Validator hold, evidence drawer) asked to correct this
   // fact. Open the same editor the Correct value / Add value button opens.
@@ -677,6 +745,47 @@ export function FactEvidencePanel({
     setRawValueInput(fact.displaySource === 'auto' ? (fact.rawValue ?? '') : '');
     setReasonInput('');
     setSaveError(null);
+  };
+
+  const investigateExtraction = async () => {
+    if (!projectId || !fact.documentId || investigationBusy) return;
+    setInvestigationBusy(true);
+    setInvestigation(null);
+    setInvestigationError(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setInvestigationError('Sign in to ask ForgeWing. You can still review and correct this fact manually.');
+        return;
+      }
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(fact.documentId)}/investigate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ fieldKey: fact.fieldKey }),
+        },
+      );
+      const body = await response.json().catch(() => ({})) as { result?: DocumentInvestigationResult; error?: string };
+      if (!response.ok || !body.result || body.result.fieldKey !== fact.fieldKey) {
+        setInvestigationError(body.error || 'ForgeWing could not investigate this source. Review the document and use the manual controls.');
+        return;
+      }
+      setInvestigation(body.result);
+    } catch {
+      setInvestigationError('ForgeWing is unavailable. Review the document and use the manual controls.');
+    } finally {
+      setInvestigationBusy(false);
+    }
+  };
+
+  const prefillInvestigationCandidate = (value: unknown) => {
+    const input = investigationValueInput(value);
+    if (input === null) return;
+    openOverrideEditor(primaryAction);
+    setValueInput(input);
+    setRawValueInput('');
+    setReasonInput('');
   };
 
   const startManualOverride = (captureModeOverride: 'text' | 'region') => {
@@ -897,6 +1006,12 @@ export function FactEvidencePanel({
               >
                 {primaryAction === 'add' ? 'Add value' : 'Correct value'}
               </button>
+              {projectId && isSupportedInvestigationFieldKey(fact.fieldKey) ? (
+                <button type="button" onClick={() => void investigateExtraction()} disabled={investigationBusy}
+                  className="rounded-lg border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-background-primary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-primary)] disabled:opacity-50">
+                  {investigationBusy ? 'Investigating source…' : 'Ask ForgeWing to investigate'}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => { setAuthorityInfoOpen((open) => !open); setEditorMode(null); }}
@@ -922,6 +1037,50 @@ export function FactEvidencePanel({
               </div>
             ) : null}
           </div>
+
+          {investigationError ? (
+            <p role="status" className="mt-3 rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3 py-3 text-[11px] text-[var(--ef-warning-soft)]">
+              {investigationError}
+            </p>
+          ) : null}
+          {investigation ? (
+            <section className="mt-3 rounded-xl border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-background-primary)] px-3 py-3 text-[11px] leading-relaxed text-[var(--ef-text-secondary)]" data-testid="forgewing-extraction-investigation" aria-label="ForgeWing suggestion">
+              <p className="font-semibold text-[var(--ef-text-primary)]">ForgeWing suggestion · Operator review required</p>
+              <p className="mt-2 font-medium">{INVESTIGATION_LABELS[investigation.status]}</p>
+              <p className="mt-2">{investigation.explanation}</p>
+              {!investigation.sourceIsCurrent ? (
+                <p className="mt-2 text-[var(--ef-warning-soft)]">This investigation describes a historical source generation. Check the current document before making a correction.</p>
+              ) : null}
+              {investigation.candidates.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  {investigation.candidates.map((candidate, index) => (
+                    <div key={`${candidate.documentId}:${candidate.pageNumber}:${index}`} className="rounded-lg border border-[var(--ef-border-white-10)] px-3 py-2">
+                      <p className="font-medium text-[var(--ef-text-primary)]">Candidate {index + 1}: {String(candidate.value)}</p>
+                      <p className="mt-1">{candidate.explanation}</p>
+                      <p className="mt-1">Source excerpt: “{candidate.excerpt}”</p>
+                      {projectId && candidate.documentId === fact.documentId && Number.isInteger(candidate.pageNumber) && candidate.pageNumber > 0 ? (
+                        <a className="mt-1 inline-block font-medium underline" href={investigationPageHref(projectId, candidate.documentId, fact.fieldKey, candidate.pageNumber)}>
+                          Open source document, page {candidate.pageNumber}
+                        </a>
+                      ) : <p className="mt-1 text-[var(--ef-warning-soft)]">Source page link unavailable.</p>}
+                      {canPrefillInvestigationCandidate(investigation, candidate, fact) ? (
+                          <button type="button" onClick={() => prefillInvestigationCandidate(candidate.value)}
+                            className="mt-2 block rounded-lg border border-[var(--ef-purple-primary-a30)] px-3 py-1.5 font-medium text-[var(--ef-text-primary)]">
+                            Review in correction editor
+                          </button>
+                        ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {investigation.coverage.inspectedPages.length > 0 ? (
+                <p className="mt-3">Pages inspected: {investigation.coverage.inspectedPages.join(', ')}</p>
+              ) : null}
+              {investigation.coverage.limitations ? <p className="mt-1">Coverage limit: {investigation.coverage.limitations}</p> : null}
+              <p className="mt-2">Next action: {INVESTIGATION_ACTIONS[investigation.recommendedAction]}</p>
+              <p className="mt-2 text-[var(--ef-text-soft)]">ForgeWing has not saved a correction or changed project authority.</p>
+            </section>
+          ) : null}
 
           {captureMode ? (
             <div className="mt-3 rounded-xl border border-[var(--ef-warning-a20)] bg-[var(--ef-warning-bg)] px-3 py-3 text-[11px] text-[var(--ef-warning-soft)]">

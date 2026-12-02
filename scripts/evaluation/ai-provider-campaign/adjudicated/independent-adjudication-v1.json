@@ -723,5 +723,23 @@
       "status": "APPROVED",
       "outcome": "2026-11-18 replay is the frozen context source for the 7-case cohort."
     }
+  },
+  "readiness": {
+    "recordedAt": "2026-12-02",
+    "report": "docs/audits/v1-ai-independent-ground-truth-2026-12-02/V1-FORGEWING-AI-QUALIFICATION-READINESS.md",
+    "forgewingConversationCases": "scripts/evaluation/ai-provider-campaign/adjudicated/forgewing-conversation-cases-v1.json",
+    "valueReaderWorksheet": "scripts/evaluation/ai-provider-campaign/adjudicated/value-reader-human-verification-v1.json",
+    "toolSurveyEvidence": "scripts/evaluation/ai-provider-campaign/evidence/forgewing-tool-survey-feb1f42/",
+    "activationReady": [],
+    "openFounderDecisions": [
+      "F-1 (reframed: retire legacy Ask cases for ForgeWing cases)",
+      "F-2 inv-01",
+      "F-3 paid run of 3 frozen cases",
+      "F-4 ceiling sufficiency of a 3-case pass",
+      "F-5 lineage reconciliation",
+      "F-6 value-reader human verifier and page registration",
+      "F-7 case investigator park vs new model/v5",
+      "D-1 executed-date sub-question"
+    ]
   }
 }

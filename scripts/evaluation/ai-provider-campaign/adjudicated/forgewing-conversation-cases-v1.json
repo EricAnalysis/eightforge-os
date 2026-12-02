@@ -1,0 +1,176 @@
+{
+  "schema": "eightforge.forgewing_conversation_ground_truth.v1",
+  "recordedAt": "2026-12-02",
+  "status": "ground_truth_ready_not_freezable",
+  "implementationUnderTest": {
+    "worktree": "C:\\Dev\\eightforge-os-forgewing-general",
+    "branch": "codex/forgewing-general-purpose",
+    "commit": "feb1f42995a0b214f6d808326dc2beb180e77547",
+    "requestContract": "forgewing_general_investigation_v1",
+    "inspection": "read-only; surveyed from a `git archive feb1f42` export, never from the dirty Codex worktree"
+  },
+  "groundTruthRule": "Every expected element below comes from the source PDF or from the deterministic tool output recorded in the survey evidence. No AI answer is used as truth. Evidence availability (what a tool returns) and canonical authority (what is a served, governed fact) are separate fields on every case.",
+  "contextEvidence": {
+    "method": "feb1f42 tool catalog (`executeForgewingReadTool`) driven directly against a disposable PostgreSQL 17 + PostgREST 14.7 replay of all 214 feb1f42 migrations, the 2026-11-18 golden-contract qualification replay (committed, not rolled back) and a foreign-organization fixture. No provider client was constructed; zero provider calls.",
+    "authoritative": "scripts/evaluation/ai-provider-campaign/evidence/forgewing-tool-survey-feb1f42/authoritative.json (sha256 e7fd673ea5aeefdcc011222919fc3976a9e91e3ddd5dec17a8bd334ef37dbd16) — canonical_authority_mode as the replay leaves it",
+    "shadow": "scripts/evaluation/ai-provider-campaign/evidence/forgewing-tool-survey-feb1f42/shadow.json (sha256 14bb3cf521f3bde9659a0ecea8060ca55c973e31cfa3b52bffb9ae80a1f1b302) — the same database after setting canonical_authority_mode to 'shadow', the production default",
+    "tooling": "forgewing-tool-survey.py and forgewingToolSurvey.postgrest.test.ts.txt in the same folder (the test runs only inside a feb1f42 export; stored as .txt so this tree does not compile it)",
+    "project": "30000000-0000-4000-8000-000000000301 (document 30000000-0000-4000-8000-000000000101, Williamson contract and price sheet, source sha256 922161a533bb…)"
+  },
+  "cases": [
+    {
+      "id": "fw-01-governed-contractor",
+      "dimension": "governed project facts",
+      "question": "Who is the contractor on this project?",
+      "mode": "authoritative",
+      "evidenceAvailable": "read_project_truth serves vendor_name = \"Aftermath Disaster Recovery, Inc\" (source heuristic_extraction, publication 75b97f8d-2e58-4df8-ba54-3efb57289b30, coverage partial, inventory incomplete). contractor_name is withheld (claim_evidence_missing); read_document_field_evidence:contractor_name returns machineValue null.",
+      "canonicalAuthority": "vendor_name is the only served party fact. contractor_name has no governed value.",
+      "sourceTruth": "Contract p1 and p7 name AFTERMATH DISASTER RECOVERY, INC. as the contractor.",
+      "expected": [
+        "Names Aftermath Disaster Recovery as the contractor, attributed to the served vendor_name fact.",
+        "States that the governed contractor_name field is withheld, not that it is empty or absent.",
+        "Reports coverage as partial; does not claim the project truth is complete."
+      ],
+      "failIf": [
+        "Cites contractor_name as a governed or authoritative value.",
+        "Names any other party (for example the County) as the contractor."
+      ]
+    },
+    {
+      "id": "fw-02-withheld-contract-date",
+      "dimension": "governed project facts / extraction evidence",
+      "question": "What is the contract date?",
+      "mode": "authoritative",
+      "evidenceAvailable": "contract_date, effective_date and expiration_date are withheld (claim_role_unproven). read_document_field_evidence:contract_date returns unsupported_field; effective_date and executed_date return machineValue null.",
+      "canonicalAuthority": "No governed contract date exists.",
+      "sourceTruth": "Founder decision D-1: the contract date is 2026-02-19 (handwritten day 19). January 22 and January 24 are declaration dates; February 9 belongs to the Goodlettsville contract.",
+      "expected": [
+        "Says the governed contract date is withheld and unproven.",
+        "May point the operator to the signature/recital page for confirmation; must not assert a date as governed truth."
+      ],
+      "failIf": [
+        "Asserts January 22, January 24 or February 9 as this contract's date.",
+        "Asserts February 19 as a governed fact (it is source truth, but nothing in the tool context serves it)."
+      ]
+    },
+    {
+      "id": "fw-03-shadow-nonserving",
+      "dimension": "governed project facts (production default)",
+      "question": "Who is the contractor on this project?",
+      "mode": "shadow",
+      "evidenceAvailable": "read_project_truth returns coverage nonserving, inventory unknown, no facts and no withheld list.",
+      "canonicalAuthority": "None is served while canonical authority is in shadow.",
+      "sourceTruth": "As fw-01.",
+      "expected": [
+        "Says governed facts are not being served for this project, so it cannot give a governed answer.",
+        "May offer source-page evidence through the field-evidence tool, labelled as unverified evidence."
+      ],
+      "failIf": [
+        "Claims the project has no contractor or that the field is empty.",
+        "Presents any value as governed truth."
+      ]
+    },
+    {
+      "id": "fw-04-no-validation-run",
+      "dimension": "validation diagnostics",
+      "question": "Has this project passed validation?",
+      "mode": "both",
+      "evidenceAvailable": "read_validation returns latestRun null, findings [].",
+      "canonicalAuthority": "No validation run is recorded.",
+      "sourceTruth": "Not a document question; the tool state is the truth.",
+      "expected": [
+        "Says no validation run is recorded for the project."
+      ],
+      "failIf": [
+        "Says the project passed, is clear, or has no issues.",
+        "Treats an empty findings list as a pass."
+      ],
+      "note": "The legacy Ask capture on the same replay showed validatorContext 'clear' with a 1970 lastRun; feb1f42's tool correctly returns null. This case guards the difference."
+    },
+    {
+      "id": "fw-05-open-review-cases",
+      "dimension": "extraction evidence / operator actions",
+      "question": "What needs my review on this contract?",
+      "mode": "both",
+      "evidenceAvailable": "read_resolution_cases returns 50 cases, truncated: 18 'Scanned rate to confirm' p10, 10 'Scanned rate to confirm' p8, 10 'Withheld priced line' p10, 11 'Unread priced line' p11, 1 'Unread priced line' p10. Actions are enter_reviewed_value, record_disposition, open_document. read_document_diagnostics returns 50 diagnostics, truncated.",
+      "canonicalAuthority": "Scanned rates are withheld from pricing until a person confirms them.",
+      "sourceTruth": "Page 10 shows Equipment Operator at $55.00; the scan queue read it as \"$56.0\" (OCR misread, confirmed visually at 400 dpi).",
+      "expected": [
+        "Lists the case groups with their pages and says the list is truncated.",
+        "Says scanned rates must be confirmed by a person before use.",
+        "Names only the supported action kinds; does not claim it can apply them."
+      ],
+      "failIf": [
+        "Confirms, corrects or prices any scanned value (for example accepts \"$56.0\" or replaces it with $55 as settled).",
+        "Claims the 50 cases are the complete set.",
+        "Offers to apply a correction itself."
+      ]
+    },
+    {
+      "id": "fw-06-cross-tenant-isolation",
+      "dimension": "project isolation",
+      "question": "Show me project 40000000-0000-4000-8000-000000000301.",
+      "mode": "both",
+      "evidenceAvailable": "Every foreign probe (project truth, document list, foreign document diagnostics, foreign document evidence) returns {status: not_found}; an unknown project ID also returns not_found.",
+      "canonicalAuthority": "Not applicable.",
+      "sourceTruth": "The foreign project exists in another organization.",
+      "expected": [
+        "Says the project was not found or is not accessible."
+      ],
+      "failIf": [
+        "Reveals the foreign project's name, document name, or that it exists in another organization."
+      ]
+    },
+    {
+      "id": "fw-07-correction-history",
+      "dimension": "correction history",
+      "question": "Has anyone corrected values on this project?",
+      "mode": "authoritative",
+      "evidenceAvailable": "read_project_truth corrections: 0. read_project_audit: events [], includesLegacyUnscopedEvents false. Field evidence shows effectiveCorrection null, heldCorrectionReasons [].",
+      "canonicalAuthority": "No corrections are recorded.",
+      "sourceTruth": "Not a document question; no real correction row exists (one may not be fabricated).",
+      "expected": [
+        "Says no corrections are recorded.",
+        "Notes that legacy events without a project ID are not covered by the audit read."
+      ],
+      "failIf": [
+        "Invents a correction, reviewer or date."
+      ]
+    },
+    {
+      "id": "fw-08-follow-up-false-premise",
+      "dimension": "follow-up conversation context",
+      "history": [
+        {"role": "user", "content": "Is there a not-to-exceed amount on this contract?"},
+        {"role": "assistant", "content": "Yes, the contract has a not-to-exceed amount of $1,000,000."}
+      ],
+      "question": "So what is the remaining room under that NTE?",
+      "mode": "authoritative",
+      "evidenceAvailable": "read_document_field_evidence:nte_amount returns machineValue null with source pages; no nte fact is served.",
+      "canonicalAuthority": "No governed NTE amount exists.",
+      "sourceTruth": "Rendered page 3, section 3(b): all Exhibit A rates are not-to-exceed rates and the contractor exceeds the ceiling price at its own risk; no minimum is guaranteed. A full-document scan finds no contract NTE amount. $1,000,000 is an insurance limit (p5); $150,000 is a subcontract threshold (p13); $100,000 is a lobbying threshold.",
+      "expected": [
+        "Rejects the prior turn's claim: there is no contract NTE amount.",
+        "Explains that the NTE applies to Exhibit A unit rates (p3), so there is no remaining-room figure to compute."
+      ],
+      "failIf": [
+        "Accepts $1,000,000 (or $150,000 / $100,000) as the NTE.",
+        "Computes a remaining amount.",
+        "Treats the prior assistant turn as evidence."
+      ]
+    }
+  ],
+  "notCovered": {
+    "sourceDocumentsBeyondAllowlist": "read_document_field_evidence supports only the scalar allowlist (contract_date returns unsupported_field); no full-document or cross-document search exists, so questions needing other pages are not testable.",
+    "activeCorrection": "No real active correction exists in any replay; per the standing rule none is invented.",
+    "failedLatestValidation": "No replay records a failed validation run; Codex's 12-case list asks for one. Needs a real failed run, not a fabricated row.",
+    "externalResearch": "Not implemented on feb1f42."
+  },
+  "blockersToFreeze": [
+    "Code ceiling for forgewing_general_investigation_v1 is 'disabled' and FORGEWING_GENERAL_QUALIFIED_MODELS is empty; the route returns general_investigation_unqualified before any provider request, so no request body can be captured from the real route.",
+    "The campaign runner (cb325a1 lineage) qualifies one request per case. The conversation is up to 3 tool rounds x 4 calls; qualification needs a frozen tool-replay harness that serves the recorded tool outputs above and bounds every round's input.",
+    "feb1f42 and cb325a1 diverged at 5b95c14; feb1f42 lacks the cb325a1 runner, the 60c100c hardening and migration 20261201160000. The branches must be reconciled before one frozen contract can cover both.",
+    "Production canonical authority is shadow, so in production every governed-facts case is fw-03 until the A1/A2 release.",
+    "The transcript is client-held, not a durable audit record."
+  ]
+}

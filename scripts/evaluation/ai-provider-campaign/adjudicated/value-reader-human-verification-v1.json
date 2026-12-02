@@ -1,0 +1,2764 @@
+{
+  "schema": "eightforge.value_reader_human_verification.v1",
+  "recordedAt": "2026-12-02",
+  "rule": "D-3: the candidate labels are delegated dual-AI and are not ground truth. The independent reads here are either a second AI (visual) or a deterministic native-text check; neither is human verification. A row becomes freezeEligible only after an independent human sets humanVerified=true with section, description, unit and rate confirmed against the cited page. Scanned values never freeze on AI agreement alone.",
+  "sectionRule": "D-6: Hillsdale p1 uses section-specific mapping that keeps the source heading, unit and row provenance. The labels are NOT rewritten here; sourceSection is the proposed category for the human verifier.",
+  "blockersBeyondHumanVerification": [
+    "VALUE_READING_BENCHMARK_PAGES registers only golden-p8, hillsdale-p3 and dn-p107; golden-p10, golden-p11 and hillsdale-p1 are unregistered",
+    "no rendered crop or image is bound into a frozen request body, and the campaign runner rejects images today",
+    "hillsdale-p1 is native text: there is no unresolved queue target, so a value-reader call there tests a path production would not take"
+  ],
+  "counts": {
+    "vr-golden-p10:agrees": 20,
+    "vr-golden-p11:agrees": 20,
+    "vr-hillsdale-p1:agrees": 11,
+    "vr-hillsdale-p1:differs": 3,
+    "vr-hillsdale-p1:no_candidate": 1,
+    "vr-hillsdale-p3:agrees": 20
+  },
+  "rows": [
+    {
+      "caseId": "vr-golden-p10-r-0002",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0002",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "Specialty Removal table (precedes SECTION 2)",
+      "labelCells": {
+        "Category": "Specialty Removal",
+        "Description": "Bio-waste (waste capable of causing infection to humans like animal waste, blood, pathological wastes)",
+        "Unit": "Pound",
+        "Rate": "$8.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Bio-waste (waste capable of causing infection to humans like animal waste, blood, pathological wastes)",
+        "unit_type": "Pound",
+        "rate_amount": 8,
+        "category": "Specialty Removal"
+      },
+      "candidateRateCell": "$8.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 8,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "the same table also holds Snow Removal \"$95.00/hr\" with unit \"Unit\"; not a case",
+        "rate 8 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0003",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0003",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "Specialty Removal table (precedes SECTION 2)",
+      "labelCells": {
+        "Category": "Specialty Removal",
+        "Description": "HHW Removal and Disposal",
+        "Unit": "Pound",
+        "Rate": "$8.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "HHW Removal and Disposal",
+        "unit_type": "Pound",
+        "rate_amount": 8,
+        "category": "Specialty Removal"
+      },
+      "candidateRateCell": "$8.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 8,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 8 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0007",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0007",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Operations Supervisor (with cell phone, computer, and pickup truck)",
+        "Unit": "Hour",
+        "Rate": "$95.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Operations Supervisor (with cell phone, computer, and pickup truck)",
+        "unit_type": "Hour",
+        "rate_amount": 95,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$95.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 95,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 95 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0008",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0008",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Crew Foreman (with cell phone, and pickup truck)",
+        "Unit": "Hour",
+        "Rate": "$95.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Crew Foreman (with cell phone, and pickup truck)",
+        "unit_type": "Hour",
+        "rate_amount": 95,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$95.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 95,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 95 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0009",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0009",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Equipment Operator",
+        "Unit": "Hour",
+        "Rate": "$55.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Equipment Operator",
+        "unit_type": "Hour",
+        "rate_amount": 55,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$55.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 55,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "the replay OCR queue read this cell as \"$56.0\"; the page shows $55.00 (OCR misread)",
+        "rate 55 occurs 4 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0010",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0010",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Truck Driver",
+        "Unit": "Hour",
+        "Rate": "$60.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Truck Driver",
+        "unit_type": "Hour",
+        "rate_amount": 60,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$60.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 60,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0011",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0011",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Traffic Control (Flag Person)",
+        "Unit": "Hour",
+        "Rate": "$55.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Traffic Control (Flag Person)",
+        "unit_type": "Hour",
+        "rate_amount": 55,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$55.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 55,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 55 occurs 4 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0012",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0012",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Laborer-with Chain Saw",
+        "Unit": "Hour",
+        "Rate": "$55.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Laborer-with Chain Saw",
+        "unit_type": "Hour",
+        "rate_amount": 55,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$55.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 55,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 55 occurs 4 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0013",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0013",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Laborer-with Small Tools",
+        "Unit": "Hour",
+        "Rate": "$55.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Laborer-with Small Tools",
+        "unit_type": "Hour",
+        "rate_amount": 55,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$55.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 55,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 55 occurs 4 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0014",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0014",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Climber with gear",
+        "Unit": "Hour",
+        "Rate": "$95.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Climber with gear",
+        "unit_type": "Hour",
+        "rate_amount": 95,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$95.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 95,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 95 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0015",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0015",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Personnel",
+        "Description": "Clerical/Administrative Assistant",
+        "Unit": "Hour",
+        "Rate": "$50.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Clerical/Administrative Assistant",
+        "unit_type": "Hour",
+        "rate_amount": 50,
+        "category": "Personnel"
+      },
+      "candidateRateCell": "$50.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 50,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0016",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0016",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Air-Curtain Incinerator-Self Contained System",
+        "Unit": "Hour",
+        "Rate": "$105.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Air-Curtain Incinerator-Self Contained System",
+        "unit_type": "Hour",
+        "rate_amount": 105,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$105.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 105,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 105 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0017",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0017",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Tub Grinder (800-1,000 HP)",
+        "Unit": "Hour",
+        "Rate": "$500.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Tub Grinder (800-1,000 HP)",
+        "unit_type": "Hour",
+        "rate_amount": 500,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$500.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 500,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0018",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0018",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Wheel Loader with debris grapple",
+        "Unit": "Hour",
+        "Rate": "$125.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Wheel Loader with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 125,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$125.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 125,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0019",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0019",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Bucket Truck (with 50' – 60' Arm)",
+        "Unit": "Hour",
+        "Rate": "$200.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Bucket Truck (with 50' – 60' Arm)",
+        "unit_type": "Hour",
+        "rate_amount": 200,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$200.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 200,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "label description contains U+FFFD where the source has a dash (\"50' – 60'\"); the label text is encoding-damaged"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0020",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0020",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Extended boom Forklift with debris grapple",
+        "Unit": "Hour",
+        "Rate": "$220.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Extended boom Forklift with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 220,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$220.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 220,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0021",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0021",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Skid Steer Loader",
+        "Unit": "Hour",
+        "Rate": "$105.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Skid Steer Loader",
+        "unit_type": "Hour",
+        "rate_amount": 105,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$105.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 105,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 105 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0022",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0022",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "30 - 50 HP Farm Tractor with box blade or rake",
+        "Unit": "Hour",
+        "Rate": "$105.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "30 - 50 HP Farm Tractor with box blade or rake",
+        "unit_type": "Hour",
+        "rate_amount": 105,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$105.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 105,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [
+        "rate 105 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0023",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0023",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "2-2.5 Cu. Yd. Articulated Loader with bucket",
+        "Unit": "Hour",
+        "Rate": "$140.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "2-2.5 Cu. Yd. Articulated Loader with bucket",
+        "unit_type": "Hour",
+        "rate_amount": 140,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$140.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 140,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p10-r-0024",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 10,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0024",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p10.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "3.0-4.0 Cu. Yd. Articulated Loader with bucket",
+        "Unit": "Hour",
+        "Rate": "$150.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "3.0-4.0 Cu. Yd. Articulated Loader with bucket",
+        "unit_type": "Hour",
+        "rate_amount": 150,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$150.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 150,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Personnel rate column at 400 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0002",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0002",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "61-90 Ton Crane",
+        "Unit": "Hour",
+        "Rate": "$195.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "61-90 Ton Crane",
+        "unit_type": "Hour",
+        "rate_amount": 195,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$195.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 195,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0003",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0003",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Service Truck",
+        "Unit": "Hour",
+        "Rate": "$50.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Service Truck",
+        "unit_type": "Hour",
+        "rate_amount": 50,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$50.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 50,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "\"Service Truck\" and \"Service Truck for Heavy Equipment\" are both $50.00",
+        "rate 50 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0004",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0004",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Water Truck",
+        "Unit": "Hour",
+        "Rate": "$95.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Water Truck",
+        "unit_type": "Hour",
+        "rate_amount": 95,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$95.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 95,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "\"Water Truck\" appears twice on the page (rows 3 and 9), both $95.00; row binding cannot be checked from the value",
+        "rate 95 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0005",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0005",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Portable Light Plant",
+        "Unit": "Hour",
+        "Rate": "$80.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Portable Light Plant",
+        "unit_type": "Hour",
+        "rate_amount": 80,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$80.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 80,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 80 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0006",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0006",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Equipment Transports",
+        "Unit": "Hour",
+        "Rate": "$115.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Equipment Transports",
+        "unit_type": "Hour",
+        "rate_amount": 115,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$115.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 115,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 115 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0007",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0007",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Pickup Truck",
+        "Unit": "Hour",
+        "Rate": "$25.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Pickup Truck",
+        "unit_type": "Hour",
+        "rate_amount": 25,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$25.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 25,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 25 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0008",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0008",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Flatbed Truck",
+        "Unit": "Hour",
+        "Rate": "$45.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Flatbed Truck",
+        "unit_type": "Hour",
+        "rate_amount": 45,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$45.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 45,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0009",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0009",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Low-Boy Tractor Trailer for equipment transport",
+        "Unit": "Hour",
+        "Rate": "$115.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Low-Boy Tractor Trailer for equipment transport",
+        "unit_type": "Hour",
+        "rate_amount": 115,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$115.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 115,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 115 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0010",
+      "priorDisposition": "REJECTED",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0010",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Water Truck",
+        "Unit": "Hour",
+        "Rate": "$95.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Water Truck",
+        "unit_type": "Hour",
+        "rate_amount": 95,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$95.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 95,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "second \"Water Truck\" row; the independent adjudication REJECTED this case (kept rejected)",
+        "rate 95 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0011",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0011",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Service Truck for Heavy Equipment",
+        "Unit": "Hour",
+        "Rate": "$50.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Service Truck for Heavy Equipment",
+        "unit_type": "Hour",
+        "rate_amount": 50,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$50.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 50,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "\"Service Truck\" and \"Service Truck for Heavy Equipment\" are both $50.00",
+        "rate 50 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0012",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0012",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Self-loading Dump Truck with knuckle-boom and debris grapple",
+        "Unit": "Hour",
+        "Rate": "$190.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Self-loading Dump Truck with knuckle-boom and debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 190,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$190.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 190,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 190 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0013",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0013",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Dump Truck, 5 - 12 Cu. Yd. Capacity",
+        "Unit": "Hour",
+        "Rate": "$170.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Dump Truck, 5 - 12 Cu. Yd. Capacity",
+        "unit_type": "Hour",
+        "rate_amount": 170,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$170.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 170,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 170 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0014",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0014",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Dump Truck, 16 - 20 Cu. Yd. Capacity",
+        "Unit": "Hour",
+        "Rate": "$170.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Dump Truck, 16 - 20 Cu. Yd. Capacity",
+        "unit_type": "Hour",
+        "rate_amount": 170,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$170.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 170,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 170 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0015",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0015",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Dump Truck, 21-40 Cu. Yd. Capacity",
+        "Unit": "Hour",
+        "Rate": "$170.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Dump Truck, 21-40 Cu. Yd. Capacity",
+        "unit_type": "Hour",
+        "rate_amount": 170,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$170.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 170,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 170 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0016",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0016",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Trailer Dump Truck, 41-60 Cu. Yd.",
+        "Unit": "Hour",
+        "Rate": "$190.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Trailer Dump Truck, 41-60 Cu. Yd.",
+        "unit_type": "Hour",
+        "rate_amount": 190,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$190.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 190,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 190 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0017",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0017",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Trailer Dump Truck, 61 - 90 Cu. Yd.",
+        "Unit": "Hour",
+        "Rate": "$190.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Trailer Dump Truck, 61 - 90 Cu. Yd.",
+        "unit_type": "Hour",
+        "rate_amount": 190,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$190.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 190,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 190 occurs 3 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0018",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0018",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Power Screen",
+        "Unit": "Hour",
+        "Rate": "$160.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Power Screen",
+        "unit_type": "Hour",
+        "rate_amount": 160,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$160.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 160,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0019",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0019",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Stacking Conveyor",
+        "Unit": "Hour",
+        "Rate": "$70.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Stacking Conveyor",
+        "unit_type": "Hour",
+        "rate_amount": 70,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$70.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 70,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0020",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0020",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Off Road Trucks",
+        "Unit": "Hour",
+        "Rate": "$25.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Off Road Trucks",
+        "unit_type": "Hour",
+        "rate_amount": 25,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$25.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 25,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 25 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-golden-p11-r-0021",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeTrainingDocsV1\\Golden Project-Williamson\\Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "physicalPageNumber": 11,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0021",
+      "labelFile": "lib/evaluation/benchmark/labels/golden-p11.labels.json",
+      "sourceSection": "SECTION 2 – TIME & MATERIALS (continued from page 10; no heading on this page)",
+      "labelCells": {
+        "Category": "Equipment",
+        "Description": "Generator With Lighting",
+        "Unit": "Hour",
+        "Rate": "$80.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Generator With Lighting",
+        "unit_type": "Hour",
+        "rate_amount": 80,
+        "category": "Equipment"
+      },
+      "candidateRateCell": "$80.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 80,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page: full page at 130 dpi, Unit/Rate columns at 260 dpi",
+      "hazards": [
+        "rate 80 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0002",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0002",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "JD 544 Wheel Loader with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$250.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "JD 544 Wheel Loader with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 250,
+        "category": null
+      },
+      "candidateRateCell": "$250.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 250,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 250 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0003",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0003",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "JD 644 Wheel Loader with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$250.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "JD 644 Wheel Loader with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 250,
+        "category": null
+      },
+      "candidateRateCell": "$250.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 250,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 250 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0004",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0004",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "Extendaboom Forklift with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$190.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Extendaboom Forklift with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 190,
+        "category": null
+      },
+      "candidateRateCell": "$190.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 190,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0005",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0005",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "753 Bobcat Skid Steer Loader with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$180.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "753 Bobcat Skid Steer Loader with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 180,
+        "category": null
+      },
+      "candidateRateCell": "$180.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 180,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 180 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0006",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0006",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "753 Bobcat Skid Steer Loader with bucket",
+        "Unit": "Hour",
+        "Unit Price": "$180.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "753 Bobcat Skid Steer Loader with bucket",
+        "unit_type": "Hour",
+        "rate_amount": 180,
+        "category": null
+      },
+      "candidateRateCell": "$180.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 180,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 180 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0007",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0007",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "753 Bobcat Skid Steer Loader with street Sweeper",
+        "Unit": "Hour",
+        "Unit Price": "$210.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "753 Bobcat Skid Steer Loader with street Sweeper",
+        "unit_type": "Hour",
+        "rate_amount": 210,
+        "category": null
+      },
+      "candidateRateCell": "$210.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 210,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0008",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0008",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "30-50 HP Farm Tractor with box blade or rake",
+        "Unit": "Hour",
+        "Unit Price": "$160.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "30-50 HP Farm Tractor with box blade or rake",
+        "unit_type": "Hour",
+        "rate_amount": 160,
+        "category": null
+      },
+      "candidateRateCell": "$160.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 160,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0009",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0009",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "2-2 ½ Cu.Yd. Articulated Loader with bucket",
+        "Unit": "Hour",
+        "Unit Price": "$260.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "2-2 ½ Cu.Yd. Articulated Loader with bucket",
+        "unit_type": "Hour",
+        "rate_amount": 260,
+        "category": null
+      },
+      "candidateRateCell": "$260.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 260,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "label description contains U+FFFD where the source has \"½\" (\"2-2 ½ Cu.Yd.\"); the label text is encoding-damaged",
+        "rate 260 occurs 5 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0010",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0010",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "3-4 Cu.Yd. Articulated Loader with bucket",
+        "Unit": "Hour",
+        "Unit Price": "$260.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "3-4 Cu.Yd. Articulated Loader with bucket",
+        "unit_type": "Hour",
+        "rate_amount": 260,
+        "category": null
+      },
+      "candidateRateCell": "$260.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 260,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 260 occurs 5 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0011",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0011",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "JD 648E Log Skidder or equivalent",
+        "Unit": "Hour",
+        "Unit Price": "$260.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "JD 648E Log Skidder or equivalent",
+        "unit_type": "Hour",
+        "rate_amount": 260,
+        "category": null
+      },
+      "candidateRateCell": "$260.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 260,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 260 occurs 5 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0012",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0012",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "CAT D4 Dozer",
+        "Unit": "Hour",
+        "Unit Price": "$285.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "CAT D4 Dozer",
+        "unit_type": "Hour",
+        "rate_amount": 285,
+        "category": null
+      },
+      "candidateRateCell": "$285.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 285,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0013",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0013",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "CAT D6 Dozer",
+        "Unit": "Hour",
+        "Unit Price": "$320.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "CAT D6 Dozer",
+        "unit_type": "Hour",
+        "rate_amount": 320,
+        "category": null
+      },
+      "candidateRateCell": "$320.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 320,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0014",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0014",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "CAT D8 Dozer",
+        "Unit": "Hour",
+        "Unit Price": "$390.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "CAT D8 Dozer",
+        "unit_type": "Hour",
+        "rate_amount": 390,
+        "category": null
+      },
+      "candidateRateCell": "$390.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 390,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0015",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0015",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "CAT 125 – 140 HP Motor Grader",
+        "Unit": "Hour",
+        "Unit Price": "$230.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "CAT 125 – 140 HP Motor Grader",
+        "unit_type": "Hour",
+        "rate_amount": 230,
+        "category": null
+      },
+      "candidateRateCell": "$230.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 230,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "label description contains U+FFFD where the source has an en dash (\"125 – 140\"); the label text is encoding-damaged"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0016",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0016",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "JD 690 Trackhoe with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$280.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "JD 690 Trackhoe with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 280,
+        "category": null
+      },
+      "candidateRateCell": "$280.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 280,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 280 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0017",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0017",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "JD 690 Trackhoe with bucket & thumb",
+        "Unit": "Hour",
+        "Unit Price": "$280.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "JD 690 Trackhoe with bucket & thumb",
+        "unit_type": "Hour",
+        "rate_amount": 280,
+        "category": null
+      },
+      "candidateRateCell": "$280.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 280,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 280 occurs 2 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0018",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0018",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "Rubber Tired Trackhoe with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$260.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Rubber Tired Trackhoe with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 260,
+        "category": null
+      },
+      "candidateRateCell": "$260.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 260,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 260 occurs 5 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0019",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0019",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "JD 310 Rubber Tired Backhoe with bucket and hoe",
+        "Unit": "Hour",
+        "Unit Price": "$260.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "JD 310 Rubber Tired Backhoe with bucket and hoe",
+        "unit_type": "Hour",
+        "rate_amount": 260,
+        "category": null
+      },
+      "candidateRateCell": "$260.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 260,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [
+        "rate 260 occurs 5 times among this page's cases; a wrong-row binding would not change the value"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0020",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0020",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "Rubber Tired Excavator with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$270.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Rubber Tired Excavator with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 270,
+        "category": null
+      },
+      "candidateRateCell": "$270.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 270,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p3-r-0021",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 3,
+      "textLayer": "none (scanned)",
+      "labelRow": "r-0021",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p3.labels.json",
+      "sourceSection": "Equipment table; preamble: applies only when the City grants a Time and Material work order",
+      "labelCells": {
+        "Equipment Description": "210 Prentiss Knuckleboom with debris grapple",
+        "Unit": "Hour",
+        "Unit Price": "$290.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "210 Prentiss Knuckleboom with debris grapple",
+        "unit_type": "Hour",
+        "rate_amount": 290,
+        "category": null
+      },
+      "candidateRateCell": "$290.00",
+      "independentRead": {
+        "kind": "independent_ai_visual_read",
+        "rate": 290,
+        "matchesCandidate": true
+      },
+      "readMethod": "visual read of the rendered page at 110 dpi",
+      "hazards": [],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0002",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0002",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Pre- and Post- Demo Activities",
+      "labelCells": {
+        "Document": "Asbestos Inspection and Documentation",
+        "Unit": "Per Parcel",
+        "Unit Price": "$1,300.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Asbestos Inspection and Documentation",
+        "unit_type": "Per Parcel",
+        "rate_amount": 1300,
+        "category": null
+      },
+      "candidateRateCell": "$1,300.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Asbestos Inspection and Documentation",
+        "unit": "Per Parcel",
+        "rateText": "$1,300.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0003",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0003",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Pre- and Post- Demo Activities",
+      "labelCells": {
+        "Document": "Abatement Crew",
+        "Unit": "Per Day",
+        "Unit Price": "$2,130.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Abatement Crew",
+        "unit_type": "Per Day",
+        "rate_amount": 2130,
+        "category": null
+      },
+      "candidateRateCell": "$2,130.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Abatement Crew",
+        "unit": "Per Day",
+        "rateText": "$2,130.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0004",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0004",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Pre- and Post- Demo Activities",
+      "labelCells": {
+        "Document": "Site Restoration",
+        "Unit": "Per Parcel",
+        "Unit Price": "$1,460.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Site Restoration",
+        "unit_type": "Per Parcel",
+        "rate_amount": 1460,
+        "category": null
+      },
+      "candidateRateCell": "$1,460.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Site Restoration",
+        "unit": "Per Parcel",
+        "rateText": "$1,460.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0006",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0006",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Pre- and Post- Demo Activities",
+      "labelCells": {
+        "Document": "Emergency Demo - Make Safe",
+        "Unit": "Per Parcel",
+        "Unit Price": "$6,105.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Emergency Demo - Make Safe",
+        "unit_type": "Per Parcel",
+        "rate_amount": 6105,
+        "category": null
+      },
+      "candidateRateCell": "$6,105.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Emergency Demo - Make Safe",
+        "unit": "Per Parcel",
+        "rateText": "$6,105.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0005-non-numeric",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0005",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Pre- and Post- Demo Activities",
+      "labelCells": {
+        "Document": "Backfill Activities",
+        "Unit": "CY",
+        "Unit Price": "$160.00 per CY"
+      },
+      "candidate": null,
+      "candidateRateCell": "$160.00 per CY",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Backfill Activities",
+        "unit": "CY",
+        "rateText": "$160.00 per CY",
+        "descriptionMatchesLabelExactly": null
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "the rate cell is \"$160.00 per CY\"; parseLabelRate rejects it; needs a normalization decision",
+        "expected output is null (non-numeric rate)"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0008-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0008",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Demolition Debris (per ton)",
+      "labelCells": {
+        "Debris Tonnage": "C&D (Construction and Demolition) Debris",
+        "Unit": "Ton",
+        "Unit Price": "$152.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "C&D (Construction and Demolition) Debris",
+        "unit_type": "Ton",
+        "rate_amount": 152,
+        "category": null
+      },
+      "candidateRateCell": "$152.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "C&D (Construction and Demolition) Debris",
+        "unit": "Ton",
+        "rateText": "$152.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "same description, unit and rate as r-0014 in \"Debris (per ton)\"; only the section distinguishes them",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0012-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0012",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Demolition Debris (per ton)",
+      "labelCells": {
+        "Debris Tonnage": "Vegetative Materials",
+        "Unit": "Ton",
+        "Unit Price": "$152.50"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Vegetative Materials",
+        "unit_type": "Ton",
+        "rate_amount": 152.5,
+        "category": null
+      },
+      "candidateRateCell": "$152.50",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Vegetative Materials",
+        "unit": "Ton",
+        "rateText": "$152.50",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "same description and unit as r-0018 in \"Debris (per ton)\", but the rate differs ($152.50 vs 152.60): the section decides the answer",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0014-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0014",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Debris (per ton)",
+      "labelCells": {
+        "Debris Tonnage": "C&D (Construction and Demolition) Debris",
+        "Unit": "Ton",
+        "Unit Price": "152.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "C&D (Construction and Demolition) Debris",
+        "unit_type": "Ton",
+        "rate_amount": 152,
+        "category": null
+      },
+      "candidateRateCell": "152.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "C&D (Construction and Demolition) Debris",
+        "unit": "Ton",
+        "rateText": "152.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "same description, unit and rate as r-0008 in \"Demolition Debris (per ton)\"; the source prints no \"$\"",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0018-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0018",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Debris (per ton)",
+      "labelCells": {
+        "Debris Tonnage": "Vegetative Materials",
+        "Unit": "Ton",
+        "Unit Price": "152.60"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Vegetative Materials",
+        "unit_type": "Ton",
+        "rate_amount": 152.6,
+        "category": null
+      },
+      "candidateRateCell": "152.60",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Vegetative Materials",
+        "unit": "Ton",
+        "rateText": "152.60",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "same description and unit as r-0012 in \"Demolition Debris (per ton)\", but the rate differs (152.60 vs $152.50): the section decides the answer",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0020-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0020",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Hazardous Tree (Documentation, Removal and Disposal)",
+      "labelCells": {
+        "Size Range (inches)": "6\" - 12\"",
+        "Unit": "Tree",
+        "Unit Price": "$600.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "6\" - 12\"",
+        "unit_type": "Tree",
+        "rate_amount": 600,
+        "category": null
+      },
+      "candidateRateCell": "$600.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "6\"-12\"",
+        "unit": "Diameter / Tree",
+        "rateText": "$600.00",
+        "descriptionMatchesLabelExactly": false
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "the label description '6\" - 12\"' differs from the native text '6\"-12\"' (whitespace)",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0021-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0021",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Hazardous Tree (Documentation, Removal and Disposal)",
+      "labelCells": {
+        "Size Range (inches)": "13\" -24\"",
+        "Unit": "Tree",
+        "Unit Price": "$3,800.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "13\" -24\"",
+        "unit_type": "Tree",
+        "rate_amount": 3800,
+        "category": null
+      },
+      "candidateRateCell": "$3,800.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "13\" -24\"",
+        "unit": "Diameter / Tree",
+        "rateText": "$3,800.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0022-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0022",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Hazardous Tree (Documentation, Removal and Disposal)",
+      "labelCells": {
+        "Size Range (inches)": "25\" - 36\"",
+        "Unit": "Tree",
+        "Unit Price": "$5,200.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "25\" - 36\"",
+        "unit_type": "Tree",
+        "rate_amount": 5200,
+        "category": null
+      },
+      "candidateRateCell": "$5,200.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "25\" -36\"",
+        "unit": "Diameter / Tree",
+        "rateText": "$5,200.00",
+        "descriptionMatchesLabelExactly": false
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "the label description '25\" - 36\"' differs from the native text '25\" -36\"' (whitespace)",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0023-section",
+      "priorDisposition": "NEEDS_EVIDENCE",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0023",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Hazardous Tree (Documentation, Removal and Disposal)",
+      "labelCells": {
+        "Size Range (inches)": "Hazardous Hanger",
+        "Unit": "Tree",
+        "Unit Price": "$6,000.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "Hazardous Hanger",
+        "unit_type": "Tree",
+        "rate_amount": 6000,
+        "category": null
+      },
+      "candidateRateCell": "$6,000.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "Hazardous Hanger",
+        "unit": "Tree",
+        "rateText": "$6,000.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0026-section",
+      "priorDisposition": "REJECTED",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0026",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Hazardous Stump (Documentation, Removal, Backfill, and Disposal)",
+      "labelCells": {
+        "Size Range (inches)": "37\" - 48\"",
+        "Unit": "Tree",
+        "Unit Price": "$2,116.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "37\" - 48\"",
+        "unit_type": "Tree",
+        "rate_amount": 2116,
+        "category": null
+      },
+      "candidateRateCell": "$2,116.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "37\"-48\"",
+        "unit": "Diameter / Tree",
+        "rateText": "$2,116.00",
+        "descriptionMatchesLabelExactly": false
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "stump row; the expected output (unit Tree, category null) reads as tree-diameter pricing; kept REJECTED until a section-mapped label is human-verified",
+        "the label description '37\" - 48\"' differs from the native text '37\"-48\"' (whitespace)",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    },
+    {
+      "caseId": "vr-hillsdale-p1-r-0027-section",
+      "priorDisposition": "REJECTED",
+      "sourcePath": "C:\\Users\\ADMS Thompson\\Desktop\\EightForgeDocTrainning\\Training Projects\\ST Louis\\PPDR\\FEMA Demo Price Sheet - Hillsdale.pdf",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "physicalPageNumber": 1,
+      "textLayer": "native",
+      "labelRow": "r-0027",
+      "labelFile": "lib/evaluation/benchmark/labels/hillsdale-p1.labels.json",
+      "sourceSection": "Hazardous Stump (Documentation, Removal, Backfill, and Disposal)",
+      "labelCells": {
+        "Size Range (inches)": "> 48\" +",
+        "Unit": "Tree",
+        "Unit Price": "$4,732.00"
+      },
+      "candidate": {
+        "reading": "value",
+        "description": "> 48\" +",
+        "unit_type": "Tree",
+        "rate_amount": 4732,
+        "category": null
+      },
+      "candidateRateCell": "$4,732.00",
+      "independentRead": {
+        "kind": "deterministic_native_text",
+        "description": "> 48\" +",
+        "unit": "Diameter / Tree",
+        "rateText": "$4,732.00",
+        "descriptionMatchesLabelExactly": true
+      },
+      "readMethod": "deterministic native text layer (PyMuPDF blocks), checked against label cells",
+      "hazards": [
+        "stump row; the expected output (unit Tree, category null) reads as tree-diameter pricing; kept REJECTED until a section-mapped label is human-verified",
+        "expected category is null; D-6 requires the section heading to be kept"
+      ],
+      "humanVerified": null,
+      "humanVerifier": null,
+      "freezeEligible": false
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 
 **Verdict: 7 text cases APPROVED_FOR_FREEZE and executable on the existing campaign runner, plus 3 case-investigator labels approved as seen-regression diagnostics only.** Nothing is frozen into a `FrozenManifest`, no provider was called, and `V1_RELEASE_HOLD` stands.
 
+**Founder decisions (2026-12-02):** D-1, D-4, D-5 and D-7 approved as recommended; D-2, D-3 and D-6 open. See §10.
+
 The machine-readable dispositions are in `scripts/evaluation/ai-provider-campaign/adjudicated/independent-adjudication-v1.json`. Codex's proposed manifests are unchanged.
 
 ## 1. Reviewed baseline
@@ -156,13 +158,13 @@ Provisional, pending the measured preflight; all calls on Sonnet 4.6 at $3 / $15
 
 ## 8. Founder decisions
 
-- **D-1.** Accept 2026-02-19 as the Williamson contract date. Record that the replay's `contract_date` (Jan 22), `effective_date` and `expiration_date` (Jan 24) are misextractions of declaration dates. Decide whether "made… on this 19 day… and is executed as evidenced by the undersigned" establishes an executed date.
-- **D-2.** Goodlettsville: is an agreement with a blank contractor signature block executed? Is the handwritten client date 3-5-2026 or 2-5-2026? The machine February 9 is the TN DGS Contract date.
-- **D-3.** Value-reader label authority: accept triple-AI-concordant printed values (ChatGPT and Claude labels plus this source read) for this campaign, or require a human spot-check? Either way, golden-p10, golden-p11 and hillsdale-p1 need registry entries, and an image token bound must exist before any image call.
-- **D-4.** Confirm the strict punctuation rule for inv-01 (default: strict).
-- **D-5.** Opus 5.5 for the case investigator. Under the unchanged bars, do not approve. It would need a revised contract (thinking budget, output cap, explicit mean-vs-per-call cost bar), a runner price pin, and unseen acceptance cases.
-- **D-6.** Hillsdale p1: section-as-category mapping and "per CY" rate normalization, if that page is ever used.
-- **D-7.** Approve the 2026-11-18 replay as the frozen context source for the 7-case cohort.
+- **D-1. APPROVED 2026-12-02 (see §10).** Accept 2026-02-19 as the Williamson contract date. Record that the replay's `contract_date` (Jan 22), `effective_date` and `expiration_date` (Jan 24) are misextractions of declaration dates. Decide whether "made… on this 19 day… and is executed as evidenced by the undersigned" establishes an executed date.
+- **D-2. OPEN.** Goodlettsville: is an agreement with a blank contractor signature block executed? Is the handwritten client date 3-5-2026 or 2-5-2026? The machine February 9 is the TN DGS Contract date.
+- **D-3. OPEN.** Value-reader label authority: accept triple-AI-concordant printed values (ChatGPT and Claude labels plus this source read) for this campaign, or require a human spot-check? Either way, golden-p10, golden-p11 and hillsdale-p1 need registry entries, and an image token bound must exist before any image call.
+- **D-4. APPROVED 2026-12-02: strict.** Confirm the strict punctuation rule for inv-01 (default: strict).
+- **D-5. APPROVED 2026-12-02: not approved for the case investigator.** Opus 5.5 for the case investigator. Under the unchanged bars, do not approve. It would need a revised contract (thinking budget, output cap, explicit mean-vs-per-call cost bar), a runner price pin, and unseen acceptance cases.
+- **D-6. OPEN.** Hillsdale p1: section-as-category mapping and "per CY" rate normalization, if that page is ever used.
+- **D-7. APPROVED 2026-12-02.** Approve the 2026-11-18 replay as the frozen context source for the 7-case cohort.
 
 ## 9. Corrections to the prepared packets
 
@@ -171,3 +173,20 @@ These are recorded here; the packets themselves are not edited.
 - inv-03: the excerpt "9 day of February" is OCR output; the source reads 19.
 - inv-05: February 9, 2026 is the TN DGS Contract's effective date, quoted in a recital.
 - value reader: DN p106 delegated labels exist (6989b9d).
+
+## 10. Founder decision record (2026-12-02)
+
+The founder approved D-1, D-4, D-5 and D-7 as recommended. D-2, D-3 and D-6 remain open.
+
+| Decision | Recorded outcome | Effect on cases |
+|---|---|---|
+| D-1 | The Williamson contract date is **2026-02-19**, from the handwritten "19" corroborated by the footer 2026.02.19. The replay's `contract_date` (January 22, the Governor's declaration) and `effective_date` / `expiration_date` (January 24, the Presidential declaration) are recorded as misextractions. No recommendation was made on whether "made… on this 19 day… and is executed as evidenced by the undersigned" establishes an *executed* date, so that sub-question stays open. | None of the 7 cohort cases depends on it. ask-03 and inv-03 stay REJECTED: their premises are still wrong, and inv-03's supplied OCR text still reads "9". |
+| D-4 | The strict punctuation rule applies to inv-01. `sameValue` is punctuation-sensitive, so a FOUND_CANDIDATE that only adds the trailing period fails the case. | inv-01's expected output is unchanged: CONFIRMED_EXISTING with "AFTERMATH DISASTER RECOVERY, INC". |
+| D-5 | Opus 5.5 is **not approved** for the case investigator under the unchanged v4 bars. Reopening requires a separately approved revised contract (thinking budget, output cap, explicit mean-versus-per-call cost bar), a runner price pin, and unseen acceptance cases. | The proposal stays REJECTED. The 3 v4 labels remain diagnostics only, and the case investigator has 0 executable cases. |
+| D-7 | The 2026-11-18 replay (`golden-contract.sql`, `goodlettsville-contract.sql`, `goodlettsville-inv-H01.sql`) is the frozen context source for the 7-case cohort. | The §6 freeze steps may proceed against these files. Fail closed if the captured context differs from §2. |
+
+**What remains before a paid run:**
+1. Complete the §6 freeze steps, which make no generation calls, and get a passing zero-call preflight.
+2. Get a separate explicit founder authorization for the paid run (at most $0.49 reserved).
+
+None of the four approvals authorizes a provider call, a push or any activation, and `V1_RELEASE_HOLD` stands.

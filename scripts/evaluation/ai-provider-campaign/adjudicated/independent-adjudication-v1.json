@@ -4,7 +4,7 @@
   "reviewedTree": "7365356f52b69468738d6de93a756dffcc9fdb2e",
   "report": "docs/audits/v1-ai-independent-ground-truth-2026-12-02/V1-AI-INDEPENDENT-GROUND-TRUTH-ACCEPTANCE.md",
   "status": "adjudicated_not_frozen_not_runnable",
-  "contextState": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification (disposable replay); re-adjudicate if the frozen context differs",
+  "contextState": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification (disposable replay; founder-approved as frozen context source, D-7); re-adjudicate if the captured context differs",
   "releaseHold": "V1_RELEASE_HOLD",
   "groundTruthRule": "Source bytes only; no provider answer or proposed label used as truth.",
   "cases": [
@@ -647,7 +647,11 @@
     ],
     "maxReservationUsd": 0.49,
     "ceilingUsd": 14,
-    "paidRunAuthorized": false
+    "paidRunAuthorized": false,
+    "remainingBeforePaidRun": [
+      "freeze FrozenManifest + zero-call preflight",
+      "explicit founder paid-run authorization"
+    ]
   },
   "summary": {
     "case_investigation:APPROVED_FOR_FREEZE": 3,
@@ -664,5 +668,34 @@
     "value_reading:NEEDS_EVIDENCE": 72,
     "value_reading:REJECTED": 3,
     "value_reading:UNAVAILABLE": 4
+  },
+  "founderDecisions": {
+    "recordedAt": "2026-12-02",
+    "D-1": {
+      "status": "APPROVED",
+      "outcome": "Williamson contract date 2026-02-19; replay contract_date (Jan 22) and effective/expiration (Jan 24) are misextractions of declaration dates.",
+      "openSubQuestion": "Whether the recital establishes an executed date (no recommendation was made)."
+    },
+    "D-2": {
+      "status": "OPEN"
+    },
+    "D-3": {
+      "status": "OPEN"
+    },
+    "D-4": {
+      "status": "APPROVED",
+      "outcome": "Strict punctuation for inv-01."
+    },
+    "D-5": {
+      "status": "APPROVED",
+      "outcome": "Opus 5.5 not approved for the case investigator under unchanged v4 bars."
+    },
+    "D-6": {
+      "status": "OPEN"
+    },
+    "D-7": {
+      "status": "APPROVED",
+      "outcome": "2026-11-18 replay is the frozen context source for the 7-case cohort."
+    }
   }
 }

@@ -252,7 +252,7 @@ D-1 is implemented locally and verified by unit tests. It has **not** been brows
 - `npx tsc --noEmit`: clean.
 - Not run: the broader suite and `npm run build`. The host's RAM was constrained, and the D-2/D-3/D-4 build gate above predates these commits.
 
-**Owner confirmation needed.** `741ea9a` changes what counts toward admission (alias and provenance keys). That is the authority change §4 left for an owner decision.
+**Owner decision: approved (2026-12-02).** `741ea9a` changes what counts toward admission (alias and provenance keys), the authority change §4 left for an owner decision. The owner approved it as implemented.
 
 **Open policy (F-3).** A field the source genuinely does not state, such as the MSA's executed date, still needs an owner rule. Either "Confirm missing" counts toward admission, or such a field cannot be released. Until that is decided, B9 may still stop at that field.
 

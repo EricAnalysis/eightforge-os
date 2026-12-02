@@ -106,7 +106,7 @@ export function selectCurrentCeilingCorrection<T extends { readonly fieldKey: st
   return { status: 'conflict', entries: ceiling };
 }
 
-function isCalendarIsoDate(value: string): boolean {
+export function isCalendarIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];

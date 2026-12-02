@@ -1,7 +1,7 @@
 {
   "version": "v1",
   "status": "ready",
-  "ceilingUsd": 1,
+  "ceilingUsd": 5,
   "callCaps": {
     "project_ask": 0,
     "extraction_investigation": 3,

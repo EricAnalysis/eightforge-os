@@ -143,20 +143,20 @@ Extraction Recovery's closed successor (2026-10-22) is not reopened.
 - Cases: `inv-02-incorrect-contractor`, `inv-04-missing-evidence-nte`, `inv-07-unsupported-citation`.
 - Model: `claude-sonnet-4-6`, `temperature: 0`, `max_tokens: 2400`.
 - Contract: cb325a1 `document_extraction_investigation_v1`.
-- At most 3 calls and at most **$0.147618** reserved, under a $1 ceiling.
+- At most 3 calls and at most **$0.147618** reserved, under a $5 campaign ceiling (raised from $1 on 2026-12-02 by founder authorization; the three cases, call cap and prices are byte-identical, so the manifest hash moved from `5f684c15…` to `e9e54a37…`).
 - No other case may be added.
 
 **Preconditions (all zero-call):**
-1. **Founder authorization in chat.** It must quote manifest `5f684c15ec7964b8ab8f1f7ceb737913a0991a027ceae86bc2d1551a7cb5a8e7` and the $0.148 bound (F-3).
+1. **Founder authorization in chat.** It must quote manifest `e9e54a375f22746b9cefb942c116c9c7323e5ff0893d34153681620269c0930b` (was `5f684c15…` before the ceiling change) and the $0.148 bound (F-3).
 2. **Price check.** Confirm Sonnet 4.6 list pricing is still $3 / $15 per MTok (`PINNED_BASE_PRICES`). If it differs, stop.
-3. **Machine and code.** Run on this machine, where the Desktop corpus sits at the manifest's absolute paths, at this branch's commit. The runner and manifest are unchanged since `71dc382`.
+3. **Machine and code.** Run on this machine, where the Desktop corpus sits at the manifest's absolute paths, at this branch's commit. The runner is unchanged since `71dc382`; the manifest changed only in `ceilingUsd` (1 → 5).
 4. **Grader.** Write and stub-test an offline grader before the run, so results are graded by frozen code and not ad hoc. The grader applies each case's `passCriteria`:
    - parse the output as one JSON object;
    - run `verifyDocumentInvestigation` against the scope rebuilt from `frozen/independent-cohort-v1.captures.json`;
    - check classification, value and page.
 
    This is evaluation tooling only, not a new AI capability.
-5. **Preflight.** Re-run preflight. It must print the same digest.
+5. **Preflight.** Re-run preflight. It must print `e9e54a375f22746b9cefb942c116c9c7323e5ff0893d34153681620269c0930b`, the digest after the $5 ceiling change.
 
 **Command (PowerShell).** The founder supplies the key and removes it afterwards:
 

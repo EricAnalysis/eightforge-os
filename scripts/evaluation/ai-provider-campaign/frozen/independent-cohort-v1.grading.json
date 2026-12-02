@@ -1,7 +1,7 @@
 {
   "schema": "eightforge.ai_provider_campaign.grading_contract.v1",
   "cohort": "independent-cohort-v1",
-  "manifestSha256": "5f684c15ec7964b8ab8f1f7ceb737913a0991a027ceae86bc2d1551a7cb5a8e7",
+  "manifestSha256": "e9e54a375f22746b9cefb942c116c9c7323e5ff0893d34153681620269c0930b",
   "model": "claude-sonnet-4-6",
   "note": "Structured, frozen expectations for the offline grader. Values are the independently adjudicated labels (D-4 strict punctuation for exact candidate values). Advisory recommendedAction/explanation quality is human-review only and never changes these criteria.",
   "expectations": [

@@ -2018,8 +2018,11 @@ const FIELD_KEY_ALIASES: Record<DocumentFamily | 'generic', Record<string, strin
   contract: {
     vendor_name: 'contractor_name',
     contractor: 'contractor_name',
-    contract_date: 'executed_date',
-    effective_date: 'executed_date',
+    // D-1 (2026-12-01): contract_date and effective_date are distinct facts
+    // (the extractor reads them as the first and second dates in the text;
+    // A2 withholds and the Validator requires each under its own key), so
+    // they are listed and corrected under their own keys, never folded into
+    // executed_date. The executed_date raw-value fallback is unchanged.
     nte_amount: 'contract_ceiling',
     not_to_exceed_amount: 'contract_ceiling',
     contract_sum: 'contract_ceiling',

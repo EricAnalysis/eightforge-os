@@ -6187,4 +6187,44 @@ describe('R-9: a ceiling review is a note, not the effective value', () => {
     assert.equal(fact.displaySource, 'human_corrected');
     assert.equal(fact.reviewHistory.length, 1);
   });
+
+  // D-1 field resolution (2026-12-01): the extractor reads contract_date and
+  // effective_date as the first and second dates in the text; A2 withholds and
+  // the Validator requires each under its own key. Document Review lists and
+  // corrects them under those keys instead of folding them into executed_date.
+  it('D-1: lists contract, effective and executed dates as distinct facts with their own corrections', () => {
+    const documentId = 'd1-distinct-dates-doc';
+    const text = 'Effective date: March 1, 2026. The initial term runs through February 28, 2027.';
+    const model = buildModel({
+      documentId,
+      documentType: 'contract',
+      documentName: 'd1-msa.pdf',
+      documentTitle: 'D-1 MSA',
+      preferredExtraction: {
+        fields: { typed_fields: { schema_type: 'contract', contract_date: 'March 1, 2026', effective_date: 'February 28, 2027' } },
+        extraction: {
+          text_preview: text,
+          evidence_v1: { structured_fields: { executed_date: '2026-03-01', contractor_name_source: 'heuristic' } },
+        },
+      },
+      factOverrides: [makeFactOverride({ id: 'eff-correction', documentId, fieldKey: 'effective_date', valueJson: '2026-03-01',
+        actionType: 'correct', createdAt: '2026-12-01T00:00:00Z', reason: 'Page 1: Effective date March 1, 2026' })],
+    });
+    const contractDate = getFact(model, 'contract_date');
+    const effectiveDate = getFact(model, 'effective_date');
+    const executedDate = getFact(model, 'executed_date');
+    assert.equal(contractDate.machineValue, 'March 1, 2026');
+    assert.equal(effectiveDate.machineValue, 'February 28, 2027');
+    assert.equal(contractDate.valueType, 'date');
+    assert.equal(effectiveDate.valueType, 'date');
+    // The effective_date correction belongs to Effective Date only.
+    assert.equal(effectiveDate.humanValue, '2026-03-01');
+    assert.equal(effectiveDate.displaySource, 'human_corrected');
+    assert.equal(executedDate.humanValue, null);
+    assert.notEqual(executedDate.displaySource, 'human_corrected');
+    assert.equal(contractDate.humanValue, null);
+    // The provenance flag is never a reviewable business fact.
+    assert.ok(!model.facts.some((fact) => fact.fieldKey === 'contractor_name_source'));
+  });
 });
+

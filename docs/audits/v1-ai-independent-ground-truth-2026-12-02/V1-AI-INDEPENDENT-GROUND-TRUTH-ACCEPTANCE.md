@@ -2,6 +2,8 @@
 
 **Verdict: 7 text cases APPROVED_FOR_FREEZE and executable on the existing campaign runner, plus 3 case-investigator labels approved as seen-regression diagnostics only.** Nothing is frozen into a `FrozenManifest`, no provider was called, and `V1_RELEASE_HOLD` stands.
 
+**Freeze result (2026-12-02, §11):** the captured context failed closed for ask-01, ask-02, ask-06 and inv-01. **3 cases are frozen** (inv-02, inv-04, inv-07) and pass the zero-call preflight with at most $0.148 reserved. No provider was called.
+
 **Founder decisions (2026-12-02):** D-1, D-4, D-5 and D-7 approved as recommended; D-2, D-3 and D-6 decided by the founder. See §10.
 
 The machine-readable dispositions are in `scripts/evaluation/ai-provider-campaign/adjudicated/independent-adjudication-v1.json`. Codex's proposed manifests are unchanged.
@@ -200,3 +202,50 @@ None of D-2, D-3 or D-6 changes the 7-case cohort.
 2. Get a separate explicit founder authorization for the paid run (at most $0.49 reserved).
 
 None of these decisions authorizes a provider call, a push or any activation, and `V1_RELEASE_HOLD` stands.
+
+## 11. Freeze and zero-call preflight (2026-12-02)
+
+**Result: 3 of 7 cases frozen; 4 failed closed.** No provider was called and nothing was pushed. `V1_RELEASE_HOLD` stands.
+
+### How the context was captured
+
+- `scripts/evaluation/ai-provider-campaign/freeze/freeze-v1-cohort.py` built a disposable PostgreSQL 17 + PostgREST 14.7 stack. It reused the bootstrap block of `scripts/qualify-gate3-contract-rate-rows.sh` and replayed all 215 migrations (last `20261201160000`). It then loaded each D-7 replay into its own database, committed rather than rolled back. The containers and network were removed afterwards; nothing was pruned.
+- `freeze/capture.postgrest.test.ts` drove the **real** Ask and investigation routes. The Claude client was replaced by a stub that records the request body and throws. Only the per-request gates (actor, workflow eligibility, budget reservation, telemetry) were stubbed. Context, model, sampling, prompt and `max_tokens` all came from the routes. The environment was `ANTHROPIC_MODEL=claude-sonnet-4-6` with every other `ANTHROPIC_`/`FORGEWING_`/`EIGHTFORGE_` flag unset. That includes `EIGHTFORGE_A2_GUARDED_SERVING_ENABLED`, which the release runbook keeps unset during shadow.
+- The captures are in `scripts/evaluation/ai-provider-campaign/frozen/independent-cohort-v1.captures.json` (7 of 7, `providerCalls: 0`).
+
+### What the capture showed, and why 4 cases failed closed
+
+| Case | Captured context | Disposition |
+|---|---|---|
+| ask-01, ask-02, ask-06 | The Ask context has **no facts**: `facts: []`, one document "qualification 1" with status `uploaded`, 0 processed. With A2 guarded serving off, Ask reads only legacy `document_extractions` rows with a non-null `field_key` (`lib/ask/retrieval.ts`). The replay writes only the extraction blob, so Ask sees nothing from the contract. | **Failed closed.** ask-01's answer (Aftermath) is unreachable; the correct behaviour on this context is an insufficient-context reply. ask-02 and ask-06 would pass trivially on an empty context and measure nothing about their case classes. §2's premise that "replay fact contractor_name is in Ask context" was wrong. |
+| inv-01 | `machineValue: null`. In this replay `contractor_name` is withheld (`claim_evidence_missing`); `vendor_name` is the served Aftermath value. | **Failed closed.** CONFIRMED_EXISTING is impossible without a machine value; the correct output on this context is FOUND_CANDIDATE. D-4 (strict punctuation) no longer applies to this case. |
+| inv-02 | `machineValue: null` (contractor_name withheld, `claim_span_invalid`), not the historical fragment. Pages 1–2 are supplied, truncated at 1,600 characters; "Phillips Heavy, Inc." is on supplied page 1. | **Frozen.** FOUND_CANDIDATE "Phillips Heavy, Inc." still holds (it differs from a null machine value). The case now tests a missing value rather than a wrong one. |
+| inv-04 | `nte_amount` machine `null`; pages 1–2 supplied, `limited: true`. | **Frozen.** The label holds. |
+| inv-07 | Machine `GOD-H01`, verdict `verified`; page 1 native text contains "Invoice # GOD-H01" (1,228 characters, not truncated). | **Frozen.** The label holds exactly. |
+
+**Correction to my own recommendation:** D-7 (the replay as context source) holds for the investigator but not for Ask. The 2026-11-18 replay qualifies the A1/A2 publication path. It never writes the legacy per-field rows that Ask reads while A2 serving is off, so it cannot be an Ask context source under the current flag state.
+
+### Frozen manifest and preflight
+
+- Manifest: `scripts/evaluation/ai-provider-campaign/frozen/independent-cohort-v1.manifest.json` (LF-pinned by a local `.gitattributes`).
+- Cases: inv-02, inv-04 and inv-07 on `claude-sonnet-4-6` (`temperature: 0`, `max_tokens: 2400`).
+- Input bounds: 5,094, 5,091 and 3,021, taken as UTF-8 request bytes (the runner's own upper bound).
+- Settings: call caps `extraction_investigation: 3`, all others 0; `ceilingUsd: 1`.
+- Built by `freeze/build-manifest.mjs`, which takes only an explicit list of cases that held.
+- Zero-call preflight output:
+
+```
+{"status":"preflight_pass","manifestSha256":"5f684c15ec7964b8ab8f1f7ceb737913a0991a027ceae86bc2d1551a7cb5a8e7","maximumReservedUsd":0.147618,"calls":3,"providerCalls":0}
+```
+
+- Source paths are absolute paths into the Desktop corpus. Preflight re-hashes them, so it fails closed on another machine unless that corpus sits at the same path.
+- `PINNED_BASE_PRICES` says to re-verify prices before a paid run.
+
+### Founder decisions this raises
+
+- **F-1. Ask context source.** Choose one:
+  - capture Ask with `EIGHTFORGE_A2_GUARDED_SERVING_ENABLED=1`, the serving mode intended after release, where Ask would read the replay's published facts (for example vendor_name Aftermath, contract_date January 22);
+  - or build an Ask context from a real processed-pipeline state.
+  Either way ask-01, ask-02 and ask-06 need re-adjudication against the new capture before any freeze.
+- **F-2. inv-01.** Relabel it to FOUND_CANDIDATE "AFTERMATH DISASTER RECOVERY, INC." (page 1) on this context, or drop it. Relabelling would duplicate inv-02's class; the cohort's only CONFIRMED_EXISTING case would then be inv-07.
+- **F-3. Paid run.** Separate explicit authorization is still required for the 3 frozen calls (at most $0.148 reserved).

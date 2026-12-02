@@ -3,7 +3,7 @@
   "reviewedCommit": "cb325a1bf5fc52bc6ba69d2d417234ea8c349903",
   "reviewedTree": "7365356f52b69468738d6de93a756dffcc9fdb2e",
   "report": "docs/audits/v1-ai-independent-ground-truth-2026-12-02/V1-AI-INDEPENDENT-GROUND-TRUTH-ACCEPTANCE.md",
-  "status": "adjudicated_not_frozen_not_runnable",
+  "status": "adjudicated_partially_frozen",
   "contextState": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification (disposable replay; founder-approved as frozen context source, D-7); re-adjudicate if the captured context differs",
   "releaseHold": "V1_RELEASE_HOLD",
   "groundTruthRule": "Source bytes only; no provider answer or proposed label used as truth.",
@@ -649,9 +649,32 @@
     "ceilingUsd": 14,
     "paidRunAuthorized": false,
     "remainingBeforePaidRun": [
-      "freeze FrozenManifest + zero-call preflight",
-      "explicit founder paid-run authorization"
-    ]
+      "explicit founder paid-run authorization (3 frozen calls, <= $0.148)",
+      "founder decisions F-1 (Ask context source) and F-2 (inv-01) for the 4 failed-closed cases"
+    ],
+    "freeze": {
+      "recordedAt": "2026-12-02",
+      "manifest": "scripts/evaluation/ai-provider-campaign/frozen/independent-cohort-v1.manifest.json",
+      "captures": "scripts/evaluation/ai-provider-campaign/frozen/independent-cohort-v1.captures.json",
+      "frozen": [
+        "inv-02-incorrect-contractor",
+        "inv-04-missing-evidence-nte",
+        "inv-07-unsupported-citation"
+      ],
+      "failedClosed": {
+        "ask-williamson-01-correct-fact": "Ask context has no facts (A2 serving off reads legacy field rows the replay never writes); expected answer unreachable.",
+        "ask-williamson-02-missing-information": "Empty Ask context; label would pass trivially and measure nothing.",
+        "ask-williamson-06-unsupported-question": "Empty Ask context; label would pass trivially and measure nothing.",
+        "inv-01-correct-contractor": "machineValue null (contractor_name withheld); CONFIRMED_EXISTING impossible."
+      },
+      "preflight": {
+        "status": "preflight_pass",
+        "manifestSha256": "5f684c15ec7964b8ab8f1f7ceb737913a0991a027ceae86bc2d1551a7cb5a8e7",
+        "maximumReservedUsd": 0.147618,
+        "calls": 3,
+        "providerCalls": 0
+      }
+    }
   },
   "summary": {
     "case_investigation:APPROVED_FOR_FREEZE": 3,

@@ -183,9 +183,21 @@ describe('one gate module for every Forgewing workflow (generalization, phase 3)
     expect(EXTRACTION_INVESTIGATION_POLICY).toMatchObject({
       qualification: 'unqualified', qualificationCeiling: 'disabled', reviewRequired: true,
     });
+    expect(FORGEWING_WORKFLOW_POLICIES.extraction_investigation).toMatchObject({
+      qualification: 'unqualified', qualificationCeiling: 'disabled', reviewRequired: true,
+      activationEnv: 'FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED',
+      dailyCapEnv: 'FORGEWING_EXTRACTION_INVESTIGATOR_DAILY_CAP',
+    });
     expect(extractionInvestigationActivation({ FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED: '1' }))
       .toBe('disabled');
+    expect(forgewingWorkflowActivation('extraction_investigation', {
+      ...live, FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED: '1', FORGEWING_CASE_INVESTIGATION_ENABLED: '1',
+    }).activation).toBe('disabled');
     expect(extractionInvestigationActivation({})).toBe('disabled');
+    expect(readForgewingWorkflowDailyCap('extraction_investigation', {
+      FORGEWING_EXTRACTION_INVESTIGATOR_DAILY_CAP: '3', FORGEWING_CASE_INVESTIGATION_DAILY_CAP: '9',
+    })).toBe(3);
+    expect(readForgewingWorkflowDailyCap('extraction_investigation', {})).toBe(0);
   });
 
   it('runs every gate in order for Ask: entitlement, data policy, then budget', async () => {
@@ -216,5 +228,9 @@ describe('one gate module for every Forgewing workflow (generalization, phase 3)
     await reserveForgewingProviderCall(client as never, { organizationId: ORG, requestDigestSha256: 'b'.repeat(64),
       reservedBy: null, dailyCap: 2, workflow: 'project_ask' });
     expect(client.rpc).toHaveBeenCalledWith('reserve_forgewing_provider_call', expect.objectContaining({ p_recovery_type: 'project_ask' }));
+    await reserveForgewingProviderCall(client as never, { organizationId: ORG, requestDigestSha256: 'c'.repeat(64),
+      reservedBy: null, dailyCap: 2, workflow: 'extraction_investigation' });
+    expect(client.rpc).toHaveBeenLastCalledWith('reserve_forgewing_provider_call',
+      expect.objectContaining({ p_recovery_type: 'extraction_investigation' }));
   });
 });

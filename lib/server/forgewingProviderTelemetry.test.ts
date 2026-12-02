@@ -47,6 +47,12 @@ describe('Forgewing provider telemetry (S7)', () => {
     });
   });
 
+  it('records extraction investigation under its own content-free workflow identity', () => {
+    const row = forgewingProviderCallObservationRow({ ...BASE, workflow: 'extraction_investigation' });
+    expect(row.workflow).toBe('extraction_investigation');
+    expect(Object.keys(row).some((key) => /prompt|answer|question|excerpt|text|content|rationale/.test(key))).toBe(false);
+  });
+
   it('is best effort: a failed or throwing insert never throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const insert = vi.fn(async () => ({ error: { code: '42501' } }));

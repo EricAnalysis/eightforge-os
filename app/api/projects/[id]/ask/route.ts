@@ -372,6 +372,24 @@ export async function POST(
         { status: 503 },
       );
     }
+    // A partial, refused, empty, or wrong-model response is not an answer.
+    // The reservation remains spent; the operator keeps the manual project
+    // review path and never sees incomplete provider text.
+    const completion = answer.observation;
+    const outputValid = completion?.stopReason === 'end_turn'
+      && completion.returnedModel === askModel.model
+      && typeof answer.answer === 'string' && answer.answer.trim().length > 0;
+    if (!outputValid) {
+      await recordForgewingProviderCallObservation(admin, {
+        ...telemetry,
+        ...(completion ?? { latencyMs: performance.now() - providerStartedAt }),
+        outcome: completion?.stopReason === 'max_tokens' ? 'output_truncated' : 'output_invalid',
+      });
+      return NextResponse.json(
+        { error: 'AI assistance did not return a complete answer. Review the project records manually.', code: 'output_invalid' },
+        { status: 503 },
+      );
+    }
     await recordForgewingProviderCallObservation(admin, {
       ...telemetry,
       ...(answer.observation ?? { latencyMs: performance.now() - providerStartedAt }),

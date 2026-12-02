@@ -14,6 +14,7 @@ import { extractionInvestigationActivation, resolveForgewingWorkflowEligibility,
 import { recordForgewingProviderCallObservation } from '@/lib/server/forgewingProviderTelemetry';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
 
 export const runtime = 'nodejs';
 
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest, { params }: {
       'ForgeWing source investigation is not independently qualified yet. Review the source and use the manual correction workflow.', source));
   }
   const eligibility = await resolveForgewingWorkflowEligibility(admin, {
-    organizationId: actor.actor.organizationId, workflow: 'case_investigation', contentClasses: ['text_excerpts'],
+    organizationId: actor.actor.organizationId, workflow: 'extraction_investigation', contentClasses: ['text_excerpts'],
   });
   if (!eligibility.eligible) {
     return response(unavailable(fieldKey,
@@ -90,6 +91,8 @@ export async function POST(req: NextRequest, { params }: {
     contractVersion: CONTRACT_VERSION, projectId, documentId, fieldKey,
     sourceSha256: source.sourceSha256, sourceArtifactId: source.sourceArtifactId,
     valueType: scope.valueType, machineValue: source.machineValue,
+    machineEvidenceVerdict: source.machineEvidenceVerdict,
+    machineWithholdingReason: source.machineWithholdingReason,
     effectiveCorrection: source.effectiveCorrection,
     heldCorrectionReasons: source.heldCorrectionReasons, diagnostics: source.diagnostics,
     coverage: source.coverage,
@@ -99,7 +102,7 @@ export async function POST(req: NextRequest, { params }: {
     .update(JSON.stringify([CONTRACT_VERSION, model.model, SYSTEM_PROMPT, context])).digest('hex');
   const reservation = await reserveForgewingProviderCall(admin, {
     organizationId: actor.actor.organizationId, requestDigestSha256,
-    reservedBy: actor.actor.actorId, dailyCap: eligibility.dailyCap, workflow: 'case_investigation',
+    reservedBy: actor.actor.actorId, dailyCap: eligibility.dailyCap, workflow: 'extraction_investigation',
   });
   if (reservation.status !== 'reserved') {
     return response(unavailable(fieldKey, reservation.status === 'budget_exhausted'
@@ -113,12 +116,13 @@ export async function POST(req: NextRequest, { params }: {
       system: SYSTEM_PROMPT, messages: [{ role: 'user', content: JSON.stringify(context) }],
     }, { ...CLAUDE_REQUEST_OPTIONS.budgeted });
     const raw = message.content.filter((entry) => entry.type === 'text').map((entry) => entry.text).join('\n');
-    const parsed = message.stop_reason === 'max_tokens' || message.stop_reason === 'refusal'
+    const parsed = message.stop_reason !== 'end_turn'
       ? null : JSON.parse(raw) as unknown;
-    const verified = parsed === null ? { ok: false as const, reason: 'provider_incomplete' }
+    const verified = parsed === null || message.model !== model.model
+      ? { ok: false as const, reason: 'provider_incomplete_or_model_mismatch' }
       : verifyDocumentInvestigation(parsed, scope);
     await recordForgewingProviderCallObservation(admin, {
-      workflow: 'case_investigation', organizationId: actor.actor.organizationId,
+      workflow: 'extraction_investigation', organizationId: actor.actor.organizationId,
       reservationId: reservation.reservationId, requestDigestSha256, model: model.model,
       returnedModel: message.model, providerRequestId: (message as { _request_id?: string })._request_id,
       outcome: verified.ok ? 'succeeded' : message.stop_reason === 'max_tokens' ? 'output_truncated' : 'output_invalid',
@@ -127,6 +131,13 @@ export async function POST(req: NextRequest, { params }: {
     });
     if (!verified.ok) {
       return response(unavailable(fieldKey, 'ForgeWing could not verify the suggested evidence. Use manual review.', source));
+    }
+    const current = await loadCurrentSourceIdentityByDocumentId(admin, actor.actor.organizationId, [documentId]);
+    if (current?.get(documentId)?.sha256 !== source.sourceSha256
+      || current.get(documentId)?.artifactId !== source.sourceArtifactId) {
+      return response({ ...unavailable(fieldKey,
+        'The document source changed during investigation. Reopen the current source before correcting it.', source),
+      sourceIsCurrent: false, recommendedAction: 'review_source' });
     }
     const result = verified.investigation.result;
     const boundedLimit = source.coverage.limited
@@ -138,7 +149,7 @@ export async function POST(req: NextRequest, { params }: {
     } });
   } catch (error) {
     await recordForgewingProviderCallObservation(admin, {
-      workflow: 'case_investigation', organizationId: actor.actor.organizationId,
+      workflow: 'extraction_investigation', organizationId: actor.actor.organizationId,
       reservationId: reservation.reservationId, requestDigestSha256, model: model.model,
       outcome: error instanceof SyntaxError ? 'output_invalid' : 'provider_failed',
       latencyMs: performance.now() - started,

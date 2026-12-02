@@ -17,7 +17,7 @@ export const FORGEWING_PROVIDER_CALL_OBSERVATIONS_TABLE = 'forgewing_provider_ca
  * record later without a migration.
  */
 export const PROVIDER_TELEMETRY_WORKFLOWS = [
-  'project_ask', 'workflow_assessment', 'case_investigation', 'priced_value_reading',
+  'project_ask', 'workflow_assessment', 'case_investigation', 'extraction_investigation', 'priced_value_reading',
   'repository_plan_guidance', 'region_classification', 'recovery_candidate_v2',
 ] as const;
 export type ProviderTelemetryWorkflow = typeof PROVIDER_TELEMETRY_WORKFLOWS[number];

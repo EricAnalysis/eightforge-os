@@ -6,6 +6,8 @@ import { readProjectReviewedTruth } from '@/lib/server/reviewedTruthRead';
 import { correctionSourceBinding } from '@/lib/documentFactOverrides';
 import { canonicalEffectiveFactKey, effectiveFactKeyAliases } from '@/lib/effectiveFacts';
 import { isSupportedInvestigationFieldKey } from '@/lib/documentInvestigation';
+import { rehydratePhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
+import { readPublishedMachineFactValue } from '@/lib/server/publishedMachineFactValue';
 
 export type InvestigationPage = Readonly<{ pageNumber: number; text: string; sourceMethod: string }>;
 export type InvestigationSource = Readonly<{
@@ -16,6 +18,8 @@ export type InvestigationSource = Readonly<{
   sourceArtifactId: string;
   extractionId: string;
   machineValue: string | number | boolean | null;
+  machineEvidenceVerdict: 'verified' | 'unsupported' | 'pending' | null;
+  machineWithholdingReason: string | null;
   effectiveCorrection: string | number | boolean | null;
   heldCorrectionReasons: readonly string[];
   diagnostics: readonly string[];
@@ -65,6 +69,7 @@ export async function readDocumentInvestigationSource(
   if (!current?.sha256 || !current.artifactId) {
     return { status: 'unavailable', reason: 'The current document source identity is unavailable.' };
   }
+  const sourceArtifactId = current.artifactId;
 
   const { data: extractionRows, error: extractionError } = await admin.from('document_extractions')
     .select('id, document_id, created_at, data').eq('organization_id', params.organizationId)
@@ -78,7 +83,7 @@ export async function readDocumentInvestigationSource(
   const extraction = record(payload?.extraction);
   const provenance = record(extraction?.physical_page_provenance_v1);
   if (!row || !payload || !extraction || provenance?.capture_state !== 'captured'
-    || provenance.source_artifact_id !== current.artifactId) {
+    || provenance.source_artifact_id !== sourceArtifactId) {
     return { status: 'unavailable', reason: 'No complete extraction is bound to the current source.' };
   }
   const evidence = record(extraction.evidence_v1);
@@ -91,11 +96,36 @@ export async function readDocumentInvestigationSource(
   const totalPages = typeof provenance.total_physical_pages === 'number'
     && Number.isSafeInteger(provenance.total_physical_pages) && provenance.total_physical_pages > 0
     ? provenance.total_physical_pages : null;
+  const provenancePages = Array.isArray(provenance.pages) ? provenance.pages : [];
+  const provenPages = new Set(provenancePages.map(record)
+    .filter((page): page is Record<string, unknown> => page !== null)
+    .flatMap((page) => {
+      const number = page.physicalPageNumber;
+      if (!Number.isSafeInteger(number)) return [];
+      const proof = rehydratePhysicalPageCoordinate(page, {
+        sourceDocumentId: params.documentId, sourceArtifactId,
+        page: Number(number), requiresProvenance: true, fallbackSourceLayer: 'pdf_native_text',
+      });
+      return proof.status === 'rehydrated' && proof.coordinate.mappingState === 'resolved_physical_page'
+        && proof.coordinate.totalPhysicalPages === totalPages
+        ? [`${number}:${proof.coordinate.sourceLayer}:${proof.coordinate.artifactLocalIndex}`] : [];
+    }));
   const usablePages = rawPages.map(record).filter((page): page is Record<string, unknown> => page !== null)
     .filter((page) => Number.isSafeInteger(page.page_number) && Number(page.page_number) > 0
       && (totalPages === null || Number(page.page_number) <= totalPages)
       && typeof page.text === 'string' && page.text.trim().length > 0
-      && page.physical_page_mapping_origin !== 'synthetic_unlocated');
+      && page.physical_page_mapping_origin !== 'synthetic_unlocated'
+      && (() => {
+        const proof = rehydratePhysicalPageCoordinate(page.physical_page_coordinate, {
+          sourceDocumentId: params.documentId, sourceArtifactId,
+          page: Number(page.page_number), requiresProvenance: true,
+          expectedSourceLayer: page.source_method === 'ocr' ? 'ocr' : 'pdf_native_text',
+          fallbackSourceLayer: page.source_method === 'ocr' ? 'ocr' : 'pdf_native_text',
+        });
+        return proof.status === 'rehydrated' && proof.coordinate.mappingState === 'resolved_physical_page'
+          && proof.coordinate.totalPhysicalPages === totalPages
+          && provenPages.has(`${page.page_number}:${proof.coordinate.sourceLayer}:${proof.coordinate.artifactLocalIndex}`);
+      })());
   const pages = usablePages.slice(0, MAX_PAGES).map((page) => ({
     pageNumber: Number(page.page_number), text: String(page.text).slice(0, MAX_PAGE_CHARS),
     sourceMethod: typeof page.source_method === 'string' ? page.source_method : 'unknown',
@@ -125,22 +155,20 @@ export async function readDocumentInvestigationSource(
     if (binding === 'current') effectiveCorrection = scalar(active.value_json);
     else heldCorrectionReasons.push(binding);
   }
-  const { data: machineRows, error: machineError } = await admin.from('document_extractions')
-    .select('field_key, field_value_text, field_value_number, field_value_date, field_value_boolean')
-    .eq('organization_id', params.organizationId).eq('document_id', params.documentId)
-    .eq('field_key', params.fieldKey).eq('status', 'active').limit(2);
-  if (machineError || !Array.isArray(machineRows) || machineRows.length > 1) {
-    return { status: 'unavailable', reason: 'The machine extraction is ambiguous or unavailable.' };
-  }
-  const machine = record(machineRows[0]);
-  const machineValue = scalar(machine?.field_value_text ?? machine?.field_value_number
-    ?? machine?.field_value_date ?? machine?.field_value_boolean);
+  const published = await readPublishedMachineFactValue(admin, {
+    documentId: params.documentId, fieldKeys: effectiveFactKeyAliases(params.fieldKey),
+  });
+  // A failed or ambiguous A2 read must not fall back to a historical fact row.
+  const machineValue = scalar(published?.value);
   const limited = usablePages.length > MAX_PAGES || usablePages.some((page) => String(page.text).length > MAX_PAGE_CHARS)
     || (totalPages !== null && usablePages.length < totalPages);
   return { status: 'ok', source: {
     projectId: params.projectId, documentId: params.documentId, fieldKey: params.fieldKey,
-    sourceSha256: current.sha256, sourceArtifactId: current.artifactId,
-    extractionId: row.id, machineValue, effectiveCorrection, heldCorrectionReasons, diagnostics, pages,
+    sourceSha256: current.sha256, sourceArtifactId,
+    extractionId: row.id, machineValue,
+    machineEvidenceVerdict: published?.evidence_verdict ?? null,
+    machineWithholdingReason: published?.withholding_reason ?? null,
+    effectiveCorrection, heldCorrectionReasons, diagnostics, pages,
     coverage: { suppliedPages: pages.map((page) => page.pageNumber), totalPages, limited },
   } };
 }

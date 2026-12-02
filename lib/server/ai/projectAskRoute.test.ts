@@ -123,6 +123,7 @@ describe('POST /api/projects/[id]/ask', () => {
     askProjectWithClaudeMock.mockResolvedValue({
       answer: 'Read-only explanation.',
       model: 'claude-sonnet-4-6',
+      observation: { returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn', latencyMs: 1 },
     });
 
     const response = await POST(
@@ -164,6 +165,37 @@ describe('POST /api/projects/[id]/ask', () => {
       provider_request_id: 'req_1', input_tokens: 900, output_tokens: 120, latency_ms: 2100,
     });
     expect(JSON.stringify(row)).not.toMatch(/Explain the blockers|Read-only explanation/);
+  });
+
+  it.each([
+    ['truncated', 'Partial answer', 'claude-sonnet-4-6', 'max_tokens', 'output_truncated'],
+    ['refused', 'I cannot help', 'claude-sonnet-4-6', 'refusal', 'output_invalid'],
+    ['empty', '  ', 'claude-sonnet-4-6', 'end_turn', 'output_invalid'],
+    ['wrong model', 'An answer', 'claude-unqualified-9', 'end_turn', 'output_invalid'],
+    ['missing completion', 'An answer', 'claude-sonnet-4-6', null, 'output_invalid'],
+  ])('refuses %s output after the reserved call', async (_case, answer, returnedModel, stopReason, outcome) => {
+    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    mockActor();
+    const { admin, query } = mockAdmin();
+    buildAskProjectContextMock.mockResolvedValue({
+      project: { id: 'project-1' }, scope: { projectId: 'project-1' },
+    });
+    askProjectWithClaudeMock.mockResolvedValue({ answer, model: 'claude-sonnet-4-6',
+      observation: { returnedModel, stopReason, latencyMs: 10 } });
+
+    const response = await POST(new Request('http://localhost/api/projects/project-1/ask', {
+      method: 'POST', body: JSON.stringify({ question: 'Explain the blockers' }),
+    }), { params: Promise.resolve({ id: 'project-1' }) });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      error: 'AI assistance did not return a complete answer. Review the project records manually.',
+      code: 'output_invalid',
+    });
+    expect(reserveMock).toHaveBeenCalled();
+    expect(admin.from).toHaveBeenCalledWith('forgewing_provider_call_observations');
+    const row = query.insert.mock.calls.at(-1)![0];
+    expect(row).toMatchObject({ outcome });
+    if (answer.trim()) expect(JSON.stringify(row)).not.toContain(answer.trim());
   });
 
   it('does not expose ANTHROPIC_API_KEY in API errors', async () => {
@@ -240,7 +272,8 @@ describe('POST /api/projects/[id]/ask', () => {
     mockActor();
     mockAdmin();
     buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
-    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'm' });
+    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-sonnet-4-6',
+      observation: { returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn', latencyMs: 1 } });
     assert.equal((await ask()).status, 200);
     expect(eligibilityMock).toHaveBeenCalledWith(expect.anything(),
       { organizationId: 'org-1', workflow: 'project_ask', contentClasses: ['text_excerpts'] });
@@ -304,7 +337,8 @@ describe('POST /api/projects/[id]/ask', () => {
     mockActor();
     mockAdmin();
     buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
-    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-sonnet-4-6', observation: {} });
+    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-sonnet-4-6',
+      observation: { returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn', latencyMs: 1 } });
     assert.equal((await ask()).status, 200);
     expect(askProjectWithClaudeMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-4-6' }));
   });

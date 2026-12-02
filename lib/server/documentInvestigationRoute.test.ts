@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { actor, admin, readSource, eligibility, reserve, provider, model, observe, activation } = vi.hoisted(() => ({
+const { actor, admin, readSource, eligibility, reserve, provider, model, observe, activation, currentSource } = vi.hoisted(() => ({
   actor: vi.fn(), admin: vi.fn(), readSource: vi.fn(), eligibility: vi.fn(),
-  reserve: vi.fn(), provider: vi.fn(), model: vi.fn(), observe: vi.fn(), activation: vi.fn(),
+  reserve: vi.fn(), provider: vi.fn(), model: vi.fn(), observe: vi.fn(), activation: vi.fn(), currentSource: vi.fn(),
 }));
 
 vi.mock('@/lib/server/getActorContext', () => ({ getActorContext: actor }));
@@ -15,6 +15,7 @@ vi.mock('@/lib/server/forgewingGates', () => ({
 vi.mock('@/lib/server/ai/claudeClient', () => ({ getClaudeClient: provider }));
 vi.mock('@/lib/forgewing/runtime/modelConfig', () => ({ resolveForgewingModel: model }));
 vi.mock('@/lib/server/forgewingProviderTelemetry', () => ({ recordForgewingProviderCallObservation: observe }));
+vi.mock('@/lib/server/currentSourceIdentity', () => ({ loadCurrentSourceIdentityByDocumentId: currentSource }));
 
 import { POST } from '@/app/api/projects/[id]/documents/[documentId]/investigate/route';
 
@@ -40,6 +41,7 @@ describe('document investigation route', () => {
     model.mockReturnValue({ model: 'claude-sonnet-4-6', qualified: true });
     reserve.mockResolvedValue({ status: 'reserved', reservationId: 'reservation' });
     observe.mockResolvedValue(true);
+    currentSource.mockResolvedValue(new Map([['doc', { sha256: 'a'.repeat(64), artifactId: 'artifact' }]]));
   });
 
   it('requires an authenticated operator before any document read', async () => {
@@ -73,7 +75,7 @@ describe('document investigation route', () => {
     const response = await POST(request(), params);
     expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
     expect(eligibility).toHaveBeenCalledWith({}, {
-      organizationId: 'org', workflow: 'case_investigation', contentClasses: ['text_excerpts'],
+      organizationId: 'org', workflow: 'extraction_investigation', contentClasses: ['text_excerpts'],
     });
     expect(reserve).not.toHaveBeenCalled();
     expect(provider).not.toHaveBeenCalled();
@@ -123,6 +125,39 @@ describe('document investigation route', () => {
     const response = await POST(request(), params);
     expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
     expect(observe).toHaveBeenCalledWith({}, expect.objectContaining({ outcome: 'output_invalid' }));
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses a valid answer from a different returned model', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    provider.mockReturnValue({ messages: { create: vi.fn(async () => ({
+      content: [{ type: 'text', text: JSON.stringify({ classification: 'NOT_FOUND_IN_REVIEWED_EVIDENCE',
+        fieldKey: 'contract_effective_date', explanation: 'Not located.', recommendedAction: 'review_source',
+        inspectedPages: [1], limitations: 'Only page one examined.' }) }],
+      model: 'different-model', stop_reason: 'end_turn', usage: {},
+    })) } });
+    expect((await (await POST(request(), params)).json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
+    expect(currentSource).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it('marks the result historical if the source changed during the provider call', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    currentSource.mockResolvedValue(new Map([['doc', { sha256: 'b'.repeat(64), artifactId: 'new-artifact' }]]));
+    provider.mockReturnValue({ messages: { create: vi.fn(async () => ({
+      content: [{ type: 'text', text: JSON.stringify({ classification: 'FOUND_CANDIDATE',
+        fieldKey: 'contract_effective_date', explanation: 'Found date.', recommendedAction: 'open_correction_editor',
+        candidates: [{ value: '2026-03-01', explanation: 'Source date.',
+          citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }] }) }],
+      model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+    })) } });
+    expect((await (await POST(request(), params)).json()).result).toMatchObject({
+      status: 'UNAVAILABLE_OR_INCOMPLETE', sourceIsCurrent: false, candidates: [],
+    });
     vi.unstubAllEnvs();
   });
 });

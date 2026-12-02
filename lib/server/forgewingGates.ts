@@ -49,8 +49,8 @@ export const VALUE_READING_POLICY: Readonly<{
 /**
  * Source-scoped extraction investigation has a different prompt, evidence
  * contract and output verifier from Case Investigation. Its own qualification
- * ceiling must be raised deliberately before the shared case budget can ever
- * be used by this route; qualifying Case Investigation alone is insufficient.
+ * ceiling must be raised deliberately. It has its own workflow budget, so
+ * qualifying Case Investigation alone is insufficient and cannot enable it.
  */
 export const EXTRACTION_INVESTIGATION_POLICY: Readonly<{
   qualification: RecoveryQualification;
@@ -67,8 +67,7 @@ export const EXTRACTION_INVESTIGATION_POLICY: Readonly<{
 export function extractionInvestigationActivation(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): RecoveryActivation {
-  const requested = env[EXTRACTION_INVESTIGATION_POLICY.activationEnv] === '1' ? 'enabled' : 'disabled';
-  return minimumRecoveryActivation(EXTRACTION_INVESTIGATION_POLICY.qualificationCeiling, requested);
+  return forgewingWorkflowActivation('extraction_investigation', env).activation;
 }
 
 /**
@@ -77,7 +76,9 @@ export function extractionInvestigationActivation(
  * gates in the same order (Forgewing generalization, phase 3). One gate
  * module for all AI surfaces: a surface that skips it does not exist.
  */
-export const FORGEWING_WORKFLOWS = ['priced_value_reading', 'project_ask', 'case_investigation', 'workflow_assessment'] as const;
+export const FORGEWING_WORKFLOWS = [
+  'priced_value_reading', 'project_ask', 'case_investigation', 'extraction_investigation', 'workflow_assessment',
+] as const;
 export type GatedWorkflow = typeof FORGEWING_WORKFLOWS[number];
 
 export type GatedWorkflowPolicy = Readonly<{
@@ -116,6 +117,10 @@ export const FORGEWING_WORKFLOW_POLICIES: Readonly<Record<GatedWorkflow, GatedWo
     activationEnv: 'FORGEWING_CASE_INVESTIGATION_ENABLED',
     dailyCapEnv: 'FORGEWING_CASE_INVESTIGATION_DAILY_CAP',
     reviewRequired: true,
+  }),
+  extraction_investigation: Object.freeze({
+    ...EXTRACTION_INVESTIGATION_POLICY,
+    dailyCapEnv: 'FORGEWING_EXTRACTION_INVESTIGATOR_DAILY_CAP',
   }),
   // Workflow Assessment (S3): the pre-existing production surface, now under
   // the shared gates. The ceiling equals its former env-only behaviour, so no

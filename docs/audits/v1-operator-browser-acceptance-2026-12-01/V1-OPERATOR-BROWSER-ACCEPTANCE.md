@@ -234,3 +234,44 @@ Fixed on this branch after the report, one commit per defect. Each fix was verif
 - This is a false disagreement for date facts whose raw machine text is in long form. It is presentation only: the correction is current and effective either way.
 
 D-1 remains open for an owner decision; the verdict stays **OPERATOR_BROWSER_DEFECTS_FOUND** until D-1 is resolved.
+
+## 10. Addendum: D-1 implementation and targeted recheck plan (2026-12-02)
+
+D-1 is implemented locally and verified by unit tests. It has **not** been browser-verified, and its admission rule still needs owner confirmation. The verdict stays **OPERATOR_BROWSER_DEFECTS_FOUND** until the recheck below passes.
+
+**Commits** (`claude/v1-operator-browser-acceptance`, local and unpushed):
+- `062c2c9`: Document Review lists `contract_date` and `effective_date` as their own facts. They are no longer folded into `executed_date`, and are corrected under their own keys. The `executed_date` raw fallback is unchanged.
+- `741ea9a`: admission names business fields.
+  - `contractor_name_source` (a provenance flag) is closed by a current contractor correction.
+  - A withheld key is covered by a current correction under the same effective-fact key (`vendor_name` and `contractor_name`), following the correction route's one-active-correction rule.
+  - The paused guidance tells the operator not to invent a value the source does not state.
+- `74ec0d5` (tree `4309f288`): the two date facts are labelled "Contract Date" and "Effective Date" instead of two identical "Date" rows.
+
+**Gates on `74ec0d5`:**
+- Vitest: `documentIntelligenceViewModel` 87/87, `operatorAdmission` 28/28, `triggerProjectValidation` 11/11.
+- `npx tsc --noEmit`: clean.
+- Not run: the broader suite and `npm run build`. The host's RAM was constrained, and the D-2/D-3/D-4 build gate above predates these commits.
+
+**Owner confirmation needed.** `741ea9a` changes what counts toward admission (alias and provenance keys). That is the authority change §4 left for an owner decision.
+
+**Open policy (F-3).** A field the source genuinely does not state, such as the MSA's executed date, still needs an owner rule. Either "Confirm missing" counts toward admission, or such a field cannot be released. Until that is decided, B9 may still stop at that field.
+
+**Reusable evidence (no code on these paths changed since it was recorded):**
+- B4–B8 as recorded.
+- The D-2/D-3/D-4 browser verification in §9.
+
+B1 and B2 are re-observed as part of the recheck, because the fact ledger now lists the two extra date facts.
+
+**Targeted recheck (one session, one stack):**
+1. **Stack.** Start the stopped `eightforge-bacc-stack` (containers and volumes kept) and the dev server from this worktree. Do not run any other Docker stack at the same time.
+2. **B3 delta.** Revalidate the MSA project. In the paused panel:
+   - `contract_date` and `effective_date` open their own facts, "Contract Date" and "Effective Date";
+   - `vendor_name` and `contractor_name_source` open Contractor.
+   - The D-2 note stays honest for a field that is not listed.
+3. **B2 and D-3 on the new date facts.** The Contract Date editor prefills ISO; save returns 200 and the row is stored under `contract_date`.
+4. **B9.** Correct every listed field present in the source; the paused list shrinks with each save.
+   - If only absent fields remain, record the result against the F-3 decision.
+   - Otherwise Revalidate and expect a completed run.
+5. **Evidence.** Screenshots under `screenshots/` with an `R-` prefix, plus the server log's `correctableFieldKeys` after each save.
+
+**Coordination.** §7's AI-specific browser acceptance belongs to Codex's branch (`codex/v1-unified-ai-activation-closure`) and is not touched here. That branch and this one must not run browser stacks at the same time on this host.

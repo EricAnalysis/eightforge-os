@@ -127,3 +127,15 @@ describe('C-2: a field link resolves aliases and never opens the editor on a fal
     // The workspace module pulls in the PDF viewer; its first import is slow under load.
   }, 30_000);
 });
+
+describe('D-2: the requested-fact check behind the operator note', () => {
+  it('is true only for a fact the document lists, never for the fallback fact', async () => {
+    const { isRequestedFactPresent } = await import('./DocumentIntelligenceWorkspace');
+    const facts = [{ id: 'f-date', fieldKey: 'executed_date' }, { id: 'f-ceiling', fieldKey: 'contract_ceiling' }];
+    const model = { facts, factById: new Map(facts.map((f) => [f.id, f])), defaultFactId: 'f-date' } as never;
+    expect(isRequestedFactPresent({ model, fieldKey: 'nte_amount' })).toBe(true);
+    expect(isRequestedFactPresent({ model, factId: 'f-ceiling' })).toBe(true);
+    expect(isRequestedFactPresent({ model, fieldKey: 'contractor_name_source' })).toBe(false);
+    expect(isRequestedFactPresent({ model, factId: 'missing-fact' })).toBe(false);
+  }, 30_000);
+});

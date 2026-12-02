@@ -8,7 +8,8 @@ import type { DocumentFactOverrideActionType } from '@/lib/documentFactOverrides
 import type { DocumentIntelligenceViewModel } from '@/lib/documentIntelligenceViewModel';
 import { deriveLedgerInsightSignals, type LedgerInsightSignals } from '@/lib/invoiceLedgerInsights';
 import { DocumentIntelligenceStrip } from '@/components/document-intelligence/DocumentIntelligenceStrip';
-import { DocumentIntelligenceWorkspace } from '@/components/document-intelligence/DocumentIntelligenceWorkspace';
+import { DocumentIntelligenceWorkspace, isRequestedFactPresent } from '@/components/document-intelligence/DocumentIntelligenceWorkspace';
+import { correctableFieldLabel } from '@/lib/validator/pausedValidationGuidance';
 import { DocumentResolutionEntryPoints } from '@/components/document-intelligence/DocumentResolutionEntryPoints';
 import { InvoiceSurface } from '@/components/document-intelligence/InvoiceSurface';
 import { SpreadsheetReviewSurface } from '@/components/document-intelligence/SpreadsheetReviewSurface';
@@ -630,11 +631,25 @@ export function DocumentDetailExperience({
   const hasRightRail = comparisons.length > 0;
   const showAskThisDocument = suggestedQuestions.length > 0;
   const isSpreadsheetDocument = Boolean(intelligenceViewModel?.transactionDataExtraction);
+  const correctionRequested = (navigationAction === 'manual_override' || navigationAction === 'request_correction')
+    && !isSpreadsheetDocument;
+  // D-2: the editor opens only when the link named a fact this document lists;
+  // the note must say so honestly when the requested field was not found.
+  const requestedFieldMissing = correctionRequested
+    && intelligenceViewModel != null
+    && (initialSelectedFactId != null || initialSelectedFieldKey != null)
+    && !isRequestedFactPresent({
+      model: intelligenceViewModel,
+      factId: initialSelectedFactId,
+      fieldKey: initialSelectedFieldKey,
+    });
   const operatorNote = fileLoading
     ? 'Generating secure source access.'
     : fileError
       ? fileError
-      : (navigationAction === 'manual_override' || navigationAction === 'request_correction') && !isSpreadsheetDocument
+      : requestedFieldMissing
+        ? `${initialSelectedFieldKey ? `The requested field (${correctableFieldLabel(initialSelectedFieldKey)})` : 'The requested fact'} is not listed on this document, so no correction editor was opened. The evidence panel shows the document's default fact instead.`
+      : correctionRequested
         ? 'The requested fact is focused with its correction editor open in the evidence panel; record the corrected value with Correct value or Add value.'
         : navigationAction != null && !isSpreadsheetDocument
           ? 'Selected fact is focused in the evidence panel for confirmation or correction.'

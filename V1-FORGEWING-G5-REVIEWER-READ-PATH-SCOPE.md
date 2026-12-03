@@ -3,6 +3,10 @@
 Date: 2026-12-03 · Baseline `e98be08` (D-1 repaired) on `codex/forgewing-orchestrator-audit`
 Status: **`SCOPE_READY_PENDING_OWNER_DECISIONS`**. Nothing implemented in this document. `V1_RELEASE_HOLD` unchanged.
 
+> **Recommendation revised (2026-12-03, Phase B of the AI coordination directive).** A further audit found that the established trust model lets the platform owner see only *tenant-reviewed derivatives*, never raw tenant intake. For example, `readEffectiveReviewedSpecification` deliberately works "without … loading the source intake submission". No consent or disclosure mechanism covers human platform access to tenant text. The only one that exists, `organization_forgewing_data_policy_events`, authorizes sending content to AI providers, not disclosure to platform staff.
+>
+> Option A below would therefore redefine the trust model. The recommendation is now **Option B: an operator-approved disclosure written at intake**, which matches that precedent. Option A stays as an alternative that needs an explicit owner decision. See `V1-FORGEWING-SELF-IMPROVEMENT-ACCEPTANCE.md`, "Addendum — AI coordination directive".
+
 ## 1. Problem
 
 Since D-1, routing an operator-reported improvement to engineering requires a reviewer-authored `reviewed_summary`. The only person who can route is the platform owner, and the platform owner can see only the submission's digests. Nothing lets them read what the operator actually said. So the summary would have no evidence behind it, and in practice **no operator request can be routed**.

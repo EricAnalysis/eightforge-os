@@ -164,3 +164,149 @@ Still open after D-1:
 - **G-1/G-2/G-4/G-6/G-8** are unchanged.
 
 The end-to-end workflow is still **not qualified and not activated**. `V1_RELEASE_HOLD` stands.
+
+## Addendum — AI coordination directive (2026-12-03)
+
+Outcome: **`G5_STOPPED_ON_TRUST_BOUNDARY` · `G6_NOT_STARTED` · `INVENTORY_COMPLETE`**. No product code changed in this pass. `V1_RELEASE_HOLD` unchanged; no push, merge, deployment, activation, paid call or Linear call.
+
+### A. Baseline (Phase A)
+
+**Branch and commits.**
+- `codex/forgewing-orchestrator-audit`, clean before this pass.
+- Ancestry: `1919af7` (G-5 scope) → `e98be08` (D-1, tree `255c348`) → `c467753` → `f25f308`.
+- The D-1 evidence in the addendum above still stands.
+
+**Database trace of `operator_reported_improvement`:**
+1. Submit RPC: owner/admin, org/project/document scope.
+2. Triage insert, now with the D-1 CHECK.
+3. `create_workflow_repository_plan_generation_job_from_triage`. It checks only that the triage row is exact and current, `route_to_engineering`, and has the matching classification. It does **not** restrict signal kind or schema.
+4. `read_workflow_repository_plan_generation_signal_source` returns the submission payload and the triage row **without `reviewed_summary`**.
+
+**TypeScript trace:**
+- `buildTriagedSignalImplementationPlan` (Plan V1, used by `workflowRepositoryPlanRuns.ts:55` and `repositoryPlanGenerationWorker.ts:85`) parses the payload with `AllowlistedFrictionSignalSchema`. An operator request therefore stops with **`invalid_payload`**, which is a fail-closed stop.
+- Engineering review (`record_workflow_repository_plan_recommendation_review`) and Linear (`claim/confirm_linear_projection_delivery`) are only reachable after a Plan V2 run, so operator requests never reach them today.
+
+**Structured evidence.**
+- Request-side evidence is project document ids only.
+- The planning evidence catalogue (`lib/repositoryPlanEvidenceCatalog.ts`) pins *code* files per classification for repository inspection. It is not a request evidence reference.
+- No contract exists for referencing audit reports or paid-run records. **Gap, deferred**: it needs a new reference type, e.g. path + commit + blob SHA, with no copied content.
+
+### B. Paid Run 4 reconciliation (existing artifacts only; no new call)
+
+**What ran.** The founder ran it into `ai-qualification-runs/independent-cohort-v4-2026-12-03`:
+- Manifest `8010838c…` (matches the v4 freeze)
+- 3 calls, `chargedUsd` 0.036024, `stopReason` null
+- `recordsSha256` `3aa6d5d0…`
+- Runs 1–4 total $0.128202.
+
+**Grade.** The unmodified frozen grader was run offline on a **scratch copy**; the original directory is untouched. Official result: **FAIL 2/3**.
+- inv-04 PASS, inv-07 PASS.
+- **inv-02 FAIL `verifier_unsupported_excerpt`.**
+  - v4 fixed both earlier defects: classification `FOUND_CANDIDATE` is correct, and no `inspectedPages`/`limitations` were emitted.
+  - The excerpt `Phillips Heavy, Inc. (hereinafter referenced as "Contractor"), with` uses straight quotes. The frozen source text has U+201C/U+201D.
+  - The verbatim rule rejects it correctly. This is the quote-normalisation behaviour already seen in Run 1.
+
+**Next step needs a founder decision.** Either accept FAIL (fail-closed is safe), or authorize a v5 repair aimed at verbatim quotation, with a new cohort and paid run.
+
+**Results record.** Not yet written into the ground-truth worktree, which this directive did not allow modifying.
+
+### C. G-5 — stopped at the trust boundary (Phase B)
+
+**Search for an existing mechanism.** I looked for an existing mechanism that would let a platform reviewer see the operator's statement:
+
+| Mechanism | Finding |
+|---|---|
+| `organization_forgewing_data_policy_events` | Authorizes sending content classes (`text_excerpts`, `page_region_images`) to **AI providers**. It is not consent for **human platform staff**, and reusing it would change its meaning. |
+| `platform_owner_grant_events` | Establishes *who* the platform owner is. It grants no access to tenant text. |
+| Workflow-assessment review (`readEffectiveReviewedSpecification`) | The established precedent. The platform owner reads only tenant-*reviewed* derivatives, explicitly "without … loading the source intake submission". |
+| Consent, disclosure or redaction tables | None exist. |
+
+**Conclusion.** No existing mechanism gives the reviewer enough evidence without weakening the boundary. Per the directive, Phase B stopped before implementation.
+
+**Smallest safe alternatives (owner decision needed):**
+
+1. **(Recommended) Operator-approved disclosure at intake.**
+   - When confirming, the operator explicitly approves a platform-shareable text: the statement itself, or a version they edit, with copy such as "EightForge platform staff will read this".
+   - It is stored tenant-approved and immutable, with its own digest bound into the payload. The platform owner reads only that text, the same way workflow review reads only the reviewed specification.
+   - Requests without a disclosure stay unroutable.
+   - Cost: one migration (nullable disclosure column or table, plus an RPC change), a panel confirmation change, a reviewer read seam, and the summary input.
+2. **Audited platform-owner read of the raw statement** (the original G-5 Option A): a per-request ledger and read-before-route. This redefines the trust model, so it needs an explicit owner decision.
+3. **Tenant-side summary.** A tenant owner/admin writes the engineering-facing summary. Platform triage stays digest-only, and `reviewed_summary` becomes tenant-authored. This changes D-1's "reviewer-authored" meaning.
+
+`V1-FORGEWING-G5-REVIEWER-READ-PATH-SCOPE.md` now notes the revised recommendation.
+
+### D. G-6 — not started
+
+G-6 was conditional on a verified G-5. Confirmed integration gaps for when it is authorized:
+- The plan builder accepts friction payloads only.
+- The worker source read omits `reviewed_summary`.
+- Plan V2 is provider-facing. Sending a reviewer- or operator-approved summary to the provider needs the org's `text_excerpts` data-policy approval, or an equivalent, decided explicitly.
+- Plan pin and supersession checks already exist in the database and need no change.
+
+### E. AI capability inventory (Phase D, read-only)
+
+All providers are Anthropic. "FQM" is the ForgeWing qualified-model list, `FORGEWING_QUALIFIED_MODELS = ['claude-sonnet-4-6']`.
+
+| Capability | Entry point | Gate / qualification in code | Operator availability | Reachable by ForgeWing in chat |
+|---|---|---|---|---|
+| Project Ask | `POST /api/projects/[id]/ask` | ceiling `enabled`, `PROJECT_ASK_QUALIFIED_MODELS` | Chat | **Yes** (default) |
+| Contract-ceiling answer | ask route, regex | Deterministic, no provider | Chat | Yes |
+| Operator Guidance | ask `mode:'operator_guidance'` | `FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED`; no separate model ceiling | Chat | **Yes**, chosen client-side by `classifyOperatorIntent` (4 intents) |
+| ForgeWing General Investigation (8 read tools) | `POST /api/projects/[id]/forgewing` | ceiling `disabled`, `FORGEWING_GENERAL_QUALIFIED_MODELS=[]` | Chat toggle, **always 503** | No (code-locked) |
+| Extraction Investigator | `…/documents/[documentId]/investigate` | ceiling `disabled`, `FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED`, FQM. **This branch carries contract v1, not v4.** | Panel button | No |
+| Case Investigation | `…/resolution-cases/investigation` | ceiling `disabled` (parked) | Panel | No |
+| Priced value reading | `…/resolution-cases/value-reading` | ceiling `disabled` | Direct route, no UI caller | No |
+| Extraction shadow tasks, pricing interpretation, recovery | `complianceShadow` pipeline | Per-task env flags; recovery header_role/continuation `controlled` with review | Pipeline; recovery review panel | No |
+| Workflow Assessment | cron route plus platform review | ceiling `enabled`, FQM | Platform owner | No |
+| Repository plan guidance (Plan V2) | worker plus `/api/internal/repository-plan-runs` | `FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED`, FQM | Platform owner | No |
+| Improvement intake (no LLM) | `POST /api/projects/[id]/improvements` | owner/admin + `confirmed` | **Direct route only.** Its panel is uncommitted in another worktree. | No |
+| Linear projection (no LLM) | `/api/internal/linear-projections` | Platform owner + approved review | Platform | No |
+| Dev orchestrator / extractor diagnostics | `/api/internal/orchestrator`, `/api/extractor-diagnostics` | 404 in production; not FQM-gated | Dev only | No |
+
+**What ForgeWing can coordinate in chat today:** only Ask and Guidance, and only to answer. No chat path invokes another capability. Investigation, case, value and recovery capabilities need panels or routes. Planning, assessment and Linear are platform-only.
+
+**Reusable for G-1:**
+- `classifyOperatorIntent` and `planProjectContext` (`lib/projectIntelligence/contextPlan.ts`).
+- The other intent classifiers: `lib/ask/*`, `lib/projectQuery/intent.ts`, `lib/operationsQuery/intent.ts`.
+- The 63d7000 read-tool registry (`FORGEWING_READ_TOOLS`, `executeForgewingReadTool`, org re-scoped).
+- The gate primitives (`forgewingWorkflowActivation`, `resolveForgewingWorkflowEligibility`, `resolveWorkflowPlatformReviewAccess`).
+- `lib/projectIntelligence/capabilityCatalogue.ts`, which may seed a capability registry.
+
+**Missing:**
+- A server-side capability router and a registry that maps intent → capability → action.
+- Any "resolution pathway" decision (answer / investigate / documents / human / existing operation / improvement).
+- The runbook omits `FORGEWING_GENERAL_INVESTIGATION_ENABLED` and `FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED`.
+- Ask, General Investigation, Case Investigation, value reading and document investigation check org membership only, with no role check.
+
+**Architecture invariant recorded** in `docs/architecture/forgewing.md`. The layer table previously listed the Improvement Orchestrator as a sibling of ForgeWing, contradicting the directive. It now names it a capability under ForgeWing, and a new "Coordination invariant" section records the resolution-pathway order and the gates coordination never overrides.
+
+### F. Verification (Phase E)
+
+- This pass changed docs only (this report, the G-5 scope note, `docs/architecture/forgewing.md`).
+- The code gates from `e98be08` stand:
+  - `tsc` clean
+  - 161 related files pass, with the 8 timeout-only files rerun serially and passing
+  - build passes at an 8 GB heap
+  - disposable PG17 D-1 checks all pass
+- **Golden Project regression gate:** not run, because no extraction, canonical or Validator code changed in `e98be08` or this pass.
+- **Browser checks:** not run. No reviewer interface was built, because G-5 stopped.
+- Run 4 grading: offline, zero calls.
+
+### G. Remaining release blockers
+
+1. Owner decision on the G-5 disclosure model (C.1 recommended), then G-5, then G-6.
+2. Structured repository-artifact evidence references (deferred, needs a new data model).
+3. G-1 conversational routing: a capability registry plus a resolution-pathway router, built from the inventory above.
+4. Extraction Investigator: Run 4 FAIL 2/3 (quote fidelity); the v1→v4 contract repairs are not on this branch.
+5. G-2 panel commit and browser verification, G-4 atomic dedupe, G-8 integration with main (merging deploys migrations 215–216).
+
+### H. Files and commits
+
+- This pass: `docs/architecture/forgewing.md`, `V1-FORGEWING-SELF-IMPROVEMENT-ACCEPTANCE.md`, `V1-FORGEWING-G5-REVIEWER-READ-PATH-SCOPE.md`, in the commit that follows `1919af7`.
+- Earlier in this chain: `c467753` (acceptance), `e98be08` (D-1), `1919af7` (G-5 scope).
+
+**Recommended next scope:**
+1. Owner decision on C.1.
+2. Then G-5 (disclosure at intake plus reviewer read plus summary input) in one commit.
+3. Then G-6 (operator plan input built from the reviewed summary).
+4. In parallel, a G-1 design for a capability registry and pathway router, built on `classifyOperatorIntent` and the read-tool registry.

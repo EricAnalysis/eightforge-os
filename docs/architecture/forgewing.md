@@ -20,8 +20,57 @@ It is not a feature, and not only value reading, recovery or a chat assistant.
 | Layer | Role |
 | --- | --- |
 | EightForge Core | The operational truth graph: documents, extraction, canonical facts, contract and rate authority, Validator, reconciliation, relationships, reviews, workflow state, diagnostics. |
-| Forgewing | Reasoning across that graph. |
-| Improvement Orchestrator | Improving the graph and the system from real usage. |
+| Forgewing | Reasoning across that graph. The single AI operator: intent recognition, capability selection, coordination and operator communication. |
+| Improvement Orchestrator | A capability under Forgewing, not a separate layer or operator: it improves the graph and the system from real usage. |
+
+## Coordination invariant
+
+Recorded 2026-12-03 (owner directive). This is a permanent invariant.
+
+Forgewing is the central AI operator and coordination layer for every
+EightForge AI capability:
+
+- Project Ask
+- the Extraction Investigator
+- Operator Guidance
+- the investigation and diagnostic capabilities
+- evidence discovery and verification
+- human-resolution guidance
+- the Improvement Orchestrator
+
+None of these is a competing AI operator or an independent conversational
+authority. New AI work becomes a capability Forgewing coordinates, never
+another operator-facing agent.
+
+The operator talks to Forgewing in plain language and does not need to know
+internal capability names, routes or contracts. Forgewing decides which
+resolution pathway fits:
+
+1. an answer;
+2. an investigation;
+3. a request for missing documents;
+4. human intervention;
+5. an existing system operation;
+6. only after those, a potential engineering improvement.
+
+The Improvement Orchestrator is that last pathway, not the default destination.
+EightForge must not raise engineering requests for problems an operator can
+already resolve with existing functionality.
+
+Coordination authority never overrides any of these:
+
+- organization isolation
+- canonical truth authority
+- human approval requirements
+- platform-owner authorization
+- data-disclosure restrictions
+- engineering approval gates
+- deployment controls
+- provider qualification requirements
+
+Every capability keeps its own gates when Forgewing invokes it. The current
+capability inventory, and how much of it Forgewing can reach conversationally,
+is recorded in `V1-FORGEWING-SELF-IMPROVEMENT-ACCEPTANCE.md` (2026-12-03 addendum).
 
 ## Standing rule
 

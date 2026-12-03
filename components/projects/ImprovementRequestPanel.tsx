@@ -181,7 +181,14 @@ export function NovelImprovementPreview({ preview, busy, onConfirm, onEdit }: {
   );
 }
 
-export function ImprovementRequestPanel({ projectId }: { projectId: string }) {
+/**
+ * A draft ForgeWing prepared from the operator's own words (G-1.3). It only
+ * opens and fills the form: review, the disclosure choice and confirmation
+ * stay with the operator, exactly as for a report typed by hand.
+ */
+export type ImprovementDraft = Readonly<{ statement: string; kind: ProvisionalImprovementKind; nonce: number }>;
+
+export function ImprovementRequestPanel({ projectId, draft = null }: { projectId: string; draft?: ImprovementDraft | null }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -192,6 +199,16 @@ export function ImprovementRequestPanel({ projectId }: { projectId: string }) {
   const [preview, setPreview] = useState<Readonly<{ statement: string; kind: ProvisionalImprovementKind; idempotencyKey: string }> | null>(null);
   const [submission, setSubmission] = useState<Submission | null>(null);
   const [status, setStatus] = useState<SubmissionStatus | null>(null);
+  const [appliedDraft, setAppliedDraft] = useState<number | null>(null);
+
+  if (draft && draft.nonce !== appliedDraft) {
+    setAppliedDraft(draft.nonce);
+    setOpen(true);
+    setKind(draft.kind);
+    setStatement(draft.statement.slice(0, 2000));
+    setPreview(null);
+    setError(null);
+  }
 
   async function run(task: () => Promise<void>) {
     setBusy(true);

@@ -1,5 +1,5 @@
 import { classifyOperatorIntent } from '@/lib/projectIntelligence/contextPlan';
-import type { EvidenceState, NextStepKind, ProjectEvidenceAssessment } from '@/lib/projectIntelligence/evidenceAssessment';
+import { EVIDENCE_STATES, type EvidenceState, type NextStepKind, type ProjectEvidenceAssessment } from '@/lib/projectIntelligence/evidenceAssessment';
 import {
   getOperatorCapability,
   OPERATOR_CAPABILITY_REGISTRY_VERSION,
@@ -352,4 +352,19 @@ export function selectionEvidenceFromAssessment(assessment: ProjectEvidenceAsses
     primaryState: assessment.primary?.state ?? null,
     nextSteps: assessment.primary?.nextSteps ?? [],
   };
+}
+
+/**
+ * The evidence facts selection reads, from the evidenceState a guidance
+ * answer reported. A hint for wording and offers only: it never grants a
+ * capability, and anything unrecognized is null (stage 1 is used instead).
+ */
+export function selectionEvidenceFromReportedState(state: unknown): SelectionEvidence | null {
+  if (state === 'no_open_findings' || state === 'validation_not_run') {
+    return { projectState: state, primaryState: null, nextSteps: [] };
+  }
+  if (typeof state === 'string' && (EVIDENCE_STATES as readonly string[]).includes(state)) {
+    return { projectState: 'findings_open', primaryState: state as EvidenceState, nextSteps: [] };
+  }
+  return null;
 }

@@ -3,7 +3,7 @@
 import { startTransition, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { OperatorGuidanceCard } from '@/components/projects/OperatorGuidanceCard';
-import { ImprovementRequestPanel } from '@/components/projects/ImprovementRequestPanel';
+import { ImprovementRequestPanel, type ImprovementDraft } from '@/components/projects/ImprovementRequestPanel';
 import { classifyOperatorIntent } from '@/lib/projectIntelligence/contextPlan';
 import type { OperatorRecommendation } from '@/lib/projectIntelligence/operatorRecommendation';
 import { SUGGESTED_OPERATOR_QUESTIONS } from '@/lib/projectIntelligence/presentation';
@@ -22,6 +22,68 @@ type ProjectAskResponse = {
 };
 
 type InvestigationTurn = { role: 'user' | 'assistant'; text: string };
+
+/** What the coordination route returns: a routing decision, never authority. */
+export type CoordinationDecision = Readonly<{
+  situation: string;
+  action: 'invoke' | 'blocked' | 'clarify';
+  pathway: string | null;
+  capabilityId: string | null;
+  blockedReason: string | null;
+  nextAction: string;
+  improvement: Readonly<{ kind: 'suspected_system_defect' | 'potential_capability_request'; availability: 'available' | 'blocked'; reason: string | null }> | null;
+}>;
+
+const SITUATION_LABELS: Readonly<Record<string, string>> = {
+  evidence_missing: 'A source document is missing',
+  evidence_incomplete: 'The evidence is incomplete',
+  evidence_conflicting: 'The records do not line up',
+  unsupported_request: 'Not something the assistant does',
+  missing_permission: 'Needs an owner or admin',
+  capability_disabled: 'Not turned on here',
+  human_resolvable: 'Needs a decision from your team',
+  existing_workflow_limitation: 'Not available in the current workflow',
+  suspected_system_defect: 'Possible EightForge issue',
+  potential_capability_request: 'Possible new capability',
+};
+
+/** The heading for a decision worth showing; null when the answer speaks for itself. */
+export function coordinationNoticeLabel(decision: CoordinationDecision): string | null {
+  return SITUATION_LABELS[decision.situation] ?? null;
+}
+
+/** An improvement offered beside an answer (never the answer itself). */
+export function improvementOffer(decision: CoordinationDecision | null): 'offer' | 'ask_admin' | null {
+  if (!decision?.improvement || decision.pathway === 'propose_improvement') return null;
+  if (decision.improvement.availability === 'available') return 'offer';
+  return decision.improvement.reason === 'missing_permission' ? 'ask_admin' : null;
+}
+
+export function improvementDraftKind(kind: 'suspected_system_defect' | 'potential_capability_request'): ImprovementDraft['kind'] {
+  return kind === 'suspected_system_defect' ? 'defect' : 'feature';
+}
+
+/** Which existing entry point a decision dispatches to, and with what body. Null: nothing to call. */
+export function dispatchFor(
+  decision: CoordinationDecision,
+  projectId: string,
+  question: string,
+  focusFindingId: string | null,
+  history: readonly InvestigationTurn[],
+): Readonly<{ url: string; body: Record<string, unknown>; kind: 'guidance' | 'ask' | 'investigation' }> | null {
+  if (decision.action !== 'invoke') return null;
+  switch (decision.capabilityId) {
+    case 'operator_guidance':
+      return { url: `/api/projects/${projectId}/ask`, body: projectAskRequestBody(question, focusFindingId), kind: 'guidance' };
+    case 'project_ask':
+    case 'contract_ceiling_answer':
+      return { url: `/api/projects/${projectId}/ask`, body: { question }, kind: 'ask' };
+    case 'general_investigation':
+      return { url: `/api/projects/${projectId}/forgewing`, body: { question, history: history.slice(-8) }, kind: 'investigation' };
+    default:
+      return null;
+  }
+}
 
 const AI_NOT_CONFIGURED_CODE = 'ai_not_configured';
 const AI_NOT_CONFIGURED_MESSAGE = 'AI assistance is not configured for this environment.';
@@ -58,6 +120,14 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [pending, setPending] = useState(false);
   const [generalMode, setGeneralMode] = useState(false);
   const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
+  const [decision, setDecision] = useState<CoordinationDecision | null>(null);
+  const [improvementDraft, setImprovementDraft] = useState<ImprovementDraft | null>(null);
+  const [lastStatement, setLastStatement] = useState('');
+
+  function draftImprovement(statement: string, kind: CoordinationDecision['improvement']) {
+    if (!kind) return;
+    setImprovementDraft({ statement, kind: improvementDraftKind(kind.kind), nonce: Date.now() });
+  }
 
   async function submitAsk(asked: string = question) {
     const trimmed = asked.trim();
@@ -69,37 +139,55 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
     setRecommendation(null);
     setModel(null);
 
+    setDecision(null);
+    setLastStatement(trimmed);
+
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Authentication required.');
+      const post = async (url: string, body: Record<string, unknown>) => {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const payload = (await response.json().catch(() => ({}))) as ProjectAskResponse & { selection?: CoordinationDecision };
+        if (!response.ok) throw new Error(getProjectAskErrorMessage(payload));
+        return payload;
+      };
 
-      const response = await fetch(generalMode
-        ? `/api/projects/${projectId}/forgewing` : `/api/projects/${projectId}/ask`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(generalMode
-          ? { question: trimmed, history: investigationTurns.slice(-8) }
-          : projectAskRequestBody(trimmed, focusFindingId)),
+      // ForgeWing decides the pathway first; the entry point it picks re-checks everything.
+      const coordinate = (extra: Record<string, unknown>) => post(`/api/projects/${projectId}/coordinate`, {
+        statement: trimmed, ...(focusFindingId ? { findingId: focusFindingId } : {}), ...extra,
       });
-      const payload = (await response.json().catch(() => ({}))) as ProjectAskResponse;
-      if (!response.ok) {
-        throw new Error(getProjectAskErrorMessage(payload));
+      const first = (await coordinate(generalMode ? { requestedCapabilityId: 'general_investigation' } : {})).selection;
+      if (!first) throw new Error('Ask failed');
+      setDecision(first);
+      if (first.action === 'invoke' && first.capabilityId === 'improvement_request') {
+        draftImprovement(trimmed, first.improvement);
+        return;
       }
+      const dispatch = dispatchFor(first, projectId, trimmed, focusFindingId, investigationTurns);
+      if (!dispatch) return;
 
-      if (generalMode) {
+      const payload = await post(dispatch.url, dispatch.body);
+      if (dispatch.kind === 'investigation') {
         setInvestigationTurns((prior) => [...prior,
           { role: 'user' as const, text: trimmed },
           { role: 'assistant' as const, text: payload.answer ?? '' },
         ].slice(-8));
         setQuestion('');
-      } else if (payload.recommendation) setRecommendation(payload.recommendation);
-      else setAnswer(payload.answer ?? '');
+      } else if (payload.recommendation) {
+        setRecommendation(payload.recommendation);
+        // Stage 2, best effort: the same decision refined by what the guidance answer
+        // found. If it fails, the answer stands with the stage-1 decision.
+        const refined = await coordinate({ reportedEvidenceState: payload.recommendation.evidenceState })
+          .then((result) => result.selection ?? null, () => null);
+        if (refined) setDecision(refined);
+      } else setAnswer(payload.answer ?? '');
       setModel(payload.model ?? null);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Ask failed');
@@ -209,7 +297,23 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
           </div>
         ) : null}
 
+        {decision && coordinationNoticeLabel(decision) ? (
+          <div role="status" className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-3 py-2 text-[11px] text-[#CBD5E1]">
+            <p className="font-semibold text-[#E5EDF7]">{coordinationNoticeLabel(decision)}</p>
+            <p>{decision.nextAction}</p>
+          </div>
+        ) : null}
+
         {!generalMode && recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
+
+        {improvementOffer(decision) === 'offer' ? (
+          <button type="button" onClick={() => draftImprovement(lastStatement, decision?.improvement ?? null)}
+            className="rounded-sm border border-[#2F3B52] px-2 py-1 text-[11px] text-[#C4B5FD]">
+            Report this as a product issue
+          </button>
+        ) : improvementOffer(decision) === 'ask_admin' ? (
+          <p className="text-[11px] text-[#94A3B8]">An owner or admin of your organization can report this as a product issue.</p>
+        ) : null}
 
         {!generalMode && answer ? (
           <div className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-4 py-3">
@@ -217,7 +321,7 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
           </div>
         ) : null}
 
-        <ImprovementRequestPanel projectId={projectId} />
+        <ImprovementRequestPanel projectId={projectId} draft={improvementDraft} />
       </div>
     </div>
   );

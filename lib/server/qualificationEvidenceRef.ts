@@ -6,10 +6,11 @@ import { resolveWorkflowPlatformReviewAccess, type WorkflowPlatformReviewer } fr
 /**
  * Phase F: the reference type for engineering evidence an improvement can point
  * at (a qualification manifest, a case, a verifier assertion, a run artifact,
- * an acceptance report). Contract only: nothing persists it and nothing in the
- * improvement chain reads it yet. Attaching it to a triage needs an append-only
- * table, a sole-writer RPC and a plan-specification key: a schema change that
- * is deliberately not made here.
+ * an acceptance report). Phase B persists it on an improvement submission
+ * (improvement_engineering_evidence_refs, sole writer
+ * attach_improvement_engineering_evidence_ref, service in
+ * improvementEngineeringEvidence.ts). No plan-specification key binds it yet:
+ * pinning a reference set into a plan is a separate, unmade decision.
  *
  * - Content-addressed: every identity is a hash or a git object id. A
  *   reference never carries bytes or prose, so nothing can be smuggled through

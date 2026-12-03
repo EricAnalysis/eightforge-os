@@ -1,0 +1,33 @@
+FRESH REPLAY: PASS (221 migrations, last 20261203233000_improvement_engineering_evidence_refs.sql)
+PASS  1 platform owner attaches a manifest reference  ok|dc2c6840-3478-497f-ade9-d22e87920ad4|true
+PASS  2 exact replay is idempotent: same row, inserted=false  ok|dc2c6840-3478-497f-ade9-d22e87920ad4|false
+PASS  3 same digest with different identity refused 23505  23505|engineering evidence digest conflict
+PASS  4 customer owner (not platform owner) refused 42501  42501|platform owner required
+PASS  4 other-org owner (not platform owner) refused 42501  42501|platform owner required
+PASS  5 non-service-role caller refused 42501  42501|service_role required
+PASS  6 invalid identity refused 22023: extra key (prose)  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: path traversal  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: absolute path  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: backslash path  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: file name with slash  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: byteLength as string  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: non-string id  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: uppercase hash  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: unknown kind (tenant document)  22023|invalid engineering evidence reference
+PASS  7 malformed digest refused 22023  22023|invalid engineering evidence reference
+PASS  8 unknown submission refused P0002  P0002|improvement submission not found
+PASS  9 valid qualification_case accepted  ok|8f269d6f-1bcc-490d-8c05-9b5ad8fe5791|true
+PASS  9 valid verifier_assertion accepted  ok|d64bb79d-a8bf-4faf-9769-75e88c15db0e|true
+PASS  9 valid run_artifact accepted  ok|e5460e03-20bb-48e3-b42e-f34e0d592567|true
+PASS  9 valid acceptance_report accepted  ok|acaa2ca3-1e88-4a9f-8fc9-6496a1b67cf3|true
+PASS  10 org and kind derived from the submission; actor and source recorded  a0000000-0000-4000-8000-000000000001|operator_reported_improvement|a0000000-0000-4000-8000-0000000000a3|reviewer_attached
+PASS  11 UPDATE refused 55000 (append-only)  55000|improvement engineering evidence references are append-only
+PASS  11 DELETE refused 55000 (append-only)  55000|improvement engineering evidence references are append-only
+PASS  11 TRUNCATE refused 55000 (append-only)  55000|improvement engineering evidence references are append-only
+PASS  12 even a superuser insert cannot store a non-contract identity (CHECK 23514)  23514|new row for relation "improvement_engineering_evidence_refs" violates chec
+PASS  13 a row cannot claim another organization for the submission (FK 23503)  23503|insert or update on table "improvement_engineering_evidence_refs" violates
+PASS  14 browsers cannot read; service_role reads but writes only through the RPC  false|false|false|true|false|true
+PASS  15 a revoked platform owner is refused 42501  42501|platform owner required
+PASS  16 exactly the five accepted references exist  5
+
+30/30 PASS

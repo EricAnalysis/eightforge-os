@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import ImprovementLifecyclePanel from '@/components/platform/ImprovementLifecyclePanel';
+import { EngineeringEvidencePanel } from '@/components/platform/EngineeringEvidencePanel';
 import RepositoryPlanRunControl from '@/components/platform/RepositoryPlanRunControl';
 import {
   TRIAGE_CAPABILITY_SCOPES,
@@ -360,6 +361,7 @@ export default function ImprovementSignalTriagePage() {
                 </div>
               ) : null}
               <ImprovementLifecyclePanel submissionId={row.submissionId} accessToken={state.token} />
+              <EngineeringEvidencePanel submissionId={row.submissionId} accessToken={state.token} />
               <TriageForm row={row} onRecorded={() => void load()} />
             </li>
           ))}

@@ -904,3 +904,72 @@ Codex owns model approval, provider compatibility, returned-model identity valid
 - Phase I UI tests
 
 **Database.** G-4 was checked on a disposable PG17 replay of all 218 migrations (15/15). The browser pass ran on the disposable local stack (section F).
+
+## Addendum: ForgeWing integration closure and self-improvement qualification preparation (2026-12-03)
+
+Branch `codex/forgewing-orchestrator-audit`, local and unpushed. **V1_RELEASE_HOLD is preserved.** Nothing was pushed, merged, deployed or activated. No paid AI ran and no Linear issue was created. Status vocabulary: *implemented* (code exists), *tested* (automated or disposable-DB evidence), *qualified* (passed a qualification gate), *approved* (an owner decision recorded), *activated* (on in an environment).
+
+| Phase | SHA | Status |
+|---|---|---|
+| A: G-4 atomic duplicate identity, proposal lineage, recurrence (migration 219) | `7c4b5b1` | implemented and tested: disposable PG 35/35, browser |
+| D: V1 equal customer access (migration 220) | `ea2864c` | implemented and tested: 36/36, browser |
+| B: engineering evidence-reference persistence (migration 221) | `7a13012` | implemented and tested |
+| C: one ForgeWing decision across the Ask route, command bar, ProjectAskBar and `/coordinate` | `d7110c2` | implemented and tested, plus browser |
+| E: Run 4 inv-02 self-improvement scenario, rubric, grader, zero-call preflight | `25698de` | implemented and tested (31). **Not qualified; rubric not adjudicated.** |
+| F: model-workstream reconciliation and integration sequence | `217448a` | documented. Dry merge only. |
+| G-fix: concurrent exact evidence-ref replay (migration 222) | `9b3fa5d` | implemented and tested: 34/34; pre-fix 33/34 reproduces the defect |
+| G: local disposable browser acceptance | `e719c84` | tested (`docs/audits/forgewing-integration-browser-2026-12-03/`) |
+| H: regression | `e0dd438` | tsc and build PASS; suite clean after serial rerun; **Golden BLOCKED** |
+
+**Identity and lifecycle (G-4, migration 219).**
+- *Logical identity* is the sha256 of the project, the normalised statement (trimmed, whitespace collapsed, lower-case) and the sorted document IDs.
+- *Lifecycle is derived*, never stored:
+  - `resolved` means a `deployed` lifecycle event exists;
+  - `closed` means the latest triage is `reject` or `customer_config_or_mapping`;
+  - otherwise the request is `active`.
+- At most one active request per identity: a duplicate returns `already_reported` and writes nothing.
+
+**Replacement.** An approved proposal is immutable. Changed text becomes a new disclosure revision that names the one it supersedes, approved by its own actor; approval is never inherited. Triage routing and plan eligibility bind to the current revision's digest. A reviewer decision bound to an older digest loses plan eligibility, and a new triage is required. Browser: v2 → v3 made the v2-bound triage ineligible; re-triage bound to v3 restored it.
+
+**Recurrence.** Once the earlier equivalent request is terminal, a new request is accepted and linked to it with `recurrence_of_submission_id`, which the platform queue shows. No history is rewritten.
+
+**Evidence persistence.**
+- References are digest-only and platform-owner only, append-only, and never canonical truth or an access grant. EightForge stores no artifact bytes; reads say so and tell the reviewer to verify offline.
+- Phase G found that concurrent identical attaches were misreported as a conflict. Migration 222 fixes this; data was never wrong.
+
+**New migrations.**
+- 219 `20261203220000`
+- 220 `20261203230000`
+- 221 `20261203233000`
+- 222 `20261203234500`
+
+All are forward-only. Each has been accepted on a disposable PG17 replay of all 222 migrations, and they are applied on the disposable g1 stack. **None is applied to any hosted database.** Merging to `main` deploys migrations, so landing is gated on the owner and on the Phase F order.
+
+**Authorization findings.**
+- *Holding:* org isolation (cross-org 403/404 everywhere), the platform-owner boundary (member 403 on evidence and triage), service-role-only writers, confirmation before any write, explicit disclosure approval, and fail-closed planning on data policy and on superseded proposals.
+- *Noted, not changed:* G-5's design creates the request even when the disclosure digest is invalid, and returns `disclosure_invalid` with the request ID.
+
+**Disabled capabilities.**
+- `general_investigation`, Extraction Investigator and Case Investigation stay disabled.
+- Platform capabilities (`improvement_triage`, `repository_plan_generation`) are refused from a conversation.
+- No capability was activated.
+
+**Scenario readiness and qualification prerequisites (Phase E).** The scenario is prepared, not qualified. The preflight is pinned at `ready: false` and `providerCalls: 0`, with five blockers:
+1. The rubric is not independently adjudicated (founder, or Codex under a separate delegation).
+2. `general_investigation` is disabled.
+3. No conversation capability reads engineering evidence. This is a trust-boundary decision, and Phase E stopped there, per the stop rule.
+4. No qualified model is selected for the scenario; that is the model workstream's job.
+5. No paid run is authorized.
+
+**Model integration dependencies.** See §I's update and `docs/audits/forgewing-model-integration-2026-12-03/INTEGRATION-SEQUENCE.md`.
+- No model ID, fallback or provider call exists on this branch.
+- Codex's migration `20261201160000` sorts before this branch's seven migrations. **Land Codex's branch first, then rebase this one**; the alternative is for Codex to renumber, forward-only.
+- G-6 eligibility must be reviewed against migration 219.
+
+**V1 blockers that remain.**
+- V1_RELEASE_HOLD stays in place.
+- Golden: the pinned workbook is absent, which is an open owner decision.
+- Phase F landing order and the post-rebase regression.
+- No hosted application of migrations 219–222.
+- The Phase E prerequisites above.
+- Earlier V1 blockers, unchanged by this directive: the SEC-1 production census and the open owner policies.

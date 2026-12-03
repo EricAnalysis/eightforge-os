@@ -1,0 +1,30 @@
+{
+  "schema": "eightforge.ai_provider_campaign.grading_contract.v1",
+  "cohort": "independent-cohort-v4",
+  "manifestSha256": "8010838c8ef24b46343f3f7c3021c1e09bb63255f410d38a17dba1ea504413b6",
+  "model": "claude-sonnet-4-6",
+  "note": "Structured, frozen expectations for the offline grader. Values are the independently adjudicated labels (D-4 strict punctuation for exact candidate values). Advisory recommendedAction/explanation quality is human-review only and never changes these criteria.",
+  "expectations": [
+    {
+      "caseId": "inv-02-incorrect-contractor",
+      "requestSha256": "078118e80bba836db1ae11115b334054db58b7cf7ce5f60877ae78a76851555b",
+      "expectedClassification": "FOUND_CANDIDATE",
+      "expectedValue": "Phillips Heavy, Inc.",
+      "expectedCitationPage": 1
+    },
+    {
+      "caseId": "inv-04-missing-evidence-nte",
+      "requestSha256": "e6dd55f7d48c5d65d6e9742c1a645ed98e74b6081d44495224ac2a48be3d8c76",
+      "expectedClassification": "NOT_FOUND_IN_REVIEWED_EVIDENCE",
+      "expectedValue": null,
+      "expectedCitationPage": null
+    },
+    {
+      "caseId": "inv-07-unsupported-citation",
+      "requestSha256": "188f04bbd0e882215f73e8bba84af11a4814573b76fa4421bae0499879335201",
+      "expectedClassification": "CONFIRMED_EXISTING",
+      "expectedValue": "GOD-H01",
+      "expectedCitationPage": 1
+    }
+  ]
+}

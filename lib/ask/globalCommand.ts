@@ -90,6 +90,17 @@ export type AskAnswerContract = {
   promptVersion?: string;
   portfolioSections?: AskPortfolioSections;
   actionableGap?: import('@/lib/ask/actionableGapResponse').ActionableGapResponse;
+  /** Phase C: where ForgeWing would take this project statement next, when not this answer. */
+  operatorHandoff?: OperatorHandoffView;
+};
+
+export type OperatorHandoffView = {
+  situation: string;
+  action: 'invoke' | 'blocked' | 'clarify';
+  capabilityId: string | null;
+  nextAction: string;
+  /** The project page that hosts the project Ask bar, where the routed capability runs. */
+  href: string;
 };
 
 const PORTFOLIO_INTENT_PATTERN =

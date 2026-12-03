@@ -19,7 +19,11 @@ function availabilityFromDataFound(dataFound: boolean): AskAvailabilityStatus {
   return dataFound ? 'available' : 'unavailable';
 }
 
-function mapProjectAskResponse(question: string, response: AskResponse): AskAnswerContract {
+type ProjectAskPayload = AskResponse & {
+  forgewing?: { situation: string; action: 'invoke' | 'blocked' | 'clarify'; capabilityId: string | null; nextAction: string } | null;
+};
+
+export function mapProjectAskResponse(question: string, response: ProjectAskPayload): AskAnswerContract {
   const evidence = response.sources.map((source) => ({
     label: source.label,
     href: source.documentId
@@ -52,6 +56,8 @@ function mapProjectAskResponse(question: string, response: AskResponse): AskAnsw
     availability: availabilityFromDataFound(dataFound),
     dataFound,
     generatedBy: 'existing_project_ask',
+    ...(response.forgewing ? { operatorHandoff: { ...response.forgewing,
+      href: `/platform/projects/${encodeURIComponent(response.projectId)}` } } : {}),
   };
 }
 

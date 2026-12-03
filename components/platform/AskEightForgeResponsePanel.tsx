@@ -1,13 +1,34 @@
 'use client';
 
 import Link from 'next/link';
-import { scopeLabel, type AskAnswerContract } from '@/lib/ask/globalCommand';
+import { scopeLabel, type AskAnswerContract, type OperatorHandoffView } from '@/lib/ask/globalCommand';
 
 type AskEightForgeResponsePanelProps = {
   contract: AskAnswerContract;
   onDismiss: () => void;
   className?: string;
 };
+
+/**
+ * Phase C: this panel shows only the deterministic project answer. When
+ * ForgeWing would route the statement elsewhere (guidance, an investigation,
+ * an improvement report) or says a capability is unavailable, it says so and
+ * links to the project page, where the project Ask bar runs that pathway with
+ * its own gates and confirmations. Nothing is invoked from here.
+ */
+export function OperatorHandoffNotice({ handoff }: { handoff: OperatorHandoffView }) {
+  return (
+    <div className="rounded-xl border border-[var(--ef-border-subtle-a60)] bg-[var(--ef-background-secondary)] p-3" data-testid="forgewing-handoff">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-muted)]">ForgeWing</p>
+      <p className="mt-1 text-[var(--ef-text-primary)]">{handoff.nextAction}</p>
+      {handoff.action === 'invoke' ? (
+        <Link href={handoff.href} className="mt-2 inline-block text-[11px] font-semibold text-[var(--ef-purple-primary)]">
+          Continue in the project Ask bar
+        </Link>
+      ) : null}
+    </div>
+  );
+}
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -199,6 +220,7 @@ export function AskEightForgeResponsePanel({
             {contract.pattern ? <p className="mt-2">{contract.pattern}</p> : null}
             {contract.operationalImpact ? <p className="mt-2">{contract.operationalImpact}</p> : null}
           </div>
+          {contract.operatorHandoff ? <OperatorHandoffNotice handoff={contract.operatorHandoff} /> : null}
         </div>
       )}
     </div>

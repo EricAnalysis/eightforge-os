@@ -1,11 +1,6 @@
 import { NextResponse } from 'next/server';
-import { isContractCeilingQuestion } from '@/lib/contracts/contractCeilingPresentation';
 import { getActorContext } from '@/lib/server/getActorContext';
-import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
-import {
-  selectionEvidenceFromReportedState,
-  selectResolutionPathway,
-} from '@/lib/server/operatorResolutionSelector';
+import { coordinateProjectStatement } from '@/lib/server/operatorProjectCoordination';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 export const runtime = 'nodejs';
@@ -59,16 +54,15 @@ export async function POST(
     return NextResponse.json({ error: 'Project not found' }, { status: 404 });
   }
 
-  const selection = selectResolutionPathway({
+  const selection = coordinateProjectStatement({
     statement,
-    contractCeilingQuestion: guardedA2ServingEnabled() && isContractCeilingQuestion(statement),
     context: {
       focusFindingId: optionalId(body?.findingId),
       documentId: optionalId(body?.documentId),
       resolutionCaseId: optionalId(body?.resolutionCaseId),
       requestedCapabilityId: optionalId(body?.requestedCapabilityId),
     },
-    evidence: selectionEvidenceFromReportedState(body?.reportedEvidenceState),
+    reportedEvidenceState: body?.reportedEvidenceState,
     actor: { role: actor.actor.role, platformOwner: actor.actor.platformOwner === true },
   });
 

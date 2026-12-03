@@ -24,13 +24,13 @@ const write = (name, value) => {
 const model = 'claude-opus-5-5';
 const price = { inputUsdPerMtok: 4, outputUsdPerMtok: 20 };
 const gates = [
-  ['gate1-provider-smoke.manifest.json', 0.01],
-  ['gate2-capability-smoke.manifest.json', 0.08],
-  ['gate3-investigator.manifest.json', 0.28],
+  ['gate1-provider-smoke.manifest.json', 0.01, 45_000],
+  ['gate2-capability-smoke.manifest.json', 0.08, 90_000],
+  ['gate3-investigator.manifest.json', 0.28, 180_000],
 ];
 mkdirSync(outputRoot, { recursive: false });
 let reserved = 0;
-const identities = gates.map(([name, ceilingUsd]) => {
+const identities = gates.map(([name, ceilingUsd, timeoutMs]) => {
   const original = parse(name);
   const cases = original.cases.map((item) => {
     if (item.model !== 'claude-sonnet-5-5' || item.body.model !== item.model) {
@@ -41,7 +41,7 @@ const identities = gates.map(([name, ceilingUsd]) => {
     // between_tools setting is not part of its documented request contract.
     delete body.thinking;
     const requestSha256 = sha(JSON.stringify(body));
-    return { ...item, model, body, requestSha256,
+    return { ...item, model, timeoutMs, body, requestSha256,
       maxInputTokens: Math.max(item.maxInputTokens, Buffer.byteLength(JSON.stringify(body), 'utf8')) };
   });
   const manifest = { ...original, ceilingUsd, prices: { [model]: price }, cases };

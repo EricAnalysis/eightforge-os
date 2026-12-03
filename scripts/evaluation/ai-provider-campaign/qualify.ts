@@ -36,7 +36,9 @@ if (mode === 'preflight') {
   const budget = await runCampaign(manifest, async (item) => {
     attemptStartedAt = new Date().toISOString();
     const started = performance.now();
-    const response = await client.messages.create(item.body as never, { maxRetries: 0 });
+    const response = await client.messages.create(item.body as never, {
+      maxRetries: 0, timeout: item.timeoutMs ?? 120_000,
+    });
     const attemptFinishedAt = new Date().toISOString();
     const usage = response.usage && typeof response.usage.input_tokens === 'number'
       && typeof response.usage.output_tokens === 'number' && typeof response.model === 'string'

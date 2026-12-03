@@ -50,12 +50,14 @@ describe('local qualification transport preflight', () => {
   it('pins Opus 5.5 pricing and rejects unsupported request settings before any call', () => {
     const { manifest, manifestPath, item } = fixture();
     const opusBody = { ...item.body, model: 'claude-opus-5-5' };
-    const opusItem = { ...item, model: 'claude-opus-5-5', body: opusBody,
+    const opusItem = { ...item, model: 'claude-opus-5-5', timeoutMs: 180_000, body: opusBody,
       requestSha256: sha(JSON.stringify(opusBody)) };
     const opusManifest = { ...manifest, cases: [opusItem], prices: {
       'claude-opus-5-5': { inputUsdPerMtok: 4, outputUsdPerMtok: 20 },
     } };
     expect(preflight(opusManifest, manifestPath)).toMatchObject({ calls: 1, maximumReservedUsd: 0.006 });
+    expect(() => preflight({ ...opusManifest, cases: [{ ...opusItem, timeoutMs: undefined }] }, manifestPath))
+      .toThrow('opus_timeout_unbounded');
     for (const changed of [
       { temperature: 0 }, { thinking: { type: 'disabled' } },
       { thinking: { type: 'enabled', budget_tokens: 100 } },

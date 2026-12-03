@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CampaignBudget, type Capability, type CaseBudget, type Price, type Usage } from './budget';
 
 export type FrozenCase = CaseBudget & Readonly<{
+  timeoutMs?: number;
   sourcePath: string;
   sourceSha256: string;
   requestSha256: string;
@@ -66,6 +67,8 @@ export function preflight(manifest: FrozenManifest, manifestPath: string): Reado
       && ['temperature', 'top_p', 'top_k'].some((key) => Object.hasOwn(item.body, key)))
       throw new Error(`unsupported_sampling_parameter:${item.id}`);
     if (item.model === 'claude-opus-5-5') {
+      if (!Number.isSafeInteger(item.timeoutMs) || (item.timeoutMs ?? 0) < 1000
+        || (item.timeoutMs ?? 0) > 600_000) throw new Error(`opus_timeout_unbounded:${item.id}`);
       const thinking = item.body.thinking;
       if (thinking !== undefined && (thinking === null || typeof thinking !== 'object'
         || Array.isArray(thinking) || (thinking as { type?: unknown }).type !== 'adaptive')) {

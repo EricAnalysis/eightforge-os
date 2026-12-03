@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
+import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import {
   buildForgewingStructuredOutputRequest,
   ForgewingProviderOutputError,
@@ -72,6 +73,7 @@ async function callObserved(
       outputTokens: typeof message.usage?.output_tokens === 'number' ? message.usage.output_tokens : null,
       latencyMs: performance.now() - startedAt,
     });
+    assertForgewingReturnedModel(request.model, message);
     const rawOutput = message.content
       .filter((block) => block.type === 'text')
       .map((block) => block.text)

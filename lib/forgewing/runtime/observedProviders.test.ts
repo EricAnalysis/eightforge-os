@@ -39,6 +39,15 @@ const strip = (options: Record<string, unknown>) => ({ ...options, signal: undef
 afterEach(() => create.mockReset());
 
 describe('observed Forgewing providers (telemetry)', () => {
+  it('records substituted identity then refuses content with no retry', async () => {
+    create.mockResolvedValue({ ...message(), model: 'claude-sonnet-5-5' });
+    const observer = vi.fn();
+    await expect(createObservedForgewingProvider('region_classification', observer)(REQUEST))
+      .rejects.toMatchObject({ code: 'provider_model_mismatch', returnedModel: 'claude-sonnet-5-5' });
+    expect(observer).toHaveBeenCalledWith(expect.objectContaining({
+      returnedModel: 'claude-sonnet-5-5', requestId: 'req_1', inputTokens: 10, outputTokens: 5 }));
+    expect(create).toHaveBeenCalledTimes(1);
+  });
   it.each(Object.keys(OBSERVED_PROVIDER_TASKS) as ObservedProviderTask[])(
     '%s sends exactly the production request and returns the same output', async (task) => {
       create.mockResolvedValue(message());
@@ -62,9 +71,11 @@ describe('observed Forgewing providers (telemetry)', () => {
       expect(observed).toBe(production);
     });
 
-  it('leaves the qualification-frozen client.ts untouched', () => {
+  it('marks the changed client as a new candidate while retaining the historical full-file pin', () => {
     const digest = createHash('sha256')
       .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
-    expect(digest).toBe('a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de');
+    const historicalQualifiedDigest = 'a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de';
+    expect(digest).not.toBe(historicalQualifiedDigest);
+    expect(digest).toBe('17ea2af23f852363cf96e8da33c10d9a7bcb954cce4b5be93b1287ce3f87c0dd');
   });
 });

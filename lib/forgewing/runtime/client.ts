@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
+import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import {
   COLUMN_MAPPING_OUTPUT_JSON_SCHEMA,
   OBSERVATION_ARBITRATION_OUTPUT_JSON_SCHEMA,
@@ -215,6 +216,7 @@ async function callClaudeWithStructuredOutput(
       signal: controller.signal,
       ...built.options,
     });
+    assertForgewingReturnedModel(request.model, message);
     // Observed before content handling so a truncated response is still
     // accounted for. Absent for every production caller.
     observer?.({

@@ -352,6 +352,16 @@ describe('v2 output contract repair — paid-run regression fixtures', () => {
       .toEqual({ ok: false, reason: 'unexamined_page_claimed' });
   });
 
+  it('v4: inv-02 run-3 reply — correct FOUND_CANDIDATE with extra inspectedPages/limitations still fails closed', () => {
+    const run3Inv02 = { ...run2Inv02, classification: 'FOUND_CANDIDATE',
+      inspectedPages: [1, 2], limitations: 'Both pages of the document were supplied and reviewed.' };
+    expect(verifyDocumentInvestigation(run3Inv02, inv02Scope)).toEqual({ ok: false, reason: 'invalid_result_schema' });
+    for (const key of ['inspectedPages', 'limitations', 'reason'] as const) {
+      const extra = { ...run2Inv02, classification: 'FOUND_CANDIDATE', [key]: key === 'reason' ? 'ocr_incomplete' : run3Inv02[key] };
+      expect(verifyDocumentInvestigation(extra, inv02Scope)).toEqual({ ok: false, reason: 'invalid_result_schema' });
+    }
+  });
+
   it('v3: existingValue prefers the effective correction, then the machine value, else null', () => {
     expect(investigationExistingValue({ machineValue: null, effectiveCorrection: null })).toBeNull();
     expect(investigationExistingValue({ machineValue: 'A', effectiveCorrection: null })).toBe('A');

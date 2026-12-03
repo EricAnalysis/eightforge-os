@@ -131,7 +131,7 @@ describe('document investigation route', () => {
     vi.unstubAllEnvs();
   });
 
-  it('v3 repair: sends contract v3 with existingValue derived from the same record the verifier checks', async () => {
+  it('v3/v4 repair: sends contract v4 with existingValue derived from the same record the verifier checks', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
     activation.mockReturnValue('enabled');
     eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
@@ -142,9 +142,10 @@ describe('document investigation route', () => {
     await POST(request(), params);
     const body = create.mock.calls[0][0];
     const context = JSON.parse(body.messages[0].content);
-    expect(context.contractVersion).toBe('document_extraction_investigation_v3');
+    expect(context.contractVersion).toBe('document_extraction_investigation_v4');
     expect(context).toHaveProperty('existingValue', null);
     expect(body.system).toContain('If existingValue is null, CONFIRMED_EXISTING is never valid');
+    expect(body.system).toContain('FOUND_CANDIDATE, CONFIRMED_EXISTING and CONFLICTING_EVIDENCE must omit inspectedPages, limitations and reason entirely');
     vi.unstubAllEnvs();
   });
 

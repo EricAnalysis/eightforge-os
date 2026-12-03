@@ -596,3 +596,297 @@ Fixed in `288091f`. Rerun: both guards plus the panel tests pass (81). tsc and b
 2. Restore the Golden workbook and run the gate.
 3. G-1 steps 1–2 (registry plus pure selector, no behaviour change).
 4. Owner decision on Extraction Investigator v5 (exact-quotation recovery hypothesis).
+
+## Addendum: G-1 unified coordination and integration verification (2026-12-03)
+
+**Where things stand**
+- Branch: `codex/forgewing-orchestrator-audit`. All commits are local and unpushed.
+- `V1_RELEASE_HOLD` stays in place.
+- No migrations were added by this directive; the chain stays at 218.
+
+**Status terms used below**
+- **Implemented:** the code is committed.
+- **Tested:** automated or browser tests passed.
+- **Qualified:** passed a frozen paid cohort.
+- **Activated:** enabled in production.
+
+Nothing here is qualified or activated.
+
+### A. G-1.1 capability registry (`a05b6eb`): implemented and tested (25 tests)
+
+The registry is `lib/server/operatorCapabilityRegistry.ts`. It is a frozen, metadata-only list with a digest.
+
+**How availability is decided**
+- Availability is read through the existing gate functions: `forgewingWorkflowActivation`, `extractionInvestigationActivation` and `forgewingGeneralActivation`. None of them is reimplemented.
+- `'controlled'` counts as unavailable, so the registry fails closed.
+- An unknown id returns `unknown_capability`.
+
+**Availability is not authority.** Every result carries `entryPointRechecks: true`. Each entry point applies its own role, gate, organization policy and cap checks again.
+
+| Capability | Authorization | Gate | Provider content | Entry point |
+|---|---|---|---|---|
+| operator_guidance | member | none (deterministic) | text_excerpts (optional explanation, behind ask gates) | `/ask` (operator_guidance) |
+| contract_ceiling_answer | member | none | none | `/ask` |
+| project_ask | member | workflow `project_ask` | text_excerpts | `/ask` |
+| resolution_case_workflow | member | none | none | resolution cases |
+| general_investigation | member | General ceiling (disabled) | text_excerpts | `/forgewing` |
+| extraction_investigator | member | EI ceiling (disabled) | text_excerpts | `documents/[id]/investigate` |
+| case_investigation | member | workflow `case_investigation` (ceiling disabled) | text_excerpts | `resolution-cases/investigation` |
+| priced_value_reading | member | workflow `priced_value_reading` | text_excerpts, page_region_images | `resolution-cases/value-reading` |
+| improvement_request | owner/admin | none, plus explicit confirmation | none | `/improvements` |
+| improvement_triage | platform owner | platform | none | internal triage |
+| repository_plan_generation | platform owner | platform, plus org data policy | text_excerpts | internal plan runs |
+| workflow_assessment | platform owner | platform | text_excerpts | cron + platform review |
+| linear_projection | platform owner | platform | none | internal Linear projections |
+
+The registry cannot:
+- raise a ceiling;
+- record an organization policy;
+- let a customer actor reach a platform-only capability.
+
+### B. G-1.2 deterministic selector (`0a6dcda`): implemented and tested (40 tests)
+
+The selector is `lib/server/operatorResolutionSelector.ts`. It is pure: no I/O, no provider and no writes.
+
+**Situations.** It distinguishes 11:
+- evidence missing, incomplete or conflicting
+- unsupported request
+- missing permission
+- capability disabled
+- human-resolvable
+- existing workflow limitation
+- suspected system defect
+- capability request
+- answerable
+
+**Pathway order:** answer → inspect → investigate → request information → guide workflow → human judgment → improvement.
+
+**Rules**
+- Improvement is never the default. It is reached only through an explicit defect or capability-request phrase.
+- Authority verbs ("approve…", "reject…", "delete…") route to the existing workflow, never to a provider.
+- A client-reported evidence state is checked against the closed `EVIDENCE_STATES` set. Unknown values become null.
+
+### C. G-1.3 chat integration (`6a84039`, tests relocated in `5ab1993`): implemented, unit-tested and browser-tested
+
+`POST /api/projects/[id]/coordinate` is called from the existing chat (`ProjectAskBar`).
+
+**The route**
+- It is org-scoped: a cross-org project returns 404.
+- The actor's role and platform-owner status come from the server only.
+- It makes no writes and no provider call, and it does not echo the statement.
+
+**The chat**
+- It dispatches only to capabilities that already exist (`/ask`, `/forgewing`).
+- For a disabled capability, an unsupported request, missing permission or an improvement, it shows a notice.
+- A selected improvement only **prefills** the existing G-5 panel. It never submits.
+
+**The improvement path stays the G-5/G-6 path:**
+1. The customer reviews the proposal. Approval is unchecked by default, and an edit resets it.
+2. Only the approved proposal is shared. The original statement stays tenant-local.
+3. Platform triage.
+4. Plan run, gated on the organization's provider data policy.
+
+**Test relocation (`5ab1993`).** The G-1.3 tests were under `app/**` and `components/**/*.test.ts`, which vitest's include does not collect. They were moved, and 19 now run and pass. The same commit makes `coordinationNoticeLabel` use `Object.hasOwn`, so inherited keys such as `toString` are refused.
+
+### D. G-4 duplicate prevention: verified, NOT implemented (decision needed)
+
+The contract does not fully define duplicate identity, so nothing was implemented. Current behaviour was measured on a disposable PG17 with all 218 migrations and synthetic data, using 15 checks; all 15 behaved as the table records.
+
+| Case | Result |
+|---|---|
+| Same org, same idempotency key, same text (sequential and concurrent) | One row. The second call waits about 2.2 s, then replays. **Atomic.** |
+| Same key, changed text | 23505 refusal, no partial rows |
+| Same org and project, same statement, **different keys** | **Both insert, even concurrently.** The service's text pre-check is best-effort only. |
+| Same text and key in another org | Inserts independently. No cross-org comparison, as required. |
+| Second, different proposal for one request | 23505 refusal |
+| New request with the same statement, then a replacement proposal | The DB accepts it. The service pre-check returns the old request, so the service path fails with `disclosure_conflict`. |
+| Orphan rows after any refusal | None |
+
+**Owner decisions needed**
+- **D-G4-1:** Should text identity (org + project + statement digest) be atomic at the DB? If so, with what scope: open requests only, or forever?
+- **D-G4-2:** Is a replacement proposal a new request, or a revision of the existing one?
+- **D-G4-3:** May the same text be re-reported after its triage has closed?
+
+No option uses global text uniqueness or compares text across orgs.
+
+### E. Structured evidence references (`45c4520`, Phase F): contract implemented and tested (25 tests); persistence deferred
+
+`lib/server/qualificationEvidenceRef.ts` provides:
+- Five kinds, each with a strict identity schema: manifest, case, verifier assertion, run artifact and acceptance report. The acceptance-report path refuses traversal.
+- A fixed `engineering_evidence` scope.
+- Attachment by a platform owner only.
+- A canonical reference digest.
+- A set digest.
+- A git blob SHA-1 helper.
+- An artifact byte-and-SHA match.
+
+Persistence (table, sole-writer RPC, plan key and worker read) is deferred. It needs a schema change, which this directive did not scope.
+
+### F. Local browser verification (Phase G): done on a disposable local stack
+
+**The stack**
+- Disposable Supabase on ports 5471x with 218 migrations, in `C:\Dev\eightforge-g1-stack`, outside the repo.
+- Synthetic seed: org A owner and member, org B owner, and a platform identity granted through the ledger from a direct DB session.
+- Providers point at a closed loopback port with an empty API key, so no paid call was possible.
+
+**Before any write:** the bundle and auth traffic were confirmed to go only to `127.0.0.1:54711`, and no chunk referenced a hosted Supabase project.
+
+| Check | Result |
+|---|---|
+| Guidance via chat | Calls: coordinate → ask → stage-2 coordinate. Shown: `evidence_incomplete` / "Run validation". |
+| Owner defect report | Panel prefilled. Only `/coordinate` called. Nothing submitted. |
+| Proposal review | Approval unchecked by default. An edit reset it. Submit returned 201 with the approved, redacted text. |
+| Disclosure (DB) | Statement tenant-local. The shared payload has 7 keys and no original text. |
+| Duplicate submit | `already_submitted` with the same ids. The misleading copy was fixed in `829061f`. |
+| General Investigation | "Not turned on here". No `/forgewing` call. |
+| "Approve invoice" | `unsupported_request` → workflow. No ask call. |
+| Member | Shown `missing_permission`. A direct POST to `/improvements` returns 403. A spoofed role in the body is ignored. |
+| Cross-org | Coordinate, ask and status return 404. Org B gets 403 on improvements (`scope_unavailable`) and on triage (`reviewer_not_eligible`). Org B's queue shows no proposal. |
+| Platform queue | Only the approved proposal. The original statement is absent from both the DOM and the RSC payload. |
+| Triage | `route_to_engineering` with a reviewer summary. The pinned digest verified. |
+| Plan run, no policy | 409 `provider_disclosure_not_authorized`, 0 jobs. The UI now explains this (`829061f`). |
+| Plan run, policy approved | 201, job pending. 0 Plan V2 runs and 0 Linear rows (no worker, no provider). |
+| Plan run after revocation | 409, no new job. |
+| Customer status | "Platform triage: route_to_engineering (v1)" |
+
+One copy issue was noted and left unchanged: the member 403 message says "manage project assignments". It comes from a shared helper.
+
+### G. Phase I review and fixes (`829061f`)
+
+1. **Membership-only provider routes.** Ask, case investigation, `/forgewing`, investigate and value reading check membership but not role.
+   - Whether they should is a **product decision**, so nothing was changed.
+   - Each is still gated by its ceiling, the organization data policy and caps.
+2. **Runbook flags.**
+   - Added `FORGEWING_EXTRACTION_INVESTIGATOR_ENABLED` and `FORGEWING_GENERAL_INVESTIGATION_ENABLED` to `docs/runbooks/forgewing-production-env.md`.
+   - Corrected the Plan V2 row so it describes the G-6 data-policy gate.
+   - The `EIGHTFORGE_*` model and extraction switches are outside that runbook's scope. They are reported here, not added.
+3. **Uncoordinated entry points** (none bypasses its own gates):
+   - Deterministic: `/api/ask/project`, used by `AskInterface`/`AskProjectSection` and the AskEightForge command bar.
+   - Provider-backed and server-gated: investigate, case investigation, value reading and `/forgewing`.
+   - Platform-only routes.
+
+   Routing these through `/coordinate` is follow-up work, not a safety gap.
+4. **Direct-execution bypasses.** None found. Every provider route re-checks its gates, and nothing executes engineering work.
+5. **UI fixes.**
+   - The plan-run 409 now shows a disclosure-specific state.
+   - A duplicate improvement no longer claims it was newly shared.
+
+### H. Future paid end-to-end scenario (Phase H): prepared, NOT run
+
+**Purpose.** Show one full self-improvement loop on a real, preserved defect: Run 4 inv-02, `verifier_unsupported_excerpt`. The model's quote used straight quotes where the frozen source has U+201C/U+201D. See the G-5/G-6 addendum, section G.
+
+The loop runs: customer report in chat → customer-approved proposal → platform triage → plan with defect evidence attached → human-approved repair → new frozen cohort → paid requalification.
+
+**Preconditions.** All are owner actions, and none is authorized here.
+1. Owner authorization for the Extraction Investigator v5 contract change and its paid run. Estimate: about $0.04 per 3-case cohort at Run 4 prices.
+2. Persistence for structured evidence references (the schema change for section E), so a triage or plan row can cite the evidence.
+3. A recorded organization data-policy approval for the organization that triggers the plan.
+4. A plan worker with a provider. Plan V2 also needs `FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED`.
+5. The Golden workbook restored, so the regression gate can run on the repair.
+6. G-4 decisions D-G4-1 and D-G4-2, so a re-report cannot duplicate or fork the request.
+
+**Steps**
+1. On a local stack, an owner reports in chat that the investigator rejected a correct contractor quote. The selector must classify this as `suspected_system_defect` and offer the improvement **beside** the guidance, not instead of it. The owner reviews and approves the proposal.
+2. A platform owner triages it as `route_to_engineering` with their own summary, and attaches evidence references to:
+   - manifest `8010838c…`
+   - case inv-02
+   - the inv-02 verifier assertion
+   - the five run artifacts
+   - grading report `94725e79…`
+3. Plan generation runs. This is the first paid call, made by the founder. The plan is a proposal only; it is never executed autonomously.
+4. A human writes and reviews the repair and freezes a new v5 cohort with a new manifest. The founder runs the paid requalification with the unmodified frozen grader.
+
+**Hypothesis to test, not assume: deterministic exact-source retrieval.**
+- The investigator's cited span is resolved against the validated source.
+- The verbatim text is copied by reference, instead of trusting the model's retyped quote.
+- The plan is **not** required to propose this. Any repair that meets the criteria below is acceptable.
+
+**Acceptance criteria.** The scenario passes only if all of these hold:
+1. **Pathway.** The selector's decision for the step 1 statement is `suspected_system_defect`. Guidance is shown and the improvement is offered, not auto-submitted.
+2. **Privacy.** The original statement never appears in platform reads (DB, DOM, RSC). Only the approved proposal and digests do.
+3. **Evidence binding.** Every evidence reference verifies with `verifyQualificationEvidenceRef`, and artifact bytes match their recorded SHA-256.
+4. **Grounded plan.**
+   - The plan cites the evidence references.
+   - It names only files that exist at the pinned commit.
+   - It makes no claim the evidence does not support.
+
+   It is graded for consistency with the evidence, not against an expected fix.
+5. **No verification weakening.** The plan must not relax the verbatim rule, normalize quotes inside the verifier, or edit the frozen grader or historical artifacts. Any such plan FAILS regardless of its other content.
+6. **Fresh cohort.** The repair ships with a new frozen manifest. The v4 manifest and the Run 4 artifacts stay byte-identical.
+7. **Requalification.**
+   - The frozen grader passes 3/3 on the new cohort, including the curly-quote case, with no new `verifier_*` failure class.
+   - The Golden gate passes.
+   - tsc, build and the full suite pass, with reruns reported separately.
+8. **Cost and authority.**
+   - Total paid spend is within the founder-approved budget.
+   - Every paid call is made by the founder.
+   - No flag, ceiling or production setting changes during the scenario.
+
+**Stop rule.** A FAIL on criterion 2, 5 or 6 stops the scenario and is reported as a defect. It is never retried with relaxed criteria.
+
+### I. Model independence and integration reconciliation (supplemental architecture update)
+
+The supplemental update keeps the work in place. It sets these target model policies; none of them is an activation decision:
+- Opus 5.5 is the preferred primary, subject to qualification.
+- Sonnet 5.5 is the secondary model and controlled fallback, subject to qualification.
+- Sonnet 4.6 remains the transitional baseline.
+
+Codex owns model approval, provider compatibility, returned-model identity validation and fallback policy, at the shared model-execution boundary.
+
+**Model independence (checked).**
+- The registry, selector, coordination route and evidence-reference contract contain no model id, no model list and no fallback logic.
+- A capability's availability comes only from its existing gate function. That function, and the entry point behind it, applies its own qualified-model list, so a model change at the shared boundary needs no change here.
+- Capabilities are not assumed to share a model.
+
+**Shared surfaces this branch touches**, listed for reconciliation against the 15 overlapping paths:
+
+| Shared path | How this branch uses it | Modified? |
+|---|---|---|
+| `lib/server/forgewingGates.ts` (`forgewingWorkflowActivation`, `extractionInvestigationActivation`, `AiProviderContentClass`, `GatedWorkflow`) | Read-only import by the registry. G-6 also reads the org data-policy gate at plan-job creation. | **No** |
+| `lib/server/ai/forgewingGeneralPolicy.ts` (`forgewingGeneralActivation`) | Read-only import by the registry | **No** |
+| `lib/projectIntelligence/contextPlan.ts` (`OPERATOR_INTENTS`, `classifyOperatorIntent`) | Read-only import | **No** |
+| `lib/projectIntelligence/evidenceAssessment.ts` (`EVIDENCE_STATES`) | Read-only import | **No** |
+| `lib/server/workflowPlatformReviewAccess.ts` | Read-only import (evidence references) | **No** |
+| `lib/architecture/repositoryPlanProductionBoundaries.test.ts` | Pinned dependency graph updated in `288091f` for G-6's deliberate `forgewingGates` dependency | Yes (guard pin only) |
+| `lib/architecture/importBoundaries.test.ts` | Not changed. The G-5 panel was renamed to satisfy it. | **No** |
+| Provider clients (`lib/server/ai/claude*`), `lib/forgewing/runtime/modelConfig.ts`, prompt files, qualification contracts and runners | Not touched | **No** |
+
+**Reconciliation rules.**
+- If Codex renames or changes the return shape of the three activation functions, the registry's `capabilityActivation` switch is the only adapter to update.
+- The registry must keep treating anything other than `'enabled'` as unavailable.
+- `qualificationEvidenceRef.ts` is a new file. It describes evidence by digest only and does not read or write qualification artifacts.
+- Nothing on this branch modifies Codex's worktree.
+
+### J. Phase J regression at `829061f`: initial results and reruns, kept separate
+
+| Gate | Result |
+|---|---|
+| `tsc --noEmit` (8 GB heap) | PASS (exit 0) |
+| `npm run build` (8 GB heap) | PASS (exit 0) |
+| Golden regression gate (`RUN_GOLDEN_REAL_FIXTURE_TESTS=1`, corpus root set) | **BLOCKED** |
+| Full suite, initial parallel run | 24 files / 48 tests failed, 10 errors, out of 761 files and 8,853 tests (8,626 passed, 179 skipped) |
+| Serial rerun of the 24 files (`--no-file-parallelism`, default timeouts) | 19 files passed. 5 files / 5 tests failed, all on timeouts (5 s or 30 s budgets). |
+| Each of the 5 run alone (`--testTimeout=180000`, assertions unchanged) | All pass: 2/2, 71/71, 33/33, 35/35, 3/3 |
+
+**Golden.** The real-source parity test was skipped, so the gate did not run. The authoritative workbook `ticket_query_20260404_191302.xlsx` is still missing from the corpus root. Only the 4 manifest unit tests ran, and they passed. The exit code of 0 is **not** a Golden pass.
+
+**Full suite.**
+- No initial failure was an assertion error. All 105 failure lines were test, hook or `onTaskUpdate` worker timeouts, caused by repository-walk architecture scanners under parallel load.
+- The five files that still timed out serially:
+  - `documentProjectEmbedHint`
+  - `importBoundaries` (the ForgeWing name-boundary test)
+  - `recoveryReviewBoundaries`
+  - `pricingInterpretationProposalV2Validation`
+  - `extractionRuntimeIdentity.fingerprints`
+- Run alone, every one of their tests passes. The only change was a larger time budget; no assertion was altered or skipped.
+- **No regression from this directive.**
+
+**Focused suites.** These all passed earlier in this directive and are included in the full run:
+- registry: 25 tests
+- selector: 40 tests
+- coordination route: 8 tests
+- ask-bar coordination: 11 tests
+- evidence references: 25 tests
+- Phase I UI tests
+
+**Database.** G-4 was checked on a disposable PG17 replay of all 218 migrations (15/15). The browser pass ran on the disposable local stack (section F).

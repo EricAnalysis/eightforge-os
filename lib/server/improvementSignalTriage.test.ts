@@ -263,7 +263,7 @@ describe('original-statement isolation (G-5)', () => {
     };
     for (const root of ['lib', 'app', 'components', 'scripts']) walk(root);
     expect(offenders).toEqual(['lib/server/operatorImprovementRequests.ts']);
-  });
+  }, 60_000); // a repository walk, like the other architecture guards
 });
 
 describe('operator improvement disclosure migration (G-5)', () => {

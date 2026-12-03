@@ -68,8 +68,8 @@ const count = z.number().int().nonnegative();
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const classification = z.enum(TRIAGE_PLAN_CLASSIFICATIONS);
 
-/** The provider-visible signal context. Its key set is the data policy. */
-export const TriagedSignalSpecificationSchema = z.object({
+/** The provider-visible context of a friction signal. Its key set is the data policy. */
+const FrictionSignalSpecificationSchema = z.object({
   signalKind: z.enum(TRIAGED_SIGNAL_KINDS),
   signalCode: z.string().min(1).max(160),
   catalogueFingerprint: z.string().regex(TRIAGED_SIGNAL_FINGERPRINT).nullable(),
@@ -85,7 +85,39 @@ export const TriagedSignalSpecificationSchema = z.object({
     context.addIssue({ code: 'custom', path: ['semanticsDefectClass'], message: 'only a semantics review carries a defect class' });
   }
 });
+
+export const OPERATOR_IMPROVEMENT_PLAN_SIGNAL_KIND = 'operator_reported_improvement' as const;
+export const OPERATOR_IMPROVEMENT_REQUEST_KINDS = ['defect', 'enhancement', 'unsure'] as const;
+/** Matches the intake bound on documents per request. */
+export const OPERATOR_IMPROVEMENT_MAX_EVIDENCE_REFS = 10;
+/** Matches TRIAGE_REVIEWED_SUMMARY_MAX_CHARS; counted in code points. */
+const OPERATOR_SUMMARY_MAX_CODE_POINTS = 500;
+
+/**
+ * G-6: the provider-visible context of an operator-reported improvement. It is
+ * built only from the platform reviewer's own summary, the request category,
+ * digest-only evidence references, the approved proposal's digest (never its
+ * text), and the triage decision. The original statement, its digest, the
+ * request id and the approved proposal text are not keys here, so they cannot
+ * reach a provider through this plan.
+ */
+const OperatorImprovementSpecificationSchema = z.object({
+  signalKind: z.literal(OPERATOR_IMPROVEMENT_PLAN_SIGNAL_KIND),
+  requestKind: z.enum(OPERATOR_IMPROVEMENT_REQUEST_KINDS),
+  evidenceRefs: z.array(z.string().regex(/^sha256:[a-f0-9]{64}$/u)).max(OPERATOR_IMPROVEMENT_MAX_EVIDENCE_REFS),
+  reviewedSummary: z.string().refine((value) => /\S/u.test(value)
+    && Array.from(value).length <= OPERATOR_SUMMARY_MAX_CODE_POINTS, 'reviewed summary must be 1-500 non-blank code points'),
+  approvedDisclosureDigestSha256: digest,
+  triageDisposition: z.literal('route_to_engineering'),
+  capabilityScope: z.enum(TRIAGE_CAPABILITY_SCOPES),
+  semanticsDefectClass: z.null(),
+  planClassification: classification,
+}).strict();
+
+/** The provider-visible signal context: exactly one of two strict shapes. */
+export const TriagedSignalSpecificationSchema = z.union([FrictionSignalSpecificationSchema, OperatorImprovementSpecificationSchema]);
 export type TriagedSignalSpecification = z.infer<typeof TriagedSignalSpecificationSchema>;
+export type OperatorImprovementSpecification = z.infer<typeof OperatorImprovementSpecificationSchema>;
 
 export function triagedSignalSpecificationDigest(pin: TriagedSignalPlanPin, specification: TriagedSignalSpecification): string {
   return hashCanonical({ domain: TRIAGED_SIGNAL_SPECIFICATION_DOMAIN, schemaVersion: 1, pin, specification });

@@ -96,7 +96,7 @@ describe('buildTriagedSignalImplementationPlan (B8.3d)', () => {
     for (const classification of TRIAGE_PLAN_CLASSIFICATIONS) {
       const plan = built({ plan_classification: classification });
       expect(plan.plannedSteps[0].effectiveClassification).toBe(classification);
-      expect(plan.plannedSteps[0].specification.rootCauseCategory).toBe('extraction_issue');
+      expect((plan.plannedSteps[0].specification as { rootCauseCategory?: unknown }).rootCauseCategory).toBe('extraction_issue');
       expect(plan.plannedSteps[0].implementationReadiness).toEqual(TRIAGED_SIGNAL_READINESS[classification]);
     }
     expect(built({ plan_classification: 'VERIFY' }).digest.value).not.toBe(built({ plan_classification: 'EXTRACT' }).digest.value);

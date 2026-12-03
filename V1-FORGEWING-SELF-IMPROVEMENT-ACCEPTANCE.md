@@ -310,3 +310,289 @@ All providers are Anthropic. "FQM" is the ForgeWing qualified-model list, `FORGE
 2. Then G-5 (disclosure at intake plus reviewer read plus summary input) in one commit.
 3. Then G-6 (operator plan input built from the reviewed summary).
 4. In parallel, a G-1 design for a capability registry and pathway router, built on `classifyOperatorIntent` and the read-tool registry.
+
+
+---
+
+## Addendum — G-5/G-6 implementation authorization (2026-12-03)
+
+**Verdict:** G-5 and G-6 are **IMPLEMENTED and TESTED** (unit, deterministic chain, disposable PostgreSQL). They are **NOT QUALIFIED**: browser verification and the Golden gate did not run, see I. They are **NOT ACTIVATED**. Nothing was pushed, merged or deployed, no paid AI was called, and no Linear issue was created. `V1_RELEASE_HOLD` stands.
+
+### A. Baseline and chosen approach (Phase A)
+
+- **Baseline.** `b6d399d` on `codex/forgewing-orchestrator-audit`, 216 migrations.
+- **Pattern reused.** The workflow-review sole-writer shape:
+  - SECURITY DEFINER writer;
+  - no INSERT grant;
+  - append-only trigger;
+  - SQL re-derived digest;
+  - advisory lock plus idempotent replay;
+  - org-bound composite FK.
+- **Precedent reused.** `readEffectiveReviewedSpecification`: the platform reads only tenant-approved derivatives.
+- **Scope kept narrow.** No generalized disclosure framework. One improvement-specific table with constant `purpose = platform_improvement_triage` and `recipient_scope = eightforge_platform_staff`.
+
+### B. G-5 results (Option 1: customer-approved shareable proposal)
+
+**The four concepts stay distinct:**
+
+| Concept | Where it lives | Who sees it |
+|---|---|---|
+| Original statement | `improvement_conversation_requests` | Tenant only. No platform read path; a guard test allows exactly one file to name the table. |
+| Customer-approved proposal | `improvement_request_disclosures.approved_text` | Platform staff, via the triage queue |
+| Reviewer summary | `improvement_signal_triage_reviews.reviewed_summary` (D-1) | Platform staff; the planning input |
+| Implementation plan | Plan V1 artifact (G-6) | Platform; the provider only under B4 |
+
+**Customer approval (B2).**
+- An owner or admin sees their statement marked "stays within your organization" and an editable proposal (defaulting to the statement) for edits and redactions.
+- They see the required notice verbatim and "It is not shared with any AI provider by this approval."
+- The approval checkbox starts unchecked and resets on any edit.
+- The browser digests the exact displayed text.
+- The route requires `approvedForPlatformStaff: true`.
+- The SQL writer re-derives the SHA-256 and binds organization, request, approver, text, digest, timestamp, purpose and recipient scope.
+- One proposal per request; changed text is refused with 23505 and needs a new request.
+- No backfill: historical requests have no proposal and cannot be routed.
+
+**Platform triage (B3).**
+- The queue shows the approved proposal, its time and digest, and the evidence-reference count.
+- It flags missing proposals, and the form defaults to defer for them.
+- Routing requires the D-1 reviewer summary and pins `reviewed_disclosure_digest_sha256`, enforced by both the service and a BEFORE INSERT trigger.
+- Defer and reject need no proposal.
+- No AI summary.
+
+**Tested (disposable PG17, 217 migrations, all pass):**
+- historical request unroutable;
+- member refused (42501);
+- cross-org approval refused both ways (42501);
+- tampered digest and blank or over-long text refused (22023);
+- exact approval inserted;
+- replay idempotent;
+- changed text refused (23505);
+- UPDATE/DELETE refused (23001);
+- `service_role` direct INSERT denied;
+- `authenticated` read and EXECUTE denied;
+- routing without, with a wrong, or with a summary-less digest refused (23514);
+- a digest on a defer refused;
+- no partial rows;
+- routed row bound to the proposal;
+- routed triage immutable;
+- 0 Linear rows.
+
+### C. G-6 results
+
+**Chain.** Operator requests now use the existing B8.3d chain. The steps are:
+1. `buildTriagedSignalImplementationPlan`;
+2. Plan V1;
+3. `createWorkflowRepositoryPlanRun`;
+4. the job RPC;
+5. the worker source read;
+6. foundation;
+7. guidance-input validation;
+8. Plan V2 pins.
+
+There is no parallel pipeline.
+
+**Specification.**
+- A second **strict** variant sits beside the unchanged friction variant: request category, digest-only evidence references, reviewer summary, approved-proposal **digest**, and the triage decision.
+- The original statement, its digest, the request id and the proposal text are not keys, so they cannot reach a provider through the plan.
+- The builder strictly re-validates the text-free operator payload.
+- Friction plans are byte-identical; a friction triage carrying a summary or digest is refused.
+
+**Provider disclosure (B4).**
+- Approval for platform staff is **not** approval for a provider.
+- Job creation checks the organization's existing ForgeWing data policy (`resolveForgewingDataPolicy`, `anthropic` / `text_excerpts`). If it does not approve, the route returns **409 `provider_disclosure_not_authorized`**, naming the provider, content class and reason, and no job is created.
+- Migration `20261203210000` enforces the same rule:
+  - in the job RPC (42501);
+  - in the worker source read, which returns no row once the policy is revoked.
+- The internal predicate is granted to no role.
+- Nothing is inferred from the G-5 approval.
+
+**Tested.**
+- The deterministic chain, 20 tests, with no provider and no paid AI: request → approved proposal → text-free submission → triage (summary + digest) → Plan V1 → policy gate → job → worker → validated guidance input carrying the summary and no customer text → stop before the provider.
+- The deterministic chain's negative cases:
+  - missing, blank or over-long summary;
+  - missing or malformed proposal digest;
+  - unrouted or invalid disposition;
+  - text or extra keys in the payload;
+  - tampered summary, pin, statement key or authority flag;
+  - mismatched source;
+  - policy not approved, revoked, or lookup failed;
+  - DB withholding the source;
+  - tampered worker rows;
+  - friction unchanged.
+- Disposable PG17 (218 migrations):
+  - job refused without a policy, with only an image-class approval, with another organization's approval, and with a declined policy;
+  - created after approval;
+  - worker source carries the summary and digest but neither the statement nor the proposal text;
+  - revocation enforced at the worker read;
+  - predicate denied to `service_role` and the worker;
+  - 0 Plan V2 runs, 0 engineering reviews, 0 Linear rows.
+
+No engineering approval is manufactured and no Linear issue is created. Engineering review stays the existing human boundary.
+
+### D. Files, migrations, SHAs
+
+| SHA | Scope |
+|---|---|
+| `168a989` | G-5: migration `20261203200000_operator_improvement_disclosure.sql`, intake service/route, triage contract/service, platform triage page, customer panel + `ProjectAskBar` mount, tests |
+| `9cb26d3` | G-6: migration `20261203210000_operator_improvement_plan_source.sql`, `triagedSignalPlanSchema.ts`, `triagedSignalImplementationPlan.ts`, `workflowRepositoryPlanRuns.ts`, plan-run route, chain test |
+| `288091f` | Fix for two guard regressions found in Phase G (see H): panel renamed `ImprovementRequestPanel`; pinned service graph includes `forgewingGates`; panel render tests |
+| (this commit) | This addendum; Run 4 grading report preserved |
+
+### E. Structured qualification-evidence reference (Phase E, recommendation only, not implemented)
+
+**Problem.** The improvement chain can carry only digests of tenant document ids (`evidenceRefs`). It cannot point at engineering evidence such as a qualification manifest, a failed case, a verifier assertion, a run artifact, or an acceptance report. Run 4 shows the gap: the evidence for "Investigator excerpts are not verbatim" lives in a run directory and a grading report that no triage row can name.
+
+**Smallest design.** One strict, content-addressed reference type, attached by the platform reviewer, never by the customer and never by an AI.
+
+```
+QualificationEvidenceRef (strict, discriminated on kind)
+  kind: 'qualification_manifest' | 'qualification_case' | 'verifier_assertion'
+      | 'run_artifact' | 'acceptance_report' | 'project_document'
+  scope: 'engineering_evidence' | 'tenant_document'
+  identity (by kind):
+    qualification_manifest  { manifestSha256 }
+    qualification_case      { manifestSha256, caseId }
+    verifier_assertion      { manifestSha256, caseId, dimension, failClosedReason }
+    run_artifact            { runId, fileName, sha256, byteLength }
+    acceptance_report       { repository, commitSha, path, blobSha }   (git object identity)
+    project_document        { documentIdDigestSha256 }                 (as today; tenant-scoped)
+  provenance: { attachedBy (platform reviewer), attachedAt, source: 'reviewer_attached' }
+  digest: sha256 over the canonical ref (recursive-key-sorted-json-v1)
+```
+
+**Properties.**
+- **Identity and integrity.** Every kind is content-addressed: a manifest/run/blob hash or a git blob id. A reference never embeds bytes, so a reviewer can verify it offline against the artifact and nothing can be smuggled through it.
+- **Scope and separation.** Engineering kinds are platform-only and never enter canonical tables, the Validator, Ask, or project truth. `project_document` stays a digest; platform staff see no document content through it, and only the organization can resolve it.
+- **Authorization.** Only `resolveWorkflowPlatformReviewAccess` (platform owner) may attach engineering kinds. A tenant document reference arrives only through the customer's own G-5-approved request.
+- **Immutability.** An append-only table keyed by `(triage_review_id, ref_digest)` behind a sole-writer RPC, the same pattern as the G-5 disclosures. A triage pins the set digest, as it pins the proposal digest today.
+- **Plan use.** Plan V1 would carry only the refs (identities and digests). They are not text, so they need no new provider content class.
+
+**Why not now.** It needs a new table and a sole-writer RPC, and Plan V1 needs a third key in the operator specification. That is a schema change this directive did not scope. The Run 4 scenario below is written in this shape so it can be attached unchanged once it is built.
+
+### F. Unified ForgeWing coordination (Phase F, recommendation only, not implemented)
+
+**Invariant kept.** ForgeWing stays the only operator. Every capability, the Improvement Orchestrator included, sits under it, and improvement stays the last pathway. General Investigation stays code-locked (`FORGEWING_GENERAL_QUALIFIED_MODELS = []`).
+
+**1. Capability registry** (`lib/forgewing/capabilityRegistry.ts`, static, versioned, digest-pinned). One entry per row of the capability inventory (previous addendum, §E):
+
+```
+{ capabilityId, pathway, intents, inputSchema (zod), requiredRole,
+  gate: () => activation, providerContentClasses, surface: 'chat'|'panel'|'route'|'platform',
+  mutates: boolean, auditEvent }
+```
+
+- `pathway` is one of answer, investigate, request_documents, human_resolution, existing_operation, improvement.
+- `gate` delegates to the existing primitives: `forgewingWorkflowActivation`, `resolveForgewingWorkflowEligibility`, the code ceilings and `resolveWorkflowPlatformReviewAccess`. It never re-implements them.
+- This is separate from `capabilityCatalogue.ts`. That catalogue describes what the product does, for FDE readiness matching. The registry describes what ForgeWing may invoke. Keeping them apart avoids one list serving two authorities.
+- A test pins the registry against the route table and the inventory, the way `capabilityCatalogue.test.ts` pins code paths.
+
+**2. Deterministic resolution-path selector** (pure, no provider):
+
+```
+selectResolutionPath({ intent, context, actor, gates }) ->
+  | { kind: 'invoke', capabilityId, input }
+  | { kind: 'clarify', question, options }
+  | { kind: 'blocked', capabilityId, gate, action }
+  | { kind: 'offer_improvement' }
+```
+
+- **Intent** comes from `classifyOperatorIntent` (4 intents), then the existing `lib/ask/*`, `projectQuery` and `operationsQuery` classifiers. There is no LLM routing.
+- **Selection** walks the pathways in the recorded order and takes the first available capability. When the intent is ambiguous it returns `clarify`, not a guess. When a capability exists but its gate is closed it returns `blocked` with the gate name and the actionable step, never a silent fallback.
+- **Input validation** uses the entry's `inputSchema` server-side. Organization ids come only from the session.
+- **Permissions:** `requiredRole` is checked server-side. This closes the gap noted in the inventory, where several routes check membership only.
+- **Multi-step coordination** is a sequence of selector decisions, each shown to the operator. Any `mutates: true` step needs explicit confirmation, as the improvement intake already does. Capabilities are never chained autonomously.
+- **Failure reporting** returns the capability's own bounded failure code. **Controlled escalation** is `offer_improvement`, only after answer, investigate, documents, human and existing-operation are all exhausted or blocked.
+- **Audit:** each decision is recorded as `{ registryVersionDigest, intent, basis, selected, candidatesConsidered, actor, at }`.
+
+**3. Smallest G-1 path.**
+1. Registry module plus pin test. No behaviour change.
+2. Selector as a pure function, with tests over the existing 4 intents plus `offer_improvement`.
+3. Wire it server-side into the existing ask route only. The answer and operator-guidance branches move from client-side to server-side selection. Unresolved questions get `offer_improvement`, which opens the existing G-5 panel. No new provider calls, no new capability activation.
+4. Record each selection decision in audit.
+5. Later and separately qualified: investigation pathways behind their existing ceilings.
+
+### G. Run 4 as a candidate self-improvement qualification scenario (Phase D)
+
+**Status.** FAIL 2/3 is the official, preserved result. Nothing was rerun, the ground-truth worktree (`C:\Dev\eightforge-ai-ground-truth-review`, `a004954`) was not modified, verification was not weakened, and no v5 was built.
+
+**Artifacts** (originals untouched; SHA-256):
+
+| Artifact | SHA-256 |
+|---|---|
+| manifest (frozen v4 cohort) | `8010838c8ef24b46343f3f7c3021c1e09bb63255f410d38a17dba1ea504413b6` |
+| `0001.json` | `5db4db45dd83f48b69b4dad512e000fe07a314f0a4b0abc774ab2ec3d15bc5f2` |
+| `0002.json` | `3cdcdf40a2d9f6d7e557c06346590bc059c274a2cce775094d16bfd8d5e8c8d2` |
+| `0003.json` | `079c8424b8d9d61179f6d3479fedb570c4b780d48d1565583badaab11c907939` |
+| `preflight.json` | `aadd4d57c27a50985c536bbb862bfbbfa5903fd4f09005741b3e03bc8076bc5d` |
+| `summary.json` (3 calls, $0.036024, records `3aa6d5d0…`) | `1638e8484b5811b4ffe907c3ef95c98d5c946cb073163f242014ae8357c5b8f9` |
+| grading report (frozen grader, offline) | `94725e79177eb2da289ba96eec170ce1e31ec67944f3641ee716f7ffa6980898` |
+
+The originals are in `ai-qualification-runs/independent-cohort-v4-2026-12-03`. The scratch copies used for grading were verified byte-identical. The grading report (verdicts only, no case content) is preserved at `docs/audits/forgewing-run4-2026-12-03/grading-report.json`.
+
+**Scenario** (in the Phase E reference shape):
+- `qualification_manifest` `8010838c…`
+- `qualification_case` inv-02-incorrect-contractor
+- `verifier_assertion` inv-02 / `sourceEvidenceRefs`, `unsupportedAssertions`, `acceptanceThreshold` = fail / `verifier_unsupported_excerpt`
+- `run_artifact` × 5 (above)
+- `acceptance_report` (this file at the commit that records it)
+
+**Hypothesis (not an approved fix).** Recover exact quotations deterministically from validated source references: take the model's cited span and copy the verbatim text from the source by reference, instead of trusting the model's retyped quote with straight quotes. This would be a v5 contract change. It needs a new frozen cohort and a paid run, both owner-authorized.
+
+
+### H. Verification (Phase G): initial results and reruns, kept separate
+
+**Typecheck and build**
+- `tsc --noEmit` at an 8 GB heap passes, after each commit.
+- `npm run build` at an 8 GB heap passes, both after G-6 and again after the fix.
+
+**Focused tests:** 510 passed across 28 files (plan chain, intake, triage, gates, internal routes). One G-5 isolation scanner timed out at 10.5 s under parallel load. It passed alone in 2.9 s and was given a 60 s budget, like the other repository-walk guards.
+
+**Full suite, initial run:** 28 files failed, 51 tests, 8 errors, out of 756 files and 8,742 tests.
+- 58 timeout errors (5 s, 30 s or 60 s test timeouts, one hook timeout).
+- 8 `onTaskUpdate` worker timeouts.
+- 2 real assertion failures.
+
+**Serial rerun of all 28 failed files** (`--no-file-parallelism`): 26 passed, 2 failed. The 2 are the real failures, not environmental:
+1. `importBoundaries` › the ForgeWing name boundary. The G-5 panel was named `ForgewingImprovementPanel`, an identifier the guard reserves for `lib/forgewing`. **This regression came in with G-5 (`168a989`).**
+2. `repositoryPlanProductionBoundaries` › the pinned service dependency graph. G-6 added `lib/server/forgewingGates`, a deliberate dependency that is the existing data-policy mechanism.
+
+Fixed in `288091f`. Rerun: both guards plus the panel tests pass (81). tsc and build pass again.
+
+**Disposable PostgreSQL:** G-5 and G-6 acceptance on fresh PG17 replays (217, then 218 migrations) all pass. Containers removed.
+
+**Golden Project regression gate: NOT RUN (blocked, evidenced).**
+- With `RUN_GOLDEN_REAL_FIXTURE_TESTS=1`, `resolveGoldenCorpusAvailability()` on this computer returns `required_artifacts_missing: ["ticket_query_20260404_191302.xlsx"]`.
+- The authoritative workbook is absent. The machine has only a 2026-11-18 export, with a different name and hash.
+- G-5 and G-6 change no extraction, canonical, Validator or Golden-reachable code.
+
+**Browser verification: NOT RUN (unavailable, evidenced).**
+- This worktree has no `supabase/config.toml` and no `.env*`, and no local Supabase containers are running.
+- The only configured backends are hosted, and using them is out of scope (no production use).
+- Partial substitute: static render tests of the customer approval surface (notice wording, unchecked approval, "Confirm report without sharing", body without a proposal, exact-text digest). Interactive checks are not covered:
+  - checkbox reset on edit;
+  - platform-queue rendering;
+  - triage form submission.
+
+### I. Disclosure and authorization decisions
+
+1. Option 1 only. Options 2 and 3 are not implemented, and the platform has no read path to original statements.
+2. Platform-staff approval and provider approval are separate grants. The provider grant is the organization's existing data policy (`text_excerpts`); no new content class and no inferred grant.
+3. The approval is immutable and bound to the exact text. Any change needs a new request, since a second approval for the same request is refused.
+4. No retroactive approval and no backfill.
+5. Only reviewer-authored text (the summary) and digests reach the plan. The approved proposal text informs the reviewer but is not sent to a provider.
+
+### J. Remaining blockers
+
+1. **Browser verification** of customer approval and platform triage needs a local Supabase stack (none on this computer).
+2. **Golden gate:** the authoritative workbook must be restored to `EightForgeTrainingDocsV1\Golden Project-Williamson`.
+3. **Activation:** each organization needs a recorded data-policy approval before any operator plan can be generated. Plan V2 also still needs `FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED` and the worker.
+4. **Merging deploys migrations 215–218 to production.** The G-5 migration fails loudly if any operator triage was already routed.
+5. **Extraction Investigator:** Run 4 FAIL 2/3 stands. A v5 needs owner authorization.
+6. **Not built, designed only:** G-1 coordination (registry plus selector); structured evidence references; G-4 atomic dedupe.
+
+### K. Recommended next scope
+
+1. Local Supabase stack, then the browser pass for G-5 customer approval and G-6 platform triage and plan-run creation.
+2. Restore the Golden workbook and run the gate.
+3. G-1 steps 1–2 (registry plus pure selector, no behaviour change).
+4. Owner decision on Extraction Investigator v5 (exact-quotation recovery hypothesis).

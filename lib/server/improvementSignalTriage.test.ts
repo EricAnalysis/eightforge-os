@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -23,17 +23,22 @@ const REVIEWER = { actorId: '22222222-2222-4222-8222-222222222222', email: 'plat
 const SUBMISSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const ORG = '11111111-1111-4111-8111-111111111111';
 
-function fakeClient(tables: { submissions?: unknown[]; triages?: unknown[] }, insertError: { code?: string; message?: string } | null = null) {
+function fakeClient(tables: { submissions?: unknown[]; triages?: unknown[]; disclosures?: unknown[] },
+  insertError: { code?: string; message?: string } | null = null) {
   const inserted: Record<string, unknown>[] = [];
+  const tablesRead: string[] = [];
   const client = {
     from(table: string) {
+      tablesRead.push(table);
       return {
         select() {
-          const rows = table === 'improvement_signal_submissions' ? tables.submissions ?? [] : tables.triages ?? [];
+          const rows = table === 'improvement_signal_submissions' ? tables.submissions ?? []
+            : table === 'improvement_request_disclosures' ? tables.disclosures ?? []
+              : table === 'improvement_signal_triage_reviews' ? tables.triages ?? [] : [];
           let data = [...rows] as Array<Record<string, unknown>>;
           const query = {
             eq: (column: string, value: unknown) => { data = data.filter((row) => row[column] === value); return query; },
-            in: () => query,
+            in: (column: string, values: readonly unknown[]) => { data = data.filter((row) => values.includes(row[column])); return query; },
             order: (column: string, options: { ascending: boolean }) => {
               data.sort((a, b) => ((a[column] as number) - (b[column] as number)) * (options.ascending ? 1 : -1)); return query; },
             limit: (count: number) => { data = data.slice(0, count); return query; },
@@ -45,7 +50,7 @@ function fakeClient(tables: { submissions?: unknown[]; triages?: unknown[] }, in
       };
     },
   } as unknown as TriageClient;
-  return { client, inserted };
+  return { client, inserted, tablesRead };
 }
 
 const SEMANTICS = { id: SUBMISSION, organization_id: ORG, signal_kind: 'rule_semantics_review' };
@@ -66,7 +71,7 @@ describe('recordImprovementSignalTriage (B8.3c)', () => {
       disposition: 'route_to_engineering', capability_scope: 'reusable_platform_capability', semantics_defect_class: 'wording_defect',
       plan_classification: 'RULE',
       rationale: 'Explanation reads as if the rule fires on approved overages.', reviewer_actor_id: REVIEWER.actorId,
-      reviewed_summary: null,
+      reviewed_summary: null, reviewed_disclosure_digest_sha256: null,
     }]);
   });
 
@@ -116,16 +121,25 @@ describe('recordImprovementSignalTriage (B8.3c)', () => {
   });
 });
 
+const REQUEST = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+const PROPOSAL_DIGEST = 'c'.repeat(64);
+const OPERATOR = { id: SUBMISSION, organization_id: ORG, signal_kind: 'operator_reported_improvement', operator_request_id: REQUEST };
+const PROPOSAL = { request_id: REQUEST, organization_id: ORG, approved_text: 'Investigator quotes do not match the source.',
+  approved_text_digest_sha256: PROPOSAL_DIGEST, approved_at: 't0', purpose: 'platform_improvement_triage',
+  recipient_scope: 'eightforge_platform_staff' };
+const route = (overrides: Record<string, unknown> = {}) => triage({ semanticsDefectClass: null, planClassification: 'VERIFY',
+  rationale: 'Investigator replies fail its own verifier across three qualification runs.',
+  reviewedDisclosureDigestSha256: PROPOSAL_DIGEST, ...overrides });
+const operatorClient = (insertError: { code?: string; message?: string } | null = null, triages: unknown[] = []) =>
+  fakeClient({ submissions: [OPERATOR], disclosures: [PROPOSAL], triages }, insertError);
+
 describe('reviewed summary for routed operator requests (D-1)', () => {
-  const OPERATOR = { id: SUBMISSION, organization_id: ORG, signal_kind: 'operator_reported_improvement' };
-  const route = (overrides: Record<string, unknown> = {}) => triage({ semanticsDefectClass: null, planClassification: 'VERIFY',
-    rationale: 'Investigator replies fail its own verifier across three qualification runs.', ...overrides });
   const SUMMARY = 'Extraction Investigator replies repeatedly fail the strict result schema; tighten the output contract.';
 
   it.each([
     ['null', null], ['omitted', undefined], ['empty', ''], ['whitespace-only', ' \t\n '], ['unicode whitespace-only', '  　'],
   ])('refuses route_to_engineering with a %s summary and writes nothing', async (_label, reviewedSummary) => {
-    const fake = fakeClient({ submissions: [OPERATOR] });
+    const fake = operatorClient();
     const input = reviewedSummary === undefined ? route() : route({ reviewedSummary });
     expect(await recordImprovementSignalTriage(input, REVIEWER, { admin: fake.client }))
       .toEqual({ status: 'input_invalid', reason: 'reviewed_summary_required' });
@@ -133,17 +147,17 @@ describe('reviewed summary for routed operator requests (D-1)', () => {
   });
 
   it('records the reviewer summary in the same row as the routing, bound to the submission organization and reviewer', async () => {
-    const fake = fakeClient({ submissions: [OPERATOR] });
+    const fake = operatorClient();
     expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: fake.client, newId: () => 'triage-op' }))
       .toEqual({ status: 'triage_recorded', triageId: 'triage-op', triageVersion: 1, disposition: 'route_to_engineering' });
     expect(fake.inserted).toEqual([expect.objectContaining({ id: 'triage-op', submission_id: SUBMISSION, organization_id: ORG,
       signal_kind: 'operator_reported_improvement', disposition: 'route_to_engineering', plan_classification: 'VERIFY',
-      reviewer_actor_id: REVIEWER.actorId, reviewed_summary: SUMMARY })]);
+      reviewer_actor_id: REVIEWER.actorId, reviewed_summary: SUMMARY, reviewed_disclosure_digest_sha256: PROPOSAL_DIGEST })]);
   });
 
   it('refuses an over-long summary, and a summary on any other triage', async () => {
     const run = async (input: Record<string, unknown>, submission: Record<string, unknown> = OPERATOR) => {
-      const fake = fakeClient({ submissions: [submission] });
+      const fake = fakeClient({ submissions: [submission], disclosures: [PROPOSAL] });
       const result = await recordImprovementSignalTriage(input as never, REVIEWER, { admin: fake.client });
       return { result, inserted: fake.inserted.length };
     };
@@ -152,22 +166,23 @@ describe('reviewed summary for routed operator requests (D-1)', () => {
     // 500 code points (1000 UTF-16 units) is within the limit, matching Postgres char_length.
     expect(await run(route({ reviewedSummary: '\u{1F600}'.repeat(500) })))
       .toEqual({ result: expect.objectContaining({ status: 'triage_recorded' }), inserted: 1 });
-    expect(await run(route({ disposition: 'defer', capabilityScope: null, planClassification: null, reviewedSummary: SUMMARY })))
+    expect(await run(route({ disposition: 'defer', capabilityScope: null, planClassification: null, reviewedSummary: SUMMARY,
+      reviewedDisclosureDigestSha256: null })))
       .toEqual({ result: { status: 'input_invalid', reason: 'reviewed_summary_not_allowed' }, inserted: 0 });
     expect(await run(triage({ reviewedSummary: SUMMARY }), SEMANTICS))
       .toEqual({ result: { status: 'input_invalid', reason: 'reviewed_summary_not_allowed' }, inserted: 0 });
-    expect(await run(route({ disposition: 'defer', capabilityScope: null, planClassification: null })))
+    expect(await run(route({ disposition: 'defer', capabilityScope: null, planClassification: null, reviewedDisclosureDigestSha256: null })))
       .toEqual({ result: expect.objectContaining({ status: 'triage_recorded' }), inserted: 1 });
   });
 
   it('keeps authorization and versioning ahead of the summary, and surfaces a database refusal', async () => {
-    const fake = fakeClient({ submissions: [OPERATOR], triages: [{ submission_id: SUBMISSION, triage_version: 1 }] });
+    const fake = operatorClient(null, [{ submission_id: SUBMISSION, triage_version: 1 }]);
     expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), { ...REVIEWER, platformOwner: false }, { admin: fake.client }))
       .toEqual({ status: 'reviewer_not_eligible', reason: 'not_platform_owner' });
     expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: fake.client }))
       .toEqual({ status: 'version_conflict', currentTriageVersion: 1 });
     expect(fake.inserted).toEqual([]);
-    const refused = fakeClient({ submissions: [OPERATOR] }, { code: '23514', message: 'check violation' });
+    const refused = operatorClient({ code: '23514', message: 'check violation' });
     expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: refused.client }))
       .toEqual({ status: 'persist_failed', reason: 'check violation' });
   });
@@ -176,6 +191,91 @@ describe('reviewed summary for routed operator requests (D-1)', () => {
     expect(triageReviewedSummaryError({ signalKind: 'operator_reported_improvement', disposition: 'route_to_engineering', reviewedSummary: null }))
       .toBe('reviewed_summary_required');
     expect(triageReviewedSummaryError({ signalKind: 'operator_reported_improvement', disposition: 'reject', reviewedSummary: null })).toBeNull();
+  });
+});
+
+describe('customer-approved proposal binding (G-5)', () => {
+  const SUMMARY = 'Recover exact quotations from validated source references.';
+
+  it('refuses to route without an approved proposal, writing nothing', async () => {
+    for (const fake of [fakeClient({ submissions: [OPERATOR] }), fakeClient({ submissions: [{ ...OPERATOR, operator_request_id: null }], disclosures: [PROPOSAL] })]) {
+      expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: fake.client }))
+        .toEqual({ status: 'input_invalid', reason: 'approved_disclosure_required' });
+      expect(fake.inserted).toEqual([]);
+    }
+  });
+
+  it('refuses a digest that is missing, malformed, or not the approved proposal', async () => {
+    const run = async (digest: unknown) => {
+      const fake = operatorClient();
+      const result = await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY, reviewedDisclosureDigestSha256: digest }), REVIEWER, { admin: fake.client });
+      return { result, inserted: fake.inserted.length };
+    };
+    expect(await run(null)).toEqual({ result: { status: 'input_invalid', reason: 'approved_disclosure_required' }, inserted: 0 });
+    expect(await run('C'.repeat(64))).toEqual({ result: { status: 'input_invalid', reason: 'reviewed_disclosure_invalid' }, inserted: 0 });
+    expect(await run('d'.repeat(64))).toEqual({ result: { status: 'input_invalid', reason: 'approved_disclosure_changed' }, inserted: 0 });
+  });
+
+  it('never binds a proposal from another organization', async () => {
+    const fake = fakeClient({ submissions: [OPERATOR], disclosures: [{ ...PROPOSAL, organization_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }] });
+    expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: fake.client }))
+      .toEqual({ status: 'input_invalid', reason: 'approved_disclosure_required' });
+    expect(fake.inserted).toEqual([]);
+  });
+
+  it('lets a reviewer defer or reject without a proposal', async () => {
+    for (const disposition of ['defer', 'reject'] as const) {
+      const fake = fakeClient({ submissions: [OPERATOR] });
+      expect((await recordImprovementSignalTriage(route({ disposition, capabilityScope: null, planClassification: null,
+        reviewedDisclosureDigestSha256: null }), REVIEWER, { admin: fake.client })).status).toBe('triage_recorded');
+    }
+  });
+
+  it('shows reviewers the approved proposal only, never the original statement', async () => {
+    const submissions = [
+      { id: 'op-shared', organization_id: ORG, signal_kind: 'operator_reported_improvement', signal_code: 'operator_reported_improvement',
+        payload: { requestKind: 'defect', evidenceRefs: [] }, read_bounds: {}, submitted_at: 't2', operator_request_id: REQUEST },
+      { id: 'op-private', organization_id: ORG, signal_kind: 'operator_reported_improvement', signal_code: 'operator_reported_improvement',
+        payload: { requestKind: 'defect', evidenceRefs: [] }, read_bounds: {}, submitted_at: 't1', operator_request_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1' },
+      { id: 'friction', organization_id: ORG, signal_kind: 'rule_semantics_review', signal_code: 'X', payload: {}, read_bounds: {}, submitted_at: 't0',
+        operator_request_id: null },
+    ];
+    const fake = fakeClient({ submissions, disclosures: [PROPOSAL] });
+    const result = await readImprovementSignalTriageQueue({ admin: fake.client });
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.rows.map((row) => [row.submissionId, row.approvedProposal?.approvedText ?? null])).toEqual([
+      ['op-shared', PROPOSAL.approved_text], ['op-private', null], ['friction', null]]);
+    expect(fake.tablesRead).not.toContain('improvement_conversation_requests');
+  });
+});
+
+describe('original-statement isolation (G-5)', () => {
+  it('only the tenant intake service names the private statement table', () => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) { if (entry.name !== 'node_modules') walk(path); continue; }
+        if (!/\.(ts|tsx)$/u.test(entry.name) || /\.test\.tsx?$/u.test(entry.name)) continue;
+        if (readFileSync(path, 'utf8').includes('improvement_conversation_requests')) offenders.push(path);
+      }
+    };
+    for (const root of ['lib', 'app', 'components', 'scripts']) walk(root);
+    expect(offenders).toEqual(['lib/server/operatorImprovementRequests.ts']);
+  });
+});
+
+describe('operator improvement disclosure migration (G-5)', () => {
+  const sql = readFileSync('supabase/migrations/20261203200000_operator_improvement_disclosure.sql', 'utf8');
+
+  it('has a sole writer, no insert grant, append-only rows, and a database routing guard', () => {
+    expect(sql).toContain('GRANT SELECT ON public.improvement_request_disclosures TO service_role;');
+    expect(sql).not.toMatch(/GRANT[^;]*\b(INSERT|UPDATE|DELETE)\b[^;]*improvement_request_disclosures/iu);
+    expect(sql).toContain('BEFORE UPDATE OR DELETE ON public.improvement_request_disclosures');
+    expect(sql).toContain('GRANT EXECUTE ON FUNCTION public.approve_operator_improvement_disclosure(uuid,uuid,uuid,uuid,text,text)\n  TO service_role;');
+    expect(sql).toContain('BEFORE INSERT ON public.improvement_signal_triage_reviews');
+    expect(sql).not.toMatch(/\bUPDATE public\.|INSERT INTO public\.improvement_signal_triage_reviews/u);
   });
 });
 

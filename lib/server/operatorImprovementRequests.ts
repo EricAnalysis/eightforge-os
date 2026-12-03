@@ -18,9 +18,12 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
  * `improvement_conversation_requests`. The platform-triage ledger receives only
  * a text-free projection (`operator_improvement_submission_v1`): the request id,
  * the request kind, the statement digest, and per-document evidence digests.
- * The raw statement reaches provider-facing engineering planning only after a
- * platform owner routes the request to engineering with an approved summary
- * (`reviewed_summary`, enforced by the migration).
+ * The raw statement never leaves the organization. G-5: an owner/admin may also
+ * approve a separate shareable proposal (`improvement_request_disclosures`,
+ * written only by `approve_operator_improvement_disclosure`). It is the only
+ * customer-authored request text platform reviewers can read. A platform owner
+ * may route the request to engineering only with that proposal's digest and a
+ * reviewer-authored `reviewed_summary` (D-1), and both are database-enforced.
  *
  * Both rows are written atomically by the `submit_operator_improvement_request`
  * SECURITY DEFINER function, which re-derives the digests, re-checks the actor's
@@ -45,6 +48,17 @@ export const OperatorImprovementRequestInputSchema = z.object({
   requestKind: z.enum(['defect', 'enhancement', 'unsure']),
   documentIds: z.array(z.string().uuid()).max(MAX_DOCUMENTS).optional(),
   idempotencyKey: z.string().uuid(),
+  /**
+   * G-5: the customer-approved shareable proposal, optional. The exact text an
+   * owner/admin approved for EightForge platform staff, plus the SHA-256 of
+   * the text they were shown. It may differ from (edit or redact) the
+   * statement. Without it the request can be triaged but never routed to
+   * engineering.
+   */
+  disclosure: z.object({
+    approvedText: z.string().max(2_000).refine((value) => /\S/u.test(value), 'approved text must not be blank'),
+    approvedTextDigestSha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  }).strict().optional(),
 }).strict();
 
 export type OperatorImprovementRequestInput = z.infer<typeof OperatorImprovementRequestInputSchema>;
@@ -59,14 +73,26 @@ export type OperatorImprovementSubmissionPayload = Readonly<{
   evidenceRefs: readonly string[];
 }>;
 
+export const OPERATOR_IMPROVEMENT_DISCLOSURE_FUNCTION = 'approve_operator_improvement_disclosure' as const;
+
+/** The approved proposal's state, as acknowledged by the database (never echoes the text). */
+export type OperatorImprovementDisclosureAck = Readonly<{
+  status: 'approved' | 'already_approved';
+  disclosureId: string;
+  approvedTextDigestSha256: string;
+}>;
+
 export type OperatorImprovementRequestResult =
   | Readonly<{
     status: 'submitted' | 'already_submitted';
     requestId: string;
     submissionId: string;
     statementDigestSha256: string;
+    disclosure: OperatorImprovementDisclosureAck | null;
   }>
   | Readonly<{ status: 'invalid_input' | 'not_configured' | 'scope_unavailable' | 'replay_conflict' | 'retryable' }>
+  /** The request is durable, but the proposal was refused; it stays unroutable. */
+  | Readonly<{ status: 'disclosure_conflict' | 'disclosure_invalid'; requestId: string; submissionId: string }>
   | Readonly<{ status: 'persist_failed'; reason: string }>;
 
 type RpcResult = PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
@@ -135,12 +161,68 @@ async function findExistingRequest(
   return submissionId ? { requestId, submissionId } : null;
 }
 
+type DisclosureOutcome =
+  | Readonly<{ ok: true; ack: OperatorImprovementDisclosureAck | null }>
+  | Readonly<{ ok: false; status: 'disclosure_conflict' | 'disclosure_invalid' | 'scope_unavailable' | 'persist_failed'; reason?: string }>;
+
+/**
+ * Records the customer-approved proposal for a durable request through its
+ * sole writer. Idempotent: the same text again acknowledges the existing
+ * approval; different text is refused. Never logs or echoes the text.
+ */
+async function approveDisclosure(
+  admin: OperatorImprovementWriteClient,
+  params: Readonly<{ organizationId: string; actorId: string; requestId: string; disclosureId: string;
+    disclosure: OperatorImprovementRequestInput['disclosure'] }>,
+): Promise<DisclosureOutcome> {
+  if (!params.disclosure) return { ok: true, ack: null };
+  const { data, error } = await admin.rpc(OPERATOR_IMPROVEMENT_DISCLOSURE_FUNCTION, {
+    p_organization_id: params.organizationId,
+    p_actor_id: params.actorId,
+    p_request_id: params.requestId,
+    p_disclosure_id: params.disclosureId,
+    p_approved_text: params.disclosure.approvedText,
+    p_approved_text_digest_sha256: params.disclosure.approvedTextDigestSha256,
+  });
+  if (error) {
+    switch (error.code) {
+      case '23505': return { ok: false, status: 'disclosure_conflict' };
+      case '22023': return { ok: false, status: 'disclosure_invalid' };
+      case '42501': return { ok: false, status: 'scope_unavailable' };
+      default: return { ok: false, status: 'persist_failed', reason: error.message ?? 'disclosure_failed' };
+    }
+  }
+  const row = firstRow(data);
+  if (!row || typeof row.disclosure_id !== 'string' || typeof row.approved_text_digest_sha256 !== 'string'
+    || typeof row.inserted !== 'boolean') {
+    return { ok: false, status: 'persist_failed', reason: 'disclosure_acknowledgement_invalid' };
+  }
+  return { ok: true, ack: { status: row.inserted ? 'approved' : 'already_approved',
+    disclosureId: row.disclosure_id, approvedTextDigestSha256: row.approved_text_digest_sha256 } };
+}
+
+async function withDisclosure(
+  admin: OperatorImprovementWriteClient,
+  base: Readonly<{ status: 'submitted' | 'already_submitted'; requestId: string; submissionId: string; statementDigestSha256: string }>,
+  params: Readonly<{ organizationId: string; actorId: string; disclosureId: string;
+    disclosure: OperatorImprovementRequestInput['disclosure'] }>,
+): Promise<OperatorImprovementRequestResult> {
+  const outcome = await approveDisclosure(admin, { ...params, requestId: base.requestId });
+  if (outcome.ok) return { ...base, disclosure: outcome.ack };
+  if (outcome.status === 'disclosure_conflict' || outcome.status === 'disclosure_invalid') {
+    return { status: outcome.status, requestId: base.requestId, submissionId: base.submissionId };
+  }
+  if (outcome.status === 'scope_unavailable') return { status: 'scope_unavailable' };
+  return { status: 'persist_failed', reason: outcome.reason ?? 'disclosure_failed' };
+}
+
 export async function submitOperatorImprovementRequest(
   input: unknown,
   dependencies: Readonly<{
     admin?: OperatorImprovementWriteClient | null;
     newRequestId?: () => string;
     newSubmissionId?: () => string;
+    newDisclosureId?: () => string;
   }> = {},
 ): Promise<OperatorImprovementRequestResult> {
   const parsed = OperatorImprovementRequestInputSchema.safeParse(input);
@@ -154,14 +236,17 @@ export async function submitOperatorImprovementRequest(
   const documentIds = normalizeDocumentIds(parsed.data.documentIds);
   const statementDigest = sha256Hex(statement);
 
+  const disclosureParams = { organizationId, actorId, disclosure: parsed.data.disclosure,
+    disclosureId: (dependencies.newDisclosureId ?? randomUUID)() };
+
   const existing = await findExistingRequest(admin, organizationId, projectId, statementDigest);
   if (existing) {
-    return {
+    return withDisclosure(admin, {
       status: 'already_submitted',
       requestId: existing.requestId,
       submissionId: existing.submissionId,
       statementDigestSha256: statementDigest,
-    };
+    }, disclosureParams);
   }
 
   const requestId = (dependencies.newRequestId ?? randomUUID)();
@@ -199,10 +284,10 @@ export async function submitOperatorImprovementRequest(
   if (!resolvedRequestId || !resolvedSubmissionId || inserted === null) {
     return { status: 'persist_failed', reason: 'submit_acknowledgement_invalid' };
   }
-  return {
+  return withDisclosure(admin, {
     status: inserted ? 'submitted' : 'already_submitted',
     requestId: resolvedRequestId,
     submissionId: resolvedSubmissionId,
     statementDigestSha256: statementDigest,
-  };
+  }, disclosureParams);
 }

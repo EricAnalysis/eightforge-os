@@ -86,3 +86,21 @@ export function triageReviewedSummaryError(params: Readonly<{
   if (Array.from(params.reviewedSummary).length > TRIAGE_REVIEWED_SUMMARY_MAX_CHARS) return 'reviewed_summary_too_long';
   return null;
 }
+
+/**
+ * G-5: routing an operator-reported improvement to engineering names the
+ * SHA-256 of the exact customer-approved proposal the reviewer read; no other
+ * triage carries one. Shape only: the server and the database check that the
+ * proposal exists and is unchanged.
+ */
+export function triageReviewedDisclosureError(params: Readonly<{
+  signalKind: string;
+  disposition: TriageDisposition;
+  reviewedDisclosureDigestSha256: string | null;
+}>): string | null {
+  if (!triageRequiresReviewedSummary(params.signalKind, params.disposition)) {
+    return params.reviewedDisclosureDigestSha256 == null ? null : 'reviewed_disclosure_not_allowed';
+  }
+  if (params.reviewedDisclosureDigestSha256 == null) return 'approved_disclosure_required';
+  return /^[a-f0-9]{64}$/u.test(params.reviewedDisclosureDigestSha256) ? null : 'reviewed_disclosure_invalid';
+}

@@ -100,3 +100,42 @@ describe('POST /api/projects/[id]/improvements', () => {
     expect(response.status).toBe(httpStatus);
   });
 });
+
+describe('POST /api/projects/[id]/improvements — shareable proposal (G-5)', () => {
+  const DIGEST = 'a'.repeat(64);
+
+  it('requires explicit approval for platform staff before forwarding a proposal', async () => {
+    asOwner();
+    const response = await POST(post({ ...okBody, disclosure: { approvedText: 'Share this.', approvedTextDigestSha256: DIGEST } }), { params });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'disclosure_approval_required' });
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it('forwards only the approved text and digest, with the session identity', async () => {
+    asOwner();
+    submitMock.mockResolvedValue({ status: 'submitted', requestId: REQUEST, submissionId: SUBMISSION, statementDigestSha256: DIGEST,
+      disclosure: { status: 'approved', disclosureId: REQUEST, approvedTextDigestSha256: DIGEST } });
+    const response = await POST(post({ ...okBody, disclosure: { approvedText: 'Share this.', approvedTextDigestSha256: DIGEST,
+      approvedForPlatformStaff: true } }), { params });
+    expect(response.status).toBe(201);
+    expect(submitMock).toHaveBeenCalledWith(expect.objectContaining({ organizationId: ORG, actorId: ACTOR,
+      disclosure: { approvedText: 'Share this.', approvedTextDigestSha256: DIGEST } }));
+  });
+
+  it('maps a conflicting or mismatched proposal and keeps the request identity', async () => {
+    asOwner();
+    submitMock.mockResolvedValue({ status: 'disclosure_conflict', requestId: REQUEST, submissionId: SUBMISSION });
+    const conflict = await POST(post({ ...okBody, disclosure: { approvedText: 'x', approvedTextDigestSha256: DIGEST, approvedForPlatformStaff: true } }), { params });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: 'disclosure_conflict', requestId: REQUEST });
+    submitMock.mockResolvedValue({ status: 'disclosure_invalid', requestId: REQUEST, submissionId: SUBMISSION });
+    expect((await POST(post({ ...okBody, disclosure: { approvedText: 'x', approvedTextDigestSha256: DIGEST, approvedForPlatformStaff: true } }), { params })).status).toBe(400);
+  });
+
+  it('rejects a non-object proposal', async () => {
+    asOwner();
+    expect((await POST(post({ ...okBody, disclosure: ['x'] }), { params })).status).toBe(400);
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+});

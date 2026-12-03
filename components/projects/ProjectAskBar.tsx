@@ -3,6 +3,7 @@
 import { startTransition, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { OperatorGuidanceCard } from '@/components/projects/OperatorGuidanceCard';
+import { ForgewingImprovementPanel } from '@/components/projects/ForgewingImprovementPanel';
 import { classifyOperatorIntent } from '@/lib/projectIntelligence/contextPlan';
 import type { OperatorRecommendation } from '@/lib/projectIntelligence/operatorRecommendation';
 import { SUGGESTED_OPERATOR_QUESTIONS } from '@/lib/projectIntelligence/presentation';
@@ -215,6 +216,8 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
             <p className="whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{answer}</p>
           </div>
         ) : null}
+
+        <ForgewingImprovementPanel projectId={projectId} />
       </div>
     </div>
   );

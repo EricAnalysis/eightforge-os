@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   FORGEWING_QUALIFIED_MODELS,
+  evaluateForgewingModelPolicyCandidate,
   getForgewingRuntimeConfig,
   getForgewingRepositoryPlanRuntimeConfig,
   getForgewingWorkflowAssessmentRuntimeConfig,
@@ -85,6 +86,25 @@ describe('Forgewing runtime configuration', () => {
     expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-4-6']);
     expect(Object.isFrozen(FORGEWING_QUALIFIED_MODELS)).toBe(true);
     expect(isForgewingModelQualified(' claude-sonnet-4-6 ')).toBe(true);
+  });
+
+  it('can evaluate primary and secondary candidates without activating or implicitly qualifying either', () => {
+    const selection = { primaryModel: ' claude-opus-5-5 ', secondaryModel: 'claude-sonnet-5-5' };
+    expect(evaluateForgewingModelPolicyCandidate(selection)).toEqual({
+      primaryModel: 'claude-opus-5-5', secondaryModel: 'claude-sonnet-5-5',
+      primaryQualified: false, secondaryQualified: false,
+    });
+    expect(evaluateForgewingModelPolicyCandidate(selection,
+      ['claude-opus-5-5', 'claude-sonnet-5-5'])).toMatchObject({
+      primaryQualified: true, secondaryQualified: true,
+    });
+    expect(evaluateForgewingModelPolicyCandidate({ primaryModel: 'claude-opus-5-5',
+      secondaryModel: 'claude-opus-5-5' }, ['claude-opus-5-5']))
+      .toMatchObject({ primaryQualified: true, secondaryQualified: false });
+    expect(evaluateForgewingModelPolicyCandidate({ primaryModel: 'claude-sonnet-4-6',
+      secondaryModel: null }, ['claude-opus-5-5', 'claude-sonnet-5-5']))
+      .toMatchObject({ primaryQualified: false, secondaryQualified: false });
+    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-4-6']);
   });
 
   it('gives Workflow Assessment its own bounded runtime, never the shadow-extraction limits (S3)', () => {

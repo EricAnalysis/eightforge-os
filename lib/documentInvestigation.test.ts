@@ -333,6 +333,25 @@ describe('v2 output contract repair — paid-run regression fixtures', () => {
     if (verified.ok) expect(verified.investigation.result.status).toBe('FOUND_CANDIDATE');
   });
 
+  it('v3: empty record (null machine value, null correction) — FOUND_CANDIDATE accepted, CONFIRMED_EXISTING rejected', () => {
+    const empty = { ...scope, machineValue: null, effectiveCorrection: null };
+    expect(verifyDocumentInvestigation(result('FOUND_CANDIDATE'), empty).ok).toBe(true);
+    expect(verifyDocumentInvestigation(result('CONFIRMED_EXISTING'), empty))
+      .toEqual({ ok: false, reason: 'confirmed_value_mismatch' });
+  });
+
+  it('v3: limited/unreadable evidence stays UNAVAILABLE_OR_INCOMPLETE with no candidates', () => {
+    const unreadable = { ...scope, machineValue: null, pages: [{ pageNumber: 1, sourceMethod: 'ocr', text: '' }] };
+    const raw = { classification: 'UNAVAILABLE_OR_INCOMPLETE', fieldKey: scope.fieldKey, reason: 'ocr_incomplete',
+      inspectedPages: [1], limitations: 'Page 1 text is empty; only page 1 was supplied.',
+      explanation: 'The supplied page has no readable text.', recommendedAction: 'reprocess_document' };
+    const verified = verifyDocumentInvestigation(raw, unreadable);
+    expect(verified.ok).toBe(true);
+    if (verified.ok) expect(verified.investigation.result.candidates).toEqual([]);
+    expect(verifyDocumentInvestigation({ ...raw, inspectedPages: [2] }, unreadable))
+      .toEqual({ ok: false, reason: 'unexamined_page_claimed' });
+  });
+
   it('v3: existingValue prefers the effective correction, then the machine value, else null', () => {
     expect(investigationExistingValue({ machineValue: null, effectiveCorrection: null })).toBeNull();
     expect(investigationExistingValue({ machineValue: 'A', effectiveCorrection: null })).toBe('A');

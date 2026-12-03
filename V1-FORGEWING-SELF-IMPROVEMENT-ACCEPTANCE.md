@@ -851,6 +851,20 @@ Codex owns model approval, provider compatibility, returned-model identity valid
 | `lib/architecture/importBoundaries.test.ts` | Not changed. The G-5 panel was renamed to satisfy it. | **No** |
 | Provider clients (`lib/server/ai/claude*`), `lib/forgewing/runtime/modelConfig.ts`, prompt files, qualification contracts and runners | Not touched | **No** |
 
+**Reconciliation update at `25698de` (integration closure, Phase F).** Re-checked against Codex's `codex/sonnet-55-qualification` at `7aa1940`, using read-only git queries and one `merge-tree` dry run. Codex's worktree was not touched. Full detail and the landing order are in `docs/audits/forgewing-model-integration-2026-12-03/INTEGRATION-SEQUENCE.md`.
+
+| Shared path | This arc (`a05b6eb`..`25698de`) | Codex at `7aa1940` | Merge resolution |
+|---|---|---|---|
+| `lib/server/forgewingGates.ts` (+ test) | Not modified (read-only import) | Adds the `extraction_investigation` workflow; `extractionInvestigationActivation` now delegates to it (`60c100c`) | Take Codex. The signature is unchanged and the registry call sites compile. |
+| `lib/documentInvestigation*`, `documentInvestigationRead*`, investigate route and route test | Not modified. They came in as `e1cd10a`, which has the same patch-id as Codex's `c02e13d`. | v2–v4 contract and hardening | Take Codex |
+| `lib/architecture/importBoundaries.test.ts` | Not modified in this arc. It carries the three General Ask consumers from `63d7000`. | Lacks those three lines | Union of both sides |
+| `lib/forgewing/runtime/client.ts`, `observed*.ts`, `returnedModelIdentity.ts` (`c13b2e1`) | Not touched; no provider call in this arc | Returned-model mismatch rejected | Codex's change applies to every capability with no adapter |
+| `lib/forgewing/runtime/modelConfig.ts` (`3d54418`) | Not touched; no consumer | Primary/secondary policy candidate (validation only) | No action. It must not be consumed before qualification and approval. |
+| Migrations | 7 new (`20261202183941`..`20261203233000`); none touches the provider-call CHECKs | 1 new, `20261201160000`; widens two CHECKs to a strict superset | **Ordering hazard:** Codex's migration sorts first. Land Codex first, then rebase this branch; otherwise Codex renumbers forward-only. |
+| G-6 `operator_improvement_plan_source_authorized` | Created in migration 218 and **redefined in 219** (G-4 identity lineage); 220 does not touch it | Not present | Review G-6 against 219 |
+
+**Status:** dry merge only. Nine conflicts, none in a file this directive changed. The merged tree has not been materialised or typechecked; that is the first gate after rebasing.
+
 **Reconciliation rules.**
 - If Codex renames or changes the return shape of the three activation functions, the registry's `capabilityActivation` switch is the only adapter to update.
 - The registry must keep treating anything other than `'enabled'` as unavailable.

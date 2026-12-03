@@ -1,0 +1,39 @@
+FRESH REPLAY: PASS (222 migrations, last 20261203234500_engineering_evidence_ref_concurrent_replay.sql)
+PASS  1 platform owner attaches a manifest reference  ok|ee5b2054-75dc-4a46-8878-1de0f92f9591|true
+PASS  2 exact replay is idempotent: same row, inserted=false  ok|ee5b2054-75dc-4a46-8878-1de0f92f9591|false
+PASS  3 same digest with different identity refused 23505  23505|engineering evidence digest conflict
+PASS  4 customer owner (not platform owner) refused 42501  42501|platform owner required
+PASS  4 other-org owner (not platform owner) refused 42501  42501|platform owner required
+PASS  5 non-service-role caller refused 42501  42501|service_role required
+PASS  6 invalid identity refused 22023: extra key (prose)  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: path traversal  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: absolute path  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: backslash path  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: file name with slash  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: byteLength as string  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: non-string id  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: uppercase hash  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: unknown kind (tenant document)  22023|invalid engineering evidence reference
+PASS  7 malformed digest refused 22023  22023|invalid engineering evidence reference
+PASS  8 unknown submission refused P0002  P0002|improvement submission not found
+PASS  9 valid qualification_case accepted  ok|adc3e226-b564-4da3-bc3b-840593ac205c|true
+PASS  9 valid verifier_assertion accepted  ok|4765e940-ec5d-456e-971e-0d85a2bcb7db|true
+PASS  9 valid run_artifact accepted  ok|2f0323de-ae65-4791-8620-70fac581801e|true
+PASS  9 valid acceptance_report accepted  ok|56900cf4-cfbb-4b9c-87f1-391d7b5769f4|true
+PASS  10 org and kind derived from the submission; actor and source recorded  a0000000-0000-4000-8000-000000000001|operator_reported_improvement|a0000000-0000-4000-8000-0000000000a3|reviewer_attached
+PASS  11 UPDATE refused 55000 (append-only)  55000|improvement engineering evidence references are append-only
+PASS  11 DELETE refused 55000 (append-only)  55000|improvement engineering evidence references are append-only
+PASS  11 TRUNCATE refused 55000 (append-only)  55000|improvement engineering evidence references are append-only
+PASS  12 even a superuser insert cannot store a non-contract identity (CHECK 23514)  23514|new row for relation "improvement_engineering_evidence_refs" violates chec
+PASS  13 a row cannot claim another organization for the submission (FK 23503)  23503|insert or update on table "improvement_engineering_evidence_refs" violates
+PASS  14 browsers cannot read; service_role reads but writes only through the RPC  false|false|false|true|false|true
+PASS  17a session A held its uncommitted insert while B ran  {"role":"service_role"}
+70536a62-6075-4394-b738-8a8aa2eb0188
+PASS  17a concurrent exact replay waits for the first writer and returns its row, inserted=false  ok|70536a62-6075-4394-b738-8a8aa2eb0188|false
+FAIL  17b session A held its uncommitted insert while B ran  ce_ref(uuid,uuid,uuid,text,jsonb,text,timestamp with time zone) line 42 at RAISE
+PASS  17b concurrent same digest with a different identity is still refused 23505  23505|engineering evidence digest conflict
+PASS  15 a revoked platform owner is refused 42501  42501|platform owner required
+FAIL  16 exactly the seven accepted references exist (five + one per concurrent pair)  6
+
+32/34 PASS
+exit=1

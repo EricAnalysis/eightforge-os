@@ -1,0 +1,697 @@
+=== golden-contract (Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf) type=contract guidance=- copies=1 expect=none available=1367MB start=2026-11-18T08:42:03-05:00
+Warning: JBig2Image#instantiateWasm: UnknownErrorException: Ensure that the `wasmUrl` API parameter is provided.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 180
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 184
+Detected 90 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 178
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 174
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 179
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 186
+Detected 221 diacritics
+Estimating resolution as 163
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 200
+Detected 221 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 198
+Detected 177 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 205
+Detected 290 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 204
+Detected 226 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 177
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 184
+Detected 464 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 175
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 179
+[pdf-extract] selected ocr_recovery {
+  fileName: 'Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 44541,
+  page_count: 15,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 15,
+  ocr_confidence_avg: 79.53,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 15,
+  pdf_text_combined_length: 35004,
+  pdf_evidence_object_count: 373,
+  evidence_v1_page_text_count: 15,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+{"file":"Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf","sha256":"922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f","bytes":2481310,"document_type":"contract","copies":1,"summary":[{"copy":1,"normalization_candidates":13,"rate_row_candidates":0,"pricing_family":"none"}]}
+EXIT 0 after 81s
+=== golden-inv-2026-002 (Aftermath-Williamson Co invoice - ROW and LH .xlsx - 2026-002_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1407MB start=2026-11-18T08:43:24-05:00
+{"file":"Aftermath-Williamson Co invoice - ROW and LH .xlsx - 2026-002_01INV_InvoiceCover.pdf","sha256":"af399fea21ba2bca5c0381de2289a564e924e252553403c311c0486fa0723282","bytes":67806,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 10s
+=== golden-inv-2026-003 (Aftermath-Williamson Co invoice - thru 3.4.26.xlsx - 2026-003_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1399MB start=2026-11-18T08:43:35-05:00
+{"file":"Aftermath-Williamson Co invoice - thru 3.4.26.xlsx - 2026-003_01INV_InvoiceCover.pdf","sha256":"a530233b65956a5d267320bea2b43c248442e4ab98d762fba8b725549ab255c0","bytes":73755,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":16,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 8s
+=== goodlettsville-price-sheet (goodlettsville_price_sheet.pdf) type=price_sheet guidance=2-2 copies=2 expect=/c/Dev/eightforge-os-gate3-complete/docs/audits/gate3-section-signals-2026-11-17/qualification/goodlettsville.expect.json available=1381MB start=2026-11-18T08:43:44-05:00
+Estimating resolution as 183
+Estimating resolution as 215
+Estimating resolution as 187
+Estimating resolution as 156
+[pdf-extract] selected ocr_recovery {
+  fileName: 'goodlettsville_price_sheet.pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 3743,
+  page_count: 4,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 4,
+  ocr_confidence_avg: 90,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 4,
+  pdf_text_combined_length: 2504,
+  pdf_evidence_object_count: 58,
+  evidence_v1_page_text_count: 4,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+Estimating resolution as 183
+Estimating resolution as 215
+Estimating resolution as 187
+Estimating resolution as 156
+[pdf-extract] selected ocr_recovery {
+  fileName: 'goodlettsville_price_sheet.pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 3743,
+  page_count: 4,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 4,
+  ocr_confidence_avg: 90,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 4,
+  pdf_text_combined_length: 2504,
+  pdf_evidence_object_count: 58,
+  evidence_v1_page_text_count: 4,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+{"file":"goodlettsville_price_sheet.pdf","sha256":"a9a0e6538426d3f34f0521aeb70f511ce0e5941479b29adb05114e21b641c920","bytes":825904,"document_type":"price_sheet","copies":2,"summary":[{"copy":1,"normalization_candidates":0,"rate_row_candidates":5,"pricing_family":"structural_table"},{"copy":2,"normalization_candidates":0,"rate_row_candidates":5,"pricing_family":"structural_table"}]}
+EXIT 0 after 44s
+=== goodlettsville-contract (Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf) type=contract guidance=- copies=1 expect=none available=1418MB start=2026-11-18T08:44:29-05:00
+Warning: JBig2Image#instantiateWasm: UnknownErrorException: Ensure that the `wasmUrl` API parameter is provided.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 164
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 163
+[pdf-extract] selected ocr_recovery {
+  fileName: 'Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 10074,
+  page_count: 2,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 2,
+  ocr_confidence_avg: 91.5,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 2,
+  pdf_text_combined_length: 7779,
+  pdf_evidence_object_count: 64,
+  evidence_v1_page_text_count: 2,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+{"file":"Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf","sha256":"84b37ff3d83fe6637cd19a16b848462a11ef1018720803ae06490d25f01f193f","bytes":525268,"document_type":"contract","copies":1,"summary":[{"copy":1,"normalization_candidates":11,"rate_row_candidates":0,"pricing_family":"none"}]}
+EXIT 0 after 40s
+=== goodlettsville-inv-H01 (GOD-H01_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1423MB start=2026-11-18T08:45:10-05:00
+{"file":"GOD-H01_01INV_InvoiceCover.pdf","sha256":"1ecbfc533f7af32aec38b63dbf0eeb307b8166a7fe8d34b9fff1669dd0f111a7","bytes":102334,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 9s
+=== goodlettsville-inv-H02 (GOD-H02_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1464MB start=2026-11-18T08:45:20-05:00
+{"file":"GOD-H02_01INV_InvoiceCover.pdf","sha256":"b3cbc9f5b836b59f12ac6a24b8af1b79deb84a74714c77a3df4869c0dcf9ba4d","bytes":102341,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 8s
+=== goodlettsville-inv-H03 (GOD-H03_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1428MB start=2026-11-18T08:45:29-05:00
+{"file":"GOD-H03_01INV_InvoiceCover.pdf","sha256":"fa12aa1bc7959637e3a673cb7632d6d2cc5cf4eeff53493fcc1d2dd80ec01a21","bytes":102274,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 9s
+=== goodlettsville-inv-H04 (GOD-H04_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1282MB start=2026-11-18T08:45:39-05:00
+{"file":"GOD-H04_01INV_InvoiceCover.pdf","sha256":"3d3fda2677f847cb9e71e1b55b83de65fbe2a544093a7f88e1c474a56ec68596","bytes":102329,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 10s
+=== goodlettsville-inv-T01 (GOD-T01_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=1262MB start=2026-11-18T08:45:49-05:00
+{"file":"GOD-T01_01INV_InvoiceCover.pdf","sha256":"0cc732a14eaf6f1fbe3b5d2a404b3c63a3e4aae8ebe014645cba9362475b8203","bytes":97178,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 8s
+=== post-disaster (Post Disaster Grant Management Consulting and Debris Monitoring_Bentonville AR.pdf) type=contract guidance=1-2 copies=2 expect=/c/Dev/eightforge-os-gate3-complete/docs/audits/gate3-section-signals-2026-11-17/qualification/post-disaster.expect.json available=1286MB start=2026-11-18T08:45:58-05:00
+Warning: TT: undefined function: 21
+Warning: TT: invalid function id: 136
+Warning: TT: undefined function: 21
+Warning: TT: invalid function id: 136
+Warning: TT: undefined function: 21
+Warning: TT: invalid function id: 136
+Warning: TT: undefined function: 21
+Warning: TT: invalid function id: 136
+Warning: TT: undefined function: 21
+Warning: TT: invalid function id: 136
+Warning: TT: undefined function: 21
+Warning: TT: invalid function id: 136
+{"file":"Post Disaster Grant Management Consulting and Debris Monitoring_Bentonville AR.pdf","sha256":"840b698afacce39d1a0da0683a969cf37850e7f2175724c71586674c9e587e12","bytes":813207,"document_type":"contract","copies":2,"summary":[{"copy":1,"normalization_candidates":9,"rate_row_candidates":15,"pricing_family":"structural_table"},{"copy":2,"normalization_candidates":9,"rate_row_candidates":15,"pricing_family":"structural_table"}]}
+EXIT 0 after 10s
+=== mvsu-exhibit-a (Exhibit A.pdf) type=contract guidance=1-1 copies=1 expect=/c/Dev/eightforge-os-gate3-complete/docs/audits/gate3-section-signals-2026-11-17/qualification/mvsu-exhibit-a.expect.json available=1336MB start=2026-11-18T08:46:09-05:00
+Warning: TT: undefined function: 32
+Warning: TT: undefined function: 32
+Warning: TT: undefined function: 32
+{"file":"Exhibit A.pdf","sha256":"f76c4a98ffa627deff3846cb0787913e3efba2fcf46ec58537781f5535c658f8","bytes":54162,"document_type":"contract","copies":1,"summary":[{"copy":1,"normalization_candidates":6,"rate_row_candidates":3,"pricing_family":"structural_table"}]}
+EXIT 0 after 8s
+=== williamson-contract (williamson - 2026.02.19_Aftermath Disaster Recovery_Debris Removal_Cont....pdf) type=contract guidance=- copies=1 expect=none available=1372MB start=2026-11-18T08:46:18-05:00
+Warning: JBig2Image#instantiateWasm: UnknownErrorException: Ensure that the `wasmUrl` API parameter is provided.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 180
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 184
+Detected 90 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 178
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 174
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 179
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 186
+Detected 221 diacritics
+Estimating resolution as 163
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 200
+Detected 221 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 198
+Detected 177 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 205
+Detected 290 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 204
+Detected 226 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 177
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 184
+Detected 464 diacritics
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 175
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Warning: CCITTFaxStream: Falling back to JS CCITTFax decoder.
+Estimating resolution as 179
+[pdf-extract] selected ocr_recovery {
+  fileName: 'williamson - 2026.02.19_Aftermath Disaster Recovery_Debris Removal_Cont....pdf',
+  extraction_mode: 'ocr_recovery',
+  fallback_reason: 'ocr_recovery_used_required_pages',
+  extracted_text_length: 44541,
+  page_count: 15,
+  ocr_trigger_reason: 'page_visual_coverage_incomplete',
+  ocr_pages_attempted: 15,
+  ocr_confidence_avg: 79.53,
+  native_page_text_lengths: [],
+  native_page_text_count: 0,
+  layout_pages_parsed: 15,
+  pdf_text_combined_length: 35004,
+  pdf_evidence_object_count: 373,
+  evidence_v1_page_text_count: 15,
+  parsed_elements_v1_present: false,
+  content_layers_v1_present: true
+}
+{"file":"williamson - 2026.02.19_Aftermath Disaster Recovery_Debris Removal_Cont....pdf","sha256":"82a9e49375271ba66df57ef370fc63ad3683224d6af3497e5c22b0b77c062834","bytes":2477809,"document_type":"contract","copies":1,"summary":[{"copy":1,"normalization_candidates":13,"rate_row_candidates":0,"pricing_family":"none"}]}
+EXIT 0 after 112s
+=== tdot-contract (tdot-SWC 820 - Fern - Contract #89633 PHILLIPS HEAVY INC.pdf) type=contract guidance=- copies=1 expect=none available=2808MB start=2026-11-18T08:48:11-05:00
+Warning: TT: undefined function: 3
+Warning: TT: undefined function: 3
+Warning: TT: undefined function: 3
+{"file":"tdot-SWC 820 - Fern - Contract #89633 PHILLIPS HEAVY INC.pdf","sha256":"7e60675c7c1f6d41f58fd3d9e372f8abb2dd800896d1af266e2312250895e58a","bytes":1063619,"document_type":"contract","copies":1,"summary":[{"copy":1,"normalization_candidates":13,"rate_row_candidates":0,"pricing_family":"none"}]}
+EXIT 0 after 11s
+=== lee-contract (Lee Co. Contract.pdf) type=contract guidance=- copies=1 expect=none available=2734MB start=2026-11-18T08:48:23-05:00
+Warning: TT: undefined function: 32
+Warning: TT: undefined function: 32
+Warning: TT: undefined function: 32
+Warning: TT: undefined function: 32
+Warning: JpxImage#instantiateWasm: UnknownErrorException: Ensure that the `wasmUrl` API parameter is provided.
+Warning: JpxImage#getJsModule: Error: Cannot find package 'nullopenjpeg_nowasm_fallback.js' imported from C:\Dev\eightforge-os-source-promotion-a2\node_modules\pdfjs-dist\legacy\build\pdf.worker.mjs
+Warning: Unable to decode image "img_p10_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p11_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p12_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p13_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p14_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p15_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p16_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p17_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p18_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p19_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p20_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p21_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p22_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p23_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p24_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p25_2": "JpxError: OpenJPEG failed to initialize".
+Warning: PDFImage - using the Width/Height of the image data, rather than the image dictionary.
+Warning: Unable to decode image "img_p27_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p27_2": "JpxError: OpenJPEG failed to initialize".
+Warning: PDFImage - using the Width/Height of the image data, rather than the image dictionary.
+Warning: Unable to decode image "img_p28_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p28_2": "JpxError: OpenJPEG failed to initialize".
+Warning: PDFImage - using the Width/Height of the image data, rather than the image dictionary.
+Warning: Unable to decode image "img_p29_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p29_2": "JpxError: OpenJPEG failed to initialize".
+Warning: PDFImage - using the Width/Height of the image data, rather than the image dictionary.
+Warning: Unable to decode image "img_p30_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p30_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p31_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p32_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p33_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p35_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p36_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p37_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p41_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p41_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p41_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p41_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p42_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p42_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p42_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p42_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p42_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p42_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p43_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p43_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p43_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p44_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p45_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p48_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p49_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p50_1": "JpxError: OpenJPEG failed to initialize".
+Warning: TT: undefined function: 32
+Warning: Unable to decode image "img_p51_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p51_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p51_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p54_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p54_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p55_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p55_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p59_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p61_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p61_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p82_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p82_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p84_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p84_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p86_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p86_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p86_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p86_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p90_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p90_2": "JpxError: OpenJPEG failed to initialize".
+Warning: TT: undefined function: 32
+Warning: Unable to decode image "img_p95_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p95_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p97_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p97_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p97_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p97_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p97_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_13": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_14": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_15": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_16": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_17": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p99_18": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p100_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p101_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p101_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p102_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p102_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p102_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p102_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p102_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p103_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p103_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p104_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p104_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p105_13": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p106_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p106_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p107_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_13": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_14": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p108_15": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p109_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p109_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p110_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p111_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p112_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p113_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p114_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p114_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p114_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p114_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p114_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p114_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p115_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p115_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p116_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p116_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_13": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_14": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_15": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_16": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_17": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_18": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p117_19": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p118_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p118_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p119_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p119_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p120_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p121_13": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p122_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p122_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p123_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p123_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p124_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p124_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p125_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p126_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p126_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_9": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_10": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_11": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_12": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p127_13": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p128_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p128_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_1": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_6": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_7": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p129_8": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p130_2": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p130_3": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p130_4": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p130_5": "JpxError: OpenJPEG failed to initialize".
+Warning: Unable to decode image "img_p131_1": "JpxError: OpenJPEG failed to initialize".
+Estimating resolution as 197
+Estimating resolution as 193
+Estimating resolution as 195
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Estimating resolution as 193
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Estimating resolution as 203
+Estimating resolution as 196
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Error in boxClipToRectangle: box outside rectangle
+Error in pixScanForForeground: invalid box
+Estimating resolution as 194
+Estimating resolution as 193
+Estimating resolution as 190
+Estimating resolution as 197
+Estimating resolution as 179
+{"file":"Lee Co. Contract.pdf","sha256":"59410d6068c25c0307ea221654df1bc13077929ecfd6e1d8815f242c4fb0dd99","bytes":11369381,"document_type":"contract","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":0,"pricing_family":"none"}]}
+EXIT 0 after 48s
+=== tdot-inv-CLA-H01 (CLA-H01_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=2803MB start=2026-11-18T08:49:12-05:00
+{"file":"CLA-H01_01INV_InvoiceCover.pdf","sha256":"00a361a019149672014a054be0023149be3de20bf1747a4bfdd82731b6fa7593","bytes":101813,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 6s
+=== tdot-inv-DAV-H01 (DAV-H01_01INV_InvoiceCover.pdf) type=invoice guidance=- copies=1 expect=none available=2818MB start=2026-11-18T08:49:19-05:00
+{"file":"DAV-H01_01INV_InvoiceCover.pdf","sha256":"9fc3b4b45eb76fada0983050055cbccd69c49fc4a58933270be7693a20e593c0","bytes":101919,"document_type":"invoice","copies":1,"summary":[{"copy":1,"normalization_candidates":15,"rate_row_candidates":null,"pricing_family":null}]}
+EXIT 0 after 7s
+ALL DONE 2026-11-18T08:49:26-05:00

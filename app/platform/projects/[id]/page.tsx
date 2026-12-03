@@ -5,6 +5,7 @@ import { use, useMemo } from 'react';
 import { ProjectOverview } from '@/components/projects/ProjectOverview';
 import { ValidatorTab } from '@/components/projects/ValidatorTab';
 import { buildProjectOverviewModel } from '@/lib/projectOverview';
+import { useGovernedProjectAuthority } from '@/lib/useGovernedProjectAuthority';
 import { useProjectWorkspaceData } from '@/lib/useProjectWorkspaceData';
 
 export default function ProjectDetailPage({
@@ -14,6 +15,15 @@ export default function ProjectDetailPage({
 }) {
   const { id } = use(params);
   const data = useProjectWorkspaceData(id);
+  // V1 acceptance: the overview model's stored contract values need the
+  // explicit serving mode (null = the server's legacy answer) and, under
+  // guarded serving, the current generations.
+  const authorityRevision = JSON.stringify([
+    data.documents.map((document) => [document.id, document.authority_revision, document.processed_at,
+      document.authority_status, document.precedence_rank, document.operator_override_precedence]),
+    data.documentRelationships,
+  ]);
+  const governedAuthority = useGovernedProjectAuthority(id, authorityRevision);
 
   const model = useMemo(() => {
     if (!data.project) return null;
@@ -26,8 +36,12 @@ export default function ProjectDetailPage({
       activityEvents: data.activityEvents,
       members: data.members,
       validationFindings: data.validationFindings,
+      documentRelationships: data.documentRelationships,
+      serving: { servingMode: governedAuthority === null ? 'legacy' : 'guarded', governedAuthority },
     });
   }, [
+    governedAuthority,
+    data.documentRelationships,
     data.activityEvents,
     data.decisions,
     data.documentReviews,
@@ -95,6 +109,8 @@ export default function ProjectDetailPage({
         <ValidatorTab
           projectId={id}
           documents={data.documents}
+          documentRelationships={data.documentRelationships}
+          governedAuthority={governedAuthority}
           transactionDatasets={data.transactionDatasets}
           transactionSummary={data.transactionSummary}
           validationEvidence={data.validationEvidence}

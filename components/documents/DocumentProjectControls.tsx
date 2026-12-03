@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { hasProjectAdminRole } from '@/lib/projectAdmin';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 
@@ -39,7 +38,7 @@ export function DocumentProjectControls({
   onDocumentProjectChanged,
 }: DocumentProjectControlsProps) {
   const router = useRouter();
-  const { organization, role, loading } = useCurrentOrg();
+  const { organization, loading } = useCurrentOrg();
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [targetProjectId, setTargetProjectId] = useState('');
@@ -47,7 +46,8 @@ export function DocumentProjectControls({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const canManage = hasProjectAdminRole(role);
+  // V1 user access policy: every signed-in member of the organization can manage assignments.
+  const canManage = organization?.id != null;
 
   useEffect(() => {
     if (loading || !canManage || !organization?.id) return;

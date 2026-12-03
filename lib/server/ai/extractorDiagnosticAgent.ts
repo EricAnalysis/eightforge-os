@@ -1,6 +1,11 @@
 // Server-only extractor diagnostic assistant. Generates diagnostic metadata and repair prompts only.
 
-import { getClaudeClient, getClaudeExtractorModel } from '@/lib/server/ai/claudeClient';
+import {
+  getClaudeClient,
+  getClaudeExtractorModel,
+} from '@/lib/server/ai/claudeClient';
+import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
+import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 
 export const EXTRACTOR_FAILURE_CLASSIFICATIONS = [
   'OCR failure',
@@ -276,7 +281,7 @@ export async function generateExtractorDiagnostic(
 
   const message = await client.messages.create({
     model,
-    temperature: 0,
+    ...getClaudeSamplingParameters(model),
     max_tokens: 5000,
     system: EXTRACTOR_DIAGNOSTIC_SYSTEM_PROMPT,
     messages: [
@@ -285,7 +290,7 @@ export async function generateExtractorDiagnostic(
         content: buildExtractorDiagnosticUserContent(input),
       },
     ],
-  });
+  }, { ...CLAUDE_REQUEST_OPTIONS.internal });
 
   const text = extractTextContent(message.content);
   return normalizeDiagnosticResult(extractJsonObject(text), text, input.requestedMode);

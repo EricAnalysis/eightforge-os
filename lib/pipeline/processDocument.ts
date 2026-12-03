@@ -12,11 +12,11 @@ import {
   setDocumentStatus,
 } from '@/lib/server/analysisJobService';
 import { extractDocument } from '@/lib/server/documentExtraction';
+import { loadActiveCustomerHeaderMappings } from '@/lib/server/customerHeaderMappingLifecycle';
 import {
   hasConfirmedRecoverySelections,
   loadConfirmedRecoverySelections,
 } from '@/lib/server/effectiveRecoveryConfirmations';
-import { normalizeExtraction } from '@/lib/server/extractionNormalizer';
 import { runAiEnrichment } from '@/lib/server/documentAiEnrichment';
 import { persistAiEnrichmentDecisions } from '@/lib/server/aiDecisionPersistence';
 import { generateAndPersistDecisions } from '@/lib/pipeline/decisionEngine';
@@ -30,6 +30,15 @@ import { getProjectRerunStoredDocTypes } from '@/lib/pipeline/projectRerun';
 import { isContractInvoicePrimaryDocumentType } from '@/lib/contractInvoicePrimary';
 import { triggerProjectValidation } from '@/lib/validator/triggerProjectValidation';
 import { withStageTimeout as sharedWithStageTimeout } from '@/lib/server/stageTimeout';
+import {
+  admitDocumentProcessing,
+  closeDocumentProcessingAdmission,
+} from '@/lib/server/documentProcessingHold';
+import {
+  assertNoDocumentProcessingFenceRefusal,
+  documentProcessingFenceRefusals,
+  runWithDocumentProcessingAdmission,
+} from '@/lib/server/documentProcessingAdmissionContext';
 import type { ExtractionPayload } from '@/lib/server/documentExtraction';
 import type { JobTrigger } from '@/lib/types/analysisJob';
 import {
@@ -40,6 +49,8 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
+import { publishProcessedBlobExtraction, replaceShadowLegacyFacts } from '@/lib/server/blobExtractionPublication';
+import { publishSpreadsheetGenerationFromProcessing } from '@/lib/server/spreadsheetGenerationProcessing';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
 
@@ -255,6 +266,8 @@ export async function processDocument(params: {
   triggeredBy: JobTrigger;
   registerBackgroundTask?: (task: Promise<unknown>) => void;
   processingPurpose?: 'standard' | 'recovery_reprocess';
+  /** Granted by admitDocumentProcessing before this call; the job records it. */
+  admissionId: string;
 }): Promise<ProcessDocumentResult> {
   const admin = getSupabaseAdmin();
   if (!admin) return { success: false, error: 'Server not configured' };
@@ -264,6 +277,7 @@ export async function processDocument(params: {
     organizationId: params.organizationId,
     analysisMode: params.analysisMode,
     triggeredBy: params.triggeredBy,
+    admissionId: params.admissionId,
   });
   if (!job) return { success: false, error: 'Failed to create analysis job' };
 
@@ -378,6 +392,9 @@ export async function processDocument(params: {
     // The browser can only ever send 'recovery_reprocess', which removes
     // capability; there is no value it can send that adds any.
     const providerWorkAllowed = params.processingPurpose !== 'recovery_reprocess';
+    const customerHeaderMappings = processingIdentity.status === 'persisted' && metadata.document_type
+      ? await loadActiveCustomerHeaderMappings({ organizationId: params.organizationId, documentType: metadata.document_type }, admin)
+      : null;
     const payload = (await extractDocument(
       metadata,
       bytes,
@@ -393,6 +410,7 @@ export async function processDocument(params: {
       // exact accepted or modified reviews. Empty unless a human authorized a
       // re-entry, so ordinary processing is unchanged.
       processingIdentity.status === 'persisted' ? recoverySelections : null,
+      customerHeaderMappings,
     )) as ExtractionPayload & { ai_enrichment?: unknown };
 
     if (providerWorkAllowed) {
@@ -485,56 +503,106 @@ export async function processDocument(params: {
       });
     } else {
       const payloadForInsert = compactSpreadsheetExtractionPayloadForInsert(payload);
-      console.log('[documents/process] document_extractions insert start', {
+      console.log('[documents/process] document_extractions publication start', {
         documentId: params.documentId,
         jobId: job.id,
         extractionMode: payload.extraction?.mode ?? null,
         payloadBytesBefore: jsonByteLength(payload),
         payloadBytesAfter: jsonByteLength(payloadForInsert),
       });
-      const { data: insertedRow, error: insertError } = await withStageTimeout(
-        admin
-          .from('document_extractions')
-          .insert({
-            document_id: params.documentId,
-            organization_id: params.organizationId,
+      try {
+        const published = await withStageTimeout(
+          publishProcessedBlobExtraction(admin, {
+            documentId: params.documentId,
+            organizationId: params.organizationId,
             data: payloadForInsert,
-          })
-          .select('id, data, created_at')
-          .single(),
-        'document_extractions insert',
-      );
-
-      if (insertError) {
+            // The existing writer normalized the full payload (step 6).
+            legacyFactPayload: payload as unknown as Record<string, unknown>,
+            verifiedSource: processingIdentity.status === 'persisted' ? {
+              sourceArtifactId: processingIdentity.sourceArtifactId,
+              sourceSha256: processingIdentity.sourceSha256,
+              storageObjectVersion: processingIdentity.storageObjectVersion,
+            } : null,
+            unverifiedSource: processingIdentity.status === 'persisted' ? undefined : {
+              code: processingIdentity.failure.code,
+              safeMessage: processingIdentity.failure.safeMessage,
+            },
+            requestId: job.id,
+          }),
+          'document_extractions publication',
+        );
+        inserted = published.extraction as ProcessDocumentResult['extraction'];
+        if (published.mode === 'shadow') {
+          console.log('[documents/process] shadow-only: existing extraction write, A2 diagnostics recorded', {
+            documentId: params.documentId,
+            jobId: job.id,
+            factsReplaced: published.factsReplaced,
+            shadowGenerationId: published.shadowGenerationId,
+            shadowStatus: published.shadowStatus,
+          });
+        } else {
+          console.log('[documents/process] normalized facts bound to published authority', {
+            documentId: params.documentId,
+            jobId: job.id,
+            authorityVersion: published.authorityVersion,
+            preferredExtractionId: published.preferredExtractionId,
+            normalizationGenerationId: published.normalization?.generationId ?? null,
+          });
+        }
+      } catch (insertError) {
+        // Includes NormalizationBindingFailure: the blob committed but its facts
+        // did not bind, so the job must not report extraction as complete.
+        const message = insertError instanceof Error ? insertError.message : 'Extraction publication failed';
         if (extractionDebug) {
           console.error('[processDocument][extraction-persist-failed]', {
             documentId: params.documentId,
             organizationId: params.organizationId,
             projectId: (docRow.project_id as string | null) ?? null,
-            code: insertError.code ?? null,
-            message: insertError.message,
-            details: insertError.details ?? null,
-            hint: insertError.hint ?? null,
+            message,
           });
         }
-        await markFailed(job.id, params.documentId, insertError.message);
+        await markFailed(job.id, params.documentId, message);
         return { success: false, error: 'Failed to persist extraction', jobId: job.id };
       }
-
-      inserted = insertedRow as ProcessDocumentResult['extraction'];
-      console.log('[documents/process] document_extractions insert complete', {
+      console.log('[documents/process] document_extractions publication complete', {
         documentId: params.documentId,
         jobId: job.id,
         extractionId: inserted?.id ?? null,
       });
     }
 
-    // ── 6. Normalize into document_extractions field rows ────────────────────
-    await normalizeExtraction({
-      documentId: params.documentId,
-      organizationId: params.organizationId,
-      payload: payload as unknown as Parameters<typeof normalizeExtraction>[0]['payload'],
-    });
+    // ── 6. Normalized fact rows ───────────────────────────────────────────────
+    // Bound inside step 5's A1 publication (A2): facts are derived from the
+    // A1-preferred blob and promoted atomically at the published authority
+    // version, or the job failed above. A spreadsheet transaction-data document
+    // publishes no blob, so it has no A1 source to bind facts to; its
+    // transaction rows are persisted by canonical intelligence below.
+    // While shadow-only, the existing production behavior is kept: the full
+    // payload is still normalized into the document's facts even though no
+    // blob is written for it.
+    // As before Gate 3, a failed fact write here is logged, not fatal.
+    if (isSpreadsheetTransactionDataDocument) {
+      try {
+        const shadowFacts = await replaceShadowLegacyFacts(admin, {
+          documentId: params.documentId,
+          organizationId: params.organizationId,
+          legacyFactPayload: payload as unknown as Record<string, unknown>,
+        });
+        console.log(shadowFacts === null
+          ? '[documents/process] normalized facts not applicable without a blob source'
+          : '[documents/process] shadow-only: existing fact replacement for spreadsheet', {
+          documentId: params.documentId,
+          jobId: job.id,
+          factsReplaced: shadowFacts,
+        });
+      } catch (factError) {
+        console.error('[documents/process] shadow-only fact replacement failed', {
+          documentId: params.documentId,
+          jobId: job.id,
+          message: factError instanceof Error ? factError.message : String(factError),
+        });
+      }
+    }
 
     // ── 7. Mark extracted — extraction is complete, decisioning starts next ──
     await setDocumentStatus({ documentId: params.documentId, status: 'extracted' });
@@ -558,6 +626,7 @@ export async function processDocument(params: {
           organizationId: params.organizationId,
           projectId,
           extractionData: payload as unknown as Record<string, unknown>,
+          extractionSource: processingIdentity.status === 'persisted' ? processingIdentity : null,
           providerWorkAllowed,
         }),
         'generateAndPersistCanonicalIntelligence',
@@ -669,6 +738,33 @@ export async function processDocument(params: {
       };
     }
 
+    if (isSpreadsheetTransactionDataDocument && projectId) {
+      // A2-S2 is a default-off evidence publication beside the existing writer.
+      // Its outcome cannot claim contribution, reconciliation, or a new document status.
+      try {
+        await publishSpreadsheetGenerationFromProcessing({
+          admin,
+          organizationId: params.organizationId,
+          projectId,
+          documentId: params.documentId,
+          storageBucket: BUCKET,
+          storagePath,
+          storageVersionBeforeDownload,
+          storageVersionAfterDownload,
+          sourceBytes: bytes,
+          processingIdentity,
+          processingAttemptId: job.id,
+          extractionPayload: payload as unknown as Record<string, unknown>,
+        });
+      } catch (publicationError) {
+        console.error('[processDocument] source-bound spreadsheet generation unavailable', {
+          documentId: params.documentId,
+          jobId: job.id,
+          error: publicationError instanceof Error ? publicationError.message : String(publicationError),
+        });
+      }
+    }
+
     if (canonicalResult?.handled) {
       // ── 7b. Project-context rerun targeting (supported families only) ───────
       // MVP: rerun only when we have a project_id and a recognized document_type.
@@ -694,13 +790,36 @@ export async function processDocument(params: {
 
             for (const s of siblings ?? []) {
               const siblingId = (s as { id: string }).id;
-              await generateAndPersistCanonicalIntelligence({
-                admin,
-                documentId: siblingId,
+              // A rerun rewrites the sibling's own extraction snapshot, so it
+              // needs its own admission; while held it is skipped.
+              const siblingAdmission = await admitDocumentProcessing(admin, {
+                entryPoint: 'project_rerun',
                 organizationId: params.organizationId,
-                projectId,
-                providerWorkAllowed,
+                documentId: siblingId,
               });
+              if (siblingAdmission.status !== 'admitted') {
+                console.warn('[processDocument] project rerun not admitted', {
+                  documentId: params.documentId,
+                  siblingId,
+                  admission: siblingAdmission,
+                });
+                continue;
+              }
+              let siblingOutcome: 'completed' | 'failed' = 'failed';
+              try {
+                await runWithDocumentProcessingAdmission(siblingAdmission.admissionId, async () => {
+                  await generateAndPersistCanonicalIntelligence({
+                    admin,
+                    documentId: siblingId,
+                    organizationId: params.organizationId,
+                    projectId,
+                    providerWorkAllowed,
+                  });
+                  if (documentProcessingFenceRefusals().length === 0) siblingOutcome = 'completed';
+                });
+              } finally {
+                await closeDocumentProcessingAdmission(admin, siblingAdmission.admissionId, siblingOutcome);
+              }
             }
           }
         } catch {
@@ -734,6 +853,8 @@ export async function processDocument(params: {
         // Activity logging is best-effort â€” never fail the pipeline
       }
 
+      // A run whose protected writes the database refused is not a success.
+      assertNoDocumentProcessingFenceRefusal();
       await updateJobStatus({
         jobId: job.id,
         status: 'completed',
@@ -870,6 +991,7 @@ export async function processDocument(params: {
     });
 
     // ── 11. Finalize ─────────────────────────────────────────────────────────
+    assertNoDocumentProcessingFenceRefusal();
     await updateJobStatus({
       jobId: job.id,
       status: 'completed',

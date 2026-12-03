@@ -1,3 +1,6 @@
+import { isContractCeilingQuestion } from '@/lib/contracts/contractCeilingPresentation';
+import { answerProjectContractCeiling } from '@/lib/ask/currentContractCeiling';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import { NextResponse } from 'next/server';
 import { buildAskResponse } from '@/lib/ask/answerBuilder';
 import { classifyQuestion } from '@/lib/ask/classifier';
@@ -6,6 +9,7 @@ import type { PortfolioHandoffContext } from '@/lib/ask/portfolioHandoffContext'
 import { retrieveProjectTruth } from '@/lib/ask/retrieval';
 import { sanitizeAskQuestion, sanitizeScopedIdentifier } from '@/lib/ask/sqlGuardrails';
 import { getActorContext } from '@/lib/server/getActorContext';
+import { coordinateProjectStatement, projectAskHandoff } from '@/lib/server/operatorProjectCoordination';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 type ProjectRow = {
@@ -82,6 +86,22 @@ export async function POST(request: Request) {
   const classified = handoffContext
     ? classifyHandoffQuestion(question, handoffContext)
     : classifyQuestion(question);
+  // Phase C: the same ForgeWing decision the project Ask bar gets, computed in
+  // process (no provider, no write). The deterministic answer below is unchanged;
+  // the handoff only tells this surface's operator where ForgeWing would go next.
+  const forgewing = projectAskHandoff(coordinateProjectStatement({
+    statement: question,
+    actor: { role: actor.actor.role, platformOwner: actor.actor.platformOwner === true },
+  }));
+  if (guardedA2ServingEnabled() && isContractCeilingQuestion(question)) {
+    return NextResponse.json({ ...await answerProjectContractCeiling({
+      admin, question: classified, orgId: actor.actor.organizationId,
+      project: {
+        id: project.id, name: project.name, validationStatus: project.validation_status,
+        validationSummary: project.validation_summary_json,
+      },
+    }), forgewing });
+  }
   const retrieval = await retrieveProjectTruth({
     admin,
     question: classified,
@@ -109,5 +129,5 @@ export async function POST(request: Request) {
     handoffContext,
   });
 
-  return NextResponse.json(response);
+  return NextResponse.json({ ...response, forgewing });
 }

@@ -30,6 +30,8 @@ import { RatePageRangeParseError, parseRatePageRanges } from '@/lib/contracts/pa
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { redirectIfUnauthorized } from '@/lib/redirectIfUnauthorized';
+import type { DocumentPrecedenceRecord, DocumentRelationshipRecord } from '@/lib/documentPrecedence';
+import { buildPrecedenceDecisionView } from '@/lib/precedenceDecisionView';
 
 type UploadedDocRow = {
   id: string;
@@ -55,7 +57,7 @@ const DOC_TYPES = UPLOAD_DOCUMENT_TYPES;
 type UploadDocumentType = (typeof UPLOAD_DOCUMENT_TYPES)[number];
 
 const DOCUMENT_SELECT =
-  'id, title, name, document_type, processing_status, operational_status, processing_error, created_at, processed_at, domain, project_id, intelligence_trace, projects(id, name, code)';
+  'id, title, name, document_type, processing_status, operational_status, processing_error, created_at, processed_at, domain, project_id, intelligence_trace, projects!documents_project_id_fkey(id, name, code)';
 
 function titleize(value: string | null | undefined): string {
   if (!value) return 'Unknown';
@@ -743,6 +745,15 @@ function UploadModal({
       }
 
       if (documentType === 'price_sheet' && projectId && governingContractId) {
+        // V1 final closure (Codex D-01A): the link is committed against the
+        // project as just read (each document's reviewed source, the
+        // relationship set), with its own request id.
+        const viewRes = await fetch(`/api/projects/${projectId}/document-precedence`, {
+          headers: { Authorization: `Bearer ${session?.access_token ?? ''}` },
+        });
+        const viewBody = await viewRes.json().catch(() => ({})) as {
+          documents?: DocumentPrecedenceRecord[]; relationships?: DocumentRelationshipRecord[];
+        };
         const relationshipRes = await fetch(`/api/projects/${projectId}/document-precedence`, {
           method: 'PATCH',
           headers: {
@@ -754,6 +765,8 @@ function UploadModal({
             sourceDocumentId: insertedDoc.id,
             targetDocumentId: governingContractId,
             relationshipType: 'attached_to',
+            requestId: crypto.randomUUID(),
+            ...buildPrecedenceDecisionView(viewBody.documents ?? [], viewBody.relationships ?? []),
           }),
         });
 
@@ -991,7 +1004,7 @@ function UploadModal({
             <input
               aria-label="File"
               type="file"
-              accept=".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.csv,.xlsx"
+              accept={`.pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.csv,.xlsx${process.env.NEXT_PUBLIC_EIGHTFORGE_EMAIL_EXTRACTION_ENABLED === '1' ? ',.eml' : ''}`}
               onChange={handleFileChange}
               className="block w-full rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)] file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-[var(--ef-purple-primary)] file:px-3 file:py-1 file:text-[10px] file:font-medium file:text-white hover:file:bg-[var(--ef-purple-glow)]"
             />

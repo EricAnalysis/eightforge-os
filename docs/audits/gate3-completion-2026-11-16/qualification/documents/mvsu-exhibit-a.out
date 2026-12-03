@@ -1,0 +1,7 @@
+REPLAY PASS 175 migrations (last 20261116136000_gate3_native_table_rate_rows.sql)
+C:/Dev/eightforge-os-gate3-complete/docs/audits/gate3-completion-2026-11-16/qualification/documents/mvsu-exhibit-a.sql PASS (0 PASS lines)
+NOTICE:  QUALIFY copy=1 owner=normalization status=evidence_qualified_partial candidates=10 verified=2 reasons={"verified": 2, "claim_evidence_missing": 8}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows status=pending_evidence_review candidates=3 verified=0 reasons={"rate_row_column_roles_unverified": 1, "rate_row_not_priced_by_extractor": 2}
+NOTICE:  QUALIFY copy=1 reader served=0 rows=[{"unit": "8", "row_id": "structural_table:pdf:table:p1:t1:r3", "description": "$125.00 1 (Mobilization/Demobilization) 2", "candidate_rate": null, "evidence_verdict": "unsupported", "withholding_reason": "rate_row_column_roles_unverified"}, {"unit": null, "row_id": "structural_table:pdf:table:p1:t1:r1", "description": null, "candidate_rate": null, "evidence_verdict": "unsupported", "withholding_reason": "rate_row_not_priced_by_extractor"}, {"unit": null, "row_id": "structural_table:pdf:table:p1:t1:r2", "description": null, "candidate_rate": null, "evidence_verdict": "unsupported", "withholding_reason": "rate_row_not_priced_by_extractor"}]
+NOTICE:  QUALIFY copy=1 artifact=30000000-0000-4000-8000-000000000201 sha256=f76c4a98ffa627deff3846cb0787913e3efba2fcf46ec58537781f5535c658f8 bytes=54162 priced_pages=[] family=structural_table
+NOTICE:  QUALIFY_DONE

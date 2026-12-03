@@ -1,0 +1,342 @@
+[
+  {
+    "name": "baseline",
+    "payload": {
+      "fields": {
+        "typed_fields": {
+          "a": "x",
+          "n": 5,
+          "b": true
+        },
+        "detected_document_type": "contract",
+        "rate_mentions": [
+          "r"
+        ]
+      },
+      "extraction": {
+        "evidence_v1": {
+          "structured_fields": {
+            "s": "v"
+          },
+          "section_signals": {
+            "g": true
+          }
+        }
+      }
+    },
+    "paths": [
+      [
+        "fields",
+        "typed_fields",
+        "a"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "n"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "b"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "structured_fields",
+        "s"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "section_signals",
+        "g"
+      ],
+      [
+        "fields",
+        "detected_document_type"
+      ],
+      [
+        "fields",
+        "rate_mentions"
+      ]
+    ],
+    "a2_paths": [
+      [
+        "fields",
+        "typed_fields",
+        "a"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "n"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "b"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "structured_fields",
+        "s"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "section_signals",
+        "g"
+      ]
+    ]
+  },
+  {
+    "name": "empty primary type uses extraction type",
+    "payload": {
+      "fields": {
+        "detected_document_type": ""
+      },
+      "extraction": {
+        "detected_document_type": "invoice"
+      }
+    },
+    "paths": [
+      [
+        "extraction",
+        "detected_document_type"
+      ]
+    ],
+    "a2_paths": []
+  },
+  {
+    "name": "non-array mentions are unsupported",
+    "payload": {
+      "fields": {
+        "rate_mentions": "abc",
+        "compliance_mentions": "yes"
+      }
+    },
+    "paths": []
+  },
+  {
+    "name": "typed and evidence non-claim values",
+    "payload": {
+      "fields": {
+        "typed_fields": {
+          "nil": null,
+          "nested": {
+            "x": 1
+          },
+          "list": [
+            true
+          ],
+          "schema_type": "skip"
+        }
+      },
+      "extraction": {
+        "evidence_v1": {
+          "structured_fields": {
+            "empty": [],
+            "nested": {
+              "x": 1
+            }
+          }
+        }
+      }
+    },
+    "paths": []
+  },
+  {
+    "name": "valid mention arrays",
+    "payload": {
+      "fields": {
+        "rate_mentions": [
+          "r"
+        ],
+        "compliance_mentions": [
+          "c"
+        ]
+      }
+    },
+    "paths": [
+      [
+        "fields",
+        "rate_mentions"
+      ],
+      [
+        "fields",
+        "compliance_mentions"
+      ]
+    ],
+    "a2_paths": []
+  },
+  {
+    "name": "duplicate field_key across families keeps every source path",
+    "payload": {
+      "fields": {
+        "typed_fields": {
+          "expiration_date": "2025-12-31",
+          "document_type": "x"
+        },
+        "detected_document_type": "contract"
+      },
+      "extraction": {
+        "evidence_v1": {
+          "structured_fields": {
+            "expiration_date": "2025-12-31"
+          },
+          "section_signals": {
+            "expiration_date": true
+          }
+        }
+      }
+    },
+    "paths": [
+      [
+        "fields",
+        "typed_fields",
+        "expiration_date"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "document_type"
+      ],
+      [
+        "fields",
+        "detected_document_type"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "structured_fields",
+        "expiration_date"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "section_signals",
+        "expiration_date"
+      ]
+    ],
+    "a2_paths": [
+      [
+        "fields",
+        "typed_fields",
+        "expiration_date"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "document_type"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "structured_fields",
+        "expiration_date"
+      ],
+      [
+        "extraction",
+        "evidence_v1",
+        "section_signals",
+        "expiration_date"
+      ]
+    ]
+  },
+  {
+    "name": "date-like text values remain one candidate each",
+    "payload": {
+      "fields": {
+        "typed_fields": {
+          "period": "2024-01-15 to 2024-02-15",
+          "start_date": "2024-01-15",
+          "bad_date": "2024-02-30"
+        }
+      }
+    },
+    "paths": [
+      [
+        "fields",
+        "typed_fields",
+        "period"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "start_date"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "bad_date"
+      ]
+    ]
+  },
+  {
+    "name": "P-D keyword-mention typed fields are diagnostic",
+    "payload": {
+      "fields": {
+        "typed_fields": {
+          "schema_type": "contract",
+          "vendor_name": "Acme Debris LLC",
+          "material_types": [
+            "vegetative",
+            "C&D"
+          ],
+          "fema_reference": false,
+          "hauling_rates": [
+            "$12.50 per cubic yard"
+          ]
+        },
+        "detected_document_type": "contract",
+        "compliance_mentions": [
+          "insurance certificate"
+        ]
+      }
+    },
+    "paths": [
+      [
+        "fields",
+        "typed_fields",
+        "vendor_name"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "material_types"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "fema_reference"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "hauling_rates"
+      ],
+      [
+        "fields",
+        "detected_document_type"
+      ],
+      [
+        "fields",
+        "compliance_mentions"
+      ]
+    ],
+    "a2_paths": [
+      [
+        "fields",
+        "typed_fields",
+        "vendor_name"
+      ],
+      [
+        "fields",
+        "typed_fields",
+        "hauling_rates"
+      ]
+    ]
+  }
+]

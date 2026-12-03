@@ -1,0 +1,38 @@
+FRESH REPLAY: PASS (219 migrations, last 20261203220000_operator_improvement_identity_lineage.sql)
+PASS  1 same key replays the first row (outcome replayed)  109973db-a535-4c44-b7f7-db6c88f1df1d|a0b5b5ee-dbfe-477c-920c-7702ca3b9d90|true|inserted|- / 109973db-a535-4c44-b7f7-db6c88f1df1d|a0b5b5ee-dbfe-477c-920c-7702ca3b9d90|false|replayed|-
+PASS  2 same key, changed payload refused 23505, nothing partial  ERROR:  operator improvement replay conflict
+PASS  3a equivalent (case/whitespace, other kind, other actor, new key) returns the active request  109973db-a535-4c44-b7f7-db6c88f1df1d|a0b5b5ee-dbfe-477c-920c-7702ca3b9d90|false|existing_active|-
+PASS  3b nothing written for the equivalent submission  (1, 1, 0)
+PASS  3c concurrent equivalent, different keys: one insert, the other gets the same request after the lock  ['existing_active', 'inserted'] rows=1 waited=1.5s
+PASS  4 different text and different document scope are separate requests  1151c579-4280-42e2-b68c-c4c4f338e49a|78ca998f-ec15-424d-8961-2a8706df6a33|true|inserted|-
+PASS  5 same text in another project of the same org is its own request  169a3214-d999-4df7-aecf-c69e23eea6c3|640cda71-b70d-424d-b9f9-72c4e937369a|true|inserted|-
+PASS  6 other org, same text and same key: independent insert  ea731717-f706-4897-b892-da005e110ff7|890b0781-6731-41b3-bf21-19484de5003b|true|inserted|-
+PASS  6b org B cannot submit against org A's project (42501)  ERROR:  operator improvement scope unavailable
+PASS  7a first approval inserts revision 1  a32871ab-c1b0-4fae-876c-50be5a77cc67|1|true
+PASS  7b different text through the first-approval writer is refused (no implicit replacement)  ERROR:  improvement disclosure already approved with different text
+PASS  11a triage v1 routes bound to revision 1's digest  
+PASS  7c explicit replacement by another member of the org inserts revision 2 linked to revision 1  639dc157-f863-459c-a042-899123e1063f|2|true
+PASS  7d replaying the same replacement acknowledges it  639dc157-f863-459c-a042-899123e1063f|2|false
+PASS  7e a replacement of a superseded revision is refused (23505), nothing written  ERROR:  improvement disclosure already replaced with different text
+PASS  7f an unchanged replacement is refused (22023)  ERROR:  improvement disclosure replacement is unchanged
+PASS  7g a replacement whose digest is not of the shown text is refused (22023)  ERROR:  improvement disclosure content mismatch
+PASS  7h a replacement named under another project is refused (42501)  ERROR:  improvement disclosure scope unavailable
+PASS  13a org B cannot replace org A's proposal (42501)  ERROR:  improvement disclosure scope unavailable
+PASS  8 revision 1 cannot be updated or deleted and is unchanged  Proposal one|1
+PASS  11b triage v1 keeps revision 1's digest; it can no longer start planning after the replacement  pinned=t authorized=f
+PASS  11c routing a new triage version on the superseded digest is refused (23514)  ERROR:  routing an operator improvement needs the current customer-approved proposal
+PASS  11d a new triage version bound to the current revision routes and can plan  
+PASS  10a a reject triage closes the request  
+PASS  10b a closed request's proposal can no longer be replaced (55000)  ERROR:  improvement request is no longer active
+PASS  9a re-reporting the closed request's text creates a recurrence linked to it  fc5ef268-9d11-4862-93ce-2683c0588f48|f2180528-8096-40c2-9be8-b8c5259231f0|true|recurrence|a0b5b5ee-dbfe-477c-920c-7702ca3b9d90
+PASS  9b while the recurrence is active, a further equivalent report returns it  fc5ef268-9d11-4862-93ce-2683c0588f48|f2180528-8096-40c2-9be8-b8c5259231f0|false|existing_active|a0b5b5ee-dbfe-477c-920c-7702ca3b9d90
+PASS  10c a deferred request is still active (no recurrence)  8449b292-fd3b-4a4c-bccf-413297cc32d2|8a0e819b-d003-4f3e-8538-b0dae75b966e|false|existing_active|-
+PASS  10d customer_config_or_mapping is terminal: new request linked as recurrence  3b36a835-117a-404d-b10f-79bb479ff20d|604d6543-d4f4-433e-9c32-763b990ffd9d|true|recurrence|e581b8bd-1b73-4589-8418-4f45661f550d
+PASS  9c a deployed (resolved) request is terminal: re-report is a recurrence (possible regression)  d29c2cd3-95ec-43c9-aa8f-969e7be3e6eb|929cc028-f3d8-4f4c-99e1-9aeded84955c|true|recurrence|640cda71-b70d-424d-b9f9-72c4e937369a
+PASS  12 no request without a submission, none with two  orphans=0 multi=0
+PASS  14 no submission payload or read bounds contain statement text  0
+PASS  13b no recurrence link crosses organizations  0
+PASS  13c the database refuses a recurrence link to another organization's submission  ERROR:  new row for relation "improvement_signal_submissions" violates check constraint "improvement_signal_submissions_source_shape_check"
+PASS  13d no anon/authenticated execute grant on any G-4 function  0
+DISPOSABLE DB REMOVED
+SUMMARY: 35/35 checks passed

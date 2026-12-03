@@ -1,0 +1,13 @@
+lib/extraction/assessmentSupportingFile.test.ts :: Error: Test timed out in 5000ms.       Tests  1 failed | 19 passed (20) 
+lib/extraction/pdf/rulingLineOwnership.test.ts ::       Tests  33 passed (33) 
+lib/server/ai/claudeClient.test.ts :: Error: Test timed out in 5000ms.       Tests  1 failed | 2 passed (3) 
+lib/server/documentExtraction.pdfFallbackGate.test.ts ::       Tests  8 passed (8) 
+lib/server/documentExtraction.transactionData.test.ts :: Error: Test timed out in 5000ms.       Tests  1 failed | 1 passed (2) 
+lib/server/extractionRuntimeIdentity.fingerprints.test.ts :: Error: Test timed out in 5000ms.       Tests  1 failed | 2 passed (3) 
+lib/server/gitAncestry.actual-checkout.test.ts ::       Tests  3 passed (3) 
+lib/server/intelligencePersistence.invoice.test.ts :: [intelligencePersistence] failed to load fact reviews: Error: Server validation client is not configured. [intelligencePersistence] failed to load contract upload guidance: Error: Unexpected table contract_upload_guidance 
+lib/server/intelligencePersistence.support.test.ts :: [intelligencePersistence] failed to load fact reviews: Error: Server validation client is not configured. [intelligencePersistence] failed to load contract upload guidance: Error: Unexpected table contract_upload_guidance 
+lib/server/intelligencePersistence.transactionData.test.ts :: [intelligencePersistence] failed to load fact reviews: Error: Server validation client is not configured. [intelligencePersistence] failed to load contract upload guidance: Error: Unexpected table contract_upload_guidance 
+lib/server/repositoryPlanContentCollector.test.ts :: Error: [vitest-worker]: Timeout calling "onTaskUpdate"       Tests  18 passed (18) 
+lib/validator/rulePacks/documentReferences.test.ts :: Error: Test timed out in 5000ms.       Tests  1 failed | 6 passed (7) 
+lib/validator/rulePacks/requiredSourcesReachability.test.ts ::       Tests  10 passed (10) 

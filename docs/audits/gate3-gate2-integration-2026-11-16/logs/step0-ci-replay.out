@@ -1,0 +1,2613 @@
+REV 5e124fb02e57708fe7a4c523355ef4fd00ca48d0 TREE 3f284ccd2967d565103a5b576ad5dd1fe0421334
+NPM_CI_OK
+STUBS_OK
+NOTICE:  schema "extensions" already exists, skipping
+CREATE SCHEMA
+NOTICE:  extension "pgcrypto" already exists, skipping
+CREATE EXTENSION
+NOTICE:  schema "auth" already exists, skipping
+CREATE SCHEMA
+CREATE TABLE
+NOTICE:  relation "users" already exists, skipping
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+DO
+DO
+DO
+GRANT ROLE
+GRANT
+GRANT
+CREATE SCHEMA
+CREATE TABLE
+MIGRATION APPLIED: 20250310000000_missing_live_schema_baseline
+MIGRATION APPLIED: 20250311000000_add_workflow_trigger_rules
+psql:/tmp/eightforge-migration-replay.CEauAm/20250312000000_add_assignment_fields.sql:7: NOTICE:  column "display_name" of relation "user_profiles" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250312000000_add_assignment_fields.sql:20: NOTICE:  column "assigned_to" of relation "decisions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250312000000_add_assignment_fields.sql:20: NOTICE:  column "assigned_at" of relation "decisions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250312000000_add_assignment_fields.sql:20: NOTICE:  column "assigned_by" of relation "decisions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250312000000_add_assignment_fields.sql:45: NOTICE:  column "assigned_at" of relation "workflow_tasks" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250312000000_add_assignment_fields.sql:45: NOTICE:  column "assigned_by" of relation "workflow_tasks" already exists, skipping
+MIGRATION APPLIED: 20250312000000_add_assignment_fields
+MIGRATION APPLIED: 20250313000000_add_activity_events
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "domain" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "document_type" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "source_type" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "mime_type" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "processing_status" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "processing_error" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "processed_at" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:22: NOTICE:  column "file_path" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "field_key" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "field_value_text" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "field_value_number" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "field_value_date" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "field_value_boolean" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "field_type" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "source" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "confidence" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:62: NOTICE:  column "created_by" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:66: NOTICE:  column "organization_id" of relation "document_extractions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:142: NOTICE:  relation "rules" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:274: NOTICE:  column "completed_at" of relation "workflow_tasks" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:331: NOTICE:  column "reviewer_id" of relation "decision_feedback" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:331: NOTICE:  column "corrected_value" of relation "decision_feedback" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20250314000000_deterministic_decision_backbone.sql:411: NOTICE:  trigger "trg_rules_updated_at" for relation "public.rules" does not exist, skipping
+MIGRATION APPLIED: 20250314000000_deterministic_decision_backbone
+MIGRATION APPLIED: 20250314000001_seed_debris_ops
+MIGRATION APPLIED: 20250316000000_add_rls_document_extractions_rules_signals
+psql:/tmp/eightforge-migration-replay.CEauAm/20250316000001_fix_user_profiles_rls_recursion.sql:32: NOTICE:  policy "user_profiles_select_org" for relation "public.user_profiles" does not exist, skipping
+MIGRATION APPLIED: 20250316000001_fix_user_profiles_rls_recursion
+psql:/tmp/eightforge-migration-replay.CEauAm/20250316000002_stuck_document_detection.sql:8: NOTICE:  column "processing_error" of relation "documents" already exists, skipping
+MIGRATION APPLIED: 20250316000002_stuck_document_detection
+MIGRATION APPLIED: 20250317000000_projects_unique_code
+MIGRATION APPLIED: 20260318000000_document_reviews
+psql:/tmp/eightforge-migration-replay.CEauAm/20260319000000_document_intelligence_trace_and_review_error_type.sql:9: NOTICE:  column "intelligence_trace" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260319000000_document_intelligence_trace_and_review_error_type.sql:12: NOTICE:  column "review_error_type" of relation "decision_feedback" already exists, skipping
+MIGRATION APPLIED: 20260319000000_document_intelligence_trace_and_review_error_type
+psql:/tmp/eightforge-migration-replay.CEauAm/20260323000000_document_precedence.sql:14: NOTICE:  column "precedence_rank" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260323000000_document_precedence.sql:14: NOTICE:  column "operator_override_precedence" of relation "documents" already exists, skipping
+MIGRATION APPLIED: 20260323000000_document_precedence
+MIGRATION APPLIED: 20260328000000_document_fact_overrides
+MIGRATION APPLIED: 20260328000001_document_fact_anchors
+psql:/tmp/eightforge-migration-replay.CEauAm/20260328000002_rate_schedule_anchor_extensions.sql:22: NOTICE:  constraint "document_fact_anchors_start_end_page_check" of relation "document_fact_anchors" does not exist, skipping
+MIGRATION APPLIED: 20260328000002_rate_schedule_anchor_extensions
+MIGRATION APPLIED: 20260328000003_document_fact_reviews
+psql:/tmp/eightforge-migration-replay.CEauAm/20260329000000_add_project_id_to_decisions_and_tasks.sql:26: NOTICE:  column "project_id" of relation "decisions" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260329000000_add_project_id_to_decisions_and_tasks.sql:43: NOTICE:  column "project_id" of relation "workflow_tasks" already exists, skipping
+MIGRATION APPLIED: 20260329000000_add_project_id_to_decisions_and_tasks
+MIGRATION APPLIED: 20260329010000_project_admin_controls
+psql:/tmp/eightforge-migration-replay.CEauAm/20260330000000_add_role_to_user_profiles.sql:10: NOTICE:  column "role" of relation "user_profiles" already exists, skipping
+MIGRATION APPLIED: 20260330000000_add_role_to_user_profiles
+MIGRATION APPLIED: 20260330000001_fix_decisions_source_check
+psql:/tmp/eightforge-migration-replay.CEauAm/20260401000000_project_validator_phase0_schema.sql:82: NOTICE:  column "validation_status" of relation "projects" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260401000000_project_validator_phase0_schema.sql:82: NOTICE:  column "validation_summary_json" of relation "projects" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260401000000_project_validator_phase0_schema.sql:208: NOTICE:  trigger "trg_project_validation_runs_updated_at" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260401000000_project_validator_phase0_schema.sql:214: NOTICE:  trigger "trg_project_validation_findings_updated_at" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260401000000_project_validator_phase0_schema.sql:220: NOTICE:  trigger "trg_project_validation_rule_state_updated_at" for relation "public.project_validation_rule_state" does not exist, skipping
+MIGRATION APPLIED: 20260401000000_project_validator_phase0_schema
+psql:/tmp/eightforge-migration-replay.CEauAm/20260401010000_project_validator_activity_events.sql:6: NOTICE:  column "project_id" of relation "activity_events" already exists, skipping
+MIGRATION APPLIED: 20260401010000_project_validator_activity_events
+psql:/tmp/eightforge-migration-replay.CEauAm/20260404000000_transaction_data_project_persistence.sql:41: NOTICE:  relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260404000000_transaction_data_project_persistence.sql:45: NOTICE:  column "description_match_key" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260404000000_transaction_data_project_persistence.sql:45: NOTICE:  column "invoice_rate_key" of relation "transaction_data_rows" already exists, skipping
+MIGRATION APPLIED: 20260404000000_transaction_data_project_persistence
+MIGRATION APPLIED: 20260407000001_approval_action_log
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:26: NOTICE:  relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "document_id" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "project_id" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "row_count" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "total_extended_cost" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "total_transaction_quantity" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "date_range_start" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "date_range_end" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "summary_json" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:37: NOTICE:  column "created_at" of relation "transaction_data_datasets" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:146: NOTICE:  relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "document_id" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "project_id" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "organization_id" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "invoice_number" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "transaction_number" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "rate_code" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "billing_rate_key" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "description_match_key" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "site_material_key" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "invoice_rate_key" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "transaction_quantity" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "extended_cost" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "invoice_date" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "source_sheet_name" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "source_row_number" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "record_json" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "raw_row_json" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:166: NOTICE:  column "created_at" of relation "transaction_data_rows" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:262: NOTICE:  relation "idx_transaction_data_datasets_document_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:265: NOTICE:  relation "idx_transaction_data_datasets_project_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:268: NOTICE:  relation "idx_transaction_data_rows_document_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:272: NOTICE:  relation "idx_transaction_data_rows_project_invoice_number" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:276: NOTICE:  relation "idx_transaction_data_rows_project_rate_code" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:280: NOTICE:  relation "idx_transaction_data_rows_project_billing_rate_key" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:284: NOTICE:  relation "idx_transaction_data_rows_project_description_match_key" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:288: NOTICE:  relation "idx_transaction_data_rows_project_site_material_key" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260417000000_align_transaction_data_schema_to_code_contract.sql:292: NOTICE:  relation "idx_transaction_data_rows_project_invoice_rate_key" already exists, skipping
+MIGRATION APPLIED: 20260417000000_align_transaction_data_schema_to_code_contract
+MIGRATION APPLIED: 20260422000000_truth_mutation_activity_events
+MIGRATION APPLIED: 20260429000000_validation_request_activity_events
+MIGRATION APPLIED: 20260430000000_document_truth_governance_phase
+psql:/tmp/eightforge-migration-replay.CEauAm/20260506000000_execution_items.sql:101: NOTICE:  trigger "trg_execution_items_updated_at" for relation "public.execution_items" does not exist, skipping
+MIGRATION APPLIED: 20260506000000_execution_items
+MIGRATION APPLIED: 20260506001000_execution_item_activity_events
+MIGRATION APPLIED: 20260506002000_execution_item_override_suppression
+MIGRATION APPLIED: 20260602000000_allow_project_validator_decision_source
+psql:/tmp/eightforge-migration-replay.CEauAm/20260602001000_create_approval_snapshots.sql:66: NOTICE:  policy "project_approval_snapshots_select_authenticated" for relation "public.project_approval_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260602001000_create_approval_snapshots.sql:81: NOTICE:  policy "invoice_approval_snapshots_select_authenticated" for relation "public.invoice_approval_snapshots" does not exist, skipping
+MIGRATION APPLIED: 20260602001000_create_approval_snapshots
+MIGRATION APPLIED: 20260606000000_repoint_decision_feedback_fk_to_decisions
+MIGRATION APPLIED: 20260607000000_transaction_data_ticket_grain_quantity_facts
+MIGRATION APPLIED: 20260609000000_decision_assertions
+psql:/tmp/eightforge-migration-replay.CEauAm/20260609000001_decision_assertions.sql:166: NOTICE:  trigger "trg_decision_assertions_updated_at" for relation "public.decision_assertions" does not exist, skipping
+MIGRATION APPLIED: 20260609000001_decision_assertions
+MIGRATION APPLIED: 20260609000002_enable_rls_six_tables
+psql:/tmp/eightforge-migration-replay.CEauAm/20260611000000_add_disposition_to_decision_feedback.sql:2: NOTICE:  column "disposition" of relation "decision_feedback" already exists, skipping
+MIGRATION APPLIED: 20260611000000_add_disposition_to_decision_feedback
+MIGRATION APPLIED: 20260611000001_fix_decision_feedback_schema
+psql:/tmp/eightforge-migration-replay.CEauAm/20260613000000_drop_orphan_decision_feedback_columns.sql:3: NOTICE:  column "feedback_note" of relation "decision_feedback" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260613000000_drop_orphan_decision_feedback_columns.sql:3: NOTICE:  column "reviewed_by" of relation "decision_feedback" does not exist, skipping
+MIGRATION APPLIED: 20260613000000_drop_orphan_decision_feedback_columns
+MIGRATION APPLIED: 20260620000000_add_price_sheet_document_type
+psql:/tmp/eightforge-migration-replay.CEauAm/20260620001000_document_management_actions_soft_delete.sql:9: NOTICE:  column "deleted_at" of relation "documents" already exists, skipping
+MIGRATION APPLIED: 20260620001000_document_management_actions_soft_delete
+psql:/tmp/eightforge-migration-replay.CEauAm/20260621000000_migrate_legacy_rate_schedule_kind_override.sql:66: NOTICE:  No legacy or canonical rate schedule kind override found; fresh install, nothing to migrate
+MIGRATION APPLIED: 20260621000000_migrate_legacy_rate_schedule_kind_override
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:862: NOTICE:  relation "idx_decision_feedback_decision_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:868: NOTICE:  relation "idx_decisions_assigned_to" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:874: NOTICE:  relation "idx_decisions_project_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:882: NOTICE:  relation "idx_document_extractions_document_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:884: NOTICE:  relation "idx_document_extractions_field_key" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:888: NOTICE:  relation "idx_document_extractions_organization_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:890: NOTICE:  relation "idx_documents_active_by_organization_created_at" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:892: NOTICE:  relation "idx_documents_active_by_project_created_at" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:934: NOTICE:  relation "idx_workflow_tasks_assigned_to" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:942: NOTICE:  relation "idx_workflow_tasks_project_id" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2163: NOTICE:  trigger "set_transaction_data_summaries_updated_at" for relation "public.transaction_data_summaries" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2166: NOTICE:  trigger "tr_project_validation_findings_updated_at" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2169: NOTICE:  trigger "tr_project_validation_rule_state_updated_at" for relation "public.project_validation_rule_state" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2172: NOTICE:  trigger "tr_project_validation_runs_updated_at" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2175: NOTICE:  trigger "trg_decision_feedback_set_updated_at" for relation "public.decision_feedback" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2178: NOTICE:  trigger "trg_issues_updated_at" for relation "public.issues" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2181: NOTICE:  trigger "trg_projects_updated_at" for relation "public.projects" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2184: NOTICE:  trigger "trg_reviews_updated_at" for relation "public.reviews" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260622155007_missing_live_schema_constraints_security_and_routines.sql:2190: NOTICE:  trigger "trg_workflow_tasks_set_updated_at" for relation "public.workflow_tasks" does not exist, skipping
+MIGRATION APPLIED: 20260622155007_missing_live_schema_constraints_security_and_routines
+MIGRATION APPLIED: 20260622180818_deterministic_org_select_policies
+MIGRATION APPLIED: 20260623000000_restore_finding_constraints_execution_cross_column
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000001_add_documents_operational_status.sql:110: NOTICE:  trigger "tr_documents_operational_status" for relation "public.documents" does not exist, skipping
+MIGRATION APPLIED: 20260623000001_add_documents_operational_status
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000002_add_findings_lifecycle_state.sql:174: NOTICE:  trigger "tr_findings_lifecycle_state" for relation "public.project_validation_findings" does not exist, skipping
+MIGRATION APPLIED: 20260623000002_add_findings_lifecycle_state
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000003_add_execution_items_queue_state.sql:94: NOTICE:  trigger "tr_execution_items_queue_state" for relation "public.execution_items" does not exist, skipping
+MIGRATION APPLIED: 20260623000003_add_execution_items_queue_state
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:426: NOTICE:  trigger "tr_recompute_document_status_from_review" for relation "public.document_reviews" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:427: NOTICE:  trigger "tr_recompute_document_status_from_review_delete" for relation "public.document_reviews" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:456: NOTICE:  trigger "tr_recompute_document_status_from_decision" for relation "public.decisions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:457: NOTICE:  trigger "tr_recompute_document_status_from_decision_delete" for relation "public.decisions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:505: NOTICE:  trigger "tr_recompute_document_status_from_workflow_task" for relation "public.workflow_tasks" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:506: NOTICE:  trigger "tr_recompute_document_status_from_workflow_task_delete" for relation "public.workflow_tasks" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:535: NOTICE:  trigger "tr_recompute_document_status_from_finding" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:536: NOTICE:  trigger "tr_recompute_document_status_from_finding_delete" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:578: NOTICE:  trigger "tr_recompute_document_status_from_finding_evidence" for relation "public.project_validation_evidence" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:579: NOTICE:  trigger "tr_recompute_document_status_from_finding_evidence_delete" for relation "public.project_validation_evidence" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:616: NOTICE:  trigger "tr_recompute_document_status_from_execution_item" for relation "public.execution_items" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260623000004_document_status_recompute_triggers.sql:617: NOTICE:  trigger "tr_recompute_document_status_from_execution_item_delete" for relation "public.execution_items" does not exist, skipping
+MIGRATION APPLIED: 20260623000004_document_status_recompute_triggers
+MIGRATION APPLIED: 20260623000005_state_projection_shadow_mismatches
+psql:/tmp/eightforge-migration-replay.CEauAm/20260625215624_repoint_validation_action_fk_to_execution_items.sql:8: NOTICE:  constraint "fk_validation_action" of relation "project_validation_findings" does not exist, skipping
+MIGRATION APPLIED: 20260625215624_repoint_validation_action_fk_to_execution_items
+MIGRATION APPLIED: 20260625215631_allow_approval_engine_workflow_task_source
+MIGRATION APPLIED: 20260630000000_create_invoice_line_rate_links
+psql:/tmp/eightforge-migration-replay.CEauAm/20260701000000_create_contract_upload_guidance.sql:45: NOTICE:  trigger "trg_contract_upload_guidance_updated_at" for relation "public.contract_upload_guidance" does not exist, skipping
+MIGRATION APPLIED: 20260701000000_create_contract_upload_guidance
+psql:/tmp/eightforge-migration-replay.CEauAm/20260704120221_create_decision_detections.sql:108: NOTICE:  trigger "trg_decision_detections_set_project_id" for relation "public.decision_detections" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260704120221_create_decision_detections.sql:115: NOTICE:  trigger "trg_decision_detections_set_updated_at" for relation "public.decision_detections" does not exist, skipping
+MIGRATION APPLIED: 20260704120221_create_decision_detections
+MIGRATION APPLIED: 20260707000000_activity_events_project_created_index
+MIGRATION APPLIED: 20260707000001_transaction_data_rows_pagination_sort_index
+MIGRATION APPLIED: 20260716000000_state_projection_shadow_mismatches_unique
+psql:/tmp/eightforge-migration-replay.CEauAm/20260716000001_backfill_canonical_rate_row_count.sql:74: NOTICE:  CS-9 skipping backfill for TDOT (582e57b2-0c75-4d05-89b2-520b0447f94f): no persisted rate_schedule_rows array found
+psql:/tmp/eightforge-migration-replay.CEauAm/20260716000001_backfill_canonical_rate_row_count.sql:74: NOTICE:  CS-9 skipping backfill for MDOT (6866832f-5126-435d-9329-f09bade970a8): no persisted rate_schedule_rows array found
+psql:/tmp/eightforge-migration-replay.CEauAm/20260716000001_backfill_canonical_rate_row_count.sql:74: NOTICE:  CS-9 skipping backfill for Williamson (18550bfc-c057-4aae-bfa3-db896e36edb0): no persisted rate_schedule_rows array found
+MIGRATION APPLIED: 20260716000001_backfill_canonical_rate_row_count
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230645_restore_projects_validation_phase_drift.sql:10: NOTICE:  column "validation_phase" of relation "projects" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230645_restore_projects_validation_phase_drift.sql:35: NOTICE:  relation "idx_projects_validation_phase" already exists, skipping
+MIGRATION APPLIED: 20260718230645_restore_projects_validation_phase_drift
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:22: NOTICE:  column "document_role" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:22: NOTICE:  column "authority_status" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:22: NOTICE:  column "effective_date" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:89: NOTICE:  relation "idx_documents_project_document_role" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:93: NOTICE:  relation "idx_documents_project_authority_status" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:97: NOTICE:  relation "idx_documents_project_precedence_rank" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type.sql:101: NOTICE:  relation "idx_documents_project_effective_date" already exists, skipping
+MIGRATION APPLIED: 20260718230815_restore_documents_precedence_columns_indexes_and_boolean_type
+psql:/tmp/eightforge-migration-replay.CEauAm/20260719175737_restore_documents_document_subtype_drift.sql:16: NOTICE:  column "document_subtype" of relation "documents" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260719175737_restore_documents_document_subtype_drift.sql:47: NOTICE:  relation "idx_documents_project_document_subtype" already exists, skipping
+MIGRATION APPLIED: 20260719175737_restore_documents_document_subtype_drift
+MIGRATION APPLIED: 20260719193605_supersede_execution_items_by_validation_run
+MIGRATION APPLIED: 20260719194453_exclude_superseded_items_from_document_status
+MIGRATION APPLIED: 20260722000000_validation_finding_lifecycle_activity_events
+MIGRATION APPLIED: 20260722000001_add_approval_snapshot_attribution
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:61: NOTICE:  trigger "trg_extraction_source_artifacts_document_org" for relation "public.extraction_source_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_page_artifacts_provenance_integrity" for relation "public.extraction_page_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_fragment_artifacts_provenance_integrity" for relation "public.extraction_fragment_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_field_candidates_provenance_integrity" for relation "public.extraction_field_candidates" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_verified_fields_provenance_integrity" for relation "public.extraction_verified_fields" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_processing_gaps_provenance_integrity" for relation "public.extraction_processing_gaps" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_snapshots_provenance_integrity" for relation "public.extraction_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_extraction_snapshot_members_provenance_integrity" for relation "public.extraction_snapshot_members" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_canonical_document_facts_provenance_integrity" for relation "public.canonical_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_document_interpretation_snapshots_provenance_integrity" for relation "public.document_interpretation_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  identifier "trg_document_extraction_snapshot_assignments_provenance_integrity" will be truncated to "trg_document_extraction_snapshot_assignments_provenance_integri"
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_document_extraction_snapshot_assignments_provenance_integri" for relation "public.document_extraction_snapshot_assignments" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  identifier "trg_document_extraction_snapshot_assignments_provenance_integrity" will be truncated to "trg_document_extraction_snapshot_assignments_provenance_integri"
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1054: NOTICE:  trigger "trg_document_projection_stamps_provenance_integrity" for relation "public.document_projection_stamps" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1197: NOTICE:  trigger "trg_extraction_field_candidates_closure" for relation "public.extraction_field_candidates" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1203: NOTICE:  trigger "trg_extraction_verified_fields_closure" for relation "public.extraction_verified_fields" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1209: NOTICE:  trigger "trg_canonical_document_facts_closure" for relation "public.canonical_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1215: NOTICE:  trigger "trg_derived_document_facts_closure" for relation "public.derived_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_source_artifacts_append_only" for relation "public.extraction_source_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_runs_append_only" for relation "public.extraction_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_run_states_append_only" for relation "public.extraction_run_states" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_page_artifacts_append_only" for relation "public.extraction_page_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_fragment_artifacts_append_only" for relation "public.extraction_fragment_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_fragment_dependencies_append_only" for relation "public.extraction_fragment_dependencies" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_field_candidates_append_only" for relation "public.extraction_field_candidates" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_field_candidate_sources_append_only" for relation "public.extraction_field_candidate_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_verified_fields_append_only" for relation "public.extraction_verified_fields" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_verified_field_sources_append_only" for relation "public.extraction_verified_field_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_processing_gaps_append_only" for relation "public.extraction_processing_gaps" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_gap_sources_append_only" for relation "public.extraction_gap_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_snapshots_append_only" for relation "public.extraction_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_snapshot_members_append_only" for relation "public.extraction_snapshot_members" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_canonical_document_facts_append_only" for relation "public.canonical_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_canonical_document_fact_sources_append_only" for relation "public.canonical_document_fact_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_derived_document_facts_append_only" for relation "public.derived_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_derived_document_fact_dependencies_append_only" for relation "public.derived_document_fact_dependencies" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_human_fact_assertions_append_only" for relation "public.human_fact_assertions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_document_interpretation_snapshots_append_only" for relation "public.document_interpretation_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_document_interpretation_records_append_only" for relation "public.document_interpretation_records" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_entity_resolution_runs_append_only" for relation "public.entity_resolution_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_entity_resolutions_append_only" for relation "public.entity_resolutions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_snapshot_invalidations_append_only" for relation "public.extraction_snapshot_invalidations" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_extraction_replay_requests_append_only" for relation "public.extraction_replay_requests" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1536: NOTICE:  trigger "trg_document_projection_stamps_append_only" for relation "public.document_projection_stamps" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_source_artifacts_select_org" for relation "public.extraction_source_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_runs_select_org" for relation "public.extraction_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_run_states_select_org" for relation "public.extraction_run_states" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_page_artifacts_select_org" for relation "public.extraction_page_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_fragment_artifacts_select_org" for relation "public.extraction_fragment_artifacts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_fragment_dependencies_select_org" for relation "public.extraction_fragment_dependencies" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_field_candidates_select_org" for relation "public.extraction_field_candidates" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_field_candidate_sources_select_org" for relation "public.extraction_field_candidate_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_verified_fields_select_org" for relation "public.extraction_verified_fields" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_verified_field_sources_select_org" for relation "public.extraction_verified_field_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_processing_gaps_select_org" for relation "public.extraction_processing_gaps" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_gap_sources_select_org" for relation "public.extraction_gap_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_snapshots_select_org" for relation "public.extraction_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_snapshot_members_select_org" for relation "public.extraction_snapshot_members" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "canonical_document_facts_select_org" for relation "public.canonical_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "canonical_document_fact_sources_select_org" for relation "public.canonical_document_fact_sources" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "derived_document_facts_select_org" for relation "public.derived_document_facts" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "derived_document_fact_dependencies_select_org" for relation "public.derived_document_fact_dependencies" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "human_fact_assertions_select_org" for relation "public.human_fact_assertions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "document_interpretation_snapshots_select_org" for relation "public.document_interpretation_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "document_interpretation_records_select_org" for relation "public.document_interpretation_records" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "entity_resolution_runs_select_org" for relation "public.entity_resolution_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "entity_resolutions_select_org" for relation "public.entity_resolutions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_snapshot_invalidations_select_org" for relation "public.extraction_snapshot_invalidations" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "extraction_replay_requests_select_org" for relation "public.extraction_replay_requests" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "document_extraction_snapshot_assignments_select_org" for relation "public.document_extraction_snapshot_assignments" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260723163517_phase3_step0_compliance_foundation.sql:1596: NOTICE:  policy "document_projection_stamps_select_org" for relation "public.document_projection_stamps" does not exist, skipping
+MIGRATION APPLIED: 20260723163517_phase3_step0_compliance_foundation
+MIGRATION APPLIED: 20260724000000_revoke_direct_snapshot_assignment_writes
+psql:/tmp/eightforge-migration-replay.CEauAm/20260724010000_phase3_step1_shadow_publication.sql:53: NOTICE:  trigger "trg_shadow_assignment_monotonic" for relation "public.document_extraction_snapshot_assignments" does not exist, skipping
+MIGRATION APPLIED: 20260724010000_phase3_step1_shadow_publication
+psql:/tmp/eightforge-migration-replay.CEauAm/20260727000000_harden_phase3_step1_span_verification.sql:244: NOTICE:  trigger "trg_extraction_field_candidates_content" for relation "public.extraction_field_candidates" does not exist, skipping
+MIGRATION APPLIED: 20260727000000_harden_phase3_step1_span_verification
+MIGRATION APPLIED: 20260727010000_phase3_step2_generic_ocr_gap_reasons
+MIGRATION APPLIED: 20260727020000_persist_candidate_fragment_dependency_roles
+psql:/tmp/eightforge-migration-replay.CEauAm/20260727030000_phase3_step3_generic_table_artifacts.sql:1282: NOTICE:  identifier "trg_extraction_table_continuation_link_basis_fragments_append_only" will be truncated to "trg_extraction_table_continuation_link_basis_fragments_append_o"
+MIGRATION APPLIED: 20260727030000_phase3_step3_generic_table_artifacts
+psql:/tmp/eightforge-migration-replay.CEauAm/20260727040000_phase3_step3_continuation_cell_reconstruction_remediation.sql:100: NOTICE:  trigger "trg_extraction_table_cell_dependency_edge" for relation "public.extraction_fragment_dependencies" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260727040000_phase3_step3_continuation_cell_reconstruction_remediation.sql:298: NOTICE:  trigger "trg_extraction_table_cell_reconstruction" for relation "public.extraction_fragment_artifacts" does not exist, skipping
+MIGRATION APPLIED: 20260727040000_phase3_step3_continuation_cell_reconstruction_remediation
+MIGRATION APPLIED: 20260810145107_add_duplicate_document_relationship
+MIGRATION APPLIED: 20260810191912_harden_extraction_dependency_closure_invariant
+MIGRATION APPLIED: 20260811160000_p2_immutable_source_artifact_ingestion
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:153: NOTICE:  constraint "document_relationships_unique_link" of relation "document_relationships" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:170: NOTICE:  constraint "fk_validation_decision" of relation "project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:200: NOTICE:  constraint "workflow_trigger_rules_decision_status_check" of relation "workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:200: NOTICE:  constraint "workflow_trigger_rules_priority_check" of relation "workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:200: NOTICE:  constraint "workflow_trigger_rules_severity_check" of relation "workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:200: NOTICE:  constraint "workflow_trigger_rules_task_type_not_blank" of relation "workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:200: NOTICE:  constraint "workflow_trigger_rules_title_template_not_blank" of relation "workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:216: NOTICE:  index "idx_decisions_doc_rule_status" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:229: NOTICE:  index "idx_document_relationships_unique_edge" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:232: NOTICE:  index "idx_project_approval_snapshots_run_id" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:233: NOTICE:  index "idx_project_approval_snapshots_triggering_decision" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:285: NOTICE:  policy "approval_action_log_select_authenticated" for relation "public.approval_action_log" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:299: NOTICE:  policy "dfo_insert_org_scope" for relation "public.document_fact_overrides" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:305: NOTICE:  policy "dfo_select_org_scope" for relation "public.document_fact_overrides" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:311: NOTICE:  policy "dfo_update_org_scope" for relation "public.document_fact_overrides" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:321: NOTICE:  policy "document_fact_overrides_insert_org_scope" for relation "public.document_fact_overrides" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:327: NOTICE:  policy "document_fact_overrides_select_org_scope" for relation "public.document_fact_overrides" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:333: NOTICE:  policy "document_fact_overrides_update_org_scope" for relation "public.document_fact_overrides" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:346: NOTICE:  policy "pve_evidence_delete_org" for relation "public.project_validation_evidence" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:357: NOTICE:  policy "pve_evidence_insert_org" for relation "public.project_validation_evidence" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:368: NOTICE:  policy "pve_evidence_select_org" for relation "public.project_validation_evidence" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:379: NOTICE:  policy "pve_evidence_update_org" for relation "public.project_validation_evidence" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:403: NOTICE:  policy "pvf_findings_delete_org" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:410: NOTICE:  policy "pvf_findings_insert_org" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:417: NOTICE:  policy "pvf_findings_select_org" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:424: NOTICE:  policy "pvf_findings_update_org" for relation "public.project_validation_findings" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:440: NOTICE:  policy "pvr_state_delete_org" for relation "public.project_validation_rule_state" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:447: NOTICE:  policy "pvr_state_insert_org" for relation "public.project_validation_rule_state" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:454: NOTICE:  policy "pvr_state_select_org" for relation "public.project_validation_rule_state" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:461: NOTICE:  policy "pvr_state_update_org" for relation "public.project_validation_rule_state" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:477: NOTICE:  policy "pvr_runs_delete_org" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:484: NOTICE:  policy "pvr_runs_insert_org" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:491: NOTICE:  policy "pvr_runs_select_org" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:498: NOTICE:  policy "pvr_runs_update_org" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:512: NOTICE:  policy "workflow_trigger_rules_insert_org" for relation "public.workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:518: NOTICE:  policy "workflow_trigger_rules_select_org" for relation "public.workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:524: NOTICE:  policy "workflow_trigger_rules_update_org" for relation "public.workflow_trigger_rules" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260811170000_reconcile_production_schema.sql:544: NOTICE:  trigger "trg_workflow_trigger_rules_set_updated_at" for relation "public.workflow_trigger_rules" does not exist, skipping
+MIGRATION APPLIED: 20260811170000_reconcile_production_schema
+MIGRATION APPLIED: 20260812192944_phase1b_physical_page_provenance
+psql:/tmp/eightforge-migration-replay.CEauAm/20260830140000_workflow_intake_submissions.sql:110: NOTICE:  trigger "workflow_intake_submissions_immutable" for relation "public.workflow_intake_submissions" does not exist, skipping
+MIGRATION APPLIED: 20260830140000_workflow_intake_submissions
+psql:/tmp/eightforge-migration-replay.CEauAm/20260830160000_workflow_assessments.sql:164: NOTICE:  trigger "workflow_assessments_immutable" for relation "public.workflow_assessments" does not exist, skipping
+MIGRATION APPLIED: 20260830160000_workflow_assessments
+psql:/tmp/eightforge-migration-replay.CEauAm/20260831000000_workflow_assessment_reviews.sql:252: NOTICE:  trigger "workflow_assessment_reviews_immutable" for relation "public.workflow_assessment_reviews" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260831000000_workflow_assessment_reviews.sql:260: NOTICE:  trigger "workflow_assessment_step_reviews_immutable" for relation "public.workflow_assessment_step_reviews" does not exist, skipping
+MIGRATION APPLIED: 20260831000000_workflow_assessment_reviews
+MIGRATION APPLIED: 20260901000000_workflow_review_contract_hardening
+MIGRATION APPLIED: 20260902000000_workflow_assessment_review_queue
+MIGRATION APPLIED: 20260903000000_reviewed_specification_db_validation
+MIGRATION APPLIED: 20260903000100_review_function_specification_closure
+MIGRATION APPLIED: 20260903000200_workflow_assessment_pending_queue
+psql:/tmp/eightforge-migration-replay.CEauAm/20260904000000_workflow_assessment_attempts.sql:102: NOTICE:  trigger "workflow_assessment_attempts_lifecycle" for relation "public.workflow_assessment_attempts" does not exist, skipping
+MIGRATION APPLIED: 20260904000000_workflow_assessment_attempts
+MIGRATION APPLIED: 20260904000100_workflow_assessment_claim
+MIGRATION APPLIED: 20260904000200_workflow_assessment_claim_exclusion
+MIGRATION APPLIED: 20260904000300_review_queue_terminology
+MIGRATION APPLIED: 20260904000400_reviewed_specification_structural_validation
+MIGRATION APPLIED: 20260904000500_workflow_database_authority_closure
+MIGRATION APPLIED: 20260906062740_immutable_repository_plan_v2_persistence
+MIGRATION APPLIED: 20260906063909_immutable_repository_plan_engineering_reviews
+MIGRATION APPLIED: 20260906065136_linear_projection_delivery
+MIGRATION APPLIED: 20260906065728_linear_projection_withdrawal
+MIGRATION APPLIED: 20260906160355_allow_withdrawn_linear_issue_reprojection
+MIGRATION APPLIED: 20260907152935_phase11e_b3_engineering_persistence_authority_closure
+MIGRATION APPLIED: 20260908183219_repository_plan_generation_jobs
+MIGRATION APPLIED: 20260909182310_phase_12_recovery_proposals
+MIGRATION APPLIED: 20260909182311_phase_12_recovery_review
+MIGRATION APPLIED: 20260910123806_phase_12_recovery_proposal_source_authority
+MIGRATION APPLIED: 20260910160124_phase_13_recovery_v2
+MIGRATION APPLIED: 20260911144106_phase_14_recovery_v2_target_context_evidence
+MIGRATION APPLIED: 20260912174104_recovery_generation_outcomes
+MIGRATION APPLIED: 20260913162656_phase_15_diagnostic_collision_identity
+psql:/tmp/eightforge-migration-replay.CEauAm/20261003120000_document_extraction_fact_rows_nullable_data.sql:16: NOTICE:  constraint "document_extractions_snapshot_requires_data" of relation "document_extractions" does not exist, skipping
+MIGRATION APPLIED: 20261003120000_document_extraction_fact_rows_nullable_data
+MIGRATION APPLIED: 20261003120100_project_approval_snapshot_attribution_columns
+MIGRATION APPLIED: 20261003120200_state_projection_shadow_mismatches_natural_key
+MIGRATION APPLIED: 20261004120000_recovery_header_role_selection
+MIGRATION APPLIED: 20261004160000_human_fact_assertions_region_bound
+MIGRATION APPLIED: 20261004200000_organization_forgewing_entitlements
+MIGRATION APPLIED: 20261004210000_forgewing_data_policy_and_call_budget
+MIGRATION APPLIED: 20261004220000_forgewing_value_reading_proposals
+MIGRATION APPLIED: 20261004230000_forgewing_value_reading_outcomes
+MIGRATION APPLIED: 20261005004024_forgewing_value_reading_disposition_guard
+MIGRATION APPLIED: 20261005120000_forgewing_value_reading_unrendered_evidence
+MIGRATION APPLIED: 20261006120000_forgewing_workflow_call_budgets
+MIGRATION APPLIED: 20261010170000_document_extraction_fact_status_compatibility
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012040000_improvement_signal_submissions.sql:133: NOTICE:  trigger "improvement_signal_submissions_immutable" for relation "public.improvement_signal_submissions" does not exist, skipping
+MIGRATION APPLIED: 20261012040000_improvement_signal_submissions
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012050000_improvement_signal_triage_reviews.sql:134: NOTICE:  trigger "improvement_signal_triage_reviews_immutable" for relation "public.improvement_signal_triage_reviews" does not exist, skipping
+MIGRATION APPLIED: 20261012050000_improvement_signal_triage_reviews
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012060000_triaged_signal_plan_source.sql:62: NOTICE:  identifier "improvement_signal_triage_reviews_plan_classification_required_check" will be truncated to "improvement_signal_triage_reviews_plan_classification_required_"
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012060000_triaged_signal_plan_source.sql:62: NOTICE:  identifier "improvement_signal_triage_reviews_plan_classification_required_check" will be truncated to "improvement_signal_triage_reviews_plan_classification_required_"
+LINE 18:     ALTER TABLE ONLY public.improvement_signal_triage_review...
+             ^
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012060000_triaged_signal_plan_source.sql:62: NOTICE:  identifier "improvement_signal_triage_reviews_plan_classification_required_check" will be truncated to "improvement_signal_triage_reviews_plan_classification_required_"
+MIGRATION APPLIED: 20261012060000_triaged_signal_plan_source
+MIGRATION APPLIED: 20261012120626_customer_header_mapping_lifecycle
+MIGRATION APPLIED: 20261012120650_customer_mapping_assertion_history
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012130000_improvement_lifecycle_events.sql:81: NOTICE:  trigger "project_validation_runs_identity_immutable" for relation "public.project_validation_runs" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012130000_improvement_lifecycle_events.sql:168: NOTICE:  trigger "improvement_lifecycle_events_immutable" for relation "public.improvement_lifecycle_events" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012130000_improvement_lifecycle_events.sql:172: NOTICE:  trigger "improvement_lifecycle_events_no_truncate" for relation "public.improvement_lifecycle_events" does not exist, skipping
+MIGRATION APPLIED: 20261012130000_improvement_lifecycle_events
+MIGRATION APPLIED: 20261012130100_assertion_source_extraction_provenance
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012140000_improvement_measurement_snapshots.sql:146: NOTICE:  trigger "improvement_producer_classifications_immutable" for relation "public.improvement_producer_classifications" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012140000_improvement_measurement_snapshots.sql:146: NOTICE:  trigger "improvement_producer_classifications_no_truncate" for relation "public.improvement_producer_classifications" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012140000_improvement_measurement_snapshots.sql:146: NOTICE:  trigger "improvement_measurement_snapshots_immutable" for relation "public.improvement_measurement_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012140000_improvement_measurement_snapshots.sql:146: NOTICE:  trigger "improvement_measurement_snapshots_no_truncate" for relation "public.improvement_measurement_snapshots" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012140000_improvement_measurement_snapshots.sql:146: NOTICE:  trigger "improvement_measurement_decisions_immutable" for relation "public.improvement_measurement_decisions" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012140000_improvement_measurement_snapshots.sql:146: NOTICE:  trigger "improvement_measurement_decisions_no_truncate" for relation "public.improvement_measurement_decisions" does not exist, skipping
+MIGRATION APPLIED: 20261012140000_improvement_measurement_snapshots
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012150000_improvement_recurrence_successors.sql:34: NOTICE:  trigger "improvement_recurrence_successors_immutable" for relation "public.improvement_recurrence_successors" does not exist, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20261012150000_improvement_recurrence_successors.sql:38: NOTICE:  trigger "improvement_recurrence_successors_no_truncate" for relation "public.improvement_recurrence_successors" does not exist, skipping
+MIGRATION APPLIED: 20261012150000_improvement_recurrence_successors
+MIGRATION APPLIED: 20261012195656_workflow_assessment_v2
+MIGRATION APPLIED: 20261012200321_workflow_assessment_authenticated_evidence
+MIGRATION APPLIED: 20261014150000_forgewing_workflow_assessment_gates
+MIGRATION APPLIED: 20261014160000_forgewing_activation_ledger_actors
+MIGRATION APPLIED: 20261014170000_forgewing_provider_call_observations
+MIGRATION APPLIED: 20261014190000_forgewing_relationship_proposals
+MIGRATION APPLIED: 20261014200000_forgewing_case_investigations
+MIGRATION APPLIED: 20261015120000_forgewing_shadow_recovery_call_budgets
+MIGRATION APPLIED: 20261102120000_project_intelligence_records
+MIGRATION APPLIED: 20261102130000_workflow_assessment_follow_up_answers
+MIGRATION APPLIED: 20261104120000_fde_plan_approval
+MIGRATION APPLIED: 20261105120000_document_processing_hold
+MIGRATION APPLIED: 20261105120100_document_processing_write_fence
+MIGRATION APPLIED: 20261105120200_platform_owner_grants
+MIGRATION APPLIED: 20261106120000_region_assertion_writer_integrity
+MIGRATION APPLIED: 20261107195610_c1b_proposal_source_region_integrity
+MIGRATION APPLIED: 20261108120000_workflow_assessment_claim_fencing
+MIGRATION APPLIED: 20261108130000_workflow_assessment_claim_fencing_enforcement
+MIGRATION APPLIED: 20261109120000_rpc_refusals_not_retryable
+ migration_ledger_complete 
+---------------------------
+                         1
+(1 row)
+
+FIXTURE START: scripts/sql/verify-workflow-database-authority.sql
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 11
+SET
+SET
+DO
+RESET
+DO
+DO
+SET
+DO
+RESET
+INSERT 0 1
+SET
+DO
+RESET
+INSERT 0 2
+DO
+DO
+SET
+DO
+RESET
+INSERT 0 1
+SET
+DO
+RESET
+DO
+INSERT 0 1
+INSERT 0 1
+DO
+INSERT 0 2
+INSERT 0 2
+DO
+INSERT 0 5
+INSERT 0 4
+DO
+INSERT 0 1
+DO
+SET
+DO
+RESET
+                       result                        
+-----------------------------------------------------
+ WORKFLOW DATABASE AUTHORITY SEQUENTIAL MATRIX: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-workflow-database-authority.sql
+FIXTURE START: scripts/sql/verify-workflow-intake-v2.sql
+BEGIN
+INSERT 0 1
+INSERT 0 1
+DO
+SET
+DO
+RESET
+INSERT 0 1
+SET
+DO
+RESET
+B8.5 VERSIONED INTAKE AND REVIEW AUTHORITY: PASS
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-workflow-intake-v2.sql
+FIXTURE START: scripts/sql/verify-workflow-assessment-evidence.sql
+BEGIN
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+SET
+INSERT 0 3
+DO
+INSERT 0 2
+DO
+RESET
+DO
+INSERT 0 1
+DO
+DO
+psql:scripts/sql/verify-workflow-assessment-evidence.sql:106: NOTICE:  Plain PostgreSQL replay has no storage.objects; Supabase storage policy requires deployed catalog verification
+DO
+RESET
+DO
+B8.5 AUTHENTICATED ASSESSMENT EVIDENCE: PASS
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-workflow-assessment-evidence.sql
+FIXTURE START: scripts/sql/verify-fde-plan-approval.sql
+DO
+BEGIN
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+DO
+SET
+DO
+RESET
+INSERT 0 1
+SET
+DO
+RESET
+ROLLBACK
+DO
+DO
+BEGIN
+DO
+ROLLBACK
+FDE PLAN APPROVAL DATABASE BOUNDARY: PASS
+FIXTURE PASS: scripts/sql/verify-fde-plan-approval.sql
+FIXTURE START: scripts/sql/verify-workflow-assessment-gates.sql
+INSERT 0 3
+INSERT 0 5
+DO
+SET
+SET
+DO
+RESET
+RESET
+SET
+DO
+RESET
+DO
+                  result                   
+-------------------------------------------
+ WORKFLOW ASSESSMENT FORGEWING GATES: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-workflow-assessment-gates.sql
+FIXTURE START: scripts/sql/verify-workflow-assessment-claim-fencing.sql
+INSERT 0 2
+INSERT 0 8
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TABLE
+GRANT
+DO
+SET
+SET
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+RESET
+ expired 
+---------
+       1
+(1 row)
+
+SET
+DO
+DO
+RESET
+ expired 
+---------
+       2
+(1 row)
+
+SET
+DO
+RESET
+ expired 
+---------
+       2
+(1 row)
+
+SET
+DO
+DO
+DO
+DO
+RESET
+DO
+SET
+DO
+RESET
+RESET
+DO
+BEGIN
+SET
+SELECT 1
+UPDATE 1
+SAVEPOINT
+DO
+ROLLBACK
+DO
+BEGIN
+SET
+SELECT 1
+INSERT 0 1
+DO
+ROLLBACK
+WORKFLOW ASSESSMENT CLAIM FENCING: PASS
+FIXTURE PASS: scripts/sql/verify-workflow-assessment-claim-fencing.sql
+NOTICE:  drop cascades to table wa_fence_test.signal
+WORKFLOW ASSESSMENT CLAIM FENCING CONCURRENCY: PASS
+FIXTURE START: scripts/sql/verify-repository-plan-v2-persistence.sql
+DO
+DO
+DO
+DO
+                       result                       
+----------------------------------------------------
+ PHASE 11E B3A DIRECT POSTGRESQL VERIFICATION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-repository-plan-v2-persistence.sql
+FIXTURE START: scripts/sql/verify-repository-plan-engineering-review.sql
+INSERT 0 1
+INSERT 0 1
+DO
+SET
+DO
+RESET
+SET
+DO
+RESET
+SET
+DO
+DO
+DO
+RESET
+SET
+SET
+DO
+RESET
+RESET
+DO
+                       result                       
+----------------------------------------------------
+ PHASE 11E B3B DIRECT POSTGRESQL VERIFICATION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-repository-plan-engineering-review.sql
+FIXTURE START: scripts/sql/verify-document-extraction-fact-status.sql
+BEGIN
+INSERT 0 6
+SELECT 6
+SET CONSTRAINTS
+ALTER TABLE
+ALTER TABLE
+DO
+INSERT 0 1
+UPDATE 1
+INSERT 0 1
+DO
+ROLLBACK
+DOCUMENT EXTRACTION FACT STATUS: PASS (six preserved rows; migration twice; fact lifecycle; seven 23514 rejections)
+FIXTURE PASS: scripts/sql/verify-document-extraction-fact-status.sql
+PHASE 11E B3A/B3B CONCURRENCY: PASS
+CREATE SCHEMA
+CREATE TABLE
+GRANT
+GRANT
+SET
+SET
+SELECT 0
+ losing_claim_unavailable | returned_claims 
+--------------------------+-----------------
+                        1 |               0
+(1 row)
+
+SET
+SET
+SET
+BEGIN
+SELECT 1
+INSERT 0 1
+ winning_claim_correct | returned_claims | returned_attempt 
+-----------------------+-----------------+------------------
+                     1 |               1 |                2
+(1 row)
+
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT
+SET
+SET
+SELECT 0
+ losing_claim_unavailable | returned_claims 
+--------------------------+-----------------
+                        1 |               0
+(1 row)
+
+SET
+SET
+SET
+BEGIN
+SELECT 1
+INSERT 0 1
+ winning_claim_correct | returned_claims | returned_attempt 
+-----------------------+-----------------+------------------
+                     1 |               1 |                1
+(1 row)
+
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT
+SET
+SET
+SELECT 0
+ losing_claim_unavailable | returned_claims 
+--------------------------+-----------------
+                        1 |               0
+(1 row)
+
+SET
+SET
+SET
+BEGIN
+SELECT 1
+INSERT 0 1
+ winning_claim_correct | returned_claims | returned_attempt 
+-----------------------+-----------------+------------------
+                     1 |               1 |                1
+(1 row)
+
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT
+SET
+SET
+SELECT 0
+ losing_claim_unavailable | returned_claims 
+--------------------------+-----------------
+                        1 |               0
+(1 row)
+
+SET
+SET
+SET
+BEGIN
+SELECT 1
+INSERT 0 1
+ winning_claim_correct | returned_claims | returned_attempt 
+-----------------------+-----------------+------------------
+                     1 |               1 |                1
+(1 row)
+
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT
+DO
+SET
+DO
+RESET
+                        result                        
+------------------------------------------------------
+ WORKFLOW DATABASE AUTHORITY CONCURRENCY MATRIX: PASS
+(1 row)
+
+FIXTURE START: scripts/sql/verify-phase1b-physical-page-provenance.sql
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 3
+INSERT 0 3
+CREATE FUNCTION
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+CREATE PROCEDURE
+CREATE PROCEDURE
+DO
+CREATE PROCEDURE
+CALL
+ALTER TABLE
+ALTER TABLE
+CALL
+CALL
+CALL
+CALL
+ALTER TABLE
+ALTER TABLE
+DO
+DO
+SET
+DO
+RESET
+SET
+DO
+RESET
+CREATE TABLE
+GRANT
+INSERT 0 1
+SET
+SET
+                                                                                                      publish_extraction_step1_shadow                                                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"reused": false, "extraction_run_id": "91000000-0000-0000-0000-000000000050", "assignment_updated": true, "source_artifact_id": "91000000-0000-0000-0000-000000000022", "extraction_snapshot_id": "91000000-0000-0000-0000-000000000051"}
+(1 row)
+
+RESET
+RESET
+DO
+DROP TABLE
+                           result                           
+------------------------------------------------------------
+ PHASE 1B POSTGRES INSERT / MALFORMED / UPDATE MATRIX: PASS
+(1 row)
+
+                           result                           
+------------------------------------------------------------
+ PHASE 1B PUBLISHER CATALOG / GRANTS / RPC ROUND TRIP: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-phase1b-physical-page-provenance.sql
+psql:/tmp/eightforge-migration-replay.CEauAm/20260812192944_phase1b_physical_page_provenance.sql:129: NOTICE:  column "physical_page_coordinate" of relation "extraction_page_artifacts" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260812192944_phase1b_physical_page_provenance.sql:132: NOTICE:  column "physical_page_coordinate" of relation "extraction_fragment_artifacts" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260812192944_phase1b_physical_page_provenance.sql:129: NOTICE:  column "physical_page_coordinate" of relation "extraction_page_artifacts" already exists, skipping
+psql:/tmp/eightforge-migration-replay.CEauAm/20260812192944_phase1b_physical_page_provenance.sql:132: NOTICE:  column "physical_page_coordinate" of relation "extraction_fragment_artifacts" already exists, skipping
+DO
+SET
+INSERT 0 2
+INSERT 0 1
+SET
+                                                                                                                publish_extraction_compliance_shadow                                                                                                                 
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"extraction_run_id": "6f954d60-72f9-4d2d-bb56-9b31281ffbb3", "source_artifact_id": "4ceef9ac-158c-42dc-9091-021849a5cc51", "extraction_snapshot_id": "1780a921-f9c4-42f2-9b9a-b78d1a15bbee", "interpretation_snapshot_id": "9f020b78-4c30-4032-9878-81b0c90f3433"}
+(1 row)
+
+                                                                                                                publish_extraction_compliance_shadow                                                                                                                 
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"extraction_run_id": "6f954d60-72f9-4d2d-bb56-9b31281ffbb3", "source_artifact_id": "4ceef9ac-158c-42dc-9091-021849a5cc51", "extraction_snapshot_id": "1780a921-f9c4-42f2-9b9a-b78d1a15bbee", "interpretation_snapshot_id": "9f020b78-4c30-4032-9878-81b0c90f3433"}
+(1 row)
+
+RESET
+SET
+ step1_source_resolution_idempotent 
+------------------------------------
+                                  1
+(1 row)
+
+RESET
+CREATE TABLE
+GRANT
+INSERT 0 1
+SET
+ step1_rpc_result_and_reuse_ok 
+-------------------------------
+                             1
+(1 row)
+
+RESET
+DO
+RESET
+DO
+SET
+SET
+                                                                                                       publish_extraction_step1_shadow                                                                                                       
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"reused": false, "extraction_run_id": "7d000000-0000-0000-0000-000000000010", "assignment_updated": false, "source_artifact_id": "63364bc6-2875-4a2f-83e1-c7bb51c6c5ca", "extraction_snapshot_id": "7d000000-0000-0000-0000-000000000011"}
+(1 row)
+
+RESET
+DO
+DO
+SET
+DO
+SET
+SET
+DO
+RESET
+DO
+BEGIN
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+COMMIT
+DO
+INSERT 0 1
+INSERT 0 1
+CREATE SCHEMA
+SET
+SET
+SET
+CREATE TABLE
+ constrained_caller_org_is_explicit 
+------------------------------------
+                                  1
+(1 row)
+
+ hidden_closure_row_remains_hidden 
+-----------------------------------
+                                 1
+(1 row)
+
+RESET
+BEGIN
+INSERT 0 1
+INSERT 0 1
+SET CONSTRAINTS
+SET
+SET CONSTRAINTS
+COMMIT
+BEGIN
+INSERT 0 1
+INSERT 0 1
+SET CONSTRAINTS
+SET
+SET
+SET CONSTRAINTS
+COMMIT
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 2
+SET
+SET
+            rls_test_user             |             rls_test_org             
+--------------------------------------+--------------------------------------
+ 60000000-0000-0000-0000-000000000001 | 10000000-0000-0000-0000-000000000001
+(1 row)
+
+          visible_source_org          
+--------------------------------------
+ 10000000-0000-0000-0000-000000000001
+ 10000000-0000-0000-0000-000000000001
+ 10000000-0000-0000-0000-000000000001
+(3 rows)
+
+ tenant_rls_ok 
+---------------
+             1
+(1 row)
+
+DO
+RESET
+SET
+SET
+DO
+RESET
+DO
+SET
+DO
+RESET
+DO
+DO
+SET
+DO
+DO
+INSERT 0 1
+SET
+DO
+FIXTURE START: scripts/sql/verify-phase12-recovery-review.sql
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 3
+INSERT 0 3
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+SET
+DO
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+           proposal_row_id            | inserted 
+--------------------------------------+----------
+ 03cf1a82-55cc-429b-929f-a16ce863446c | t
+(1 row)
+
+           proposal_row_id            | inserted 
+--------------------------------------+----------
+ 2557f3d9-6a3a-4ce6-8086-e6936f1477e5 | t
+(1 row)
+
+           proposal_row_id            | inserted 
+--------------------------------------+----------
+ a6d80de9-b328-4c67-a772-30539ecbccde | t
+(1 row)
+
+           proposal_row_id            | inserted 
+--------------------------------------+----------
+ e6e0a3e0-79f8-47aa-a837-4063c39d3a92 | t
+(1 row)
+
+           proposal_row_id            | inserted 
+--------------------------------------+----------
+ 63807087-014a-4f38-982b-4578473ee419 | t
+(1 row)
+
+           proposal_row_id            | inserted 
+--------------------------------------+----------
+ 6e0abe4c-68fa-438b-8bd5-49fed26fd5ee | t
+(1 row)
+
+DO
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+DO
+SET
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+RESET
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+                            result                             
+---------------------------------------------------------------
+ PHASE 12 RECOVERY PROPOSAL / REVIEW / ACL QUALIFICATION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-phase12-recovery-review.sql
+FIXTURE START: scripts/sql/verify-phase13-recovery-v2.sql
+DO
+DO
+DO
+                        result                         
+-------------------------------------------------------
+ PHASE 13 RECOVERY V2 SCHEMA / ACL QUALIFICATION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-phase13-recovery-v2.sql
+PHASE 12 PROPOSAL CONCURRENCY: PASS
+PHASE 12 REVIEW CONCURRENCY: PASS
+PHASE 12 EFFECTIVE RECOVERY REAL POSTGRESQL QUALIFICATION: PASS
+ERROR:  invalid recovery v2 candidate closure
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_proposal_v2(uuid,uuid,uuid,text,integer,text,text,text,text,text,text,jsonb,numeric,text,text,text,text,text) line 141 at RAISE
+ERROR:  invalid recovery v2 candidate closure
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_proposal_v2(uuid,uuid,uuid,text,integer,text,text,text,text,text,text,jsonb,numeric,text,text,text,text,text) line 141 at RAISE
+ERROR:  invalid recovery v2 candidate closure
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_proposal_v2(uuid,uuid,uuid,text,integer,text,text,text,text,text,text,jsonb,numeric,text,text,text,text,text) line 141 at RAISE
+ERROR:  recovery proposal source binding mismatch
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_proposal_v2(uuid,uuid,uuid,text,integer,text,text,text,text,text,text,jsonb,numeric,text,text,text,text,text) line 24 at RAISE
+ERROR:  review disposition does not match candidate selection
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_proposal_review_v2(uuid,text,text,uuid,text,text,text,text) line 34 at RAISE
+PHASE 13 RECOVERY V2 RESOLVER REAL POSTGRESQL QUALIFICATION: PASS
+PHASE 14 RECOVERY TARGET CONTEXT REAL POSTGRESQL QUALIFICATION: PASS
+ERROR:  23505: recovery generation diagnostic identity collision
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_generation_outcome(uuid,uuid,uuid,text,integer,text,text,text,text,text,boolean,jsonb) line 50 at RAISE
+LOCATION:  exec_stmt_raise, pl_exec.c:3897
+ERROR:  23505: recovery generation diagnostic identity collision
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_generation_outcome(uuid,uuid,uuid,text,integer,text,text,text,text,text,boolean,jsonb) line 50 at RAISE
+LOCATION:  exec_stmt_raise, pl_exec.c:3897
+ERROR:  23505: recovery generation diagnostic identity collision
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_generation_outcome(uuid,uuid,uuid,text,integer,text,text,text,text,text,boolean,jsonb) line 50 at RAISE
+LOCATION:  exec_stmt_raise, pl_exec.c:3897
+ERROR:  23505: recovery generation diagnostic identity collision
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_generation_outcome(uuid,uuid,uuid,text,integer,text,text,text,text,text,boolean,jsonb) line 50 at RAISE
+LOCATION:  exec_stmt_raise, pl_exec.c:3897
+ERROR:  23514: recovery generation outcome source binding mismatch
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_generation_outcome(uuid,uuid,uuid,text,integer,text,text,text,text,text,boolean,jsonb) line 18 at RAISE
+LOCATION:  exec_stmt_raise, pl_exec.c:3897
+PHASE 15 RECOVERY GENERATION OUTCOME REAL POSTGRESQL QUALIFICATION: PASS
+ERROR:  42501: service_role required
+CONTEXT:  PL/pgSQL function public.record_forgewing_recovery_generation_outcome(uuid,uuid,uuid,text,integer,text,text,text,text,text,boolean,jsonb) line 7 at RAISE
+LOCATION:  exec_stmt_raise, pl_exec.c:3897
+FIXTURE START: scripts/sql/verify-region-bound-human-fact-assertions.sql
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+INSERT 0 2
+INSERT 0 3
+INSERT 0 1
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+SET
+DO
+RESET
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+RESET
+DO
+DO
+DO
+DO
+                                     result                                     
+--------------------------------------------------------------------------------
+ B3 REGION-BOUND HUMAN ASSERTION ACL / IDEMPOTENCY / CHAIN / IMMUTABILITY: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-region-bound-human-fact-assertions.sql
+B3 REGION-BOUND ASSERTION TYPESCRIPT ADAPTER ROUND TRIP: PASS
+FIXTURE START: scripts/sql/verify-forgewing-gates.sql
+INSERT 0 2
+INSERT 0 1
+DO
+DO
+DO
+DO
+SET
+SET
+DO
+RESET
+SET
+DO
+RESET
+DO
+B4.1 FORGEWING DATA POLICY DEFAULT-DENY / CALL BUDGET / ACL / IMMUTABILITY: PASS
+FIXTURE PASS: scripts/sql/verify-forgewing-gates.sql
+FIXTURE START: scripts/sql/verify-forgewing-provider-telemetry.sql
+INSERT 0 1
+DO
+SET
+INSERT 0 1
+RESET
+DO
+                 result                  
+-----------------------------------------
+ FORGEWING PROVIDER CALL TELEMETRY: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-forgewing-provider-telemetry.sql
+FIXTURE START: scripts/sql/verify-forgewing-relationship-proposals.sql
+INSERT 0 2
+INSERT 0 3
+INSERT 0 3
+INSERT 0 2
+INSERT 0 3
+DO
+SELECT 1
+GRANT
+SET
+SET
+DO
+RESET
+DO
+INSERT 0 1
+SET
+DO
+RESET
+RESET
+DO
+                 result                 
+----------------------------------------
+ FORGEWING RELATIONSHIP PROPOSALS: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-forgewing-relationship-proposals.sql
+FIXTURE START: scripts/sql/verify-forgewing-case-investigations.sql
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+DO
+SET
+SET
+DO
+RESET
+RESET
+DO
+                   result                   
+--------------------------------------------
+ FORGEWING CASE INVESTIGATION RECORDS: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-forgewing-case-investigations.sql
+FIXTURE START: scripts/sql/verify-forgewing-shadow-recovery-budgets.sql
+INSERT 0 1
+SET
+SET
+DO
+RESET
+RESET
+DO
+                      result                       
+---------------------------------------------------
+ FORGEWING SHADOW / RECOVERY DURABLE BUDGETS: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-forgewing-shadow-recovery-budgets.sql
+FIXTURE START: scripts/sql/verify-forgewing-value-reading.sql
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 3
+INSERT 0 3
+INSERT 0 3
+INSERT 0 1
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+SET
+DO
+DO
+RESET
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+RESET
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+DO
+DO
+RESET
+                                            result                                             
+-----------------------------------------------------------------------------------------------
+ B4.2 VALUE-READING PROPOSAL IMMUTABILITY / VERIFIED HUMAN PROMOTION / ONE ROAD TO TRUTH: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-forgewing-value-reading.sql
+FIXTURE START: scripts/sql/verify-c1b-proposal-region-integrity.sql
+BEGIN
+CREATE FUNCTION
+GRANT
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+ ?column? 
+----------
+        1
+(1 row)
+
+DO
+RESET
+INSERT 0 1
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+DO
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-c1b-proposal-region-integrity.sql
+B4.2 VALUE-READING TYPESCRIPT ADAPTER ROUND TRIP: PASS
+FIXTURE START: scripts/sql/verify-forgewing-value-reading-outcomes.sql
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+SET
+DO
+RESET
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+RESET
+DO
+                                                      result                                                       
+-------------------------------------------------------------------------------------------------------------------
+ B4.3 VALUE-READING OUTCOMES: ONE PER REQUEST / TYPED / GATE-COHERENT / SCOPED / IMMUTABLE / B4.5 UNRENDERED: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-forgewing-value-reading-outcomes.sql
+B4.3 VALUE-READING ENGINE FIXTURE ROUND TRIP: PASS
+B4.4 DEPLOYED B3 REJECTED / DEFERRED PROMOTION DEFECT REPRODUCED IN ROLLBACK: PASS
+B4.4 TWO-SESSION DISPOSITION / CITATION SERIALIZATION / HISTORICAL TRUTH REPLAY: PASS
+FIXTURE START: scripts/sql/verify-customer-header-mapping-lifecycle.sql
+DO
+INSERT 0 2
+INSERT 0 3
+INSERT 0 3
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+SET
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+RESET
+SET
+SET
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_approve 
+------------
+ 
+(1 row)
+
+ b8_approve 
+------------
+ 
+(1 row)
+
+DO
+ b8_action 
+-----------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_approve 
+------------
+ 
+(1 row)
+
+ b8_approve 
+------------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_action 
+-----------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_action 
+-----------
+ 
+(1 row)
+
+DO
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_approve 
+------------
+ 
+(1 row)
+
+ b8_action 
+-----------
+ 
+(1 row)
+
+RESET
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+UPDATE 1
+UPDATE 1
+UPDATE 1
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+SET
+ b8_action 
+-----------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+ b8_assertion 
+--------------
+ 
+(1 row)
+
+ b8_assertion 
+--------------
+ 
+(1 row)
+
+ b8_fail 
+---------
+ 
+(1 row)
+
+RESET
+DO
+                          ?column?                           
+-------------------------------------------------------------
+ B8 MAPPING LIFECYCLE / ACL / HISTORY / HISTORICAL PIN: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-customer-header-mapping-lifecycle.sql
+FIXTURE START: scripts/sql/verify-assertion-source-provenance.sql
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 3
+INSERT 0 2
+INSERT 0 6
+CREATE FUNCTION
+GRANT
+CREATE TABLE
+GRANT
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+INSERT 0 2
+DO
+ ?column? 
+----------
+        1
+(1 row)
+
+INSERT 0 1
+DO
+RESET
+DO
+                                           result                                            
+---------------------------------------------------------------------------------------------
+ C1B MANUAL CORRECTION PROVENANCE / VERIFIED SOURCE EXTRACTION / LEGACY CALL REJECTION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-assertion-source-provenance.sql
+FIXTURE START: scripts/sql/seed-improvement-measurement-source-pre-a1.sql
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 2
+INSERT 0 3
+FIXTURE PASS: scripts/sql/seed-improvement-measurement-source-pre-a1.sql
+MIGRATION APPLIED: 20261109130000_document_extraction_authority_publication
+MIGRATION APPLIED: 20261110120000_source_bound_normalization_promotion
+MIGRATION APPLIED: 20261110123000_a2_current_generation_read
+MIGRATION APPLIED: 20261110220125_spreadsheet_source_contribution_authority
+FIXTURE START: scripts/sql/verify-a2-s1-spreadsheet-authority.sql
+BEGIN
+SET
+SET
+SET
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 3
+INSERT 0 4
+DO
+SET
+DO
+RESET
+INSERT 0 3
+SET
+DO
+RESET
+SET
+DO
+RESET
+SET
+SET
+SET
+DO
+RESET
+UPDATE 1
+SET
+SET
+DO
+RESET
+UPDATE 1
+DO
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-a2-s1-spreadsheet-authority.sql
+MIGRATION APPLIED: 20261111032314_a2_s2_spreadsheet_transaction_publication
+MIGRATION APPLIED: 20261115153229_gate3_a1_verified_publication
+MIGRATION APPLIED: 20261115163300_a2_evidence_qualified_generations
+MIGRATION APPLIED: 20261116120000_gate3_a2_claim_binding
+MIGRATION APPLIED: 20261116121000_gate3_a1_pointer_consistency
+MIGRATION APPLIED: 20261116122000_gate3_a2_inventory_parity
+MIGRATION APPLIED: 20261116123000_gate3_a2_retry
+MIGRATION APPLIED: 20261116124000_gate3_a2_p1_p3_eligibility
+MIGRATION APPLIED: 20261116125000_gate3_shadow_isolation
+psql:/tmp/eightforge-migration-replay.CEauAm/20261116126000_gate3_legacy_backfill_bootstrap.sql:88: NOTICE:  identifier "document_extraction_backfill_assessments_processing_fence_commit" will be truncated to "document_extraction_backfill_assessments_processing_fence_commi"
+MIGRATION APPLIED: 20261116126000_gate3_legacy_backfill_bootstrap
+ final_migration_ledger_complete 
+---------------------------------
+                               1
+(1 row)
+
+FIXTURE START: scripts/sql/verify-blob-extraction-authority.sql
+BEGIN
+SET
+INSERT 0 3
+INSERT 0 2
+DO
+DO
+UPDATE 1
+DO
+SET CONSTRAINTS
+SET CONSTRAINTS
+DO
+GRANT
+SET
+DO
+RESET
+DELETE 3
+DO
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-blob-extraction-authority.sql
+FIXTURE START: scripts/sql/publish-improvement-measurement-source-a1.sql
+BEGIN
+SET
+DO
+ROLLBACK
+B8.4c HISTORICAL SOURCE STAYS LEGACY UNDER A1: PASS
+FIXTURE PASS: scripts/sql/publish-improvement-measurement-source-a1.sql
+FIXTURE START: scripts/sql/verify-fde-plan-approval.sql
+DO
+BEGIN
+INSERT 0 2
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+DO
+SET
+DO
+RESET
+INSERT 0 1
+SET
+DO
+RESET
+ROLLBACK
+DO
+DO
+BEGIN
+DO
+ROLLBACK
+FDE PLAN APPROVAL DATABASE BOUNDARY: PASS
+FIXTURE PASS: scripts/sql/verify-fde-plan-approval.sql
+FIXTURE START: scripts/sql/verify-repository-plan-generation-jobs.sql
+CREATE TABLE
+GRANT
+DO
+SET
+DO
+RESET
+SET
+DO
+INSERT 0 1
+RESET
+SET
+DO
+UPDATE 1
+DO
+RESET
+CREATE TABLE
+GRANT
+DO
+SET
+UPDATE 1
+ succeed_workflow_repository_plan_generation_job 
+-------------------------------------------------
+ 
+(1 row)
+
+RESET
+SET
+DO
+INSERT 0 1
+RESET
+SET
+UPDATE 1
+ begin_workflow_repository_plan_provider_call 
+----------------------------------------------
+ 
+(1 row)
+
+DO
+ fail_workflow_repository_plan_generation_job 
+----------------------------------------------
+ 
+(1 row)
+
+DO
+RESET
+SET
+INSERT 0 1
+RESET
+SET
+UPDATE 1
+RESET
+UPDATE 1
+SET
+DO
+RESET
+SET
+INSERT 0 1
+RESET
+SET
+UPDATE 1
+ begin_workflow_repository_plan_provider_call 
+----------------------------------------------
+ 
+(1 row)
+
+RESET
+UPDATE 1
+SET
+DO
+RESET
+DO
+SET
+INSERT 0 1
+RESET
+                               result                                
+---------------------------------------------------------------------
+ REPOSITORY PLAN GENERATION JOB DIRECT POSTGRESQL VERIFICATION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-repository-plan-generation-jobs.sql
+REPOSITORY PLAN JOB CLAIM RACE: PASS
+PHASE 11E APPROVED ENGINEERING REQUEST REAL POSTGRESQL DERIVATION: PASS
+FIXTURE START: scripts/sql/verify-linear-projection-delivery.sql
+CREATE TABLE
+GRANT
+INSERT 0 1
+DO
+SET
+DO
+RESET
+SET
+DO
+DO
+RESET
+UPDATE 1
+SET
+DO
+RESET
+SET
+DO
+RESET
+DO
+SET
+DO
+RESET
+DO
+SET
+DO
+RESET
+DO
+                         result                         
+--------------------------------------------------------
+ LINEAR PROJECTION DIRECT POSTGRESQL VERIFICATION: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-linear-projection-delivery.sql
+FIXTURE START: scripts/sql/verify-triaged-signal-plan-source.sql
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+CREATE TABLE
+GRANT
+INSERT 0 1
+INSERT 0 1
+DO
+DO
+SET
+DO
+INSERT 0 1
+INSERT 0 1
+RESET
+INSERT 0 1
+SET
+DO
+RESET
+DO
+UPDATE 2
+INSERT 0 2
+SET
+DO
+RESET
+DO
+CREATE FUNCTION
+DO
+INSERT 0 1
+SET
+DO
+RESET
+DO
+                                            result                                             
+-----------------------------------------------------------------------------------------------
+ B8.3D TRIAGED SIGNAL PLAN SOURCE / XOR / HUMAN CLASSIFICATION / ALLOWLISTED SOURCE READ: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-triaged-signal-plan-source.sql
+FIXTURE START: scripts/sql/verify-improvement-lifecycle.sql
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+CREATE TABLE
+GRANT
+INSERT 0 1
+INSERT 0 1
+DO
+INSERT 0 5
+DO
+SET
+DO
+RESET
+DO
+SET
+DO
+RESET
+psql:scripts/sql/verify-improvement-lifecycle.sql:308: NOTICE:  truncate cascades to table "improvement_producer_classifications"
+psql:scripts/sql/verify-improvement-lifecycle.sql:308: NOTICE:  truncate cascades to table "improvement_measurement_snapshots"
+psql:scripts/sql/verify-improvement-lifecycle.sql:308: NOTICE:  truncate cascades to table "improvement_measurement_decisions"
+psql:scripts/sql/verify-improvement-lifecycle.sql:308: NOTICE:  truncate cascades to table "improvement_recurrence_successors"
+DO
+                                             result                                              
+-------------------------------------------------------------------------------------------------
+ B8.4B LIFECYCLE ATTESTATION / ANCESTRY PROOF RECORD / RUN PRODUCER IDENTITY / APPEND-ONLY: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-improvement-lifecycle.sql
+FIXTURE START: scripts/sql/verify-improvement-measurement.sql
+CREATE TABLE
+GRANT
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+DO
+INSERT 0 1
+INSERT 0 1
+DO
+INSERT 0 3
+DO
+SET
+DO
+RESET
+CREATE FUNCTION
+GRANT
+SET
+DO
+DO
+RESET
+psql:scripts/sql/verify-improvement-measurement.sql:297: NOTICE:  truncate cascades to table "improvement_lifecycle_events"
+psql:scripts/sql/verify-improvement-measurement.sql:297: NOTICE:  truncate cascades to table "improvement_measurement_decisions"
+psql:scripts/sql/verify-improvement-measurement.sql:297: NOTICE:  truncate cascades to table "improvement_recurrence_successors"
+psql:scripts/sql/verify-improvement-measurement.sql:297: NOTICE:  truncate cascades to table "improvement_producer_classifications"
+psql:scripts/sql/verify-improvement-measurement.sql:297: NOTICE:  truncate cascades to table "improvement_recurrence_successors"
+DO
+                                                        result                                                        
+----------------------------------------------------------------------------------------------------------------------
+ B8.4C PRODUCER CLASSIFICATION / POLICY-COHERENT SNAPSHOTS / MEASURING-COMPLETED / HUMAN DECISION / APPEND-ONLY: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-improvement-measurement.sql
+FIXTURE START: scripts/sql/verify-improvement-recurrence.sql
+CREATE TABLE
+GRANT
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+INSERT 0 1
+RESET
+SET
+INSERT 0 1
+RESET
+INSERT 0 1
+INSERT 0 1
+SET
+DO
+RESET
+DO
+                                               result                                                
+-----------------------------------------------------------------------------------------------------
+ B8.4D RECURRENCE SUCCESSOR / CURRENT DECISION ONLY / LINKED / HISTORY UNCHANGED / APPEND-ONLY: PASS
+(1 row)
+
+FIXTURE PASS: scripts/sql/verify-improvement-recurrence.sql
+FIXTURE START: scripts/sql/verify-rpc-refusals-not-retryable.sql
+DO
+RPC REFUSALS NOT RETRYABLE: PASS
+FIXTURE PASS: scripts/sql/verify-rpc-refusals-not-retryable.sql
+FIXTURE START: scripts/sql/verify-rpc-refusals-final-behavior.sql
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+DO
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+ final_refusal 
+---------------
+ 
+(1 row)
+
+ final_refusal 
+---------------
+ 
+(1 row)
+
+ final_refusal 
+---------------
+ 
+(1 row)
+
+ final_refusal 
+---------------
+ 
+(1 row)
+
+RESET
+DO
+R3 FINAL RPC REFUSALS (B8.2 approve/transition, B3/B4.2 region assertion): 55000 PASS
+FIXTURE PASS: scripts/sql/verify-rpc-refusals-final-behavior.sql
+FIXTURE START: scripts/sql/verify-c1b-proposal-region-integrity.sql
+BEGIN
+CREATE FUNCTION
+GRANT
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+ ?column? 
+----------
+        1
+(1 row)
+
+DO
+RESET
+INSERT 0 1
+SET
+  set_config  
+--------------
+ service_role
+(1 row)
+
+DO
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-c1b-proposal-region-integrity.sql
+FIXTURE START: scripts/sql/verify-a2-normalization-promotion.sql
+BEGIN
+UPDATE 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+  set_config  
+--------------
+ service_role
+(1 row)
+
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+SET CONSTRAINTS
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-a2-normalization-promotion.sql
+FIXTURE START: scripts/sql/verify-a2-current-generation-read.sql
+BEGIN
+UPDATE 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+  set_config  
+--------------
+ service_role
+(1 row)
+
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+SET CONSTRAINTS
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-a2-current-generation-read.sql
+FIXTURE START: scripts/sql/verify-a2-s2-spreadsheet-publication.sql
+BEGIN
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 1
+INSERT 0 2
+SET
+SET
+          source_artifact_id          | authority_version | replayed 
+--------------------------------------+-------------------+----------
+ a2520000-0000-4000-8000-000000000401 |                 1 | f
+(1 row)
+
+RESET
+GRANT
+GRANT
+SET
+SET
+DO
+RESET
+UPDATE 1
+SET
+DO
+RESET
+UPDATE 1
+INSERT 0 1
+SET
+DO
+RESET
+SET
+SET
+DO
+ membership_version | replayed 
+--------------------+----------
+                  1 | f
+(1 row)
+
+RESET
+SET
+SET
+DO
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-a2-s2-spreadsheet-publication.sql
+FIXTURE START: scripts/sql/verify-gate3-shadow-isolation.sql
+BEGIN
+CREATE SCHEMA
+GRANT
+CREATE TABLE
+GRANT
+INSERT 0 13
+CREATE FUNCTION
+GRANT
+INSERT 0 2
+INSERT 0 8
+INSERT 0 3
+DO
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+SELECT 6
+GRANT
+GRANT
+SET
+  set_config  |       set_config        
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S1_EXISTING_ACTIVE_FACTS_PRESENT=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S2_SHADOW_WRITE_MATCHES_EXISTING_PRODUCTION_WRITER=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S7_CANDIDATE_DIAGNOSTICS_RETAINED=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S5_NO_A1_AUTHORITY_ADVANCE=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S6_NO_AUTHORITATIVE_A2_PROMOTION=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S3_IDENTICAL_ACTIVE_FACTS_AFTERWARD=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S4_IDENTICAL_LEGACY_READER_RESULTS=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S7_DIAGNOSTIC_FAILURE_RECORDED_WRITE_PRESERVED=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S10_SHADOW_RETRY_DOES_NOT_MUTATE=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S9_CROSS_TENANT_REFUSED=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S6_AUTHORITY_PATHS_REFUSED_AND_GUARDED_READER_NONSERVING=PASS
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:257: NOTICE:  S_MODE_AND_LEDGER_NOT_WRITABLE_BY_SERVICE_ROLE=PASS
+DO
+RESET
+UPDATE 1
+SET
+DO
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:287: NOTICE:  S8_PROCESSING_HOLD_REFUSAL=PASS
+RESET
+UPDATE 1
+UPDATE 1
+INSERT 0 1
+UPDATE 1
+SET
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:306: NOTICE:  S_NO_SECOND_AUTHORITY_PATH_FOR_INITIALIZED_DOCUMENT=PASS
+DO
+RESET
+DELETE 1
+SET
+DO
+psql:scripts/sql/verify-gate3-shadow-isolation.sql:322: NOTICE:  S_AMBIGUOUS_MODE_FAILS_CLOSED=PASS
+RESET
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-gate3-shadow-isolation.sql
+FIXTURE START: scripts/sql/verify-gate3-legacy-backfill.sql
+BEGIN
+CREATE SCHEMA
+GRANT
+CREATE TABLE
+GRANT
+INSERT 0 18
+CREATE FUNCTION
+INSERT 0 2
+INSERT 0 9
+INSERT 0 7
+DO
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TABLE
+CREATE TABLE
+GRANT
+GRANT
+SET
+  set_config  |       set_config        
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+
+DO
+INSERT 0 8
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L1_ASSESSMENT_OUTCOMES=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L1_DIAGNOSTICS_RETAINED_NON_AUTHORITATIVE=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L1_ASSESSMENT_CHANGES_NO_FACTS_BLOBS_OR_AUTHORITY=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L2_CANDIDATE_SET_AND_PREFERRED_RECHECKED=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L3_RESUMABLE_LEDGER_FAILURES_STAY_PENDING=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L3_DIAGNOSTICS_FAILURE_IS_RETRYABLE=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L5_CROSS_TENANT_REFUSED=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L4_BOOTSTRAP_REFUSED_IN_SHADOW=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:256: NOTICE:  L12_LEDGER_NOT_WRITABLE_BY_SERVICE_ROLE=PASS
+DO
+DO
+RESET
+UPDATE 1
+SET
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:286: NOTICE:  L6_PROCESSING_HOLD_REFUSES_ASSESSMENT=PASS
+DO
+RESET
+UPDATE 1
+SET
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:302: NOTICE:  L3_RESUMED_RUN_COMPLETES=PASS
+DO
+RESET
+UPDATE 1
+INSERT 0 2
+SET
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7 legacy refused: bootstrap requires the latest, recent evidence_complete assessment
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7 partial refused: bootstrap requires the latest, recent evidence_complete assessment
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7 changed refused: bootstrap requires the latest, recent evidence_complete assessment
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7 stale refused: blob candidate set changed since assessment
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7 edited refused: preferred blob changed since assessment
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7 empty refused: bootstrap requires the latest, recent evidence_complete assessment
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7_NON_QUALIFYING_BOOTSTRAPS_REFUSED_UNCHANGED=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L5_CROSS_TENANT_BOOTSTRAP_REFUSED=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L7_ONLY_LATEST_ASSESSMENT_COUNTS=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:373: NOTICE:  L10_UNINITIALIZED_DOCUMENT_STILL_REFUSED_BY_A1=PASS
+DO
+RESET
+UPDATE 1
+SET
+DO
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:394: NOTICE:  L6_PROCESSING_HOLD_REFUSES_BOOTSTRAP=PASS
+RESET
+UPDATE 1
+SET
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:458: NOTICE:  L8_BOOTSTRAP_INITIALIZES_A1_A2_ATOMICALLY=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:458: NOTICE:  L9_BOOTSTRAP_RETRY_IDEMPOTENT=PASS
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:458: NOTICE:  L11_INITIALIZED_DOCUMENT_JOINS_NORMAL_A1=PASS
+DO
+RESET
+psql:scripts/sql/verify-gate3-legacy-backfill.sql:475: NOTICE:  L12_CLIENT_ROLES_CANNOT_EXECUTE=PASS
+DO
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-gate3-legacy-backfill.sql
+FIXTURE START: scripts/sql/verify-gate3-a2-claim-binding.sql
+BEGIN
+UPDATE 1
+CREATE SCHEMA
+GRANT
+CREATE TABLE
+GRANT
+INSERT 0 10
+CREATE FUNCTION
+GRANT
+INSERT 0 2
+INSERT 0 4
+INSERT 0 4
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+CREATE FUNCTION
+GRANT
+CREATE FUNCTION
+GRANT
+SET
+  set_config  |       set_config        
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+
+CREATE TABLE
+INSERT 0 3
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_FORGED_NUMBER_REFUSED=PASS
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_FORGED_JSON_REFUSED=PASS
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_WRONG_KEY_REFUSED=PASS
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_WRONG_PATH_REFUSED=PASS
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_DUPLICATE_KEY_RETAINED_NONSERVING=PASS
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_CROSS_TENANT_REF_NONAUTHORITATIVE=PASS
+psql:scripts/sql/verify-gate3-a2-claim-binding.sql:193: NOTICE:  A2_CLAIM_LEGITIMATE_TEXT_AND_NUMBER_ACCEPTED=PASS
+DO
+RESET
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-gate3-a2-claim-binding.sql
+FIXTURE START: scripts/sql/verify-gate3-a1-pointer-consistency.sql
+BEGIN
+UPDATE 1
+SET
+CREATE TABLE
+DO
+SET CONSTRAINTS
+SET CONSTRAINTS
+psql:scripts/sql/verify-gate3-a1-pointer-consistency.sql:50: NOTICE:  A1 pointer: verified wrapper accepted
+DO
+DO
+psql:scripts/sql/verify-gate3-a1-pointer-consistency.sql:78: NOTICE:  A1 pointer: owner-context legacy publish refused
+psql:scripts/sql/verify-gate3-a1-pointer-consistency.sql:97: NOTICE:  A1 pointer: owner-context legacy backfill refused
+DO
+DO
+psql:scripts/sql/verify-gate3-a1-pointer-consistency.sql:124: NOTICE:  A1 pointer: stale reader and deferred consistency refusal
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-gate3-a1-pointer-consistency.sql
+FIXTURE START: scripts/sql/verify-gate3-a2-p1-p3.sql
+BEGIN
+UPDATE 1
+CREATE SCHEMA
+GRANT
+CREATE TABLE
+GRANT
+INSERT 0 20
+CREATE FUNCTION
+GRANT
+INSERT 0 2
+INSERT 0 9
+INSERT 0 9
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+GRANT
+SET
+  set_config  |       set_config        
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P1_IDENTICAL_DUPLICATE_RETAINED_WITHHELD=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P1_DUPLICATE_RECORDED_READER_NONSERVING=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P1_EXACT_REPLAY_IDEMPOTENT_CHANGED_REPLAY_REFUSED=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P1_EXPLICIT_RETRY_PRESERVED=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P1_CONFLICT_RETAINED_WITHHELD=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P2_FAMILY_EVIDENCE_WITHHELD_PARTIAL_NONSERVING=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P2_CROSS_TENANT_EVIDENCE_REFUSED=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P2_LEGITIMATE_FORM_EVIDENCE_COMPLETE=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P3_DATE_RANGE_TEXT_PRESERVED=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P3_LEGITIMATE_DATE_COMPLETE=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P3_IMPOSSIBLE_DATE_IS_TEXT=PASS
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:252: NOTICE:  P1_CANDIDATE_TABLE_NOT_DIRECTLY_WRITABLE=PASS
+DO
+RESET
+DO
+psql:scripts/sql/verify-gate3-a2-p1-p3.sql:272: NOTICE:  P1_ONE_VERIFIED_CANDIDATE_PER_KEY_ENFORCED=PASS
+ROLLBACK
+FIXTURE PASS: scripts/sql/verify-gate3-a2-p1-p3.sql
+A1 VERIFIED PUBLICATION / SHADOW MODE / ACL / DIRECT-WRITE GUARD / RETIRED BACKFILL: PASS
+GATE 3 SHADOW ISOLATION / LEGACY ASSESSMENT + BOOTSTRAP / A2 CLAIM BINDING / A1 POINTER / P-1..P-3: PASS
+B8.2 CUSTOMER MAPPING LIFECYCLE / ACL / HISTORY / HISTORICAL PINS: PASS
+FRESH REPLAY: PASS (165 migrations)
+PHASE 1B MIGRATION LEDGER / OBJECT REPLAY: PASS
+PHASE 1B PAGE / FRAGMENT PROVENANCE INSERT / UPDATE MATRIX: PASS
+PHASE 1B COMPATIBLE REAPPLY / INCOMPATIBLE DRIFT DETECTION: PASS
+PHASE 1B PUBLISHER CATALOG / GRANT / RPC ROUND TRIP: PASS
+DATABASE APPEND-ONLY / IDEMPOTENCY: PASS
+DATABASE VERIFIED/CANONICAL ANTI-CAST / SNAPSHOT CLOSURE / TENANT RLS: PASS
+DATABASE SERVICE-ROLE RPC-ONLY WRITE / TRUNCATE REJECTION: PASS
+DATABASE DEPENDENCY CLOSURE RLS-INDEPENDENCE / PRIVILEGE ISOLATION: PASS
+DATABASE DEPENDENCY CLOSURE MISSING / MISMATCHED NEGATIVES: PASS
+DATABASE STEP1 SHADOW IDEMPOTENCY / DIVERGENCE / ATOMICITY: PASS
+DATABASE STEP1 CONCURRENT RETRY CONVERGENCE: PASS
+DATABASE P2 IMMUTABLE SOURCE IDENTITY / RETRY / CONFLICT: PASS
+PHASE 11E B3A/B3B DIRECT POSTGRESQL QUALIFICATION: PASS
+DATABASE LINEAR PROJECTION ACL / CLAIM / RECOVERY / WITHDRAWAL: PASS
+DATABASE STEP3 TABLE ARTIFACT RLS / APPEND-ONLY / RPC-ONLY SCHEMA: PASS
+DATABASE STEP3 CELL RECONSTRUCTION / QUARANTINE CLOSURE / ATOMICITY: PASS
+DATABASE STEP3 SEMANTIC DIVERGENCE / ATOMIC ROLLBACK: PASS
+DATABASE STEP3 CONCURRENT DIVERGENCE / PARTIAL-ROW REJECTION: PASS
+PHASE 12 RECOVERY DATABASE AUTHORITY / IDEMPOTENCY / ACL: PASS
+PHASE 12 EFFECTIVE CONFIRMATION / CONCURRENCY: PASS
+PHASE 15 RECOVERY GENERATION OUTCOME / ACL / IMMUTABILITY: PASS
+B3 REGION-BOUND HUMAN ASSERTION ACL / IDEMPOTENCY / CHAIN / IMMUTABILITY: PASS
+B3 REGION-BOUND ASSERTION TYPESCRIPT ADAPTER ROUND TRIP: PASS
+B4.2 VALUE-READING PROPOSAL IMMUTABILITY / VERIFIED HUMAN PROMOTION / ONE ROAD TO TRUTH: PASS
+B4.2 VALUE-READING TYPESCRIPT ADAPTER ROUND TRIP: PASS
+B4.3 VALUE-READING OUTCOMES: ONE PER REQUEST / TYPED / GATE-COHERENT / SCOPED / IMMUTABLE: PASS
+B4.3 VALUE-READING ENGINE FIXTURE ROUND TRIP: PASS
+B4.5 VALUE-READING RENDER-DIGEST BINDING / UNRENDERED EVIDENCE OUTCOME: PASS
+STEP0_EXIT=0

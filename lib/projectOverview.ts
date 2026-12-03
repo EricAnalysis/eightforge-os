@@ -18,11 +18,14 @@ import {
 } from '@/lib/projectTerminology';
 import {
   approvalBlockerCountForProjectFacts,
+  canonicalSummaryEvidence,
   approvalStatusLabelForProjectFacts,
   blockedAmountForProjectFacts,
   deriveCanonicalProjectInvoiceFallbackSummary,
   resolveCanonicalProjectValidationSnapshot,
+  type CanonicalProjectGovernedAuthorityInput,
 } from '@/lib/projectFacts';
+import type { CurrentGenerationState, SummaryServingMode } from '@/lib/validationSummarySource';
 import {
   isProjectPrimaryApprovalDecisionRow,
   resolveProjectPrimaryApprovalDecision,
@@ -75,6 +78,10 @@ export type ProjectAssigneeRelation = {
 
 export type ProjectDocumentRow = {
   id: string;
+  /** V1 final closure: documents.current_source_sha256 (publication first). */
+  current_source_sha256?: string | null;
+  /** V1 acceptance: public.authority_revision(documents), the effective authority revision. */
+  authority_revision?: string | null;
   title: string | null;
   name: string;
   document_type: string | null;
@@ -530,17 +537,63 @@ function formatCompactNumber(value: number): string {
   }).format(value);
 }
 
+/**
+ * The documents Project Overview hands to the Project Truth resolver. V1 final
+ * authority acceptance: they carry each document's current source and subtype,
+ * which the resolver compares with a stored summary's recorded evidence (without
+ * them every stored contract value is held).
+ */
+export function projectOverviewTruthDocuments(documents: readonly ProjectDocumentRow[]) {
+  return documents.map((document) => ({
+    id: document.id,
+    title: document.title,
+    name: document.name,
+    created_at: document.created_at,
+    project_id: document.project_id,
+    document_type: document.document_type,
+    document_role: document.document_role ?? null,
+    document_subtype: document.document_subtype ?? null,
+    current_source_sha256: document.current_source_sha256 ?? null,
+    authority_revision: document.authority_revision ?? null,
+    authority_status: document.authority_status ?? null,
+    effective_date: document.effective_date ?? null,
+    precedence_rank: document.precedence_rank ?? null,
+    operator_override_precedence: document.operator_override_precedence ?? null,
+    intelligence_trace: document.intelligence_trace ?? null,
+  }));
+}
+
 export function resolveProjectValidatorSummary(
   project: ProjectRecord,
   documents: readonly ProjectDocumentRow[] = [],
   validationFindings?: readonly ValidationFinding[],
   decisions: readonly ProjectDecisionRow[] = [],
+  /**
+   * V1 final authority acceptance: the project's relationships. With the
+   * documents they are the current evidence the stored summary is compared
+   * with; without them its contract-derived values are held (fail closed).
+   */
+  documentRelationships: readonly ProjectDocumentRelationshipRow[] | null = null,
+  /**
+   * V1 acceptance: the caller's explicit serving mode and, under guarded
+   * serving, the governed read (its generations). Absent: unknown, so the
+   * stored contract values hold.
+   */
+  serving: {
+    servingMode: SummaryServingMode;
+    governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
+    generations?: ReadonlyMap<string, CurrentGenerationState>;
+  } | null = null,
 ): ProjectValidatorSummarySnapshot {
   const projectPrimaryDecision = resolveProjectPrimaryApprovalDecision(decisions);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
     validationStatus: project.validation_status ?? null,
     validationSummary: project.validation_summary_json,
     validationFindings,
+    currentEvidence: documentRelationships
+      ? canonicalSummaryEvidence({ documents, documentRelationships, servingMode: serving?.servingMode ?? 'unknown',
+        governedAuthority: serving?.governedAuthority ?? null, generations: serving?.generations })
+      : null,
   });
   const facts = snapshot.facts;
   const documentInvoiceFallback = deriveCanonicalProjectInvoiceFallbackSummary({
@@ -3264,6 +3317,9 @@ export function buildProjectOverviewModel(params: {
   activityEvents: ProjectActivityEventRow[];
   members: ProjectMember[];
   validationFindings?: readonly ValidationFinding[];
+  documentRelationships?: readonly ProjectDocumentRelationshipRow[] | null;
+  /** V1 acceptance: the explicit serving mode and governed read (see resolveProjectValidatorSummary). */
+  serving?: { servingMode: SummaryServingMode; governedAuthority?: CanonicalProjectGovernedAuthorityInput | null } | null;
 }): ProjectOverviewModel {
   const {
     project,
@@ -3275,7 +3331,8 @@ export function buildProjectOverviewModel(params: {
     members,
     validationFindings,
   } = params;
-  const validatorSummary = resolveProjectValidatorSummary(project, documents, validationFindings, decisions);
+  const validatorSummary = resolveProjectValidatorSummary(project, documents, validationFindings, decisions,
+    params.documentRelationships ?? null, params.serving ?? null);
   const forgeDecisions = resolveForgeDecisions(decisions);
   const openDecisionCount = countOpenForgeDecisions(forgeDecisions);
   const rollup = buildProjectOperationalRollup({

@@ -1,5 +1,14 @@
+/** Read diagnostic only: does not grant canonical publication or review authority. */
+export type ActiveFactConflictDiagnostic = {
+  state: 'extraction_conflict';
+  value: null;
+  stateReason: 'conflicting_active_extraction_values';
+  requiresReview: true;
+};
+
 export type EffectiveFactSource =
   | 'human_override'
+  | 'human_assertion'
   | 'human_review'
   | 'canonical_correction'
   | 'canonical_contract_intelligence'
@@ -15,10 +24,16 @@ export type EffectiveFactRecord = {
   value: unknown;
   source: EffectiveFactSource;
   evidence?: unknown[];
+  extractionConflict?: ActiveFactConflictDiagnostic;
+  conflictingObservations?: readonly EffectiveFactRecord[];
 };
 
+// Human sources outrank every machine source. Between human channels the
+// order is fixed so collapse stays deterministic: an explicit field override,
+// then a region-bound reviewed assertion (B3), then a fact review.
 const SOURCE_PRIORITY: Record<string, number> = {
   human_override: 0,
+  human_assertion: 0.5,
   human_review: 1,
   canonical_correction: 2,
   canonical_contract_intelligence: 3,
@@ -95,6 +110,24 @@ function normalizeIdentityText(value: string | null | undefined): string | null 
 export function canonicalEffectiveFactKey(fieldKey: string): string {
   const normalized = toSnakeCase(fieldKey);
   return FIELD_KEY_ALIASES[normalized] ?? normalized;
+}
+
+/**
+ * Every raw field key that resolves to the same effective fact as `fieldKey`
+ * (the key itself, its canonical key and every alias of that canonical key).
+ * One active human correction exists across these keys.
+ */
+export function effectiveFactKeyAliases(fieldKey: string): string[] {
+  const canonical = canonicalEffectiveFactKey(fieldKey);
+  const aliases = Object.entries(FIELD_KEY_ALIASES)
+    .filter(([, target]) => target === canonical)
+    .map(([alias]) => alias);
+  return [...new Set([fieldKey, canonical, ...aliases])].sort();
+}
+
+export function effectiveFactValueIdentity(value: unknown): string {
+  if (value instanceof Date) return `date:${Number.isNaN(value.getTime()) ? 'invalid' : value.toISOString()}`;
+  return `${typeof value}:${JSON.stringify(value)}`;
 }
 
 export function effectiveFactPriority(source: EffectiveFactSource): number {
@@ -175,12 +208,31 @@ export function collapseEffectiveFactRecords<T extends EffectiveFactRecord>(
     grouped.set(key, current);
   }
 
-  return [...grouped.values()].map((group) => {
-    if (group.some((fact) => isArrayFact(fact.key, fact.value))) {
+  return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, group]) => {
+    const sorted = [...group].sort(compareEffectiveFactPriority);
+    const normalized = group.filter(fact => fact.source === 'normalized_row');
+    const conflict = normalized.some(fact => fact.extractionConflict?.state === 'extraction_conflict')
+      || (normalized.every(fact => !Array.isArray(fact.value))
+        && new Set(normalized.map(fact => effectiveFactValueIdentity(fact.value))).size > 1);
+    // An unresolved normalized observation cannot be bypassed by another machine layer.
+    // Existing typed human channels retain their existing precedence.
+    if (conflict && !sorted.some(fact => fact.value != null && ['human_override', 'human_assertion', 'human_review'].includes(fact.source))) {
+      const observations = normalized.flatMap(fact => fact.conflictingObservations ?? [fact])
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      const base = [...observations].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))[0];
+      return {
+        ...base,
+        key: canonicalEffectiveFactKey(base.key),
+        value: null,
+        extractionConflict: { state: 'extraction_conflict', value: null, stateReason: 'conflicting_active_extraction_values', requiresReview: true },
+        conflictingObservations: observations,
+        evidence: observations.flatMap(fact => fact.evidence ?? []),
+      } as unknown as T;
+    }
+    if (!conflict && group.some((fact) => isArrayFact(fact.key, fact.value))) {
       return collapseArrayFacts(group);
     }
-
-    const [winner] = [...group].sort(compareEffectiveFactPriority);
+    const [winner] = sorted;
     return {
       ...winner,
       key: canonicalEffectiveFactKey(winner.key),

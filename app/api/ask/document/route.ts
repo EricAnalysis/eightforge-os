@@ -1,4 +1,7 @@
+import { isHistoricalContractCeilingQuestion, readAskContractCeiling } from '@/lib/ask/currentContractCeiling';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
 import { NextResponse } from 'next/server';
+import { loadCurrentSourceShaByDocumentId, sourceBoundDecisions } from '@/lib/server/currentSourceIdentity';
 import { buildGuardedQueryPlan, sanitizeAskQuestion, sanitizeScopedIdentifier } from '@/lib/ask/sqlGuardrails';
 import { factLabel, factTerms, resolveDocumentTemplate, type AskFactKey } from '@/lib/ask/queryTemplates';
 import { getActorContext } from '@/lib/server/getActorContext';
@@ -144,14 +147,11 @@ function matchingEvidence(trace: DocumentExecutionTrace | null, factKey: AskFact
   });
 }
 
-function latestReview(
-  reviews: DocumentFactReviewRow[],
-): DocumentFactReviewRow | null {
-  return reviews
-    .filter((review) => ['confirmed', 'corrected'].includes(review.review_status))
-    .sort((left, right) => new Date(right.reviewed_at).getTime() - new Date(left.reviewed_at).getTime())[0] ?? null;
-}
-
+/**
+ * V1 R-10 (owner decision): a fact review is not a canonical correction, so
+ * only an active source-bound correction answers here. `reviews` is accepted
+ * for call-site stability and is history only: a review value never answers.
+ */
 export function effectiveReviewedFactForAskDocument(params: {
   factKey: AskFactKey;
   overrides: DocumentFactOverrideRow[];
@@ -162,18 +162,16 @@ export function effectiveReviewedFactForAskDocument(params: {
   support: string[];
 } | null {
   const override = params.overrides.find((row) => row.is_active) ?? null;
-  const review = latestReview(params.reviews);
   const anchor = params.anchors.find((row) => row.is_primary) ?? params.anchors[0] ?? null;
   const overrideValue = override
     ? scalarFactValue(override.value_json) ?? scalarFactValue(override.raw_value)
     : null;
-  const reviewValue = review ? scalarFactValue(review.reviewed_value_json) : null;
-  const value = overrideValue ?? reviewValue;
+  const value = overrideValue;
   if (value == null) return null;
 
   const factName = factLabel(params.factKey);
   const support = [
-    `${factName}: ${formatFactValue(params.factKey, value)} (${override ? 'manual override' : 'reviewed fact'}).`,
+    `${factName}: ${formatFactValue(params.factKey, value)} (manual override).`,
   ];
 
   if (anchor) {
@@ -281,13 +279,13 @@ export async function POST(request: Request) {
       .eq('document_id', documentId),
     admin
       .from('document_fact_overrides')
-      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id')
+      .select('id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256')
       .eq('organization_id', actor.actor.organizationId)
       .eq('document_id', documentId)
       .eq('is_active', true),
     admin
       .from('document_fact_reviews')
-      .select('id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes')
+      .select('id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes, reviewed_source_sha256')
       .eq('organization_id', actor.actor.organizationId)
       .eq('document_id', documentId)
       .order('reviewed_at', { ascending: false }),
@@ -307,12 +305,14 @@ export async function POST(request: Request) {
   const trace = parseTrace(document.intelligence_trace ?? null);
   const decisions = (decisionsResult.data ?? []) as DecisionRow[];
   const tasks = (tasksResult.data ?? []) as TaskRow[];
+  // V1 final closure (Audit B): only decisions bound to the document's current source are current.
+  const currentShaByDocumentId = await loadCurrentSourceShaByDocumentId(admin, actor.actor.organizationId, [documentId]);
   const overrides = isDocumentFactOverridesTableUnavailableError(overridesResult.error)
     ? []
-    : ((overridesResult.data ?? []) as DocumentFactOverrideRow[]);
+    : sourceBoundDecisions((overridesResult.data ?? []) as DocumentFactOverrideRow[], currentShaByDocumentId);
   const reviews = isDocumentFactReviewsTableUnavailableError(reviewsResult.error)
     ? []
-    : ((reviewsResult.data ?? []) as DocumentFactReviewRow[]);
+    : sourceBoundDecisions((reviewsResult.data ?? []) as DocumentFactReviewRow[], currentShaByDocumentId);
   const anchors = isDocumentFactAnchorsTableUnavailableError(anchorsResult.error)
     ? []
     : ((anchorsResult.data ?? []) as DocumentFactAnchorRow[]);
@@ -410,6 +410,22 @@ export async function POST(request: Request) {
         });
       }
 
+      if (factKey === 'contract_ceiling' && guardedA2ServingEnabled()) {
+        const historical = isHistoricalContractCeilingQuestion(question);
+        const result = await readAskContractCeiling(admin, {
+          organizationId: actor.actor.organizationId, projectId: document.project_id,
+        }, { documentId, historical });
+        return NextResponse.json({
+          status: 'answered', answer: result.answer, support: result.support,
+          trace: {
+            ...plan,
+            allowed_tables: ['documents', 'document_relationships'],
+            filters: ['documents.id = ' + documentId, historical ? 'retained document evidence' : 'current governing source'],
+            query_plan: 'Scoped A1/A2 contract ceiling and source evidence',
+          },
+        });
+      }
+
       const reviewedFact = effectiveReviewedFactForAskDocument({
         factKey,
         overrides: overrides.filter((row) => row.field_key === factKey),
@@ -466,6 +482,7 @@ export async function POST(request: Request) {
       });
     }
   }
+  return unsupportedResponse('This document question did not resolve to a supported fact.');
 }
 
 async function loadDocumentProjectFindingSupport(params: {

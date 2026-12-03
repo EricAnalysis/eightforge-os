@@ -1,0 +1,116 @@
+WSL disposable cluster /tmp/ef_pgrst_15061fca postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+FRESH REPLAY: PASS (214 migrations, last 20261129060000_v1_validation_run_member_delete_removed.sql)
+SEED: organization, actor, project, contract document row (no extraction, artifact or correction)
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-fwx
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+ECR_EVIDENCE {"stage":"original_machine_output","source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","source_artifact_id":"8e1ae541-440d-4826-a36e-423c760c7924","publication_id":"78b69456-5ad8-4d7e-819a-bf2457eaa2cb","preferred_extraction_id":"50cd2b66-9b4c-4303-9daa-9ee2a3b768d2","normalization_generation":{"id":"c0edfe48-89cd-42f4-ac1f-b3b4d76e3fd7","status":"evidence_qualified_partial","attempt_ordinal":1},"machine_effective_date":"February 28, 2027"}
+
+ ✓ lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output 2635ms
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective
+ECR_EVIDENCE {"stage":"debug_document_review_fact_keys","keys":[["canonical_persistence_document_id","ec000000-0000-4000-8000-000000000101","auto"],["canonical_persistence_document_family","contract","auto"],["contractor_name","Recovery Services, LLC","auto"],["owner_name","NOT A REAL CONTRACT OR RECORD MSA-SRS-2026-014 MASTER SERVICES AGREEMENT MSA-SRS-2026-014 This Agreement is between Merrow County Emergency Management Agency","auto"],["executed_date","2026-03-01","human_corrected"],["term_end_date","Missing","auto"],["expiration_date","2027-02-28","auto"],["term_start_date","2026-03-01","auto"],["contract_ceiling","Missing","auto"],["contract_ceiling_type","none","auto"],["contract_ceiling_display","No explicit ceiling","auto"],["contract_ceiling_summary","No explicit ceiling","auto"],["rate_schedule_present","true","auto"],["rate_schedule_pages","page 1","auto"],["rate_row_count","0","auto"],["time_and_materials_present","false","auto"],["rate_schedule_state","missing","auto"],["confirmed_rate_row_count","0","auto"],["rate_section_label","5.1 Payment is by unit rate in the Pricing Schedule in effect on the date of service.","auto"],["fema_reference_present","false","auto"],["insurance_requirements_present","true","auto"],["permit_or_tdec_reference_present","false","auto"],["fema_reference","false","auto"],["canonical_persistence_present_canonical_facts","contractor_name, owner_name, executed_date, term_start_date, expiration_date, rate_schedule_present, rate_schedule_pages","auto"],["canonical_persistence_missing_canonical_facts","term_end_date, contract_ceiling, rate_row_count","auto"],["insurance_requirements","Insurance Contractor shall maintain commercial general liability of not less than two million dollars per occurrence, with the Owner named as addition","auto"],["canonical_persistence_ocr_pages_attempted","0","auto"],["canonical_persistence_extraction_mode","pdf_text","auto"],["canonical_persistence_canonical_persisted","true","auto"],["schema_type","contract","auto"],["material_types","debris, vegetative, hazardous","auto"]]}
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective 280ms
+   → expected undefined to be 'human_corrected' // Object.is equality
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+ECR_EVIDENCE {"stage":"debug_document_review_fact_keys","keys":[["canonical_persistence_document_id","ec000000-0000-4000-8000-000000000101","auto"],["canonical_persistence_document_family","contract","auto"],["contractor_name","Recovery Services, LLC","auto"],["owner_name","NOT A REAL CONTRACT OR RECORD MSA-SRS-2026-014 MASTER SERVICES AGREEMENT MSA-SRS-2026-014 This Agreement is between Merrow County Emergency Management Agency","auto"],["executed_date","2026-03-01","human_corrected"],["term_end_date","Missing","auto"],["expiration_date","2027-02-28","auto"],["term_start_date","2026-03-01","auto"],["contract_ceiling","Missing","auto"],["contract_ceiling_type","none","auto"],["contract_ceiling_display","No explicit ceiling","auto"],["contract_ceiling_summary","No explicit ceiling","auto"],["rate_schedule_present","true","auto"],["rate_schedule_pages","page 1","auto"],["rate_row_count","0","auto"],["time_and_materials_present","false","auto"],["rate_schedule_state","missing","auto"],["confirmed_rate_row_count","0","auto"],["rate_section_label","5.1 Payment is by unit rate in the Pricing Schedule in effect on the date of service.","auto"],["fema_reference_present","false","auto"],["insurance_requirements_present","true","auto"],["permit_or_tdec_reference_present","false","auto"],["fema_reference","false","auto"],["canonical_persistence_present_canonical_facts","contractor_name, owner_name, executed_date, term_start_date, expiration_date, rate_schedule_present, rate_schedule_pages","auto"],["canonical_persistence_missing_canonical_facts","term_end_date, contract_ceiling, rate_row_count","auto"],["insurance_requirements","Insurance Contractor shall maintain commercial general liability of not less than two million dollars per occurrence, with the Owner named as addition","auto"],["canonical_persistence_ocr_pages_attempted","0","auto"],["canonical_persistence_extraction_mode","pdf_text","auto"],["canonical_persistence_canonical_persisted","true","auto"],["schema_type","contract","auto"],["material_types","debris, vegetative, hazardous","auto"]]}
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream 671ms
+   → expected undefined to be 'human_corrected' // Object.is equality
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+ECR_EVIDENCE {"stage":"debug_document_review_fact_keys","keys":[["canonical_persistence_document_id","ec000000-0000-4000-8000-000000000101","auto"],["canonical_persistence_document_family","contract","auto"],["contractor_name","Recovery Services, LLC","auto"],["owner_name","NOT A REAL CONTRACT OR RECORD MSA-SRS-2026-014 MASTER SERVICES AGREEMENT MSA-SRS-2026-014 This Agreement is between Merrow County Emergency Management Agency","auto"],["executed_date","2026-03-01","auto"],["term_end_date","Missing","auto"],["expiration_date","2027-02-28","auto"],["term_start_date","2026-03-01","auto"],["contract_ceiling","Missing","auto"],["contract_ceiling_type","none","auto"],["contract_ceiling_display","No explicit ceiling","auto"],["contract_ceiling_summary","No explicit ceiling","auto"],["rate_schedule_present","true","auto"],["rate_schedule_pages","page 1","auto"],["rate_row_count","0","auto"],["time_and_materials_present","false","auto"],["rate_schedule_state","missing","auto"],["confirmed_rate_row_count","0","auto"],["rate_section_label","5.1 Payment is by unit rate in the Pricing Schedule in effect on the date of service.","auto"],["fema_reference_present","false","auto"],["insurance_requirements_present","true","auto"],["permit_or_tdec_reference_present","false","auto"],["fema_reference","false","auto"],["canonical_persistence_present_canonical_facts","contractor_name, owner_name, executed_date, term_start_date, expiration_date, rate_schedule_present, rate_schedule_pages","auto"],["canonical_persistence_missing_canonical_facts","term_end_date, contract_ceiling, rate_row_count","auto"],["insurance_requirements","Insurance Contractor shall maintain commercial general liability of not less than two million dollars per occurrence, with the Owner named as addition","auto"],["canonical_persistence_ocr_pages_attempted","0","auto"],["canonical_persistence_extraction_mode","pdf_text","auto"],["canonical_persistence_canonical_persisted","true","auto"],["schema_type","contract","auto"],["material_types","debris, vegetative, hazardous","auto"]]}
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance 434ms
+   → expected null to match object { kind: 'held', …(2) }
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective
+AssertionError: expected undefined to be 'human_corrected' // Object.is equality
+
+- Expected: 
+"human_corrected"
+
++ Received: 
+undefined
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:229:40
+    227|     Object.assign(ids, { override: rows[0].id, event1: events[0].id });
+    228|     const review = await documentReview();
+    229|     expect(review.fact?.displaySource).toBe('human_corrected');
+       |                                        ^
+    230|     expect(review.continuity?.kind).toBe('current');
+    231|     evidence('correction_applied', { override: rows[0], journal_event:…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+AssertionError: expected undefined to be 'human_corrected' // Object.is equality
+
+- Expected: 
+"human_corrected"
+
++ Received: 
+undefined
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:254:40
+    252|     const review = await documentReview();
+    253|     expect(review.preferredId).toBe(auth.preferred_extraction_id);
+    254|     expect(review.fact?.displaySource).toBe('human_corrected');
+       |                                        ^
+    255|     expect(review.fact?.humanValue).toBe(CORRECTED);
+    256|     expect(review.fact?.machineValue).not.toBe(CORRECTED);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+AssertionError: expected null to match object { kind: 'held', …(2) }
+
+- Expected: 
+{
+  "binding": "source_changed",
+  "canReapprove": true,
+  "kind": "held",
+}
+
++ Received: 
+null
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:291:31
+    289|     const review = await documentReview();
+    290|     expect(review.fact?.displaySource).not.toBe('human_corrected');
+    291|     expect(review.continuity).toMatchObject({ kind: 'held', binding: '…
+       |                               ^
+    292|     const truth = await projectTruth();
+    293|     expect(truth.correction).toMatchObject({ overrideId: ids.override,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)
+   Start at  13:59:01
+   Duration  10.26s (transform 2.83s, setup 0ms, collect 5.70s, tests 4.03s, environment 0ms, prepare 186ms)
+
+
+FAIL lib/server/extractionCorrectionReprocess.postgrest.test.ts [3 failed | 1 passed (4)]
+EXTRACTION CORRECTION E2E (WSL): FAIL

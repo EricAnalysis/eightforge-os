@@ -60,15 +60,28 @@ function makeReview(overrides: Partial<DocumentFactReviewRow>): DocumentFactRevi
   };
 }
 
+type OverrideRows = Parameters<typeof buildFactsByDocumentId>[0]['overrideRows'];
+
+/** A source-bound operator correction (document_fact_overrides). */
+function makeCorrection(valueJson: unknown): OverrideRows {
+  return [{
+    id: 'correction-1', organization_id: 'org-1', document_id: DOCUMENT_ID, field_key: 'line_items',
+    value_json: valueJson, raw_value: null, action_type: 'correct', reason: 'operator correction',
+    created_by: 'operator-1', created_at: '2026-07-20T22:45:44.5932Z', is_active: true,
+    supersedes_override_id: null, reviewed_source_sha256: 'a'.repeat(64),
+  }] as unknown as OverrideRows;
+}
+
 function effectiveLines(params: {
   legacyLines: Array<Record<string, unknown>>;
   reviewRows: DocumentFactReviewRow[];
+  overrideRows?: OverrideRows;
 }) {
   const facts = buildFactsByDocumentId({
     documents: [makeDocument()],
     factRows: [],
     legacyRowsByDocumentId: makeLegacyRows(params.legacyLines),
-    overrideRows: [],
+    overrideRows: params.overrideRows ?? [],
     reviewRows: params.reviewRows,
   });
   const result = applyEffectiveInvoiceFacts({
@@ -210,7 +223,9 @@ describe('effective invoice-line fact boundary', () => {
     assert.equal(lines[1]?.source_document_id, DOCUMENT_ID);
   });
 
-  it('keeps a corrected review payload higher priority and preserves all operator values', () => {
+  // V1 R-10: the operator payload is a source-bound correction. A corrected
+  // review carrying the same payload is history only (see the twin below).
+  it('keeps a source-bound correction payload higher priority and preserves all operator values', () => {
     const operatorEvidence = ['operator:confirmed:line:1'];
     const correctedPayload = [{
       invoice_id: 'operator-invoice-row',
@@ -230,10 +245,8 @@ describe('effective invoice-line fact boundary', () => {
         line_code: '1A',
         line_description: 'Vegetative debris haul',
       }],
-      reviewRows: [makeReview({
-        review_status: 'corrected',
-        reviewed_value_json: correctedPayload,
-      })],
+      reviewRows: [],
+      overrideRows: makeCorrection(correctedPayload),
     });
     const lineFact = facts.factsByDocumentId.get(DOCUMENT_ID)?.find(
       (fact) => fact.key === 'invoice_line_items',
@@ -241,7 +254,7 @@ describe('effective invoice-line fact boundary', () => {
     const line = lines[0];
     const resolution = line?.line_code_resolution as Record<string, unknown>;
 
-    assert.equal(lineFact?.source, 'human_review');
+    assert.equal(lineFact?.source, 'human_override');
     assert.equal(lines.length, 1);
     assert.equal(line?.id, `fact:${DOCUMENT_ID}:line:1`);
     assert.equal(line?.invoice_id, 'operator-invoice-row');
@@ -254,7 +267,23 @@ describe('effective invoice-line fact boundary', () => {
     assert.equal(line?.raw_text, 'operator exact raw text');
     assert.strictEqual(line?.evidence_refs, operatorEvidence);
     assert.equal(resolution.rate_code_origin, 'operator_asserted');
-    assert.equal(resolution.effective_fact_source, 'human_review');
+    assert.equal(resolution.effective_fact_source, 'human_override');
+  });
+
+  it('R-10: a corrected review payload alone does not become an operator line', () => {
+    const { facts, lines } = effectiveLines({
+      legacyLines: [{ line_code: '1A', line_description: 'Vegetative debris haul' }],
+      reviewRows: [makeReview({
+        review_status: 'corrected',
+        reviewed_value_json: [{ line_code: '1A', billing_rate_key: 'OPERATOR-BILLING-1A', raw_text: 'operator exact raw text' }],
+      })],
+    });
+    const documentFacts = facts.factsByDocumentId.get(DOCUMENT_ID) ?? [];
+    assert.equal(documentFacts.some((fact) => fact.source === 'human_review'), false);
+    assert.notEqual(lines[0]?.billing_rate_key, 'OPERATOR-BILLING-1A');
+    assert.notEqual(lines[0]?.raw_text, 'operator exact raw text');
+    const resolution = lines[0]?.line_code_resolution as Record<string, unknown> | undefined;
+    assert.notEqual(resolution?.rate_code_origin, 'operator_asserted');
   });
 
   it('removes all six Williamson 2026-002 missing-rate-code false positives at the boundary', () => {

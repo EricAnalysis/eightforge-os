@@ -901,7 +901,7 @@ function buildFactAnswer(facts: StructuredFact[]): {
 
   if (uniqueValues.length > 1) {
     return {
-      answer: `I found multiple persisted values for ${humanize(topFact.label)}. The strongest current value is ${formatValue(topFact.value, topFact.label)}, but there are conflicting records to review.`,
+      answer: `I found conflicting persisted values for ${humanize(topFact.label)}. No single effective value is available until human review resolves the conflict.`,
       sources: grouped.slice(0, 3).map(factSource),
       limitations: ['Structured facts disagree across the current project record.'],
     };
@@ -918,6 +918,7 @@ function isTotalLineageQuestion(question: ClassifiedQuestion, facts: StructuredF
   const text = question.originalQuestion.toLowerCase();
   return (
     facts.some((fact) => canonicalFieldKey(fact.fieldKey ?? fact.label) === 'total_billed') &&
+    /\b(?:total|billed|amount)\b/.test(text) &&
     (text.includes('come from') || text.includes('where did') || text.includes('source'))
   );
 }
@@ -1108,6 +1109,35 @@ export function buildAskResponse(params: {
   orgId: string;
   handoffContext?: PortfolioHandoffContext;
 }): AskResponse {
+  const activeConflicts = params.retrieval.factConflicts ?? [];
+  if (activeConflicts.length > 0) {
+    const conflict = activeConflicts[0];
+    const label = humanize(conflict.fieldKey);
+    const observations = conflict.observations;
+    const sources: Source[] = observations.map((row) => ({
+      type: 'fact',
+      label: `${label} observation`,
+      documentId: conflict.documentId ?? undefined,
+      factId: row.id ?? undefined,
+      confidence: 0,
+      timestamp: new Date(0).toISOString(),
+    }));
+    return {
+      answer: `Active extraction observations conflict for ${label}. No single effective value is available. Review the preserved source evidence through the existing document fact review path.`,
+      confidence: 'low', confidenceScore: 0, sources,
+      limitations: ['Conflicting active machine values are withheld; no source or confidence winner was selected.'],
+      suggestedActions: [{ type: 'view_document', label: 'Review document facts', target: conflict.documentId ?? undefined }],
+      conflict: {
+        requiresReview: true,
+        sourceA: { label, layer: observations[0]?.source ?? 'document_extraction', sourceId: observations[0]?.id ?? `${conflict.documentId}:${conflict.fieldKey}:0` },
+        sourceB: { label, layer: observations[1]?.source ?? 'document_extraction', sourceId: observations[1]?.id ?? `${conflict.documentId}:${conflict.fieldKey}:1` },
+      },
+      intent: params.question.intent, retrievalUsed: 'facts', originalQuestion: params.question.originalQuestion,
+      projectId: params.projectId, orgId: params.orgId, createdAt: new Date().toISOString(),
+      validationState: 'Requires Review', nextAction: 'Review document facts',
+      promptVersion: ASK_PROJECT_SYSTEM_PROMPT_VERSION,
+    };
+  }
   const context = params.retrieval.rawData.validatorContext as ValidatorContext | undefined;
   const matchedLayer = params.retrieval.rawData.matchedLayer ?? 'documents';
   let answer = '';
@@ -1125,10 +1155,26 @@ export function buildAskResponse(params: {
     });
   }
 
-  const directAnswer = directCanonicalReadAnswer({
-    question: params.question,
-    retrieval: params.retrieval,
+  // Preserve direct scalar and lineage reads, but do not let an unrelated
+  // highest-ranked fact preempt a typed readiness/support/review selector.
+  const scalarText = params.question.originalQuestion.toLowerCase();
+  const directScalarQuestion = /^(?:what is|what's|how much (?:is|has))\b/i.test(scalarText)
+    && !/\b(?:risk|exposure|supported|unsupported|next|ready|review|correct|exception|governing|documentation|required)\b/i.test(scalarText);
+  const requestedScalarKey = /\bbilled\b/.test(scalarText) ? 'total_billed'
+    : /\b(?:nte|ceiling)\b/.test(scalarText) ? 'nte_amount'
+    : /\b(?:contractor|vendor)\b/.test(scalarText) ? 'contractor_name' : null;
+  const scalarFacts = params.retrieval.facts.filter((fact) => {
+    const key = canonicalFieldKey(fact.fieldKey ?? fact.label);
+    return requestedScalarKey ? key === requestedScalarKey || (requestedScalarKey === 'nte_amount' && key === 'contract_ceiling')
+      : key.split('_').every((word) => word.length > 1 && scalarText.split(/\W+/).includes(word));
   });
+  const lineageAnswer = isTotalLineageQuestion(params.question, params.retrieval.facts)
+    ? buildTotalLineageAnswer(params.retrieval.facts)
+    : null;
+  const directAnswer = lineageAnswer ?? ((matchedLayer === 'relationships' || directScalarQuestion) ? directCanonicalReadAnswer({
+    question: params.question,
+    retrieval: matchedLayer === 'relationships' ? params.retrieval : { ...params.retrieval, facts: scalarFacts },
+  }) : null);
   if (directAnswer) {
     answer = directAnswer.answer;
     sources = directAnswer.sources;
@@ -1155,7 +1201,7 @@ export function buildAskResponse(params: {
         project: params.project,
         projectId: params.projectId,
       }, routerResult.intent);
-  const selectorReturnedGap = selectorAnswer?.confidence === 'not_found';
+  const selectorReturnedGap = selectorAnswer?.confidence === 'not_found' && directAnswer == null;
 
   const selectorGap = buildProjectUpstreamGap({
     question: params.question,
@@ -1163,9 +1209,10 @@ export function buildAskResponse(params: {
     selectorReturnedGap,
   });
   if (selectorReturnedGap && selectorGap) {
+    const selectedMissing = selectorAnswer.value?.match(/Missing upstream field:\s*(.+)/i)?.[1];
     return buildActionableProjectGapResponse({
       question: params.question,
-      gap: selectorGap,
+      gap: selectedMissing ? { ...selectorGap, missing: selectedMissing } : selectorGap,
       projectId: params.projectId,
       orgId: params.orgId,
       retrievalUsed: matchedLayer,
@@ -1173,10 +1220,12 @@ export function buildAskResponse(params: {
     });
   }
 
+  let usedSelectorAnswer = false;
   if (!answer && selectorAnswer?.value && selectorAnswer.sourceId) {
     answer = selectorAnswer.value;
     sources = selectorAnswer.sources;
     limitations = [];
+    usedSelectorAnswer = true;
   }
 
   if (!answer && matchedLayer === 'relationships' && params.retrieval.relationships.length > 0) {
@@ -1350,11 +1399,14 @@ export function buildAskResponse(params: {
   if (guardedRead.fallbackUsed && !limitations.some((limitation) => limitation.toLowerCase().includes('raw extraction fallback'))) {
     limitations = ['Unverified - raw extraction fallback.', ...limitations];
   }
-  const upstreamGap = detectUpstreamGap({
+  const hasSelectedCanonicalAnswer = usedSelectorAnswer && selectorAnswer?.confidence === 'verified'
+    && selectorAnswer.sources.length > 0 && !selectorAnswer.isFallback;
+  const hasDirectSourcedAnswer = directAnswer != null && directAnswer.sources.length > 0;
+  const upstreamGap = hasSelectedCanonicalAnswer || hasDirectSourcedAnswer ? null : detectUpstreamGap({
     question: params.question,
     retrieval: params.retrieval,
   });
-  const selectorReturnedExecutionSummary = selectorAnswer?.confidence === 'verified' && selectorAnswer.sourceLayer === 'execution_summary';
+  const selectorReturnedExecutionSummary = usedSelectorAnswer && selectorAnswer?.confidence === 'verified' && selectorAnswer.sourceLayer === 'execution_summary';
   const canonical = formatCanonicalProjectAnswer({
     answer,
     sources,

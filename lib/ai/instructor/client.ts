@@ -1,5 +1,3 @@
-import createInstructor from '@instructor-ai/instructor';
-import OpenAI from 'openai';
 import { z } from 'zod';
 
 export interface InstructorLikeClient {
@@ -18,29 +16,39 @@ export interface StructuredOutputResult<T> {
   warnings: string[];
 }
 
-function isInstructorEnabled(): boolean {
-  return process.env.EIGHTFORGE_INSTRUCTOR_ENABLED !== '0'
+/**
+ * Explicit opt-in only. An OPENAI_API_KEY on its own never enables the assist:
+ * it is a provider path outside the Forgewing gates, so it stays off unless
+ * EIGHTFORGE_INSTRUCTOR_ENABLED is exactly '1'.
+ */
+export function isInstructorEnabled(): boolean {
+  return process.env.EIGHTFORGE_INSTRUCTOR_ENABLED === '1'
     && typeof process.env.OPENAI_API_KEY === 'string'
     && process.env.OPENAI_API_KEY.trim().length > 0;
 }
 
+/**
+ * No governed provider path exists (census D4, 2026-10-15). The assist sends
+ * customer document text to OpenAI, which is not an approvable data-policy
+ * provider (the ledger approves 'anthropic' only), and it has no entitlement,
+ * durable budget or qualified model. So even when opted in, no provider client
+ * is built and the assist is skipped, auditable in its warnings. The opt-in is
+ * kept; re-enabling is a governed project (data-policy provider, entitlement,
+ * text_excerpts, durable budget). Output was evidence only (S1).
+ */
+export const INSTRUCTOR_PROVIDER_GOVERNED = false;
+
 function createDefaultClient(): InstructorLikeClient | null {
-  if (!isInstructorEnabled()) return null;
-
-  const client = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-  });
-
-  return createInstructor({
-    client,
-    mode: 'TOOLS',
-  }) as unknown as InstructorLikeClient;
+  return null;
 }
 
-function parseRetryCount(raw: string | undefined, fallback: number): number {
+/** Retries are bounded in code: an env value can lower them, never raise them past the cap. */
+export const MAX_INSTRUCTOR_RETRIES = 3;
+
+export function parseRetryCount(raw: string | undefined, fallback: number): number {
   if (!raw) return fallback;
   const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.min(Math.floor(parsed), MAX_INSTRUCTOR_RETRIES) : fallback;
 }
 
 function errorMessage(error: unknown): string {
@@ -58,8 +66,8 @@ export async function runStructuredOutput<T>(params: {
   client?: InstructorLikeClient | null;
   createClient?: () => InstructorLikeClient | null;
 }): Promise<StructuredOutputResult<T>> {
-  const maxRetries = params.maxRetries
-    ?? parseRetryCount(process.env.EIGHTFORGE_INSTRUCTOR_MAX_RETRIES, 2);
+  const maxRetries = Math.min(params.maxRetries
+    ?? parseRetryCount(process.env.EIGHTFORGE_INSTRUCTOR_MAX_RETRIES, 2), MAX_INSTRUCTOR_RETRIES);
   const warnings: string[] = [];
   const client =
     params.client
@@ -72,7 +80,9 @@ export async function runStructuredOutput<T>(params: {
       data: null,
       attempts: 0,
       model: null,
-      warnings: ['Instructor assist skipped: OPENAI_API_KEY is not configured or instructor is disabled.'],
+      warnings: [isInstructorEnabled()
+        ? 'Instructor assist skipped: no governed provider path (not an approved data-policy provider).'
+        : 'Instructor assist skipped: OPENAI_API_KEY is not configured or instructor is disabled.'],
     };
   }
 

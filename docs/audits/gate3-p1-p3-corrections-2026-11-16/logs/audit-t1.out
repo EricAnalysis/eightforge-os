@@ -1,0 +1,5 @@
+  set_config  |       set_config        
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+

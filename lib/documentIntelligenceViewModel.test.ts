@@ -14,9 +14,15 @@ import { deriveLedgerInsightSignals } from './invoiceLedgerInsights';
 import type { DocumentFactAnchorRecord } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewRecord } from '@/lib/documentFactReviews';
 import type { DocumentFactOverrideRecord } from '@/lib/documentFactOverrides';
+import { duplicatesCurrentCorrection, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import type { NormalizedDecision } from '@/lib/types/documentIntelligence';
+
+// V1 final closure (Codex G-04): a correction or review takes effect only while
+// bound to the document's current source. The fixture document's decisions
+// were reviewed on its current source unless a test says otherwise.
+const CURRENT_SOURCE = 'c'.repeat(64);
 
 function makeEvidence(params: {
   id: string;
@@ -201,8 +207,10 @@ function buildModel(params: {
   transactionDatasets?: Array<Record<string, unknown>>;
   transactionRows?: Array<Record<string, unknown>>;
   reviewedDecisionIds?: string[];
+  currentSourceSha256?: string | null;
 }) {
   return buildDocumentIntelligenceViewModel({
+    currentSourceSha256: params.currentSourceSha256 === undefined ? CURRENT_SOURCE : params.currentSourceSha256,
     documentId: params.documentId,
     documentType: params.documentType,
     documentName: params.documentName,
@@ -249,6 +257,7 @@ function makeFactOverride(params: {
   rawValue?: string | null;
   reason?: string | null;
   supersedesOverrideId?: string | null;
+  reviewedSourceSha256?: string | null;
 }): DocumentFactOverrideRecord {
   return {
     id: params.id,
@@ -260,6 +269,7 @@ function makeFactOverride(params: {
     actionType: params.actionType,
     reason: params.reason ?? null,
     createdBy: 'user-1',
+    reviewedSourceSha256: params.reviewedSourceSha256 === undefined ? CURRENT_SOURCE : params.reviewedSourceSha256,
     createdAt: params.createdAt,
     isActive: params.isActive ?? true,
     supersedesOverrideId: params.supersedesOverrideId ?? null,
@@ -310,6 +320,7 @@ function makeFactReview(params: {
   reviewedAt: string;
   reviewedValueJson?: unknown;
   notes?: string | null;
+  reviewedSourceSha256?: string | null;
 }): DocumentFactReviewRecord {
   return {
     id: params.id,
@@ -324,6 +335,7 @@ function makeFactReview(params: {
     reviewedBy: 'user-1',
     reviewedAt: params.reviewedAt,
     notes: params.notes ?? null,
+    reviewedSourceSha256: params.reviewedSourceSha256 === undefined ? CURRENT_SOURCE : params.reviewedSourceSha256,
   };
 }
 
@@ -1074,6 +1086,84 @@ describe('document intelligence view model', () => {
     assert.equal(billedAmount.reviewHistory[0]?.reviewedValueDisplay, '$10,050');
   });
 
+  // V1 final closure (Codex G-04): a decision reviewed on another source is
+  // history. The machine value of the current source displays; the
+  // correction stays in the override history, inactive.
+  for (const [label, reviewed, current, heldBinding] of [
+    ['reviewed on a replaced source', 'a'.repeat(64), CURRENT_SOURCE, 'source_changed'],
+    ['recorded before source binding', null, CURRENT_SOURCE, 'unbound'],
+    ['current source unknown', CURRENT_SOURCE, null, 'source_unavailable'],
+  ] as const) {
+    it(`G-04: an active correction ${label} is history, not the displayed value`, () => {
+      const documentId = 'invoice-prior-source-doc';
+      const model = buildModel({
+        documentId,
+        documentType: 'invoice',
+        documentName: 'invoice.pdf',
+        documentTitle: 'Invoice',
+        currentSourceSha256: current,
+        preferredExtraction: {
+          fields: { typed_fields: { current_amount_due: 9800 } },
+          extraction: { evidence_v1: { structured_fields: { current_amount_due: 9800 } } },
+        },
+        executionTrace: {
+          facts: { billed_amount: 9800 }, decisions: [], flow_tasks: [], generated_at: '2026-03-23T16:00:00Z',
+          engine_version: 'document_intelligence:v2', extracted: { currentPaymentDue: '$9,800.00' },
+        },
+        factOverrides: [makeFactOverride({ id: 'old-correction', documentId, fieldKey: 'billed_amount', valueJson: 10100,
+          actionType: 'correct', createdAt: '2026-01-01T00:00:00Z', reviewedSourceSha256: reviewed })],
+        factReviews: [makeFactReview({ id: 'old-review', documentId, fieldKey: 'billed_amount', reviewStatus: 'corrected',
+          reviewedValueJson: 10050, reviewedAt: '2026-01-01T00:00:00Z', reviewedSourceSha256: reviewed })],
+      });
+      const billedAmount = getFact(model, 'billed_amount');
+      assert.notEqual(billedAmount.displaySource, 'human_corrected');
+      assert.equal(billedAmount.displayValue, '$9,800');
+      assert.notEqual(billedAmount.reviewState, 'overridden');
+      assert.notEqual(billedAmount.reviewStatus, 'corrected');
+      // The correction is kept as history, not deleted.
+      assert.equal(billedAmount.overrideHistory.length, 1);
+      assert.equal(billedAmount.overrideHistory[0]?.isActive, false);
+      // C-4: it says why it is held, and re-approval is offered only when the
+      // current source is known (never automatic).
+      assert.equal(billedAmount.overrideHistory[0]?.heldSourceBinding, heldBinding);
+      const continuity = resolveCorrectionContinuity(billedAmount);
+      assert.equal(continuity.kind, 'held');
+      if (continuity.kind === 'held') assert.equal(continuity.canReapprove, heldBinding !== 'source_unavailable');
+    });
+  }
+
+  it('C-5: a current correction the machine reading disagrees with stays effective and the difference is reported', () => {
+    const documentId = 'invoice-current-correction-doc';
+    const model = buildModel({
+      documentId,
+      documentType: 'invoice',
+      documentName: 'invoice.pdf',
+      documentTitle: 'Invoice',
+      preferredExtraction: {
+        fields: { typed_fields: { current_amount_due: 9800 } },
+        extraction: { evidence_v1: { structured_fields: { current_amount_due: 9800 } } },
+      },
+      executionTrace: {
+        facts: { billed_amount: 9800 }, decisions: [], flow_tasks: [], generated_at: '2026-03-23T16:00:00Z',
+        engine_version: 'document_intelligence:v2', extracted: { currentPaymentDue: '$9,800.00' },
+      },
+      factOverrides: [makeFactOverride({ id: 'current-correction', documentId, fieldKey: 'billed_amount', valueJson: 10100,
+        actionType: 'correct', createdAt: '2026-01-01T00:00:00Z', reviewedSourceSha256: CURRENT_SOURCE })],
+    });
+    const billedAmount = getFact(model, 'billed_amount');
+    assert.equal(billedAmount.displaySource, 'human_corrected');
+    assert.equal(billedAmount.overrideHistory[0]?.heldSourceBinding, null);
+    const continuity = resolveCorrectionContinuity(billedAmount);
+    assert.equal(continuity.kind, 'current');
+    if (continuity.kind === 'current') {
+      assert.ok(continuity.disagreement);
+      assert.match(continuity.disagreement!.text, /stays effective/);
+      assert.equal(duplicatesCurrentCorrection(continuity, 10100), true);
+      assert.equal(duplicatesCurrentCorrection(continuity, '$10,100.00'), true);
+      assert.equal(duplicatesCurrentCorrection(continuity, 9800), false);
+    }
+  });
+
   it('marks facts confirmed without replacing the extracted value', () => {
     const documentId = 'invoice-review-confirmed-doc';
 
@@ -1133,7 +1223,10 @@ describe('document intelligence view model', () => {
     assert.equal(billedAmount.statusLabel, 'confirmed');
   });
 
-  it('uses reviewed corrections when no active override exists', () => {
+  // V1 R-10 (owner decision): a corrected review is not a canonical correction.
+  // It is kept as review history and shown as an unapplied note; the machine
+  // value stays the display. Only a source-bound correction is effective.
+  it('keeps a corrected review as an unapplied note when no active override exists', () => {
     const documentId = 'invoice-review-corrected-doc';
 
     const model = buildModel({
@@ -1181,15 +1274,17 @@ describe('document intelligence view model', () => {
     });
 
     const billedAmount = getFact(model, 'billed_amount');
-    assert.equal(billedAmount.displaySource, 'human_corrected');
-    assert.equal(billedAmount.displayValue, '$10,100');
+    assert.notEqual(billedAmount.displaySource, 'human_corrected');
+    assert.equal(billedAmount.displayValue, '$9,800');
     assert.equal(billedAmount.machineDisplay, '$9,800');
-    assert.equal(billedAmount.humanDisplay, '$10,100');
+    assert.equal(billedAmount.humanValue, null);
+    assert.equal(billedAmount.unappliedReviewDisplay, '$10,100');
+    assert.equal(billedAmount.statusLabel, 'Review note (not applied)');
+    // Review history is preserved.
     assert.equal(billedAmount.reviewState, 'reviewed');
     assert.equal(billedAmount.reviewStatus, 'corrected');
     assert.equal(billedAmount.reviewedAt, '2026-03-25T09:10:00Z');
     assert.equal(billedAmount.reviewNotes, 'Corrected after remittance review.');
-    assert.equal(billedAmount.statusLabel, 'reviewed correction');
   });
 
   it('creates a persisted fact row for human-added values with no machine extraction', () => {
@@ -2489,6 +2584,7 @@ describe('document intelligence view model', () => {
 
   it('builds spreadsheet review data from canonical transaction rows when the persisted trace is compacted', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -2581,6 +2677,7 @@ describe('document intelligence view model', () => {
 
   it('keeps spreadsheet review KPIs and grouped rollups canonical when stale extraction summary data is also present', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-canonical-precedence-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -2751,6 +2848,7 @@ describe('document intelligence view model', () => {
 
   it('does not derive final spreadsheet readiness from legacy extraction when normalized rows exist', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-readiness-normalized-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -2838,6 +2936,7 @@ describe('document intelligence view model', () => {
 
   it('uses canonical grouped eligibility counts when persisted group record ids no longer resolve', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-canonical-group-counts-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -3098,6 +3197,7 @@ describe('document intelligence view model', () => {
 
   it('folds legacy unknown eligibility counts into ineligible and strips the third bucket from the spreadsheet review dataset', () => {
     const model = buildDocumentIntelligenceViewModel({
+      currentSourceSha256: CURRENT_SOURCE,
       documentId: 'spreadsheet-legacy-eligibility-doc',
       documentType: 'transaction_data',
       documentName: 'ticket_query.xlsx',
@@ -4995,8 +5095,10 @@ describe('normalizeInvoiceSurfaceLineItem passthrough and InvoiceSurface ledger 
     },
   } as Record<string, unknown>;
 
-  it('builds InvoiceSurface extraction from reviewed and overridden facts before stale machine values', () => {
-    const model = buildModel({
+  // V1 R-10: the operator total is a source-bound correction; a corrected
+  // review of it alone leaves the machine total in place.
+  it('builds InvoiceSurface extraction from source-bound corrections before stale machine values', () => {
+    const build = (totalDecision: 'correction' | 'review') => buildModel({
       documentId: 'invoice-effective-facts',
       documentType: 'invoice',
       documentName: 'invoice.pdf',
@@ -5030,8 +5132,16 @@ describe('normalizeInvoiceSurfaceLineItem passthrough and InvoiceSurface ledger 
           actionType: 'correct',
           createdAt: '2026-05-06T10:00:00.000Z',
         }),
+        ...(totalDecision === 'correction' ? [makeFactOverride({
+          id: 'override-total',
+          documentId: 'invoice-effective-facts',
+          fieldKey: 'total_amount',
+          valueJson: 13_282,
+          actionType: 'correct',
+          createdAt: '2026-05-06T10:01:00.000Z',
+        })] : []),
       ],
-      factReviews: [
+      factReviews: totalDecision === 'review' ? [
         makeFactReview({
           id: 'review-total',
           documentId: 'invoice-effective-facts',
@@ -5040,13 +5150,18 @@ describe('normalizeInvoiceSurfaceLineItem passthrough and InvoiceSurface ledger 
           reviewedValueJson: 13_282,
           reviewedAt: '2026-05-06T10:01:00.000Z',
         }),
-      ],
+      ] : [],
     });
 
+    const model = build('correction');
     assert.equal(model.invoiceExtraction?.contractorName, 'Corrected Vendor LLC');
     assert.equal(model.invoiceExtraction?.vendor_name, 'Corrected Vendor LLC');
     assert.equal(model.invoiceExtraction?.totalAmount, 13_282);
     assert.equal(model.invoiceExtraction?.lineItems?.[0]?.unitPrice, 14.5);
+
+    const reviewOnly = build('review');
+    assert.equal(reviewOnly.invoiceExtraction?.totalAmount, 916);
+    assert.equal(reviewOnly.invoiceExtraction?.contractorName, 'Corrected Vendor LLC');
   });
 
   it('carries confirmed invoice_line_items provenance onto the invoice surface extraction', () => {
@@ -6036,5 +6151,40 @@ describe('deriveLedgerInsightSignals', () => {
       },
     ]);
     assert.equal(signals?.crossDocComparisonDebt, true);
+  });
+});
+
+// V1 R-9: a fact review never reads as the effective contract ceiling. Project
+// Truth and guarded validation apply only source-bound corrections to it.
+describe('R-9: a ceiling review is a note, not the effective value', () => {
+  const ceilingModel = (extra: { factReviews?: DocumentFactReviewRecord[]; factOverrides?: DocumentFactOverrideRecord[] }) => buildModel({
+    documentId: 'doc-r9', documentType: 'contract', documentName: 'agreement.pdf', documentTitle: 'Agreement',
+    preferredExtraction: {},
+    executionTrace: { facts: { contract_ceiling: 833640 }, decisions: [], flow_tasks: [],
+      generated_at: '2026-03-23T14:00:00Z', engine_version: 'document_intelligence:v2', extracted: {} },
+    ...extra,
+  });
+
+  it('keeps the machine ceiling as the value and records the review as unapplied', () => {
+    const fact = getFact(ceilingModel({ factReviews: [makeFactReview({ id: 'r1', documentId: 'doc-r9', fieldKey: 'contract_ceiling',
+      reviewStatus: 'corrected', reviewedValueJson: 900000, reviewedAt: '2026-03-24T10:00:00Z' })] }), 'contract_ceiling');
+    assert.equal(fact.humanValue, null);
+    assert.notEqual(fact.displaySource, 'human_corrected');
+    // The display is exactly what it is without the review (the review changes nothing effective).
+    assert.equal(fact.displayValue, getFact(ceilingModel({}), 'contract_ceiling').displayValue);
+    assert.equal(fact.unappliedReviewDisplay, '$900,000');
+    assert.equal(fact.statusLabel, 'Review note (not applied)');
+  });
+
+  it('a source-bound correction is still the effective value, and the review history stays', () => {
+    const fact = getFact(ceilingModel({
+      factReviews: [makeFactReview({ id: 'r1', documentId: 'doc-r9', fieldKey: 'contract_ceiling', reviewStatus: 'corrected',
+        reviewedValueJson: 900000, reviewedAt: '2026-03-24T10:00:00Z' })],
+      factOverrides: [makeFactOverride({ id: 'o1', documentId: 'doc-r9', fieldKey: 'contract_ceiling', valueJson: 840000,
+        actionType: 'correct', createdAt: '2026-03-24T11:00:00Z' })],
+    }), 'contract_ceiling');
+    assert.equal(fact.humanValue, 840000);
+    assert.equal(fact.displaySource, 'human_corrected');
+    assert.equal(fact.reviewHistory.length, 1);
   });
 });

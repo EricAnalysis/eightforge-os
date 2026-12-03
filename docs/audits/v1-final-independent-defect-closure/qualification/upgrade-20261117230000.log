@@ -1,0 +1,17 @@
+WSL disposable cluster /tmp/ef_v1_sql_9423e22f port 57282: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PRE-FIX REPLAY PASS 187 migrations (last 20261117230000_gate3_nte_semantic_role.sql)
+PASS verify-gate3-semantic-applicability-upgrade-pre.sql (1 PASS lines)
+NOTICE:  SAU0_PRE_REMEDIATION_VALUES_SERVED=PASS (7 generations complete and served)
+UPGRADE APPLIED 6 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-gate3-semantic-applicability-upgrade-post.sql (4 PASS lines)
+NOTICE:  SAU1_UPGRADE_REVOKES_NONBINDING_GENERATIONS_HISTORY_KEPT=PASS sa_contractor_comparison=contractor_name@20261117240000_gate3_semantic_applicability,sa_effective_proposed=term_start_date@20261117240000_gate3_semantic_applicability,sa_expiration_negated=expiration_date@20261117240000_gate3_semantic_applicability,sa_nte_penalty_abbreviation=nte_amount@20261117240000_gate3_semantic_applicability,sa_nte_unrelated_subject=nte_amount@20261117240000_gate3_semantic_applicability
+NOTICE:  SAU2_REVOKED_NONSERVING_CONTROLS_KEEP_AUTHORITY=PASS
+NOTICE:  SAU3 sa_contractor_comparison regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SAU3 sa_effective_proposed regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SAU3 sa_expiration_negated regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SAU3 sa_nte_penalty_abbreviation regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SAU3 sa_nte_unrelated_subject regenerated: pending claim_role_unproven (status pending_evidence_review)
+NOTICE:  SAU3_REGENERATION_WITHHOLDS=PASS (5 regenerated)
+NOTICE:  SAU4_LEDGER_STABLE_AFTER_UPGRADE=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 51s

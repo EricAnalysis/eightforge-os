@@ -1,0 +1,210 @@
+C1 text verified
+    inventory=MATCH ts=1 sql=1 keys=["contract_number:text"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"contract_number","t":"text","v":"C-1"}]
+C2 numeric-string verified
+    inventory=MATCH ts=1 sql=1 keys=["amount:number"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"amount","t":"number","v":"250"}]
+C3 json number verified
+    inventory=MATCH ts=1 sql=1 keys=["amount:number"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"amount","t":"number","v":"250"}]
+C4 json boolean verified
+    inventory=MATCH ts=1 sql=1 keys=["signed:boolean"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"signed","t":"boolean","v":"true"}]
+C5 date verified
+    inventory=MATCH ts=1 sql=1 keys=["start_date:date"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"start_date","t":"date","v":"2024-01-15"}]
+C6 two typed, one verified
+    inventory=MATCH ts=2 sql=2 keys=["vendor:text","contract_number:text"]
+    adapter=OK status=evidence_qualified_partial inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"evidence_qualified_partial","cc":2,"ec":1,"fc":null,"digest_ok":true,"rows":2,"verified":1,"payload_len":2}]
+    reader={"status":"evidence_qualified_partial","facts":0} active_facts=0 facts=[]
+C7 shared-fixture baseline
+    inventory=MATCH ts=7 sql=7 keys=["a:text","b:boolean","n:number","s:text","g:boolean","document_type:text","has_rate_mentions:boolean"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":7,"ec":0,"fc":null,"digest_ok":true,"rows":7,"verified":0,"payload_len":7}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+C8 empty payload
+    inventory=MATCH ts=0 sql=0 keys=[]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":0,"ec":0,"fc":null,"digest_ok":true,"rows":0,"verified":0,"payload_len":0}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+C9 verified typed + document_type
+    inventory=MATCH ts=2 sql=2 keys=["contract_number:text","document_type:text"]
+    adapter=OK status=evidence_qualified_partial inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"evidence_qualified_partial","cc":2,"ec":1,"fc":null,"digest_ok":true,"rows":2,"verified":1,"payload_len":2}]
+    reader={"status":"evidence_qualified_partial","facts":0} active_facts=0 facts=[]
+D1 dup typed + structured
+    inventory=MATCH ts=2 sql=2 keys=["contract_number:text","contract_number:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":2,"ec":0,"fc":null,"digest_ok":true,"rows":2,"verified":0,"payload_len":2}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+D2 dup structured + section
+    inventory=MATCH ts=2 sql=2 keys=["k:text","k:boolean"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":2,"ec":0,"fc":null,"digest_ok":true,"rows":2,"verified":0,"payload_len":2}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+D3 dup typed.document_type + detected type
+    inventory=MATCH ts=2 sql=2 keys=["document_type:text","document_type:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":2,"ec":0,"fc":null,"digest_ok":true,"rows":2,"verified":0,"payload_len":2}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+D4 dup typed.has_rate_mentions + mentions
+    inventory=MATCH ts=2 sql=2 keys=["has_rate_mentions:boolean","has_rate_mentions:boolean"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":2,"ec":0,"fc":null,"digest_ok":true,"rows":2,"verified":0,"payload_len":2}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+M1 typed_fields is array
+    inventory=DIVERGE ts=2 sql=0 keys=["0:text","1:text"]
+    adapter=THROW NormalizationAuthorityConflict: Normalized fact source authority changed: incomplete A2 candidate inventory
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":"55000"},{"fn":"record_failed_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"failed","cc":2,"ec":0,"fc":"55000","digest_ok":true,"rows":0,"verified":0,"payload_len":2}]
+    reader={"status":"failed","facts":0} active_facts=0 facts=[]
+M2 structured_fields is array
+    inventory=DIVERGE ts=1 sql=0 keys=["0:text"]
+    adapter=THROW NormalizationAuthorityConflict: Normalized fact source authority changed: incomplete A2 candidate inventory
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":"55000"},{"fn":"record_failed_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"failed","cc":1,"ec":0,"fc":"55000","digest_ok":true,"rows":0,"verified":0,"payload_len":1}]
+    reader={"status":"failed","facts":0} active_facts=0 facts=[]
+M3 detected type 0 + extraction type
+    inventory=DIVERGE ts=1 sql=1 keys=["document_type:text"]
+    adapter=THROW NormalizationAuthorityConflict: Normalized fact source authority changed: A2 candidate source path missing
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":"55000"},{"fn":"record_failed_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"failed","cc":1,"ec":0,"fc":"55000","digest_ok":true,"rows":0,"verified":0,"payload_len":1}]
+    reader={"status":"failed","facts":0} active_facts=0 facts=[]
+M4 detected type false only
+    inventory=DIVERGE ts=0 sql=1 keys=[]
+    adapter=THROW NormalizationAuthorityConflict: Normalized fact source authority changed: incomplete A2 candidate inventory
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":"55000"},{"fn":"record_failed_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"failed","cc":0,"ec":0,"fc":"55000","digest_ok":true,"rows":0,"verified":0,"payload_len":0}]
+    reader={"status":"failed","facts":0} active_facts=0 facts=[]
+M5 detected type number 7
+    inventory=MATCH ts=1 sql=1 keys=["document_type:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+M6 detected type object
+    inventory=MATCH ts=1 sql=1 keys=["document_type:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+M7 empty typed key
+    inventory=MATCH ts=1 sql=1 keys=[":text"]
+    adapter=THROW Error: Normalized fact publication failed (22023): invalid A2 candidate fact
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":"22023"},{"fn":"record_failed_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"failed","cc":1,"ec":0,"fc":"22023","digest_ok":true,"rows":0,"verified":0,"payload_len":1}]
+    reader={"status":"failed","facts":0} active_facts=0 facts=[]
+M8 typed "Infinity"
+    inventory=MATCH ts=1 sql=1 keys=["amount:number"]
+    adapter=THROW Error: Invalid normalized numeric fact
+    rpc=[]
+    generations=[]
+    reader={"status":"pending","facts":0} active_facts=0 facts=[]
+M9 typed array of strings
+    inventory=MATCH ts=1 sql=1 keys=["parties:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+M10 typed empty string
+    inventory=MATCH ts=1 sql=1 keys=["note:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+M11 odd keys
+    inventory=MATCH ts=4 sql=4 keys=["ä:text","\"q\":text","a.b:text","it's:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":4,"ec":0,"fc":null,"digest_ok":true,"rows":4,"verified":0,"payload_len":4}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+M12 evidence array ["",0]
+    inventory=MATCH ts=1 sql=1 keys=["s:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+T1 verified text with date prefix
+    inventory=MATCH ts=1 sql=1 keys=["period:text"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"period","t":"text","v":"2024-01-15 to 2024-02-15"}]
+T2 verified impossible date text
+    inventory=MATCH ts=1 sql=1 keys=["start_date:text"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"start_date","t":"text","v":"2024-13-45"}]
+T3 verified decimal "250.50"
+    inventory=MATCH ts=1 sql=1 keys=["amount:number"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+T4 verified padded " 12 "
+    inventory=MATCH ts=1 sql=1 keys=["qty:number"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+T5 verified hex "0x1F"
+    inventory=MATCH ts=1 sql=1 keys=["code:number"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+T6 verified datetime
+    inventory=MATCH ts=1 sql=1 keys=["signed_at:text"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"signed_at","t":"text","v":"2024-01-15T10:00:00Z"}]
+T7 verified 2024-02-30
+    inventory=MATCH ts=1 sql=1 keys=["start_date:text"]
+    adapter=OK status=complete inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"complete","cc":1,"ec":1,"fc":null,"digest_ok":true,"rows":1,"verified":1,"payload_len":1}]
+    reader={"status":"complete","facts":1} active_facts=1 facts=[{"k":"start_date","t":"text","v":"2024-02-30"}]
+E1 structured-only + matching form observation
+    inventory=MATCH ts=1 sql=1 keys=["contractor_name:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+E2 contract shape: typed.expiration_date + structured.expiration_date
+    inventory=MATCH ts=7 sql=7 keys=["vendor_name:text","expiration_date:date","nte_amount:number","contractor_name:text","expiration_date:date","rate_section_present:boolean","document_type:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":7,"ec":0,"fc":null,"digest_ok":true,"rows":7,"verified":0,"payload_len":7}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]
+E3 detected type + form field Document Type
+    inventory=MATCH ts=1 sql=1 keys=["document_type:text"]
+    adapter=OK status=pending_evidence_review inserted=true
+    rpc=[{"fn":"promote_evidence_qualified_normalization","code":null}]
+    generations=[{"status":"pending_evidence_review","cc":1,"ec":0,"fc":null,"digest_ok":true,"rows":1,"verified":0,"payload_len":1}]
+    reader={"status":"pending_evidence_review","facts":0} active_facts=0 facts=[]

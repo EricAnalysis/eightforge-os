@@ -6,11 +6,40 @@ vi.mock('@/lib/server/supabaseAdmin', () => ({
 }));
 
 import {
+  buildEffectiveValidationInputDigest,
   buildValidationInputsSnapshotHash,
   loadProjectValidationPhase,
   shouldSkipUnchangedValidationInputs,
+  validationTriggerFailure,
 } from '@/lib/validator/triggerProjectValidation';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { A2AuthorityUnavailable } from '@/lib/server/guardedA2FactRead';
+import type { ProjectValidatorInput } from '@/lib/validator/shared';
+
+function effectiveInput(overrides: Record<string, unknown> = {}): ProjectValidatorInput {
+  return {
+    allFacts: [{ id: 'fact-1', document_id: 'doc-1', key: 'eligibility',
+      value: 'approved', source: 'normalized_row', field_type: 'text', evidence: [] }],
+    transactionData: { datasets: [], rows: [{ id: 'row-1', document_id: 'doc-1',
+      source_sheet_name: 'Tickets', source_row_number: 2,
+      record_json: { transaction_number: 'TX-1', eligibility: 'Eligible' },
+      created_at: '2026-11-01T00:00:00Z' }] },
+    mobileTickets: [], loadTickets: [], invoices: [], invoiceLines: [],
+    factLookups: { rateScheduleItems: [] }, ruleStateByRuleId: new Map(),
+    projectTruthAuthority: { authorityMode: 'canonical', assemblyStatus: 'assembled',
+      registryDigest: 'generation-1', sourceArtifactSnapshotDigest: 'artifact-1',
+      validatorProjection: { coverage: { transaction: 'governed' } } },
+    ...overrides,
+  } as unknown as ProjectValidatorInput;
+}
+
+function effectiveSnapshotHash(input: ProjectValidatorInput): string {
+  return buildValidationInputsSnapshotHash({
+    ticketCount: 1, factCount: 1, documentSnapshots: [],
+    precedenceFingerprint: 'precedence-1', validationPhase: 'billing_review',
+    effectiveInputsDigest: buildEffectiveValidationInputDigest(input),
+  });
+}
 
 function configureValidationPhaseQuery(result: {
   data: { validation_phase?: string | null } | null;
@@ -25,6 +54,72 @@ function configureValidationPhaseQuery(result: {
 }
 
 describe('validation trigger input fingerprint', () => {
+  it('returns the responsible document and exact A2 state when validation is refused', () => {
+    assert.deepEqual(validationTriggerFailure(new A2AuthorityUnavailable('amendment-2', 'evidence_qualified_partial')), {
+      status: 'failed',
+      error: 'A2 authority for document amendment-2 is evidence_qualified_partial',
+      authorityFailure: { documentId: 'amendment-2', authorityStatus: 'evidence_qualified_partial' },
+    });
+    // V1 D-4: a refusal that corrections could release carries the fields to correct.
+    assert.deepEqual(validationTriggerFailure(new A2AuthorityUnavailable('contract-1', 'pending_evidence_review',
+      { publicationId: 'p', generationId: 'g' }, ['nte_amount'])), {
+      status: 'failed',
+      error: 'A2 authority for document contract-1 is pending_evidence_review',
+      authorityFailure: { documentId: 'contract-1', authorityStatus: 'pending_evidence_review', correctableFieldKeys: ['nte_amount'] },
+    });
+    assert.deepEqual(validationTriggerFailure(new Error('database unavailable')), {
+      status: 'failed', error: 'database unavailable',
+    });
+  });
+  it('changes for a same-count governed fact value change', () => {
+    const before = effectiveInput();
+    const after = effectiveInput({ allFacts: [{ ...before.allFacts[0], value: 'withheld' }] });
+    assert.notEqual(effectiveSnapshotHash(before), effectiveSnapshotHash(after));
+  });
+
+  it('changes for same-count transaction eligibility', () => {
+    const before = effectiveInput();
+    const after = effectiveInput({ transactionData: { datasets: [], rows: [{
+      ...before.transactionData!.rows[0],
+      record_json: { transaction_number: 'TX-1', eligibility: 'Ineligible' },
+    }] } });
+    assert.notEqual(effectiveSnapshotHash(before), effectiveSnapshotHash(after));
+  });
+
+  it('changes when the resolved authoritative generation changes', () => {
+    const before = effectiveInput();
+    const after = effectiveInput({ projectTruthAuthority: {
+      ...before.projectTruthAuthority, registryDigest: 'generation-2',
+    } });
+    assert.notEqual(effectiveSnapshotHash(before), effectiveSnapshotHash(after));
+  });
+
+  it('stays stable for identical effective inputs despite row order and write timestamps', () => {
+    const first = effectiveInput({ mobileTickets: [
+      { id: 'ticket-b', quantity: 2, updated_at: '2026-11-01T00:00:00Z' },
+      { id: 'ticket-a', quantity: 1, updated_at: '2026-11-01T00:00:00Z' },
+    ] });
+    const second = effectiveInput({ mobileTickets: [
+      { id: 'ticket-a', quantity: 1, updated_at: '2026-11-02T00:00:00Z' },
+      { id: 'ticket-b', quantity: 2, updated_at: '2026-11-02T00:00:00Z' },
+    ] });
+    assert.equal(effectiveSnapshotHash(first), effectiveSnapshotHash(second));
+  });
+
+  it('skips a repeat after the same operator decision and reruns when its value changes', () => {
+    const decision = { id: 'review-1', document_id: 'doc-1', key: 'eligibility',
+      value: 'approved', source: 'human_review', field_type: 'text', evidence: [] };
+    const completed = effectiveSnapshotHash(effectiveInput({ allFacts: [decision] }));
+    const repeated = effectiveSnapshotHash(effectiveInput({ allFacts: [{ ...decision }] }));
+    const changed = effectiveSnapshotHash(effectiveInput({ allFacts: [{ ...decision, value: 'withheld' }] }));
+    assert.equal(shouldSkipUnchangedValidationInputs({
+      lastCompletedSnapshotHash: completed, inputsSnapshotHash: repeated,
+    }), true);
+    assert.equal(shouldSkipUnchangedValidationInputs({
+      lastCompletedSnapshotHash: completed, inputsSnapshotHash: changed,
+    }), false);
+  });
+
   it('reads the persisted validation phase into the trigger fingerprint inputs', async () => {
     const query = configureValidationPhaseQuery({
       data: { validation_phase: 'billing_review' },

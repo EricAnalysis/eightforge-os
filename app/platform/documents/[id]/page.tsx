@@ -14,9 +14,11 @@ import type {
   DocumentFactOverrideActionType,
   DocumentFactOverrideRecord,
 } from '@/lib/documentFactOverrides';
+import { loadCurrentDocumentFactOverrides } from '@/lib/documentFactOverrideHistoryClient';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { redirectIfUnauthorized } from '@/lib/redirectIfUnauthorized';
+import { createIntentRequestIds } from '@/lib/intentRequestIds';
 import { isContractInvoicePrimaryDocumentType } from '@/lib/contractInvoicePrimary';
 import { buildDecisionContextHref } from '@/lib/decisionNavigation';
 import {
@@ -32,6 +34,7 @@ import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
 import { buildDocumentIntelligenceViewModel } from '@/lib/documentIntelligenceViewModel';
 import { DocumentProjectControls } from '@/components/documents/DocumentProjectControls';
 import { RecoveryReviewPanel } from '@/components/documents/RecoveryReviewPanel';
+import { ReviewedValuesPanel } from '@/components/documents/ReviewedValuesPanel';
 import { DiagnosticsPanel } from '@/components/documents/DiagnosticsPanel';
 import { DocumentDetailExperience } from '@/components/document-intelligence/DocumentDetailExperience';
 import type {
@@ -44,6 +47,7 @@ import type {
   TriggeredWorkflowTask,
 } from '@/lib/types/documentIntelligence';
 import type { ValidationFinding } from '@/types/validator';
+import { loadOpenProjectFindings } from '@/lib/validator/loadOpenProjectFindings';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -576,6 +580,10 @@ export default function DocumentDetailPage({
   const orgId = organizationId;
 
   const [doc, setDoc]           = useState<DocumentDetail | null>(null);
+  // V1 final closure (Codex B-01, D-02A): a correction or review is sent with
+  // the source the operator reviewed and a request id that is stable for the
+  // same intent, so a resubmission replays instead of recording twice.
+  const intentRequestIds = useMemo(() => createIntentRequestIds(), []);
   const [loading, setLoading]   = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError]       = useState<string | null>(null);
@@ -614,6 +622,7 @@ export default function DocumentDetailPage({
   const requestedRateRowId = searchParams.get('rateRowId');
   const requestedAction = searchParams.get('action');
   const requestedDecisionId = searchParams.get('decisionId');
+  const requestedFindingId = searchParams.get('findingId');
   const requestedTabParam = searchParams.get('tab');
   const requestedTab =
     requestedTabParam === 'extraction' ||
@@ -791,25 +800,20 @@ export default function DocumentDetailPage({
 
     const linkedProjectId = resolveProject(docData.projects)?.id ?? docData.project_id ?? null;
     if (linkedProjectId) {
-      const [projectValidationResult, projectValidationFindingsResult] = await Promise.all([
+      const [projectValidationResult, projectValidationFindings] = await Promise.all([
         supabase
           .from('projects')
           .select('validation_summary_json, validation_status')
           .eq('id', linkedProjectId)
           .maybeSingle(),
-        supabase
-          .from('project_validation_findings')
-          .select(
-            'id, rule_id, check_key, category, severity, status, subject_type, subject_id, field, expected, actual, variance, variance_unit, blocked_reason, finding_disposition, business_severity, problem, impact, required_action, evidence_refs, source_family, affected_amount, approval_gate_effect, exposure_type',
-          )
-          .eq('project_id', linkedProjectId)
-          .eq('status', 'open'),
+        loadOpenProjectFindings(supabase, linkedProjectId),
       ]);
 
+      if (projectValidationResult.error) {
+        throw new Error(`Failed to load project validation summary: ${projectValidationResult.error.message}`);
+      }
       setProjectValidation((projectValidationResult.data as ProjectValidationRow | null) ?? null);
-      setProjectValidationFindings(
-        (projectValidationFindingsResult.data as ValidationFinding[] | null) ?? [],
-      );
+      setProjectValidationFindings(projectValidationFindings);
     }
 
     const loadedDecisions = (decisionsResult.data ?? []) as DecisionRow[];
@@ -869,8 +873,8 @@ export default function DocumentDetailPage({
     } else {
       setFileError('No file attached to this document');
     }
-    } catch {
-      setError('Failed to load document');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Failed to load document');
     } finally {
       setLoading(false);
       setExtractionsLoading(false);
@@ -891,6 +895,8 @@ export default function DocumentDetailPage({
     rawValue?: string | null;
     actionType: DocumentFactOverrideActionType;
     reason?: string | null;
+    /** C-4: re-bind the held correction's value to the current source (existing facts/override re-approval). */
+    reapprove?: boolean;
   }): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -898,14 +904,19 @@ export default function DocumentDetailPage({
         return { ok: false, error: 'Authentication required' };
       }
 
+      const reviewedSourceSha256 = (doc as { current_source_sha256?: string | null } | null)?.current_source_sha256 ?? null;
+      const intent = { kind: 'override', documentId: id, reviewedSourceSha256, ...input };
       const res = await fetch(`/api/documents/${id}/facts/override`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, reviewedSourceSha256, requestId: intentRequestIds.idFor(intent) }),
       });
+      // A definitive answer (success or refusal) ends this intent; a network
+      // failure or server error keeps its id for the retry.
+      if (res.status < 500) intentRequestIds.settle(intent);
 
       if (redirectIfUnauthorized(res, router.replace)) {
         return { ok: false, error: 'Authentication required' };
@@ -924,16 +935,20 @@ export default function DocumentDetailPage({
         return { ok: false, error: 'Override response was incomplete' };
       }
 
-      setFactOverrides((prev) => {
-        const next = prev
-          .filter((override) => override.id !== created.id)
-          .map((override) =>
-            override.fieldKey === created.fieldKey
-              ? { ...override, isActive: false }
-              : override,
-          );
-        return [created, ...next];
-      });
+      try {
+        // The write can supersede aliases, and another operator may replace it
+        // before this response arrives. Display the committed server state.
+        const current = await loadCurrentDocumentFactOverrides({
+          documentId: id,
+          organizationId: orgId,
+          accessToken: session.access_token,
+        });
+        setFactOverrides(current);
+      } catch {
+        // The correction committed. Keep the old display until a full refresh
+        // succeeds rather than inventing which correction is now active.
+        setRefreshKey((key) => key + 1);
+      }
 
       return { ok: true };
     } catch {
@@ -953,14 +968,19 @@ export default function DocumentDetailPage({
         return { ok: false, error: 'Authentication required' };
       }
 
+      const reviewedSourceSha256 = (doc as { current_source_sha256?: string | null } | null)?.current_source_sha256 ?? null;
+      const intent = { kind: 'review', documentId: id, reviewedSourceSha256, ...input };
       const res = await fetch(`/api/documents/${id}/facts/review`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, reviewedSourceSha256, requestId: intentRequestIds.idFor(intent) }),
       });
+      // A definitive answer (success or refusal) ends this intent; a network
+      // failure or server error keeps its id for the retry.
+      if (res.status < 500) intentRequestIds.settle(intent);
 
       if (redirectIfUnauthorized(res, router.replace)) {
         return { ok: false, error: 'Authentication required' };
@@ -1448,6 +1468,7 @@ export default function DocumentDetailPage({
     if (!doc || extractionsLoading) return null;
     return buildDocumentIntelligenceViewModel({
       documentId: doc.id,
+      currentSourceSha256: (doc as { current_source_sha256?: string | null }).current_source_sha256 ?? null,
       documentType: doc.document_type,
       documentName: doc.name,
       documentTitle: doc.title,
@@ -1562,7 +1583,7 @@ export default function DocumentDetailPage({
         >
           ← Back
         </Link>
-        <p className="text-[11px] text-[var(--ef-critical)]">{error}</p>
+        <p role="alert" className="text-[11px] text-[var(--ef-critical)]">{error}</p>
       </div>
     );
   }
@@ -1597,16 +1618,20 @@ export default function DocumentDetailPage({
     : null;
   const navigationValidatorHref =
     requestedSource === 'project' && requestedProjectId
-      ? `/platform/projects/${requestedProjectId}#project-validator`
+      ? `/platform/projects/${requestedProjectId}${requestedFindingId ? `?findingId=${encodeURIComponent(requestedFindingId)}` : ''}#project-validator`
       : null;
   const projectDocumentsHref = project
     ? buildProjectDocumentsForgeHref(project.id, doc.id)
     : null;
   const backToDocumentsHref = '/platform/documents';
   const primaryBackHref =
-    detailContext.mode === 'project' && projectHref ? projectHref : backToDocumentsHref;
+    detailContext.mode === 'project' && navigationValidatorHref && requestedFindingId
+      ? navigationValidatorHref
+      : detailContext.mode === 'project' && projectHref ? projectHref : backToDocumentsHref;
   const primaryBackLabel =
-    detailContext.mode === 'project' && projectHref ? 'Back to Project' : 'Back to Documents';
+    detailContext.mode === 'project' && navigationValidatorHref && requestedFindingId
+      ? 'Back to Finding'
+      : detailContext.mode === 'project' && projectHref ? 'Back to Project' : 'Back to Documents';
   const secondaryBackHref =
     detailContext.mode === 'project' ? backToDocumentsHref : projectHref;
   const secondaryBackLabel =
@@ -1784,6 +1809,7 @@ export default function DocumentDetailPage({
         navigationProjectId={requestedProjectId}
         navigationDecisionHref={navigationDecisionHref}
         navigationValidatorHref={navigationValidatorHref}
+        resolutionProjectId={project?.id ?? doc.project_id ?? null}
         evaluationNode={evaluationSection}
         managementNode={(
           <div className="space-y-4">
@@ -1792,6 +1818,9 @@ export default function DocumentDetailPage({
                 which is the action immediately above it. */}
             <RecoveryReviewPanel documentId={id} onReprocessed={loadAllData} />
             <DiagnosticsPanel documentId={id} />
+            {/* Operator-entered values for priced lines extraction could not
+                read. EightForge Core: never gated by Forgewing. */}
+            <ReviewedValuesPanel documentId={id} projectId={project?.id ?? doc.project_id ?? null} onChanged={loadAllData} />
             <DocumentProjectControls
               documentId={id}
               documentLabel={displayTitle}

@@ -26,7 +26,9 @@ describe('Linear delivery authority boundaries',()=>{
   expect(delivery).toContain('findProjectedIssueByIdempotencyKey');expect(delivery).toContain('buildLinearCapabilityProjection');});
  it('keeps direct PostgreSQL lifecycle proof in the fresh replay gate',()=>{const verifier=read('scripts/sql/verify-linear-projection-delivery.sql');
   const replay=read('scripts/verify-step0-migration-replay.sh');
-  expect(replay).toContain('--file scripts/sql/verify-linear-projection-delivery.sql');
+  // The gate runs each fixture through run_fixture (psql --file, failing the replay on a non-zero exit).
+  expect(replay).toMatch(/^run_fixture scripts\/sql\/verify-linear-projection-delivery\.sql\s*$/m);
+  expect(replay).toMatch(/^run_fixture\(\) \{[\s\S]*?"\$\{psql\[@\]\}" --file "\$\{fixture\}"[\s\S]*?return "\$\{fixture_status\}"[\s\S]*?^\}/m);
   for(const rpc of ['claim_linear_projection_delivery','confirm_linear_projection_delivery','fail_linear_projection_delivery','withdraw_linear_projection_delivery']){
    expect(verifier).toContain(`public.${rpc}`);
   }

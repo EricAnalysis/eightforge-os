@@ -1,0 +1,26 @@
+ ↓ lib/evaluation/pagePricedScheduleCorpusRegression.test.ts > generic priced schedule reconstruction against the labelled corpus > reproduces every labelled priced row from the priced page alone
+ ↓ lib/evaluation/pagePricedScheduleCorpusRegression.test.ts > generic priced schedule reconstruction against the labelled corpus > is deterministic across repeated reconstruction of the same source
+ ↓ lib/evaluation/pagePricedScheduleCorpusRegression.test.ts > generic priced schedule reconstruction against the labelled corpus > closes every accepted primitive observation and replays the selective layer byte-for-byte
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > classifies an exact verified source/role field without legacy support as newly supported
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > implements all six Section 12.2 classifications without positional matching
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > persists a split logical cell as an unresolved duplicate/split/merge difference
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > reports exact, whitespace-normalized, and punctuation-normalized reconstruction separately
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > preserves rate versus extension in the typed cost-role contract
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > keeps an unresolved cost-family role in semantic review
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > keeps authored TDOT history diagnostic and unsupported
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > enumerates every revised Section 12.3 invariant exactly once
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > replaces a blocked invariant only with its executed result
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > uses invariant-specific preconditions instead of a global parity gate
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > classifies absent TDOT structures as source-limited without making them globally not applicable
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > blocks only source mutations whose target support is unavailable
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > proves the generic output contract has no legacy-fingerprint input
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > keeps the report version explicit without using it as extraction identity
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > has no contract assembler, persistence writer, reader, or validator import
+ ✓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 shadow parity harness > keeps the remediated generic modules free of TDOT routing fingerprints
+ ↓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 verified-source integration > runs the real PDF through the in-memory generic graph with dependency closure
+ ↓ lib/evaluation/tdotPhase1Harness.test.ts > TDOT Phase 1 verified-source integration > keeps real-pipeline semantics invariant when only manifest identity changes
+ × lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Goodlettsville price sheet > runs every pricing boundary and reconciles the ledger
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger
+      Tests  1 failed | 19 passed | 5 skipped (25)

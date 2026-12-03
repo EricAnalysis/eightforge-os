@@ -1,0 +1,6 @@
+Golden pricing parity (lib/evaluation/canonicalPricingRealFixtureParity.test.ts -t "Golden Project"),
+same corpus mirror (Golden contract sha 922161a5..., RUN_GOLDEN_REAL_FIXTURE_TESTS=1), 2026-11-18:
+- eeeb4e1 (claude/gate3-complete):      FAIL  "Golden authored-correction row 6.9 must survive assembly"
+- 1d856df (12af992 + test-only commit): FAIL  same assertion
+- 56a3906 (production main):            FAIL  same assertion
+Conclusion: pre-existing on production main; not introduced by Gate 3.

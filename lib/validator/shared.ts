@@ -1,3 +1,11 @@
+import type { HumanReviewReceipt } from '@/lib/humanFactAssertions/humanReviewReceipt';
+import type {
+  GovernedRatePageReference,
+  GuardedRateRowWithheld,
+  GuardedRateScheduleAuthority,
+} from '@/lib/validator/guardedContractRateRows';
+import type { HumanReviewWithheldRow } from '@/lib/humanFactAssertions/humanReviewSupersession';
+import type { HeldRegionAssertion } from '@/lib/humanFactAssertions/regionBoundAssertions';
 import type {
   DocumentRelationshipRecord,
   ResolvedDocumentPrecedenceFamily,
@@ -47,6 +55,7 @@ import type {
   ValidatorStatus,
   ValidatorSummaryItem,
 } from '@/types/validator';
+import type { ValidationSummaryEvidenceSet, ValidationSummarySourceIdentity } from '@/lib/validationSummarySource';
 
 export const PURE_VALIDATOR_RUN_ID = 'pure-validator';
 export const PURE_VALIDATOR_TIMESTAMP = '1970-01-01T00:00:00.000Z';
@@ -59,9 +68,22 @@ export type ValidatorProjectRow = {
   validation_status?: string | null;
   validation_summary_json?: unknown;
   validation_phase?: ProjectValidationPhase | null;
+  /**
+   * V1 R-3: the project's authority-input revision, read FIRST by the strict
+   * loader (before any other input), so a run can record the revision its
+   * inputs were read at. Any later input change bumps it.
+   */
+  authority_input_revision?: number | null;
 };
 
 export type ValidatorDocumentRow = {
+  /** V1 final closure: documents.current_source_sha256 / current_source_artifact_id (publication first). */
+  current_source_sha256?: string | null;
+  current_source_artifact_id?: string | null;
+  /** V1 acceptance: the effective authority revision (public.authority_revision), read before the facts. */
+  authority_revision?: string | null;
+  /** V1 operational continuity (D-2): soft-deleted documents are history, never current inputs. */
+  deleted_at?: string | null;
   id: string;
   project_id: string | null;
   organization_id: string;
@@ -119,6 +141,9 @@ export type ValidatorSourceArtifactSnapshotResult = {
 };
 
 export type ValidatorExtractionFactRow = {
+  source_generation_id?: string | null;
+  id?: string;
+  status?: string;
   document_id: string;
   field_key: string;
   field_type: string | null;
@@ -159,6 +184,7 @@ export type ValidatorTruthCategoryDocumentIds = {
 
 export type ValidatorFactSource =
   | 'human_override'
+  | 'human_assertion'
   | 'human_review'
   | 'canonical_contract_intelligence'
   | 'normalized_row'
@@ -174,6 +200,8 @@ export type ValidatorFactRecord = {
   source: ValidatorFactSource;
   field_type: string | null;
   evidence: ValidationEvidence[];
+  extractionConflict?: import('@/lib/effectiveFacts').ActiveFactConflictDiagnostic;
+  conflictingObservations?: readonly ValidatorFactRecord[];
 };
 
 export type ValidatorEvidenceResult = ValidationEvidence;
@@ -220,6 +248,8 @@ export type RateScheduleItem = {
   manual_rate_link_contract_rate_row_id?: string | null;
   manual_rate_link_reason?: string | null;
   manual_rate_link_created_at?: string | null;
+  /** Present only on a row whose authority is a human-reviewed region assertion (B3). */
+  human_review?: HumanReviewReceipt | null;
 };
 
 export type ProjectTotals = {
@@ -326,6 +356,12 @@ export type ValidatorContractAnalysisContext = {
 };
 
 export type ValidatorFactLookups = {
+  /**
+   * V1 operational continuity (C-2): when the ceiling resolver returned no
+   * ceiling because governing sources hold it, those sources (deciding first).
+   */
+  ceilingHold?: Readonly<{ kind: 'unavailable' | 'conflict' | 'unresolved';
+    sources: readonly Readonly<{ documentId: string; documentName: string | null; reason: string }>[] }> | null;
   contractProjectCodeFacts: ValidatorFactRecord[];
   invoiceProjectCodeFacts: ValidatorFactRecord[];
   contractPartyNameFacts: ValidatorFactRecord[];
@@ -351,6 +387,24 @@ export type ValidatorFactLookups = {
   rateScheduleFacts: ValidatorFactRecord[];
   rateScheduleItems: RateScheduleItem[];
   hasRateScheduleFacts: boolean;
+  /**
+   * Guarded serving only (absent in legacy mode): the rate-schedule state
+   * projected from the governed rate-row reads and the pricing gate. Only
+   * 'missing' is an evidence-qualified absence (P-A).
+   */
+  rateScheduleAuthority?: GuardedRateScheduleAuthority;
+  /** Guarded serving only: source-qualified references for the verified rate pages of a governing schedule. */
+  governedRatePages?: readonly GovernedRatePageReference[];
+  /** Legacy fallback rows withheld because they cannot be proven distinct from a human-reviewed row (B3.1). */
+  humanReviewFallbackWithheldRows?: readonly HumanReviewWithheldRow[];
+};
+
+/** Human-review authority diagnostics for one execution (B3.1). */
+export type HumanReviewDiagnostics = {
+  /** Machine rows withheld from the pricing that governs this run. */
+  withheldRows: readonly HumanReviewWithheldRow[];
+  /** Reviewed values held fail-closed (stale page, ambiguity, unbound). */
+  heldAssertions: readonly HeldRegionAssertion[];
 };
 
 export type ProjectValidatorInput = {
@@ -387,7 +441,20 @@ export type ProjectValidatorInput = {
    * identify the same authority mode and the same exact registry.
    */
   projectTruthAuthority?: CanonicalProjectTruthExecutionContext;
+  humanReviewDiagnostics?: HumanReviewDiagnostics;
+  /** Machine rate rows withheld by guarded rate-row authority (Gate 3); absent when guarded serving is off. */
+  guardedRateRowWithheld?: readonly GuardedRateRowWithheld[];
+  /**
+   * Page text per document, from the extraction this execution already loaded
+   * (B7.1). Read only by the document-reference pack; absent when no page text
+   * was persisted.
+   */
+  documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
+  /** V1 acceptance: the publication/generation each guarded fact read pinned; null/absent outside guarded serving. */
+  a2Generations?: ReadonlyMap<string, { publicationId: string | null; generationId: string | null }> | null;
 };
+
+export type ValidatorDocumentPageText = Readonly<{ page: number; text: string }>;
 
 export type FindingEvidenceInput = {
   evidence_type: string;
@@ -672,7 +739,9 @@ export function findFirstStringFact(
   documentIds: readonly string[],
   keys: readonly string[],
 ): string | null {
-  for (const fact of findFactRecords(factsByDocumentId, documentIds, keys)) {
+  const records = findFactRecords(factsByDocumentId, documentIds, keys);
+  if (records.some(fact => fact.extractionConflict?.state === 'extraction_conflict')) return null;
+  for (const fact of records) {
     const value = stringifyValue(fact.value);
     if (value) return value;
   }
@@ -685,7 +754,9 @@ export function findFirstNumberFact(
   documentIds: readonly string[],
   keys: readonly string[],
 ): number | null {
-  for (const fact of findFactRecords(factsByDocumentId, documentIds, keys)) {
+  const records = findFactRecords(factsByDocumentId, documentIds, keys);
+  if (records.some(fact => fact.extractionConflict?.state === 'extraction_conflict')) return null;
+  for (const fact of records) {
     const value = toNumber(fact.value);
     if (value != null) return value;
   }
@@ -1201,6 +1272,10 @@ export function buildValidationSummary(
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
     validationPhase?: ProjectValidationPhase | null;
+    /** V1 final closure: the source each document was on when this run read it. */
+    sourceIdentity?: ValidationSummarySourceIdentity | null;
+    /** V1 final authority acceptance: the evidence its contract-derived values depend on. */
+    evidenceSet?: ValidationSummaryEvidenceSet | null;
   } = {},
 ): ValidationSummary {
   const normalizedFindings = findings.map((finding) => normalizeValidationFinding(finding));
@@ -1301,6 +1376,8 @@ export function buildValidationSummary(
       options.contractDocumentId
       ?? options.contractValidationContext?.document_id
       ?? null,
+    source_identity: options.sourceIdentity ?? null,
+    evidence_set: options.evidenceSet ?? null,
     contract_validation_context: options.contractValidationContext
       ? {
         document_id: options.contractValidationContext.document_id,
@@ -1320,6 +1397,7 @@ export function buildValidationSummary(
 function compareFactPriority(left: ValidatorFactRecord, right: ValidatorFactRecord): number {
   const priority: Record<ValidatorFactSource, number> = {
     human_override: 0,
+    human_assertion: 0.5,
     human_review: 1,
     canonical_contract_intelligence: 2,
     normalized_row: 3,

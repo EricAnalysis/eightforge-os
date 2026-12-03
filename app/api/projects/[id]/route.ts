@@ -4,7 +4,6 @@ import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import {
   getProjectDeletionBlockers,
   loadScopedProject,
-  requireProjectAdminRole,
 } from '@/lib/server/projectAdmin';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { canProjectProceed, createApprovalBlockResponse } from '@/lib/server/approvalEnforcement';
@@ -47,9 +46,6 @@ export async function PATCH(
 
   const ctx = await getActorContext(request);
   if (!ctx.ok) return jsonError(ctx.error, ctx.status);
-
-  const permission = requireProjectAdminRole(ctx.actor.role);
-  if (!permission.ok) return jsonError(permission.error, permission.status);
 
   const admin = getSupabaseAdmin();
   if (!admin) return jsonError('Server not configured', 503);
@@ -137,9 +133,6 @@ export async function DELETE(
 
   const ctx = await getActorContext(request);
   if (!ctx.ok) return jsonError(ctx.error, ctx.status);
-
-  const permission = requireProjectAdminRole(ctx.actor.role);
-  if (!permission.ok) return jsonError(permission.error, permission.status);
 
   const admin = getSupabaseAdmin();
   if (!admin) return jsonError('Server not configured', 503);

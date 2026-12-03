@@ -22,9 +22,9 @@ import { loadPrecedenceAwareRelatedDocs } from '@/lib/server/documentPrecedence'
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 const DOCUMENT_SELECT =
-  'id, title, name, document_type, document_subtype, status, created_at, storage_path, project_id, projects(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace';
+  'id, title, name, document_type, document_subtype, status, created_at, storage_path, project_id, projects!documents_project_id_fkey(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace, current_source_sha256';
 const LEGACY_DOCUMENT_SELECT =
-  'id, title, name, document_type, status, created_at, storage_path, project_id, projects(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace';
+  'id, title, name, document_type, status, created_at, storage_path, project_id, projects!documents_project_id_fkey(id, name), processing_status, processing_error, processed_at, domain, intelligence_trace';
 const MUTATION_DOCUMENT_SELECT =
   'id, title, name, document_type, processing_status, project_id, deleted_at';
 
@@ -123,7 +123,7 @@ export async function GET(
   const { data: factOverrideRows, error: factOverrideError } = await admin
     .from('document_fact_overrides')
     .select(
-      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id',
+      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256',
     )
     .eq('organization_id', orgId)
     .eq('document_id', id)
@@ -181,7 +181,7 @@ export async function GET(
   const { data: factReviewRows, error: factReviewError } = await admin
     .from('document_fact_reviews')
     .select(
-      'id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes',
+      'id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes, reviewed_source_sha256',
     )
     .eq('organization_id', orgId)
     .eq('document_id', id)

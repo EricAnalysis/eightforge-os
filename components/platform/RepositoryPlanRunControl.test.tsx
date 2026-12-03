@@ -2,7 +2,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import RepositoryPlanRunControl, { pollRepositoryPlanRun, readRepositoryPlanRun, requestRepositoryPlanRun } from './RepositoryPlanRunControl';
+import RepositoryPlanRunControl, {
+  pollRepositoryPlanRun, readRepositoryPlanRun, REPOSITORY_PLAN_UNCLAIMED_AFTER_MS, requestRepositoryPlanRun,
+} from './RepositoryPlanRunControl';
 
 const request = {
   assessmentId: '22222222-2222-4222-8222-222222222222', assessmentVersion: 3,
@@ -23,6 +25,18 @@ describe('repository Plan run operator control', () => {
       method: 'POST', headers: { authorization: 'Bearer token', 'content-type': 'application/json' },
       body: JSON.stringify(request), cache: 'no-store',
     }));
+  });
+
+  it('names a data-policy refusal and nothing else', async () => {
+    const refusal = { ok: false, error: 'provider_disclosure_not_authorized',
+      blocked: { provider: 'anthropic', contentClass: 'text_excerpts', reason: 'not_approved' } };
+    await expect(requestRepositoryPlanRun(request, 'token', new AbortController().signal,
+      vi.fn<typeof fetch>().mockResolvedValue(response(refusal, 409))))
+      .resolves.toEqual({ ok: false, refusal: 'provider_disclosure_not_authorized' });
+    for (const [body, status] of [[refusal, 403], [{ ok: false, error: 'other' }, 409], [null, 409]] as const) {
+      await expect(requestRepositoryPlanRun(request, 'token', new AbortController().signal,
+        vi.fn<typeof fetch>().mockResolvedValue(response(body, status)))).resolves.toEqual({ ok: false });
+    }
   });
 
   it('fails closed on HTTP/envelope disagreement, malformed data, or classification mismatch', async () => {
@@ -74,6 +88,19 @@ describe('repository Plan run operator control', () => {
     expect(states).toEqual(['queued', 'analyzing', 'complete']);
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(wait).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops polling and says so when no worker claims the job within the window', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () =>
+      response({ ok: true, job: { jobId, status: 'pending', classification: 'RULE' } }));
+    const states: string[] = [];
+    const wait = vi.fn().mockResolvedValue(undefined);
+    await pollRepositoryPlanRun(jobId, 'token', new AbortController().signal, 'RULE',
+      (state) => states.push(state.kind), { fetcher, wait });
+    const expectedPolls = Math.ceil(REPOSITORY_PLAN_UNCLAIMED_AFTER_MS / 2_500);
+    expect(wait).toHaveBeenCalledTimes(expectedPolls);
+    expect(states.at(-1)).toBe('unclaimed');
+    expect(states.filter((kind) => kind === 'queued')).toHaveLength(expectedPolls - 1);
   });
 
   it('stops at failure and does not retry or create another job', async () => {

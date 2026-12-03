@@ -54,9 +54,29 @@ GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION auth.uid(), auth.role() TO authenticated, anon, service_role;
 SQL
 
+# The disposable default database models the managed Storage RLS surface so
+# the exact migration policy can be exercised against permissive browser access.
+# Never manufacture or modify a managed table in an externally supplied database.
+if [[ -n "${database_name}" ]]; then
+  "${psql[@]}" <<'SQL'
+CREATE SCHEMA storage;
+CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text NOT NULL, name text NOT NULL);
+COMMENT ON TABLE storage.objects IS 'eightforge_disposable_storage_rls_fixture';
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+GRANT SELECT,INSERT,UPDATE,DELETE ON storage.objects TO anon,authenticated,service_role;
+CREATE POLICY replay_permissive_storage ON storage.objects FOR ALL TO anon,authenticated USING (true) WITH CHECK (true);
+SQL
+fi
+
 mapfile -t migrations < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | sort)
 if [[ "${#migrations[@]}" -eq 0 ]]; then
   echo "FRESH REPLAY: FAILED AT no migration files found"
+  exit 1
+fi
+a1_migration='supabase/migrations/20261109130000_document_extraction_authority_publication.sql'
+if [[ ! -f "${a1_migration}" ]]; then
+  echo "FRESH REPLAY: FAILED AT A1 authority migration missing" >&2
   exit 1
 fi
 repository_root="$(pwd -P)"
@@ -87,7 +107,8 @@ CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
   name text NOT NULL
 );
 SQL
-for migration in "${migrations[@]}"; do
+apply_migration() {
+  local migration="$1"
   migration_file="$(basename "${migration}" .sql)"
   normalized_migration="${migration_replay_root}/${migration_file}.sql"
   # PostgreSQL retains SQL-function body line endings in pg_proc.prosrc. Feed
@@ -103,9 +124,30 @@ for migration in "${migrations[@]}"; do
 INSERT INTO supabase_migrations.schema_migrations(version, name)
 VALUES (:'migration_version', :'migration_name');
 SQL
+  echo "MIGRATION APPLIED: ${migration_file}"
+}
+
+run_fixture() {
+  local fixture="$1"
+  local fixture_status
+  echo "FIXTURE START: ${fixture}"
+  if "${psql[@]}" --file "${fixture}"; then
+    echo "FIXTURE PASS: ${fixture}"
+  else
+    fixture_status=$?
+    echo "FIXTURE FAILED: ${fixture} (exit ${fixture_status})" >&2
+    return "${fixture_status}"
+  fi
+}
+
+historical_migration_count=0
+for migration in "${migrations[@]}"; do
+  if [[ "${migration}" == "${a1_migration}" ]]; then break; fi
+  apply_migration "${migration}"
+  historical_migration_count=$((historical_migration_count + 1))
 done
 
-"${psql[@]}" --set="expected_migration_count=${#migrations[@]}" <<'SQL'
+"${psql[@]}" --set="expected_migration_count=${historical_migration_count}" <<'SQL'
 SELECT 1 / CASE WHEN
   (SELECT count(*) FROM supabase_migrations.schema_migrations)
     = :'expected_migration_count'::integer
@@ -120,9 +162,20 @@ SQL
 # Execute the effective workflow RPCs. Replay alone cannot catch PL/pgSQL
 # ambiguity or a lifetime-cap race because those function bodies are analyzed
 # on execution and concurrency spans transactions.
-"${psql[@]}" --file scripts/sql/verify-workflow-database-authority.sql
-"${psql[@]}" --file scripts/sql/verify-repository-plan-v2-persistence.sql
-"${psql[@]}" --file scripts/sql/verify-repository-plan-engineering-review.sql
+run_fixture scripts/sql/verify-workflow-database-authority.sql
+run_fixture scripts/sql/verify-workflow-intake-v2.sql
+run_fixture scripts/sql/verify-workflow-assessment-evidence.sql
+run_fixture scripts/sql/verify-fde-plan-approval.sql
+run_fixture scripts/sql/verify-workflow-assessment-gates.sql
+run_fixture scripts/sql/verify-workflow-assessment-claim-fencing.sql
+LC_ALL=C perl -0777 -pe 's/\r\n/\n/g' -- \
+  scripts/verify-workflow-assessment-claim-fencing-concurrency.sh \
+  > "${migration_replay_root}/claim-fencing-concurrency.sh"
+WA_FENCE_DATABASE_URL="${replay_database_url}" \
+  bash "${migration_replay_root}/claim-fencing-concurrency.sh"
+run_fixture scripts/sql/verify-repository-plan-v2-persistence.sql
+run_fixture scripts/sql/verify-repository-plan-engineering-review.sql
+run_fixture scripts/sql/verify-document-extraction-fact-status.sql
 
 # Hold each first transaction open after the SECURITY DEFINER call so the
 # second real PostgreSQL session must contend on the migration's advisory lock.
@@ -157,7 +210,8 @@ wait "${b3_review_first_pid}"
 wait "${b3_review_second_pid}"
 "${psql[@]}" --command "DO \$\$ BEGIN IF (SELECT array_agg(review_version ORDER BY review_version) FROM public.workflow_repository_plan_recommendation_reviews WHERE review_request_digest_sha256 IN (repeat('5',64),repeat('6',64))) IS DISTINCT FROM ARRAY[5,6] THEN RAISE EXCEPTION 'concurrent review version allocation did not serialize'; END IF; END \$\$;" >/dev/null
 echo "PHASE 11E B3A/B3B CONCURRENCY: PASS"
-"${psql[@]}" --file scripts/sql/verify-repository-plan-generation-jobs.sql
+run_final_plan_fixtures() {
+run_fixture scripts/sql/verify-repository-plan-generation-jobs.sql
 
 # Hold the winning transaction open after its claim. The overlapping second
 # session must receive no job, proving one claim token per pending job.
@@ -179,9 +233,14 @@ PHASE11E_B3_DATABASE_URL="${replay_database_url}" \
 WSLENV="${WSLENV:+${WSLENV}:}PHASE11E_B3_DATABASE_URL" \
   npx --no-install vite-node --config vitest.config.ts scripts/verify-approved-engineering-request-from-postgres.ts
 
-"${psql[@]}" --file scripts/sql/verify-linear-projection-delivery.sql
+run_fixture scripts/sql/verify-linear-projection-delivery.sql
+}
 
 workflow_exclusions="ARRAY['93000000-0000-4000-8000-000000000010'::uuid,'93000000-0000-4000-8000-000000000011'::uuid,'93000000-0000-4000-8000-000000000012'::uuid,'93000000-0000-4000-8000-000000000013'::uuid,'93000000-0000-4000-8000-000000000014'::uuid,'93000000-0000-4000-8000-000000000015'::uuid,'93000000-0000-4000-8000-000000000020'::uuid,'93000000-0000-4000-8000-000000000021'::uuid,'93000000-0000-4000-8000-000000000023'::uuid,'93000000-0000-4000-8000-000000000030'::uuid,'93000000-0000-4000-8000-000000000031'::uuid]"
+
+# Claim tokens are returned once; the matrix keeps them so it can finalize the
+# attempts it created through the claim-fenced failure path.
+"${psql[@]}" --command "CREATE SCHEMA workflow_replay_fixture; CREATE TABLE workflow_replay_fixture.claim_tokens (attempt_id uuid PRIMARY KEY, claim_token uuid NOT NULL); GRANT USAGE ON SCHEMA workflow_replay_fixture TO service_role; GRANT SELECT, INSERT ON workflow_replay_fixture.claim_tokens TO service_role;"
 
 run_claim_race() {
   local first_sql="$1"
@@ -190,7 +249,7 @@ run_claim_race() {
   # Keep the first real PostgreSQL session's intake lock open until the second
   # session has executed. Observing PgSleep proves the overlap; starting two
   # short processes alone could accidentally test only serial execution.
-  "${psql[@]}" --command "SET application_name = 'workflow_claim_race_a'; SET ROLE service_role; BEGIN; CREATE TEMP TABLE workflow_race_result AS ${first_sql} SELECT 1 / CASE WHEN count(*) = 1 AND min(attempt_number) = ${expected_attempt} THEN 1 ELSE 0 END AS winning_claim_correct, count(*) AS returned_claims, min(attempt_number) AS returned_attempt FROM workflow_race_result; SELECT pg_sleep(3); COMMIT;" &
+  "${psql[@]}" --command "SET application_name = 'workflow_claim_race_a'; SET ROLE service_role; SET request.jwt.claim.role = 'service_role'; BEGIN; CREATE TEMP TABLE workflow_race_result AS ${first_sql} INSERT INTO workflow_replay_fixture.claim_tokens SELECT attempt_id, claim_token FROM workflow_race_result; SELECT 1 / CASE WHEN count(*) = 1 AND min(attempt_number) = ${expected_attempt} THEN 1 ELSE 0 END AS winning_claim_correct, count(*) AS returned_claims, min(attempt_number) AS returned_attempt FROM workflow_race_result; SELECT pg_sleep(3); COMMIT;" &
   local first_pid=$!
   local overlap_seen=false
   for _ in {1..100}; do
@@ -205,7 +264,7 @@ run_claim_race() {
     wait "${first_pid}"
     return 1
   fi
-  "${psql[@]}" --command "SET ROLE service_role; CREATE TEMP TABLE workflow_race_result AS ${second_sql} SELECT 1 / CASE WHEN count(*) = 0 THEN 1 ELSE 0 END AS losing_claim_unavailable, count(*) AS returned_claims FROM workflow_race_result;" &
+  "${psql[@]}" --command "SET ROLE service_role; SET request.jwt.claim.role = 'service_role'; CREATE TEMP TABLE workflow_race_result AS ${second_sql} SELECT 1 / CASE WHEN count(*) = 0 THEN 1 ELSE 0 END AS losing_claim_unavailable, count(*) AS returned_claims FROM workflow_race_result;" &
   local second_pid=$!
   wait "${first_pid}"
   wait "${second_pid}"
@@ -213,24 +272,24 @@ run_claim_race() {
 
 # concurrent retry after attempt 1 failed: exactly one attempt 2, never 3
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL);" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL);" 2
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" 2
 
 # manual/manual first-claim race
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL);" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL);"
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000021'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
 
 # sweep/sweep race, narrowed only by same-sweep exclusions
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, NULL, ${workflow_exclusions});" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, NULL, ${workflow_exclusions});"
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, ${workflow_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, ${workflow_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
 
 # sweep/manual race on a separate submission
 mixed_exclusions="ARRAY['93000000-0000-4000-8000-000000000010'::uuid,'93000000-0000-4000-8000-000000000011'::uuid,'93000000-0000-4000-8000-000000000012'::uuid,'93000000-0000-4000-8000-000000000013'::uuid,'93000000-0000-4000-8000-000000000014'::uuid,'93000000-0000-4000-8000-000000000015'::uuid,'93000000-0000-4000-8000-000000000020'::uuid,'93000000-0000-4000-8000-000000000021'::uuid,'93000000-0000-4000-8000-000000000022'::uuid,'93000000-0000-4000-8000-000000000030'::uuid,'93000000-0000-4000-8000-000000000031'::uuid]"
 run_claim_race \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, NULL, ${mixed_exclusions});" \
-  "SELECT * FROM public.claim_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000023'::uuid, NULL);"
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, NULL, ${mixed_exclusions}, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);" \
+  "SELECT * FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000023'::uuid, NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100);"
 
 "${psql[@]}" <<'SQL'
 DO $$
@@ -264,20 +323,21 @@ END $$;
 SET ROLE service_role;
 DO $$
 DECLARE retry_attempt uuid;
+  retry_token uuid;
 BEGIN
-  SELECT attempt.id INTO STRICT retry_attempt
+  SELECT attempt.id, token.claim_token INTO STRICT retry_attempt, retry_token
   FROM public.workflow_assessment_attempts AS attempt
+  JOIN workflow_replay_fixture.claim_tokens AS token ON token.attempt_id = attempt.id
   WHERE attempt.source_submission_id = '93000000-0000-4000-8000-000000000020'
     AND attempt.attempt_number = 2;
-  PERFORM public.finalize_workflow_assessment_attempt(retry_attempt, 'failed', 'persist_failed');
+  PERFORM public.fail_workflow_assessment_attempt(retry_attempt, retry_token, 'persist_failed');
   IF (SELECT count(*) FROM public.workflow_assessment_attempts AS attempt
       WHERE attempt.source_submission_id = '93000000-0000-4000-8000-000000000020'
         AND attempt.status = 'failed' AND attempt.failure_class = 'persist_failed'
         AND attempt.completed_at IS NOT NULL) <> 2 THEN
     RAISE EXCEPTION 'both persistence failures must remain auditable';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.claim_workflow_assessment_attempt(
-      2, '93000000-0000-4000-8000-000000000020', NULL)) THEN
+  IF EXISTS (SELECT 1 FROM public.claim_fenced_workflow_assessment_attempt(2, '93000000-0000-4000-8000-000000000020', NULL, ARRAY['93000000-0000-4000-8000-0000000000a1'::uuid], 100)) THEN
     RAISE EXCEPTION 'exhausted persistence failures incorrectly allowed attempt 3';
   END IF;
 END $$;
@@ -285,7 +345,7 @@ RESET ROLE;
 SELECT 'WORKFLOW DATABASE AUTHORITY CONCURRENCY MATRIX: PASS' AS result;
 SQL
 
-"${psql[@]}" --file scripts/sql/verify-phase1b-physical-page-provenance.sql
+run_fixture scripts/sql/verify-phase1b-physical-page-provenance.sql
 
 phase1b_migration="${migration_replay_root}/20260812192944_phase1b_physical_page_provenance.sql"
 "${psql[@]}" --file "${phase1b_migration}" >/dev/null
@@ -2724,11 +2784,11 @@ END \$\$;" >/dev/null
 
 # Phase 12 recovery persistence is a privileged authority seam. Exercise the
 # actual RPCs, table ACLs, immutable records, exact pins and tenant negatives.
-"${psql[@]}" --file scripts/sql/verify-phase12-recovery-review.sql
+run_fixture scripts/sql/verify-phase12-recovery-review.sql
 
 # Phase 13 additively reuses the Phase 12 tables and human-review authority.
 # Prove V1 compatibility plus closed-candidate V2 RPC behavior on the replayed schema.
-"${psql[@]}" --file scripts/sql/verify-phase13-recovery-v2.sql
+run_fixture scripts/sql/verify-phase13-recovery-v2.sql
 
 "${psql[@]}" --command "CREATE TABLE public.phase12_proposal_concurrency_results(
   session_name text PRIMARY KEY, proposal_row_id uuid NOT NULL, inserted boolean NOT NULL);
@@ -2851,6 +2911,99 @@ WSLENV="${WSLENV:+${WSLENV}:}PHASE15_DATABASE_URL" \
   npx --no-install vite-node --config vitest.config.ts \
     scripts/verify-phase15-diagnostics-from-postgres.ts
 
+# B3 persists region-bound human-reviewed values on the existing assertion ledger.
+run_fixture scripts/sql/verify-region-bound-human-fact-assertions.sql
+B3_DATABASE_URL="${replay_database_url}" \
+WSLENV="${WSLENV:+${WSLENV}:}B3_DATABASE_URL" \
+  npx --no-install vite-node --config vitest.config.ts \
+    scripts/verify-region-bound-assertions-from-postgres.ts
+
+# B4.1 gates: default-deny data policy and the durable provider-call budget.
+run_fixture scripts/sql/verify-forgewing-gates.sql
+run_fixture scripts/sql/verify-forgewing-provider-telemetry.sql
+run_fixture scripts/sql/verify-forgewing-relationship-proposals.sql
+run_fixture scripts/sql/verify-forgewing-case-investigations.sql
+run_fixture scripts/sql/verify-forgewing-shadow-recovery-budgets.sql
+
+# B4.2 value-reading proposals: immutable, non-authoritative, promoted only by
+# a database-verified human fact assertion.
+run_fixture scripts/sql/verify-forgewing-value-reading.sql
+# C1B source-region guard: same fictional B4.2 identities, rollback-only.
+# ON_ERROR_STOP makes a failed assertion fail the PR migration replay job.
+run_fixture scripts/sql/verify-c1b-proposal-region-integrity.sql
+B42_DATABASE_URL="${replay_database_url}" \
+WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
+  npx --no-install vite-node --config vitest.config.ts \
+    scripts/verify-value-reading-from-postgres.ts
+
+# B4.3's extraction fixture is inserted before A1's publication guard. The
+# engine assertion runs after current-source identity is added by the full replay.
+run_fixture scripts/sql/verify-forgewing-value-reading-outcomes.sql
+B42_DATABASE_URL="${replay_database_url}" \
+WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL:B43_PRE_A1_SEED" B43_PRE_A1_SEED=1 \
+  npx --no-install vite-node --config vitest.config.ts \
+    scripts/verify-value-reading-engine-from-postgres.ts
+
+# B4.4 disposition enforcement: two real SQL sessions observe shared row locks.
+B42_DATABASE_URL="${replay_database_url}" \
+WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
+  npx --no-install vite-node --config vitest.config.ts \
+    scripts/verify-value-reading-disposition-concurrency.ts
+run_fixture scripts/sql/verify-customer-header-mapping-lifecycle.sql
+run_fixture scripts/sql/verify-assertion-source-provenance.sql
+
+# Historical fixed extraction identity must exist before the A1 direct-write
+# guard. Current refusal and improvement fixtures run only after final replay.
+run_fixture scripts/sql/seed-improvement-measurement-source-pre-a1.sql
+post_a1=false
+a2_s1_migration='supabase/migrations/20261110220125_spreadsheet_source_contribution_authority.sql'
+for migration in "${migrations[@]}"; do
+  if [[ "${migration}" == "${a1_migration}" ]]; then post_a1=true; fi
+  if [[ "${post_a1}" == true ]]; then
+    apply_migration "${migration}"
+    if [[ "${migration}" == "${a2_s1_migration}" ]]; then
+      run_fixture scripts/sql/verify-a2-s1-spreadsheet-authority.sql
+    fi
+  fi
+done
+B42_DATABASE_URL="${replay_database_url}" \
+WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
+  npx --no-install vite-node --config vitest.config.ts \
+    scripts/verify-value-reading-engine-from-postgres.ts
+"${psql[@]}" --set="expected_migration_count=${#migrations[@]}" <<'SQL'
+SELECT 1 / CASE WHEN
+  (SELECT count(*) FROM supabase_migrations.schema_migrations)
+    = :'expected_migration_count'::integer
+  AND (SELECT count(DISTINCT version) FROM supabase_migrations.schema_migrations)
+    = :'expected_migration_count'::integer
+  THEN 1 ELSE 0 END AS final_migration_ledger_complete;
+SQL
+run_fixture scripts/sql/verify-blob-extraction-authority.sql
+run_fixture scripts/sql/publish-improvement-measurement-source-a1.sql
+run_fixture scripts/sql/verify-fde-plan-approval.sql
+run_final_plan_fixtures
+run_fixture scripts/sql/verify-triaged-signal-plan-source.sql
+run_fixture scripts/sql/verify-improvement-lifecycle.sql
+run_fixture scripts/sql/verify-improvement-measurement.sql
+run_fixture scripts/sql/verify-improvement-recurrence.sql
+run_fixture scripts/sql/verify-rpc-refusals-not-retryable.sql
+run_fixture scripts/sql/verify-rpc-refusals-final-behavior.sql
+run_fixture scripts/sql/verify-c1b-proposal-region-integrity.sql
+run_fixture scripts/sql/verify-a2-normalization-promotion.sql
+run_fixture scripts/sql/verify-a2-current-generation-read.sql
+run_fixture scripts/sql/verify-a2-s2-spreadsheet-publication.sql
+# Gate 3 final-contract suites. Each is self-contained and rolls back; the
+# authority suites switch to authoritative mode only inside their own
+# transaction, so the deployed shadow mode is what the next one sees.
+run_fixture scripts/sql/verify-gate3-shadow-isolation.sql
+run_fixture scripts/sql/verify-gate3-legacy-backfill.sql
+run_fixture scripts/sql/verify-gate3-a2-claim-binding.sql
+run_fixture scripts/sql/verify-gate3-a1-pointer-consistency.sql
+run_fixture scripts/sql/verify-gate3-a2-p1-p3.sql
+run_fixture scripts/sql/verify-gate3-claim-span-proofs.sql
+echo "A1 VERIFIED PUBLICATION / SHADOW MODE / ACL / DIRECT-WRITE GUARD / RETIRED BACKFILL: PASS"
+echo "GATE 3 SHADOW ISOLATION / LEGACY ASSESSMENT + BOOTSTRAP / A2 CLAIM BINDING / A1 POINTER / P-1..P-3: PASS"
+echo "B8.2 CUSTOMER MAPPING LIFECYCLE / ACL / HISTORY / HISTORICAL PINS: PASS"
 echo "FRESH REPLAY: PASS (${#migrations[@]} migrations)"
 echo "PHASE 1B MIGRATION LEDGER / OBJECT REPLAY: PASS"
 echo "PHASE 1B PAGE / FRAGMENT PROVENANCE INSERT / UPDATE MATRIX: PASS"
@@ -2873,3 +3026,10 @@ echo "DATABASE STEP3 CONCURRENT DIVERGENCE / PARTIAL-ROW REJECTION: PASS"
 echo "PHASE 12 RECOVERY DATABASE AUTHORITY / IDEMPOTENCY / ACL: PASS"
 echo "PHASE 12 EFFECTIVE CONFIRMATION / CONCURRENCY: PASS"
 echo "PHASE 15 RECOVERY GENERATION OUTCOME / ACL / IMMUTABILITY: PASS"
+echo "B3 REGION-BOUND HUMAN ASSERTION ACL / IDEMPOTENCY / CHAIN / IMMUTABILITY: PASS"
+echo "B3 REGION-BOUND ASSERTION TYPESCRIPT ADAPTER ROUND TRIP: PASS"
+echo "B4.2 VALUE-READING PROPOSAL IMMUTABILITY / VERIFIED HUMAN PROMOTION / ONE ROAD TO TRUTH: PASS"
+echo "B4.2 VALUE-READING TYPESCRIPT ADAPTER ROUND TRIP: PASS"
+echo "B4.3 VALUE-READING OUTCOMES: ONE PER REQUEST / TYPED / GATE-COHERENT / SCOPED / IMMUTABLE: PASS"
+echo "B4.3 VALUE-READING ENGINE FIXTURE ROUND TRIP: PASS"
+echo "B4.5 VALUE-READING RENDER-DIGEST BINDING / UNRENDERED EVIDENCE OUTCOME: PASS"

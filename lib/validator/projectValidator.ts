@@ -1,4 +1,5 @@
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
+import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
 import { rehydratePhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 import { resolveProvenanceCaptureState } from '@/lib/extraction/provenance/provenanceCaptureState';
 import { canonicalJson } from '@/lib/extraction/domain/hash';
@@ -31,25 +32,47 @@ import {
 } from '@/lib/contracts/contractPricingDuplicateAuthority';
 import {
   canonicalizeRelationshipType,
+  contractCeilingDocumentIds,
+  resolveContractCeilingSource,
+  unavailableCeilingSources,
   inferGoverningDocumentFamily,
+  isCurrentGoverningEligibleDocument,
   resolveDuplicateDocumentIdsForAuthority,
   resolveDuplicateResolutionEligibleIds,
   resolveDocumentTruthCategoryIds,
+  type ContractCeilingQualification,
   type GoverningDocumentFamily,
 } from '@/lib/documentPrecedence';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import { collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
 import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/contracts/types';
 import {
+  correctionSourceBinding,
+  isContractCeilingFieldKey,
   isDocumentFactOverridesTableUnavailableError,
+  selectCurrentCeilingCorrection,
   type DocumentFactOverrideRow,
 } from '@/lib/documentFactOverrides';
 import {
   isDocumentFactReviewsTableUnavailableError,
   type DocumentFactReviewRow,
 } from '@/lib/documentFactReviews';
-import { loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { loadContractCeilingPrecedence } from '@/lib/server/documentPrecedence';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import {
+  MAX_VALIDATION_LOAD_ATTEMPTS,
+  ValidationInputsChangedError,
+  readProjectAuthorityInputRevision,
+} from '@/lib/validator/validationInputsFence';
+import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentRead, readGuardedWithheldStates } from '@/lib/server/guardedA2FactRead';
+import { readGuardedContractRateRows } from '@/lib/server/guardedContractRateRowRead';
+import {
+  governContractRateRows,
+  governedRatePagesDisplay,
+  governedRateScheduleAuthority,
+  type GuardedContractRateRowRead,
+  type GuardedRateRowWithheld,
+} from '@/lib/validator/guardedContractRateRows';
 import { sanitizeSourceIdentityReadFailure, type SourceIdentityReadFailure } from '@/lib/sourceIdentityReadFailure';
 import {
   getCanonicalTransactionDataForProject,
@@ -98,6 +121,8 @@ import {
   type ValidatorSourceArtifactSnapshotResult,
   type ValidatorSourceIdentityStoreState,
   type ValidatorTruthCategoryDocumentIds,
+  type ValidatorDocumentPageText,
+  type ValidatorProjectTransactionData,
 } from '@/lib/validator/shared';
 import {
   deriveBillingKeysForInvoiceLine,
@@ -113,11 +138,17 @@ import { runFinancialIntegrityRules } from '@/lib/validator/rulePacks/financialI
 import { evaluateInvoiceTransactionReconciliation } from '@/lib/validator/rulePacks/invoiceTransactionReconciliation';
 import { runIdentityConsistencyRules } from '@/lib/validator/rulePacks/identityConsistency';
 import { runRequiredSourcesRules } from '@/lib/validator/rulePacks/requiredSources';
+import { runDocumentReferenceRules } from '@/lib/validator/rulePacks/documentReferences';
 import { runTicketIntegrityRules } from '@/lib/validator/rulePacks/ticketIntegrity';
 import {
   PACK_AUTHORED_RATE_ROW_QUARANTINE,
   runAuthoredRateRowQuarantineRules,
 } from '@/lib/validator/rulePacks/authoredRateRowQuarantine';
+import { HUMAN_REVIEWED_EVIDENCE_PREFIX } from '@/lib/validator/humanReviewedEvidence';
+import {
+  PACK_HUMAN_REVIEW_INTEGRITY,
+  runHumanReviewIntegrityRules,
+} from '@/lib/validator/rulePacks/humanReviewIntegrity';
 import {
   PACK_TRANSACTION_GRAIN_CONFLICT,
   runTransactionGrainConflictRules,
@@ -157,9 +188,38 @@ import type {
 } from '@/types/validator';
 import { isBlockingFinding } from '@/lib/validator/findingSemantics';
 import { completeEffectiveInvoiceLineCanonicalFields } from '@/lib/validator/effectiveInvoiceLineCompletion';
+import {
+  currentDocumentEvidenceFromExtractionData,
+  describeHumanReviewedValue,
+  resolveRegionBoundAssertions,
+  reviewedDocumentFieldAssertions,
+  type CurrentDocumentEvidence,
+  type EffectiveRegionAssertion,
+  type HeldRegionAssertion,
+  type HumanFactAssertionRow,
+} from '@/lib/humanFactAssertions/regionBoundAssertions';
+import { loadRegionBoundAssertionRows, type RegionAssertionClient } from '@/lib/server/regionBoundHumanAssertions';
+import {
+  applyHumanReviewedPricing,
+  NO_HUMAN_REVIEW_GATE,
+  summaryOfLegacyRecord,
+  type HumanReviewPricingGate,
+  type HumanReviewWithheldRow,
+} from '@/lib/humanFactAssertions/humanReviewSupersession';
+import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReviewReceipt';
+import { D1_CONTRACT_FACT_KEYS, governContractAnalysisD1, type GovernedD1Value } from '@/lib/canonical/d1ContractFields';
+import {
+  isA2BackedAuthorityRevision,
+  storedContractEvidenceState,
+  validationSummaryEvidenceSet,
+  validationSummarySourceIdentity,
+  type ValidationSummaryEvidenceSet,
+  type ValidationSummarySourceIdentity,
+} from '@/lib/validationSummarySource';
 
 const PACK_REQUIRED_SOURCES = 'required_sources';
 const PACK_IDENTITY_CONSISTENCY = 'identity_consistency';
+const PACK_DOCUMENT_REFERENCES = 'document_references';
 const PACK_CONTRACT_INVOICE_RECONCILIATION = 'contract_invoice_reconciliation';
 const PACK_INVOICE_TRANSACTION_RECONCILIATION = 'invoice_transaction_reconciliation';
 const PACK_CROSS_DOCUMENT_RATE_VERIFICATION = 'cross_document_rate_verification';
@@ -167,13 +227,17 @@ const PACK_FINANCIAL_INTEGRITY = 'financial_integrity';
 const PACK_TICKET_INTEGRITY = 'ticket_integrity';
 
 const PROJECT_SELECT =
-  'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase';
+  'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase, authority_input_revision';
 export const VALIDATOR_DOCUMENT_SELECT =
-  'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace';
+  'id, project_id, organization_id, title, name, document_type, document_role, storage_path, created_at, processing_status, operational_status, processed_at, intelligence_trace, current_source_sha256, current_source_artifact_id, '
+  // V1 acceptance: the effective authority revision, read here — before the
+  // facts — so a summary never records a revision newer than the facts it used.
+  // Precedence fields come only through the precedence snapshot.
+  + 'authority_revision, deleted_at';
 const SOURCE_ARTIFACT_SELECT =
   'id, source_document_id, source_sha256, storage_object_version, storage_bucket, storage_path, identity_origin, media_type_sniffed, byte_length, created_at';
 const EXTRACTION_FACT_SELECT =
-  'document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, confidence';
+  'id, status, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, confidence, source_generation_id';
 const LEGACY_EXTRACTION_SELECT = 'document_id, created_at, data';
 
 const PROJECT_CODE_FACT_KEYS = ['project_code', 'project_number'] as const;
@@ -382,6 +446,32 @@ function makeFactEvidence(
     note,
     created_at: '1970-01-01T00:00:00.000Z',
   };
+}
+
+/**
+ * Gate 3 D1: the governed D1 values among one document's Validator facts.
+ * Under guarded serving normalized rows are the complete governed generation;
+ * overrides and region assertions are the authorized correction paths. Trace,
+ * blob and section-signal facts never qualify. V1 R-10: a review is not a
+ * correction (it can only re-affirm the governed value), so it ranks nowhere.
+ */
+function governedD1ValuesFromFacts(facts: readonly ValidatorFactRecord[]): Map<string, GovernedD1Value> {
+  const values = new Map<string, GovernedD1Value>();
+  const rank = (source: ValidatorFactRecord['source']) =>
+    source === 'human_override' || source === 'human_assertion' ? 2
+      : source === 'normalized_row' ? 1 : 0;
+  for (const fact of facts) {
+    if (!D1_CONTRACT_FACT_KEYS.has(fact.key) || rank(fact.source) === 0) continue;
+    const value = typeof fact.value === 'string' ? fact.value.trim()
+      : fact.value instanceof Date ? fact.value.toISOString().slice(0, 10) : null;
+    if (!value) continue;
+    const existing = values.get(fact.key);
+    const origin = rank(fact.source) === 2 ? 'human_correction' as const : 'governed' as const;
+    if (!existing || (existing.origin === 'governed' && origin === 'human_correction')) {
+      values.set(fact.key, { value, origin });
+    }
+  }
+  return values;
 }
 
 function factRecord(params: {
@@ -652,16 +742,123 @@ const VALIDATION_EXCLUDED_RELATIONSHIP_TYPES = new Set([
   'voided',
 ]);
 
+/**
+ * V1 D-4: what the governed scoped read says a refused document withholds, at
+ * the publication and generation it read. Only the withheld field keys are used;
+ * no scoped value ever becomes a Validator fact.
+ */
+export type GuardedWithheldState = Readonly<{
+  status: string;
+  publicationId: string | null;
+  generationId: string | null;
+  withheldFieldKeys: readonly string[];
+}>;
+
+/** States whose machine evidence is unverified rather than lost; only these can be admitted (D-4). */
+const OPERATOR_ADMISSIBLE_A2_STATUSES: ReadonlySet<string> = new Set(['pending_evidence_review', 'evidence_qualified_partial']);
+
+/**
+ * V1 D-4 (owner decision, 2026-11-28): a required document whose own evidence
+ * is pending review or partially verified is admitted to the strict run when
+ * the operator's CURRENT corrections on that document (active and bound to its
+ * current source) cover every field its current generation withholds. The
+ * document then contributes only those corrections: its machine facts stay
+ * withheld. Pure and fail closed. Never admitted when:
+ *  - the state is anything else (stale, failed, uninitialized, read failures);
+ *  - the withheld read is missing, or is not of the same publication,
+ *    generation and status as the refused read;
+ *  - the document carries no current correction;
+ *  - two current ceiling corrections conflict (the S1 rule), or any withheld
+ *    field lacks a current correction.
+ */
+export function operatorAdmitsUnavailableDocument(params: OperatorAdmissionParams): boolean {
+  const gap = operatorAdmissionGap(params);
+  if (gap === null || gap.length > 0) return false;
+  // An empty withheld inventory does not prove that an arbitrary correction
+  // resolves the pending authority. Preserve the missing-ceiling and date
+  // correction paths, but never release a required document on unrelated data.
+  if (params.withheld?.withheldFieldKeys.length === 0) {
+    return params.currentCorrectionFieldKeys.some((key) =>
+      isContractCeilingFieldKey(key) || CONTRACT_DATE_ADMISSION_KEYS.has(key));
+  }
+  return params.currentCorrectionFieldKeys.length > 0;
+}
+
+const CONTRACT_DATE_ADMISSION_KEYS: ReadonlySet<string> = new Set([
+  'contract_date', 'executed_date', 'effective_date', 'expiration_date',
+]);
+
+type OperatorAdmissionParams = {
+  refusal: A2AuthorityUnavailable;
+  withheld: GuardedWithheldState | undefined;
+  currentCorrectionFieldKeys: readonly string[];
+};
+
+/**
+ * V1 D-4: the fields that still need a current source-bound correction before
+ * the document can be admitted (sorted; a ceiling key is reported once, as
+ * `nte_amount`, and two conflicting ceiling corrections report it again: one
+ * new correction supersedes both). Null when no correction can admit it.
+ */
+export function operatorAdmissionGap(params: OperatorAdmissionParams): readonly string[] | null {
+  const { refusal, withheld } = params;
+  if (!OPERATOR_ADMISSIBLE_A2_STATUSES.has(refusal.status)) return null;
+  if (!withheld || !refusal.pinned || refusal.pinned.generationId == null || refusal.pinned.publicationId == null) return null;
+  if (withheld.status !== refusal.status || withheld.generationId !== refusal.pinned.generationId
+    || withheld.publicationId !== refusal.pinned.publicationId) return null;
+  const keys = [...new Set(params.currentCorrectionFieldKeys)];
+  const ceiling = selectCurrentCeilingCorrection(keys.map((fieldKey) => ({ fieldKey })));
+  const gap = new Set(withheld.withheldFieldKeys
+    .filter((fieldKey) => isContractCeilingFieldKey(fieldKey) ? ceiling.status !== 'selected' : !keys.includes(fieldKey))
+    .map((fieldKey) => isContractCeilingFieldKey(fieldKey) ? 'nte_amount' : fieldKey));
+  if (ceiling.status === 'conflict') gap.add('nte_amount');
+  return [...gap].sort();
+}
+
+/**
+ * V1 operational continuity (D-2): the documents whose current A2 authority a
+ * validation run REQUIRES. An unavailable required document holds the run
+ * (fail closed). Any other unavailable document contributes no facts and does
+ * not hold it: a detached or unrelated document, or one without current
+ * governing eligibility (archived, superseded, reference-only, duplicate,
+ * voided or soft-deleted) is history, never a current input.
+ *
+ * Required: the governing document of every family, the contract identity and
+ * pricing documents, every amendment on the governing contract's ceiling chain
+ * (contractCeilingDocumentIds, the same applicability the ceiling resolver
+ * uses), and every invoice in the validation scope. Pure.
+ */
+export function requiredGuardedDocumentIds(params: {
+  governingDocumentIds: ValidatorDocumentIdsByFamily;
+  truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
+  ceilingDocumentIds: readonly string[];
+  validationInvoiceDocumentIds: readonly string[];
+  excludedDocumentIds: ReadonlySet<string>;
+  deletedDocumentIds: ReadonlySet<string>;
+}): string[] {
+  return uniqueDocumentIds([
+    ...Object.values(params.governingDocumentIds).flat(),
+    ...params.truthCategoryDocumentIds.contract_identity,
+    ...params.truthCategoryDocumentIds.pricing,
+    ...params.ceilingDocumentIds,
+    ...params.validationInvoiceDocumentIds,
+  ]).filter((documentId) => !params.excludedDocumentIds.has(documentId) && !params.deletedDocumentIds.has(documentId));
+}
+
 export function buildExcludedValidationDocumentIds(params: {
   precedenceFamilies: readonly ResolvedDocumentPrecedenceFamily[];
   documentRelationships: readonly DocumentRelationshipRecord[];
 }): Set<string> {
   const excluded = new Set<string>();
 
+  // V1 final closure: a document without current governing eligibility
+  // (reference-only, superseded, archived; the shared predicate) is excluded
+  // from every current Validator input in every family: invoice synthesis and
+  // scope, pricing sources, reviewed rate rows and contract context. It stays
+  // in its precedence family as history. (Formerly only inactive invoices.)
   for (const family of params.precedenceFamilies) {
-    if (family.family !== 'invoice') continue;
     for (const document of family.documents) {
-      if (isInactiveAuthorityStatus(document.authority_status ?? null)) {
+      if (!isCurrentGoverningEligibleDocument(document)) {
         excluded.add(document.id);
       }
     }
@@ -995,7 +1192,8 @@ async function loadProjectDocuments(
     .order('created_at', { ascending: false });
 
   if (error) throw new Error(error.message);
-  return (data ?? []) as ValidatorDocumentRow[];
+  // authority_revision is a computed field the select-string parser does not type.
+  return (data ?? []) as unknown as ValidatorDocumentRow[];
 }
 
 type ValidatorSourceArtifactRow = {
@@ -1191,10 +1389,42 @@ export async function loadSourceArtifactSnapshot(params: {
   });
 }
 
+/** The A1 publication and A2 generation a guarded read pinned, per document. */
+export type ValidatorA2Generations = ReadonlyMap<string, { publicationId: string | null; generationId: string | null }>;
+
 async function loadExtractionFactRows(
   documentIds: readonly string[],
-): Promise<ValidatorExtractionFactRow[]> {
-  if (documentIds.length === 0) return [];
+): Promise<{ rows: ValidatorExtractionFactRow[]; a2Generations: ValidatorA2Generations | null;
+  a2Unavailable?: ReadonlyMap<string, A2AuthorityUnavailable> }> {
+  if (documentIds.length === 0) return { rows: [], a2Generations: guardedA2ServingEnabled() ? new Map() : null };
+
+  if (guardedA2ServingEnabled()) {
+    // V1 operational continuity (D-2): a document whose current A2 authority
+    // cannot be read contributes NO facts. Whether that holds the run is
+    // decided once the project's governing scope is known
+    // (requiredGuardedDocumentIds); it is never silently ignored there.
+    const settled = await Promise.all(documentIds.map(async (documentId) => {
+      try {
+        return { documentId, read: await readGuardedA2DocumentRead(documentId) } as const;
+      } catch (error) {
+        if (error instanceof A2AuthorityUnavailable) return { documentId, unavailable: error } as const;
+        throw error;
+      }
+    }));
+    const a2Unavailable = new Map<string, A2AuthorityUnavailable>();
+    const a2Generations = new Map<string, { publicationId: string | null; generationId: string | null }>();
+    const rows: ValidatorExtractionFactRow[] = [];
+    for (const entry of settled) {
+      if ('unavailable' in entry && entry.unavailable) {
+        a2Unavailable.set(entry.documentId, entry.unavailable);
+        continue;
+      }
+      if (!('read' in entry) || !entry.read) continue;
+      rows.push(...(entry.read.facts as ValidatorExtractionFactRow[]));
+      a2Generations.set(entry.documentId, { publicationId: entry.read.publicationId, generationId: entry.read.generationId });
+    }
+    return { rows, a2Generations, a2Unavailable };
+  }
 
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error('Server validation client is not configured.');
@@ -1207,7 +1437,7 @@ async function loadExtractionFactRows(
     .not('field_key', 'is', null);
 
   if (error) throw new Error(error.message);
-  return (data ?? []) as ValidatorExtractionFactRow[];
+  return { rows: (data ?? []) as ValidatorExtractionFactRow[], a2Generations: null };
 }
 
 async function loadLegacyExtractionRows(
@@ -1245,6 +1475,12 @@ async function loadLegacyExtractionRows(
   return rowsByDocumentId;
 }
 
+async function loadRegionAssertionRows(documentIds: readonly string[]) {
+  const admin = getSupabaseAdmin();
+  if (!admin) throw new Error('Server validation client is not configured.');
+  return loadRegionBoundAssertionRows(admin as unknown as RegionAssertionClient, documentIds);
+}
+
 async function loadDocumentFactOverrides(
   documentIds: readonly string[],
 ): Promise<DocumentFactOverrideRow[]> {
@@ -1256,7 +1492,7 @@ async function loadDocumentFactOverrides(
   const { data, error } = await admin
     .from('document_fact_overrides')
     .select(
-      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id',
+      'id, organization_id, document_id, field_key, value_json, raw_value, action_type, reason, created_by, created_at, is_active, supersedes_override_id, reviewed_source_sha256',
     )
     .in('document_id', [...documentIds])
     .order('created_at', { ascending: false });
@@ -1431,7 +1667,7 @@ export async function loadDocumentFactReviews(
   const { data, error } = await admin
     .from('document_fact_reviews')
     .select(
-      'id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes',
+      'id, organization_id, document_id, field_key, review_status, reviewed_value_json, reviewed_by, reviewed_at, notes, reviewed_source_sha256',
     )
     .in('document_id', [...documentIds])
     .order('reviewed_at', { ascending: false });
@@ -1503,12 +1739,12 @@ export function buildDocumentIdsByFamily(
     for (const document of family.documents) {
       precedenceDocumentIds.add(document.id);
     }
-    const preferredDocuments = family.documents.filter(
+    // OD-1: superseded and archived documents are history, never a fallback
+    // family member when no active document exists (owner decision; the shared
+    // precedence boundary applies the same rule to governing selection).
+    const selectedDocuments = family.documents.filter(
       (document) => !isInactiveAuthorityStatus(document.authority_status ?? null),
     );
-    const selectedDocuments = preferredDocuments.length > 0
-      ? preferredDocuments
-      : family.documents;
 
     for (const document of selectedDocuments) {
       addFamilyDocument(familyDocumentIds, family.family, document.id);
@@ -1541,9 +1777,18 @@ export function buildDocumentIdsByFamily(
   // VALIDATION_EXCLUDED_RELATIONSHIP_TYPES — `voided` is not relationship
   // vocabulary, so canonicalizing it would return null and neutralize the
   // exclusion.
+  // V1 final closure: an attachment is a relationship, not authority. A price
+  // sheet without current governing eligibility is never re-added as pricing
+  // by its attachment (the shared predicate, read from its precedence record).
+  const ineligiblePrecedenceDocumentIds = new Set(
+    precedenceFamilies.flatMap((family) => family.documents)
+      .filter((document) => !isCurrentGoverningEligibleDocument(document))
+      .map((document) => document.id),
+  );
   const attachedPricingDocumentIds = uniqueDocumentIds(
     documentRelationships.flatMap((relationship) => {
       if (canonicalizeRelationshipType(relationship.relationship_type) !== 'attached_to') return [];
+      if (ineligiblePrecedenceDocumentIds.has(relationship.source_document_id)) return [];
       const sourceDocument = documentById.get(relationship.source_document_id) ?? null;
       return isPricingAuthorityDocument(sourceDocument) ? [relationship.source_document_id] : [];
     }),
@@ -1591,6 +1836,16 @@ export function buildFactsByDocumentId(params: {
   legacyRowsByDocumentId: Map<string, ValidatorLegacyExtractionRow>;
   overrideRows: readonly DocumentFactOverrideRow[];
   reviewRows: readonly DocumentFactReviewRow[];
+  /** Effective region-bound human assertions (B3) for document fields. */
+  regionAssertions?: readonly EffectiveRegionAssertion[];
+  /**
+   * Inject blob values (typed fields, evidence_v1 structured fields and
+   * section signals) as legacy_* facts for keys with no normalized row.
+   * Must be false under guarded A2 serving: a key with no served fact there was
+   * withheld by A2, and the raw blob would reintroduce exactly that value.
+   * Defaults to true (unchanged legacy behavior).
+   */
+  injectLegacyBlobFacts?: boolean;
 }): {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
   allFacts: ValidatorFactRecord[];
@@ -1598,9 +1853,9 @@ export function buildFactsByDocumentId(params: {
   const factsByDocumentId = new Map<string, ValidatorFactRecord[]>();
   const normalizedByDocumentId = new Map<string, ValidatorExtractionFactRow[]>();
   const overridesByDocumentId = new Map<string, DocumentFactOverrideRow[]>();
-  const reviewsByDocumentId = new Map<string, DocumentFactReviewRow[]>();
 
   for (const row of params.factRows) {
+    if (row.status != null && row.status !== 'active') continue;
     const existing = normalizedByDocumentId.get(row.document_id) ?? [];
     existing.push(row);
     normalizedByDocumentId.set(row.document_id, existing);
@@ -1612,12 +1867,6 @@ export function buildFactsByDocumentId(params: {
     overridesByDocumentId.set(row.document_id, existing);
   }
 
-  for (const row of params.reviewRows) {
-    const existing = reviewsByDocumentId.get(row.document_id) ?? [];
-    existing.push(row);
-    reviewsByDocumentId.set(row.document_id, existing);
-  }
-
   for (const document of params.documents) {
     const facts: ValidatorFactRecord[] = [];
     const normalizedRows = normalizedByDocumentId.get(document.id) ?? [];
@@ -1625,19 +1874,28 @@ export function buildFactsByDocumentId(params: {
 
     for (const row of normalizedRows) {
       normalizedKeys.add(row.field_key);
-      facts.push(
-        factRecord({
-          documentId: document.id,
-          key: row.field_key,
-          value: extractionRowValue(row),
-          source: 'normalized_row',
-          fieldType: row.field_type,
-          note: 'Normalized extracted fact row.',
-        }),
-      );
+      const record = factRecord({
+        documentId: document.id,
+        key: row.field_key,
+        value: extractionRowValue(row),
+        source: 'normalized_row',
+        fieldType: row.field_type,
+        note: `Normalized extracted fact row (${row.source ?? 'unknown source'}).`,
+      });
+      facts.push({
+        ...record,
+        id: row.id ?? record.id,
+        evidence: record.evidence.map(evidence => ({ ...evidence,
+          fact_id: row.id ?? evidence.fact_id,
+          record_id: row.id ?? evidence.record_id,
+        })),
+      });
     }
 
-    const legacyRow = params.legacyRowsByDocumentId.get(document.id);
+    // Under guarded A2 serving the blob is not a fact source (see injectLegacyBlobFacts).
+    const legacyRow = params.injectLegacyBlobFacts === false
+      ? undefined
+      : params.legacyRowsByDocumentId.get(document.id);
     const legacyData = legacyObject(legacyRow?.data) as BlobExtractionData;
     const typedFields = legacyObject(legacyData.fields?.typed_fields);
     const structuredFields = legacyObject(
@@ -1690,6 +1948,15 @@ export function buildFactsByDocumentId(params: {
     }
 
     for (const canonicalFact of extractCanonicalContractFacts(document)) {
+      // Gate 3 D1: under guarded A2 serving a D1 contract field comes only
+      // from the governed inventory (or an authorized human correction); the
+      // persisted trace carries the extractor's unproven value.
+      if (params.injectLegacyBlobFacts === false && D1_CONTRACT_FACT_KEYS.has(canonicalFact.key)) continue;
+      // V1 operational continuity (Phase A): nor does the contract ceiling.
+      // A trace value ranks above the normalized row, so it would replace a
+      // verified ceiling or supply one A2 withheld; under guarded serving the
+      // ceiling comes only from served facts or a current operator correction.
+      if (params.injectLegacyBlobFacts === false && NTE_FACT_KEYS.some((key) => key === canonicalFact.key)) continue;
       facts.push(
         factRecord({
           documentId: document.id,
@@ -1702,39 +1969,13 @@ export function buildFactsByDocumentId(params: {
       );
     }
 
-    const reviewsByField = new Map<string, DocumentFactReviewRow[]>();
-    for (const row of reviewsByDocumentId.get(document.id) ?? []) {
-      const existing = reviewsByField.get(row.field_key) ?? [];
-      existing.push(row);
-      reviewsByField.set(row.field_key, existing);
-    }
-
-    for (const [fieldKey, reviews] of reviewsByField.entries()) {
-      const latest = reviews[0] ?? null;
-      if (
-        latest == null
-        || (latest.review_status !== 'corrected' && latest.review_status !== 'confirmed')
-        || latest.reviewed_value_json == null
-      ) {
-        continue;
-      }
-
-      const note = latest.notes && latest.notes.trim().length > 0
-        ? `Human-reviewed fact: ${latest.notes.trim()}`
-        : latest.review_status === 'corrected'
-          ? 'Human-reviewed fact correction.'
-          : 'Human-confirmed fact value.';
-      facts.push(
-        factRecord({
-          documentId: document.id,
-          key: fieldKey,
-          value: latest.reviewed_value_json,
-          source: 'human_review',
-          fieldType: null,
-          note,
-        }),
-      );
-    }
+    // V1 R-10 (owner decision): a fact review is not a canonical correction,
+    // and Project Truth never reads reviews. A review therefore yields no
+    // Validator fact: not a value (corrected), and not operator provenance on a
+    // machine value (confirmed), which would mark lines operator-asserted or
+    // switch the contract context where Truth does not. Only source-bound
+    // corrections (below) and region assertions carry operator authority. The
+    // review rows themselves are untouched history.
 
     const overridesByField = new Map<string, DocumentFactOverrideRow[]>();
     for (const row of overridesByDocumentId.get(document.id) ?? []) {
@@ -1760,6 +2001,27 @@ export function buildFactsByDocumentId(params: {
           note,
         }),
       );
+    }
+
+    for (const assertion of reviewedDocumentFieldAssertions(params.regionAssertions ?? [])) {
+      if (assertion.documentId !== document.id) continue;
+      const record = factRecord({
+        documentId: document.id,
+        key: assertion.factKey,
+        value: assertion.value,
+        source: 'human_assertion',
+        fieldType: null,
+        note: describeHumanReviewedValue({ value: assertion.value, provenance: assertion.provenance }),
+      });
+      // The value is bound to an exact page; evidence points there.
+      facts.push({
+        ...record,
+        evidence: record.evidence.map((entry) => ({
+          ...entry,
+          source_page: assertion.provenance.physicalPageNumber,
+          record_id: `human_fact_assertion:${assertion.provenance.assertionId}`,
+        })),
+      });
     }
 
     factsByDocumentId.set(document.id, collapseEffectiveFactRecords(facts));
@@ -1827,15 +2089,25 @@ function normalizeRateScheduleItem(
     readRowString(row, ['rate_code', 'code', 'item_code', 'service_code']),
   );
   const unitType = readRowString(row, ['unit_type', 'unit', 'uom']);
-  const rateAmount = toNumber(
-    readRowString(row, ['rate_amount', 'rate_raw'])
-      ?? row.rate_amount
-      ?? row.rate
-      ?? row.amount
-      ?? row.price
-      ?? row.unit_rate
-      ?? null,
-  );
+  // An assembled row's rate is the pricing assembly's decision. When it is
+  // null (withheld for review, unreadable, ambiguous), the Validator must not
+  // read digits back out of the raw text: that would make a scanned or damaged
+  // amount pricing authority by another road.
+  // A persisted row (the typed rate table, the trace) carries its own rate
+  // authority; a withheld rate stays withheld on every road in.
+  const rateAmount = rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority))
+    ? null
+    : row.rate_decided_by_assembly === true
+    ? (typeof row.rate_amount === 'number' && Number.isFinite(row.rate_amount) ? row.rate_amount : null)
+    : toNumber(
+      readRowString(row, ['rate_amount', 'rate_raw'])
+        ?? row.rate_amount
+        ?? row.rate
+        ?? row.amount
+        ?? row.price
+        ?? row.unit_rate
+        ?? null,
+    );
   const materialType = readRowString(row, ['material_type', 'material', 'debris_type']);
   const sourceCategory = readRowString(row, ['source_category', 'category', 'material_type', 'material', 'debris_type']);
   const description =
@@ -1916,12 +2188,52 @@ function normalizeRateScheduleItem(
   };
 }
 
-export function buildRateScheduleItems(params: {
+type RateScheduleItemsParams = {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
   rateDocumentIds: readonly string[];
   contractValidationContext: ValidatorContractAnalysisContext | null;
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
-}): RateScheduleItem[] {
+  /**
+   * Human-reviewed authority for the legacy-only fallback rows (B3.1). The
+   * assembled rows were already decided at the shared assembly seam by the same
+   * matcher; this applies it where legacy reads rows that never entered assembly.
+   */
+  humanReviewGate?: HumanReviewPricingGate;
+  /**
+   * Guarded rate-row serving (Gate 3): contract rate rows are the only machine
+   * pricing truth, so rate facts (rate_table, hauling_rates, tipping_fees)
+   * never price a document whose rows the rate-row gate withheld.
+   */
+  guardedRateRowsOnly?: boolean;
+};
+
+export function buildRateScheduleItems(params: RateScheduleItemsParams): RateScheduleItem[] {
+  return buildRateScheduleItemsWithHumanReview(params).items;
+}
+
+export function buildRateScheduleItemsWithHumanReview(params: RateScheduleItemsParams): {
+  items: RateScheduleItem[];
+  /** Legacy fallback rows withheld because they cannot be proven distinct from a human-reviewed row. */
+  withheld: HumanReviewWithheldRow[];
+} {
+  const gate = params.humanReviewGate ?? NO_HUMAN_REVIEW_GATE;
+  const withheld: HumanReviewWithheldRow[] = [];
+  const fallbackSupersededBy = new Map<string, SupersededMachineRow[]>();
+  /** True when a fallback record may be priced; records what human review superseded or withheld. */
+  const admitFallback = (record: unknown, documentId: string): boolean => {
+    if (gate.targets.length === 0 || record == null || typeof record !== 'object' || Array.isArray(record)) return true;
+    const { decision, identity } = gate.decideLegacyRecord(record as Record<string, unknown>, documentId);
+    if (decision.kind === 'distinct') return true;
+    const summary = summaryOfLegacyRecord(record as Record<string, unknown>, identity);
+    if (decision.kind === 'superseded') {
+      for (const assertionId of decision.assertionIds) {
+        fallbackSupersededBy.set(assertionId, [...(fallbackSupersededBy.get(assertionId) ?? []), summary]);
+      }
+    } else {
+      withheld.push({ ...summary, documentId, seam: 'legacy_fallback', assertionIds: decision.assertionIds });
+    }
+    return false;
+  };
   const items: RateScheduleItem[] = [];
   const seen = new Set<string>();
 
@@ -1957,6 +2269,8 @@ export function buildRateScheduleItems(params: {
     unit_type: row.unit,
     rate: row.rate,
     rate_amount: row.rate,
+    rate_decided_by_assembly: true,
+    rate_authority: row.rateAuthority ?? null,
     page: row.page,
     source_anchor_ids: row.sourceAnchor ? [row.sourceAnchor] : [],
     confidence: row.confidence,
@@ -1964,8 +2278,13 @@ export function buildRateScheduleItems(params: {
     authoredValueCorrection: row.authoredValueCorrection,
     rate_raw: row.rawText,
     raw_text: row.rawText,
+    human_review: row.humanReview ?? null,
   }));
-  const categorylessPersistedCompatibilityRows = assembledRateRows.length > 0
+  // Human-reviewed rows (B3) are additive truth for regions extraction did not
+  // price. They never stand in for deterministic coverage, so they cannot
+  // suppress a document's fallback rows.
+  const deterministicAssembledRowCount = assembledRateRows.filter((row) => row.human_review == null).length;
+  const categorylessPersistedCompatibilityRows = deterministicAssembledRowCount > 0
     ? []
     : (params.contractValidationContext?.analysis.rate_schedule_rows ?? [])
       .filter((row) => {
@@ -2009,20 +2328,26 @@ export function buildRateScheduleItems(params: {
       (row as { source_document_id?: string | null }).source_document_id
       ?? params.contractValidationContext?.document_id
       ?? 'contract_summary';
-    const item = normalizeRateScheduleItem(
+    // Rows past the assembled ones are the persisted compatibility fallback.
+    if (index >= assembledRateRows.length && !admitFallback(row, sourceDocumentId)) continue;
+    const normalized = normalizeRateScheduleItem(
       row,
       sourceDocumentId,
       row.row_id ?? `contract_rate_row:${index + 1}`,
     );
+    // A human-reviewed row keeps its receipt, so every downstream consumer can
+    // show it as human-reviewed and trace it to its assertion.
+    const humanReview = (row as { human_review?: RateScheduleItem['human_review'] }).human_review ?? null;
+    const item = normalized && humanReview ? { ...normalized, human_review: humanReview } : normalized;
     // A document counts as covered only once it has actually contributed an
     // item. Deriving coverage from the raw input instead would let a document
     // whose rows all normalized away suppress its own fact rows and lose the
     // pricing entirely — silence rather than double-counting, but still a loss.
-    if (item != null) assembledSourceDocumentIds.add(sourceDocumentId);
+    if (item != null && humanReview == null) assembledSourceDocumentIds.add(sourceDocumentId);
     pushItem(item);
   }
 
-  const scheduleFacts = findFactRecords(
+  const scheduleFacts = params.guardedRateRowsOnly ? [] : findFactRecords(
     params.factsByDocumentId,
     params.rateDocumentIds,
     ['rate_table', 'hauling_rates', 'tipping_fees'],
@@ -2050,6 +2375,7 @@ export function buildRateScheduleItems(params: {
     const rawValue = fact.value;
     if (Array.isArray(rawValue)) {
       rawValue.forEach((entry, index) => {
+        if (!admitFallback(entry, fact.document_id)) return;
         pushItem(
           normalizeRateScheduleItem(
             entry,
@@ -2061,10 +2387,23 @@ export function buildRateScheduleItems(params: {
       continue;
     }
 
+    if (!admitFallback(rawValue, fact.document_id)) continue;
     pushItem(normalizeRateScheduleItem(rawValue, fact.document_id, fact.id));
   }
 
-  return items;
+  // A reviewed row also carries the fallback rows it superseded, as provenance.
+  const enriched = fallbackSupersededBy.size === 0 ? items : items.map((item) => {
+    const receipt = item.human_review;
+    const superseded = receipt ? fallbackSupersededBy.get(receipt.assertion_id) : undefined;
+    return receipt && superseded ? {
+      ...item,
+      human_review: {
+        ...receipt,
+        superseded_machine_rows: [...(receipt.superseded_machine_rows ?? []), ...superseded],
+      },
+    } : item;
+  });
+  return { items: enriched, withheld };
 }
 
 function uniqueDocumentIds(values: readonly string[]): string[] {
@@ -2223,6 +2562,18 @@ type PreparedContractValidationContext = {
   >;
   readonly sourceIdentityStoreState: ValidatorSourceIdentityStoreState;
   readonly sourceIdentityReadError: SourceIdentityReadFailure | null;
+  /**
+   * Guarded rate-row authority per document, present only under guarded A2
+   * serving. When present, every source's machine rows price only as far as
+   * their document's current contract_rate_rows generation verified them.
+   */
+  readonly guardedContractRateRows: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  /**
+   * Gate 3 D1: the contract document's governed D1 values (governed rows and
+   * authorized human corrections), present only under guarded A2 serving.
+   * The persisted contract analysis may carry D1 values only from this map.
+   */
+  readonly governedD1Values: ReadonlyMap<string, GovernedD1Value> | null;
   readonly finalize: (
     assembly: ContractPricingAssemblyResult,
   ) => ValidatorContractAnalysisContext | null;
@@ -2247,6 +2598,10 @@ type ContractValidationContextParams = {
   sourceIdentityReadError?: SourceIdentityReadFailure | null;
   /** Persisted operator guidance for the contract document being reconstructed. */
   contractUploadGuidance?: ContractUploadGuidanceRow | null;
+  /** Guarded rate-row reads; null/absent when guarded A2 serving is off. */
+  guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  /** V1 acceptance: the generation each guarded fact read pinned; null/absent outside guarded serving. */
+  a2Generations?: ValidatorA2Generations | null;
 };
 
 function pricingReconstructionParity(
@@ -2309,6 +2664,10 @@ function resolvePricingScheduleGovernance(params: {
   for (const family of params.precedenceFamilies) {
     const governingDocumentId = family.governing_document_id;
     if (!governingDocumentId || !eligible.has(governingDocumentId)) continue;
+    // V1 authority closure (pricing controls): upload recency is not authority
+    // (C3 §5.2; the duplicate-authority module refuses it for the same reason).
+    // Between competing eligible schedules it leaves governance unresolved.
+    if (family.governing_reason === 'upload_recency_fallback' && eligible.size > 1) continue;
     return {
       documentId: governingDocumentId,
       family: family.family,
@@ -2399,7 +2758,8 @@ function prepareContractValidationContext(
       facts.some(
         (fact) =>
           fact.key === key
-          && (fact.source === 'human_override' || fact.source === 'human_review'),
+          && (fact.source === 'human_override' || fact.source === 'human_assertion'
+            || fact.source === 'human_review'),
       ),
     );
 
@@ -2421,10 +2781,13 @@ function prepareContractValidationContext(
   const documentRelationships = params.documentRelationships ?? [];
   const excludedDocumentIds = params.excludedValidationDocumentIds ?? new Set<string>();
   const documentById = new Map(params.documents.map((document) => [document.id, document] as const));
+  // A-04: reference-only documents without their own operator selection are
+  // pricing evidence (still listed as pricing context), never an eligible
+  // governing pricing source, including as the single remaining source.
   const inactiveDocumentIds = new Set(
     precedenceFamilies.flatMap((family) =>
       family.documents
-        .filter((document) => isInactiveAuthorityStatus(document.authority_status ?? null))
+        .filter((document) => !isCurrentGoverningEligibleDocument(document))
         .map((document) => document.id),
     ),
   );
@@ -2510,11 +2873,18 @@ function prepareContractValidationContext(
     }),
     sourceIdentityStoreState: params.sourceIdentityStoreState ?? 'read',
     sourceIdentityReadError: params.sourceIdentityReadError ?? null,
+    guardedContractRateRows: params.guardedContractRateRows ?? null,
+    governedD1Values: params.guardedContractRateRows && contractDocumentId
+      ? governedD1ValuesFromFacts(params.factsByDocumentId.get(contractDocumentId) ?? [])
+      : null,
   } as const;
   if (contractDocumentId) {
     const document = params.documents.find((candidate) => candidate.id === contractDocumentId) ?? null;
     if (document) {
       const contractFacts = params.factsByDocumentId.get(contractDocumentId) ?? [];
+      // Region-bound assertions (B3) are deliberately not counted here: they
+      // price regions through assembled rows and must not switch the contract
+      // context onto the low-fidelity synthetic re-derivation below.
       const hasHumanOverrides = contractFacts.some(
         (fact) => fact.source === 'human_override' || fact.source === 'human_review',
       );
@@ -2618,6 +2988,7 @@ function prepareContractValidationContext(
                 structuralRateScheduleRows,
                 candidatesBySourceRow: assembly.candidatesBySourceRow,
                 pricingSourceEligibility: pricingSourcePreparation.eligibility,
+                pricingAuthorityDiagnostics: pricingSourcePreparation.pricingAuthorityDiagnostics,
               },
             });
             if (!analysis) return null;
@@ -2658,10 +3029,34 @@ function prepareContractValidationContext(
     }
   }
 
+  // V1 final closure (OD-1): a stored validation summary is a historical
+  // calculation. Its contract context serves the current run only when it is
+  // about the current, eligible contract identity; otherwise it stays history
+  // (persisted unchanged) and supplies no context, rows or rate-present state.
   const persistedProjectContext = buildPersistedContractValidationContextFromProjectSummary(
     params.projectValidationSummary,
   );
-  if (persistedProjectContext) {
+  // V1 final closure (Codex G-02) and acceptance (V1-A1): and only while the
+  // summary's whole evidence set is current — the same governor, contributors,
+  // relationships and sources (and, under guarded serving, generations). After
+  // a replacement, a detached or replaced amendment or a governing change its
+  // stored rows are history, never current priceable rows.
+  // The current precedence documents (every family member, with its authority
+  // fields, current source and effective revision) are the snapshot's.
+  const precedenceDocuments = [...new Map((params.precedenceFamilies ?? [])
+    .flatMap((family) => family.documents).map((document) => [document.id, document] as const)).values()];
+  const storedEvidence = storedContractEvidenceState(params.projectValidationSummary, {
+    documents: precedenceDocuments,
+    relationships: params.documentRelationships ?? [],
+    servingMode: guardedA2ServingEnabled() ? 'guarded' : 'legacy',
+    generations: params.a2Generations
+      ? new Map([...params.a2Generations].map(([id, read]) => [id, { status: 'complete', ...read }] as const))
+      : null,
+  });
+  if (persistedProjectContext && contractDocumentId != null
+    && persistedProjectContext.document_id === contractDocumentId
+    && !excludedDocumentIds.has(contractDocumentId)
+    && storedEvidence.state === 'current') {
     return {
       sourceScope,
       ...pricingScope,
@@ -2701,14 +3096,42 @@ function executePreparedContractPricingAssembly(
   readonly contractValidationContext: ValidatorContractAnalysisContext | null;
   readonly assembly: ContractPricingAssemblyResult;
   readonly duplicateAuthorityFindings: readonly ContractPricingDuplicateAuthorityFinding[];
+  readonly guardedRateRowWithheld: readonly GuardedRateRowWithheld[];
 } {
+  // Guarded serving: each source's machine rows price only as far as its
+  // document's current rate-row generation verified them; the rest are
+  // withheld with a reason (surfaced as unverified rate rows), before
+  // assembly, logical-source dedup and human review.
+  const guarded = prepared.guardedContractRateRows;
+  const guardedWithheld = new Map<string, GuardedRateRowWithheld[]>();
+  const guardedServed = new Set<string>();
+  const shaByDocumentId = new Map<string, string | null>([
+    [prepared.sourceScope.documentId, prepared.sourceSha256],
+    ...prepared.additionalPricingSources.map((source) => [source.sourceScope.documentId, source.sourceSha256] as const),
+  ]);
+  // A byte-identical re-upload (same immutable source SHA) is one logical
+  // source: its rows are keyed by SHA so they are neither priced nor flagged twice.
+  const physicalKey = (documentId: string, rowId: string) => {
+    const sha = shaByDocumentId.get(documentId);
+    return `${sha ? `sha:${sha}` : `doc:${documentId}`}:${rowId}`;
+  };
+  const govern = (documentId: string, rows: readonly ContractRateScheduleRow[]): readonly ContractRateScheduleRow[] => {
+    if (!guarded) return rows;
+    const result = governContractRateRows(documentId, rows, guarded.get(documentId));
+    for (const row of result.rows) guardedServed.add(physicalKey(documentId, row.row_id));
+    for (const entry of result.withheld) {
+      const key = physicalKey(entry.documentId, entry.rowId);
+      guardedWithheld.set(key, [...(guardedWithheld.get(key) ?? []), entry]);
+    }
+    return result.rows;
+  };
   // One plan entry per eligible source, contract scope first. The assembler
   // still has exactly ONE call site; it is invoked once per entry rather than
   // once per project, which is what keeps per-document identity intact.
   const assemblyPlan = [
     {
       scope: prepared.sourceScope,
-      rateScheduleRows: prepared.authoritativeRateScheduleRows,
+      rateScheduleRows: govern(prepared.sourceScope.documentId, prepared.authoritativeRateScheduleRows),
       sources: { selectedCategoryBySourceRow: prepared.selectedCategoryBySourceRow },
       candidateOnlyRateScheduleRows: prepared.candidateOnlyRateScheduleRows,
       relationshipBasis: null as string | null,
@@ -2717,7 +3140,7 @@ function executePreparedContractPricingAssembly(
     },
     ...prepared.additionalPricingSources.map((source) => ({
       scope: source.sourceScope,
-      rateScheduleRows: source.rateScheduleRows,
+      rateScheduleRows: govern(source.sourceScope.documentId, source.rateScheduleRows),
       sources: {} as ContractPricingAssemblySourceOptions,
       candidateOnlyRateScheduleRows: [] as readonly ContractRateScheduleRow[],
       relationshipBasis: source.relationshipBasis,
@@ -2769,10 +3192,36 @@ function executePreparedContractPricingAssembly(
     candidatesBySourceRow,
   });
 
+  // The finalized contract context carries its own rate_schedule_rows, which a
+  // compatibility path reads when assembly priced nothing; govern it too.
+  const finalized = prepared.finalize(contractAssembly);
+  // Gate 3 D1: its D1 fields (dates, parties) come only from the governed
+  // inventory; a value the analysis carries without governed support is
+  // removed (unknown), not kept and not asserted absent.
+  const contractValidationContext = finalized && guarded
+    ? {
+        ...finalized,
+        analysis: governContractAnalysisD1({
+          ...finalized.analysis,
+          rate_schedule_rows: [...govern(finalized.document_id ?? prepared.sourceScope.documentId,
+            finalized.analysis.rate_schedule_rows ?? [])],
+        }, prepared.governedD1Values ?? new Map()),
+      }
+    : finalized;
   return {
-    contractValidationContext: prepared.finalize(contractAssembly),
+    contractValidationContext,
     assembly,
     duplicateAuthorityFindings: logicalSourceResolution.findings,
+    // One entry per physical row (lowest document id), naming its byte-identical
+    // aliases; none for a row some upload of the same source verified and priced.
+    guardedRateRowWithheld: [...guardedWithheld.entries()]
+      .filter(([key]) => !guardedServed.has(key))
+      .map(([, entries]) => {
+        const documentIds = [...new Set(entries.map((entry) => entry.documentId))]
+          .sort((left, right) => left.localeCompare(right, 'en-US'));
+        const primary = entries.find((entry) => entry.documentId === documentIds[0])!;
+        return { ...primary, aliasDocumentIds: documentIds.slice(1) };
+      }),
   };
 }
 
@@ -2795,6 +3244,7 @@ export function buildContractPricingExecution(
   readonly contractValidationContext: ValidatorContractAnalysisContext | null;
   readonly assembly: ContractPricingAssemblyResult;
   readonly duplicateAuthorityFindings: readonly ContractPricingDuplicateAuthorityFinding[];
+  readonly guardedRateRowWithheld: readonly GuardedRateRowWithheld[];
   readonly scheduleGovernance: ResolvedPricingScheduleGovernance | null;
 } {
   const prepared = prepareContractValidationContext(params);
@@ -2804,20 +3254,43 @@ export function buildContractPricingExecution(
   };
 }
 
+/**
+ * The document's ceiling value for the shared resolver. V1 operator authority
+ * integrity (S1): operator corrections (`human_override`, already bound to the
+ * current source at load) are selected by the same rule Project Truth applies,
+ * across both ceiling keys. Two of them are ambiguous and nothing serves; the
+ * fact-priority key order must never choose between them.
+ */
+export function currentCeilingFact(
+  factsByDocumentId: Map<string, ValidatorFactRecord[]>, documentId: string,
+): ValidatorFactRecord | null {
+  const records = findFactRecords(factsByDocumentId, [documentId], NTE_FACT_KEYS);
+  const correction = selectCurrentCeilingCorrection(records
+    .filter((record) => record.source === 'human_override').map((record) => ({ fieldKey: record.key, record })));
+  if (correction.status === 'conflict') return null;
+  const fact = correction.status === 'selected' ? correction.entry.record : records[0] ?? null;
+  return fact && toNumber(fact.value) != null ? fact : null;
+}
+
 function buildFactLookups(params: {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
   contractValidationContext: ValidatorContractAnalysisContext | null;
   familyDocumentIds: ValidatorDocumentIdsByFamily;
   governingDocumentIds: ValidatorDocumentIdsByFamily;
   truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
+  precedenceFamilies: readonly ResolvedDocumentPrecedenceFamily[];
+  documentRelationships: readonly DocumentRelationshipRecord[];
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  ceilingQualificationsUnavailable?: boolean;
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
+  humanReviewGate?: HumanReviewPricingGate;
+  guardedRateRowsOnly?: boolean;
+  /** Guarded serving: the rate-row reads and how many rows the gate withheld. */
+  guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  guardedRateRowWithheldCount?: number;
 }): ValidatorFactLookups {
   const contractIdentityDocumentIds = uniqueDocumentIds([
     ...params.truthCategoryDocumentIds.contract_identity,
-  ]);
-  const amendedContractDocumentIds = uniqueDocumentIds([
-    ...params.truthCategoryDocumentIds.amendments,
-    ...contractIdentityDocumentIds,
   ]);
   const invoiceFactDocumentIds = uniqueDocumentIds([
     ...params.governingDocumentIds.invoice,
@@ -2843,21 +3316,35 @@ function buildFactLookups(params: {
     contractIdentityDocumentIds,
     CONTRACTOR_NAME_FACT_KEYS,
   );
-  const nteFact = findFirstFactRecord(
-    params.factsByDocumentId,
-    amendedContractDocumentIds,
-    NTE_FACT_KEYS,
-  );
+  const ceilingPrecedence = { families: params.precedenceFamilies, relationships: params.documentRelationships,
+    ceilingQualifications: params.ceilingQualifications,
+    ceilingQualificationsUnavailable: params.ceilingQualificationsUnavailable };
+  const ceiling = resolveContractCeilingSource(ceilingPrecedence,
+    (documentId) => currentCeilingFact(params.factsByDocumentId, documentId));
+  const nteFact = ceiling.status === 'selected' ? ceiling.value : null;
+  const documentNameById = new Map(params.precedenceFamilies.flatMap((family) => family.documents)
+    .map((document) => [document.id, document.title?.trim() || document.name?.trim() || null] as const));
+  const ceilingHold = ceiling.status === 'conflict'
+    ? { kind: 'conflict' as const, sources: ceiling.documentIds.map((documentId) => ({
+      documentId, documentName: documentNameById.get(documentId) ?? null, reason: 'conflict' })) }
+    : ceiling.status === 'unresolved'
+      // A governing amendment qualifies the stated ceiling: it, not the base, decides.
+      ? { kind: 'unresolved' as const, sources: [...new Set(ceiling.qualifications.map((entry) => entry.documentId))]
+        .map((documentId) => ({ documentId, documentName: documentNameById.get(documentId) ?? null, reason: 'applicability_unresolved' })) }
+    : ceiling.status === 'unavailable' && unavailableCeilingSources(ceilingPrecedence).length > 0
+      ? { kind: 'unavailable' as const, sources: unavailableCeilingSources(ceilingPrecedence) }
+      : null;
   const rateScheduleFacts = findFactRecords(
     params.factsByDocumentId,
     rateFactDocumentIds,
     RATE_SCHEDULE_FACT_KEYS,
   );
-  const contractCeilingTypeFact = findFirstFactRecord(
-    params.factsByDocumentId,
-    amendedContractDocumentIds,
-    CONTRACT_CEILING_TYPE_FACT_KEYS,
+  const contractCeilingType = ceiling.status === 'conflict' ? null : resolveContractCeilingSource(
+    ceilingPrecedence, (documentId) => findFirstFactRecord(
+      params.factsByDocumentId, [documentId], CONTRACT_CEILING_TYPE_FACT_KEYS,
+    ),
   );
+  const contractCeilingTypeFact = contractCeilingType?.status === 'selected' ? contractCeilingType.value : null;
   const rateSchedulePresentFact = findFirstFactRecord(
     params.factsByDocumentId,
     rateFactDocumentIds,
@@ -2883,11 +3370,13 @@ function buildFactLookups(params: {
     rateFactDocumentIds,
     TIME_AND_MATERIALS_FACT_KEYS,
   );
-  const rateScheduleItems = buildRateScheduleItems({
+  const { items: rateScheduleItems, withheld: humanReviewFallbackWithheldRows } = buildRateScheduleItemsWithHumanReview({
     factsByDocumentId: params.factsByDocumentId,
     rateDocumentIds: rateFactDocumentIds,
     contractValidationContext: params.contractValidationContext,
     assembledContractPricingRows: params.assembledContractPricingRows,
+    humanReviewGate: params.humanReviewGate,
+    guardedRateRowsOnly: params.guardedRateRowsOnly,
   });
   const contractAnalysisRateSchedulePresent =
     params.contractValidationContext?.analysis.pricing_model?.rate_schedule_present?.value === true;
@@ -2925,10 +3414,12 @@ function buildFactLookups(params: {
       ),
     ),
     nteFact,
+    ceilingHold,
     contractDocumentId: params.contractValidationContext?.document_id ?? contractIdentityDocumentIds[0] ?? null,
     contractCeilingTypeFact,
     contractCeilingType:
-      typeof contractCeilingTypeFact?.value === 'string'
+      ceiling.status === 'conflict' ? null
+      : typeof contractCeilingTypeFact?.value === 'string'
         ? contractCeilingTypeFact.value
         : typeof params.contractValidationContext?.analysis.pricing_model.contract_ceiling_type?.value === 'string'
           ? params.contractValidationContext.analysis.pricing_model.contract_ceiling_type.value
@@ -2948,6 +3439,58 @@ function buildFactLookups(params: {
     rateScheduleFacts,
     rateScheduleItems,
     hasRateScheduleFacts,
+    ...(humanReviewFallbackWithheldRows.length > 0 ? { humanReviewFallbackWithheldRows } : {}),
+    // Guarded serving replaces every rate-schedule presence input with the
+    // governed rate-row authority; legacy (flag off) keeps the values above.
+    ...(params.guardedRateRowsOnly
+      ? governedRateScheduleLookups({
+        rateDocumentIds: rateFactDocumentIds,
+        reads: params.guardedContractRateRows ?? new Map(),
+        rateScheduleItems,
+        withheldRowCount: params.guardedRateRowWithheldCount ?? 0,
+      })
+      : {}),
+  };
+}
+
+/**
+ * Guarded serving (Gate 3): rate-schedule presence, row count, pages and units
+ * from the rate-row authority only. No analysis-blob flag, heuristic page,
+ * served rate_schedule_present / rate_schedule_pages / rate count fact, or
+ * quarantined (authored-unverified) item can stand in for it. Every state that
+ * is not governing keeps the schedule absent from pricing and is named, never
+ * reported as simply missing (rateBasedContractValidation).
+ */
+function governedRateScheduleLookups(params: {
+  rateDocumentIds: readonly string[];
+  reads: ReadonlyMap<string, GuardedContractRateRowRead>;
+  rateScheduleItems: readonly RateScheduleItem[];
+  withheldRowCount: number;
+}): Pick<ValidatorFactLookups, 'rateSchedulePresentFact' | 'rateSchedulePresent' | 'rateRowCountFact' | 'rateRowCount'
+  | 'rateSchedulePagesFact' | 'rateSchedulePagesDisplay' | 'rateUnitsDetectedFact' | 'rateUnitsDetected'
+  | 'hasRateScheduleFacts' | 'rateScheduleAuthority' | 'governedRatePages'> {
+  const priceable = params.rateScheduleItems.filter((item) => !item.authored_unverified);
+  const { authority, pages } = governedRateScheduleAuthority({
+    rateDocumentIds: params.rateDocumentIds,
+    reads: params.reads,
+    priceableItems: priceable,
+    withheldRowCount: params.withheldRowCount,
+  });
+  const governing = authority === 'governing';
+  return {
+    rateSchedulePresentFact: null,
+    rateSchedulePresent: governing ? true : null,
+    rateRowCountFact: null,
+    rateRowCount: governing ? priceable.length : null,
+    rateSchedulePagesFact: null,
+    rateSchedulePagesDisplay: governing ? governedRatePagesDisplay(pages) : null,
+    rateUnitsDetectedFact: null,
+    rateUnitsDetected: governing
+      ? [...new Set(priceable.map((item) => item.unit_type?.trim()).filter((unit): unit is string => Boolean(unit)))].sort()
+      : [],
+    hasRateScheduleFacts: governing,
+    rateScheduleAuthority: authority,
+    governedRatePages: governing ? pages : [],
   };
 }
 
@@ -3299,6 +3842,8 @@ export type ValidatorSourceSnapshot = {
   readonly sourceIdentityReadError: SourceIdentityReadFailure | null;
   readonly precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
   readonly documentRelationships: DocumentRelationshipRecord[];
+  /** V1 acceptance: see ValidatorSourceReads.a2Generations. */
+  readonly a2Generations?: ValidatorA2Generations | null;
   readonly familyDocumentIds: ValidatorDocumentIdsByFamily;
   readonly governingDocumentIds: ValidatorDocumentIdsByFamily;
   readonly truthCategoryDocumentIds: ValidatorTruthCategoryDocumentIds;
@@ -3315,6 +3860,67 @@ export type ValidatorSourceSnapshot = {
   readonly contractUploadGuidanceRateScheduleIncluded: ContractUploadGuidanceRateScheduleIncluded | null;
   readonly invoiceLineRateLinkRows: readonly InvoiceLineRateLinkRow[];
   readonly sourceArtifactSnapshotDigest: string | null;
+  /** Reviewed values withheld fail-closed (stale page, ambiguity); surfaced, never applied. */
+  readonly heldRegionAssertions?: readonly HeldRegionAssertion[];
+  /** Assembled machine rows withheld at the human-review seam (B3.1). */
+  readonly humanReviewWithheldRows?: readonly HumanReviewWithheldRow[];
+  /** Machine rate rows withheld by guarded rate-row authority (Gate 3). */
+  readonly guardedRateRowWithheld?: readonly GuardedRateRowWithheld[];
+  /** Page text per document from the loaded extraction blobs (B7.1 document references). */
+  readonly documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
+};
+
+/**
+ * Every database read one execution needs, performed once. Deriving a
+ * snapshot from these reads touches no database, so the same reads can be
+ * derived more than once (B5-C impact preview) without a second read pass that
+ * could observe a different project state.
+ */
+export type ValidatorSourceReads = {
+  readonly project: ValidatorProjectRow;
+  readonly documents: ValidatorDocumentRow[];
+  readonly factRows: Awaited<ReturnType<typeof loadExtractionFactRows>>['rows'];
+  readonly legacyRowsByDocumentId: Awaited<ReturnType<typeof loadLegacyExtractionRows>>;
+  readonly overrideRows: DocumentFactOverrideRow[];
+  readonly reviewRows: Awaited<ReturnType<typeof loadDocumentFactReviews>>;
+  readonly ruleStateByRuleId: Map<string, ValidationRuleState>;
+  readonly mobileTickets: unknown[];
+  readonly loadTickets: unknown[];
+  readonly transactionData: ProjectTransactionData | null | undefined;
+  readonly sourceArtifactSnapshotResult: Awaited<ReturnType<typeof loadSourceArtifactSnapshot>>;
+  readonly regionAssertionRows: readonly HumanFactAssertionRow[];
+  readonly precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
+  readonly documentRelationships: DocumentRelationshipRecord[];
+  /** Current-publication ceiling applicability statements, read with precedence. */
+  readonly ceilingQualifications?: readonly ContractCeilingQualification[];
+  readonly ceilingQualificationsUnavailable?: boolean;
+  readonly contractUploadGuidance: Awaited<ReturnType<typeof loadContractUploadGuidanceForDocument>> | null;
+  readonly invoiceLineRateLinkRows: InvoiceLineRateLinkRow[];
+  /** Guarded rate-row reads for the rate-source documents; null when guarded serving is off. */
+  readonly guardedContractRateRows?: ReadonlyMap<string, GuardedContractRateRowRead> | null;
+  /** V1 acceptance: the publication/generation each guarded fact read pinned; null when guarded serving is off. */
+  readonly a2Generations?: ValidatorA2Generations | null;
+  /** V1 operational continuity (D-2): documents whose current A2 authority could not be read; they contributed no facts. */
+  readonly a2Unavailable?: ReadonlyMap<string, A2AuthorityUnavailable>;
+  /**
+   * V1 D-4: the withheld fields of each refused document in an admissible state,
+   * from the governed scoped read. Null when that read failed (nothing admitted);
+   * absent when no refused document was admissible.
+   */
+  readonly a2Withheld?: ReadonlyMap<string, GuardedWithheldState> | null;
+};
+
+/**
+ * An ephemeral change to the reads, shaped exactly like what one existing
+ * authority write path would leave behind. Applied only in memory by
+ * `deriveValidatorSourceSnapshot`; never persisted. The serving path never
+ * passes one.
+ */
+export type ValidatorSourceHypothesis = {
+  /** Rows the region-bound assertion record path would append (B3). */
+  readonly additionalRegionAssertionRows?: readonly HumanFactAssertionRow[];
+  /** The active manual rate-link rows the link path would leave in place. */
+  readonly invoiceLineRateLinkRows?: readonly InvoiceLineRateLinkRow[];
 };
 
 /**
@@ -3324,11 +3930,52 @@ export type ValidatorSourceSnapshot = {
 export async function loadValidatorSourceSnapshot(
   projectId: string,
 ): Promise<ValidatorSourceSnapshot> {
+  return deriveValidatorSourceSnapshot(await loadValidatorSourceReads(projectId));
+}
+
+async function loadGuardedWithheldStates(
+  project: ValidatorProjectRow,
+  a2Unavailable: ReadonlyMap<string, A2AuthorityUnavailable> | undefined,
+): Promise<ReadonlyMap<string, GuardedWithheldState> | null | undefined> {
+  if (!a2Unavailable || ![...a2Unavailable.values()].some((refusal) => OPERATOR_ADMISSIBLE_A2_STATUSES.has(refusal.status))) {
+    return undefined;
+  }
+  return readGuardedWithheldStates(project.organization_id, project.id);
+}
+
+/**
+ * Every read for one execution. Reads only; derives nothing that a hypothesis could change.
+ *
+ * V1 R-3: the reads are one validated snapshot. The project row (with its
+ * authority-input revision) is read first; after the last input read, the
+ * revision is read again. Only an unchanged revision accepts the set (see
+ * validationInputsFence.ts for the exact guarantee). A changed revision
+ * discards it and reloads, up to MAX_VALIDATION_LOAD_ATTEMPTS, then refuses.
+ * An unavailable revision (both reads null) is carried as null: the run is
+ * then unfenced, and the completion boundary refuses it.
+ */
+export async function loadValidatorSourceReads(projectId: string): Promise<ValidatorSourceReads> {
+  let observed = '';
+  for (let attempt = 1; attempt <= MAX_VALIDATION_LOAD_ATTEMPTS; attempt += 1) {
+    const reads = await loadValidatorSourceReadsOnce(projectId);
+    const admin = getSupabaseAdmin();
+    if (!admin) throw new Error('Server validation client is not configured.');
+    const startRevision = typeof reads.project.authority_input_revision === 'number'
+      ? reads.project.authority_input_revision
+      : null;
+    const endRevision = await readProjectAuthorityInputRevision(admin as never, projectId);
+    if (startRevision === endRevision) return reads;
+    observed = `attempt ${attempt}: revision ${startRevision ?? 'unavailable'} at start, ${endRevision ?? 'unavailable'} at end`;
+  }
+  throw new ValidationInputsChangedError('changed_during_load', projectId, observed);
+}
+
+async function loadValidatorSourceReadsOnce(projectId: string): Promise<ValidatorSourceReads> {
   const project = await loadProject(projectId);
   const documents = await loadProjectDocuments(project);
   const documentIds = documents.map((document) => document.id);
   const [
-    factRows,
+    factRead,
     legacyRowsByDocumentId,
     overrideRows,
     reviewRows,
@@ -3337,6 +3984,7 @@ export async function loadValidatorSourceSnapshot(
     loadTickets,
     transactionData,
     sourceArtifactSnapshotResult,
+    regionAssertionRead,
   ] =
     await Promise.all([
       loadExtractionFactRows(documentIds),
@@ -3351,26 +3999,144 @@ export async function loadValidatorSourceSnapshot(
         documentIds,
       }),
       loadSourceArtifactSnapshot({ project, documents }),
+      loadRegionAssertionRows(documentIds),
     ]);
 
-  const sourceArtifactSnapshot = sourceArtifactSnapshotResult.entries;
+  const precedenceSnapshot = await loadContractCeilingPrecedence(
+    getSupabaseAdmin()!,
+    {
+      organizationId: project.organization_id,
+      projectId,
+    },
+  );
+  const precedenceFamilies = precedenceSnapshot.families;
+  const documentRelationships = precedenceSnapshot.relationships;
 
-  let precedenceFamilies: ResolvedDocumentPrecedenceFamily[] = [];
-  let documentRelationships: DocumentRelationshipRecord[] = [];
-  try {
-    const precedenceSnapshot = await loadProjectDocumentPrecedenceSnapshot(
-      getSupabaseAdmin()!,
-      {
-        organizationId: project.organization_id,
-        projectId,
-      },
-    );
-    precedenceFamilies = precedenceSnapshot.families;
-    documentRelationships = precedenceSnapshot.relationships;
-  } catch {
-    precedenceFamilies = [];
-    documentRelationships = [];
-  }
+  // Which contract's upload guidance to read depends only on documents and
+  // precedence, never on a hypothesis, so it is read here once.
+  const { truthCategoryDocumentIds } = buildDocumentIdsByFamily(
+    documents,
+    precedenceFamilies,
+    documentRelationships,
+  );
+  const contractDocumentIdForGuidance = truthCategoryDocumentIds.contract_identity[0] ?? null;
+  const [contractUploadGuidance, invoiceLineRateLinkRows] = await Promise.all([
+    contractDocumentIdForGuidance
+      ? loadContractUploadGuidanceForDocument(getSupabaseAdmin()!, contractDocumentIdForGuidance).catch(
+        () => null,
+      )
+      : Promise.resolve(null),
+    loadInvoiceLineRateLinkRows(project),
+  ]);
+  // Guarded serving reads rate-row authority for every document whose rows can
+  // enter pricing (contract, pricing sources, duplicate-of sources). A
+  // document not read here has its rows withheld as not_loaded, never priced.
+  const guardedContractRateRows = guardedA2ServingEnabled()
+    ? await loadGuardedContractRateRows(project.organization_id, uniqueDocumentIds([
+      ...truthCategoryDocumentIds.contract_identity,
+      ...truthCategoryDocumentIds.pricing,
+      ...documentRelationships
+        .filter((relationship) => canonicalizeRelationshipType(relationship.relationship_type) === 'duplicate_of')
+        .flatMap((relationship) => [relationship.source_document_id, relationship.target_document_id]),
+    ]))
+    : null;
+
+  // V1 D-4: only when a refused document's evidence is unverified (not lost) is
+  // its withheld field list read, from the governed scoped read: one snapshot,
+  // interpreted and invariant-checked by the existing reader.
+  const a2Withheld = await loadGuardedWithheldStates(project, factRead.a2Unavailable);
+
+  return {
+    project,
+    documents,
+    factRows: factRead.rows,
+    a2Generations: factRead.a2Generations,
+    a2Unavailable: factRead.a2Unavailable,
+    a2Withheld,
+    legacyRowsByDocumentId,
+    overrideRows,
+    reviewRows,
+    ruleStateByRuleId,
+    mobileTickets,
+    loadTickets,
+    transactionData,
+    sourceArtifactSnapshotResult,
+    regionAssertionRows: regionAssertionRead.rows,
+    precedenceFamilies,
+    documentRelationships,
+    ceilingQualifications: precedenceSnapshot.ceilingQualifications,
+    ceilingQualificationsUnavailable: precedenceSnapshot.ceilingQualificationsUnavailable,
+    contractUploadGuidance,
+    invoiceLineRateLinkRows,
+    guardedContractRateRows,
+  };
+}
+
+async function loadGuardedContractRateRows(
+  organizationId: string,
+  documentIds: readonly string[],
+): Promise<ReadonlyMap<string, GuardedContractRateRowRead>> {
+  const admin = getSupabaseAdmin();
+  if (!admin) throw new Error('Server validation client is not configured.');
+  const reads = await Promise.all(documentIds.map((documentId) =>
+    readGuardedContractRateRows(admin, organizationId, documentId)));
+  return new Map(reads.map((read) => [read.documentId, read] as const));
+}
+
+/**
+ * Every authority-independent derivation for one execution. Pure over the
+ * reads: no database access. With no hypothesis this is exactly the serving
+ * derivation. A hypothesis is applied here, in memory, and only here.
+ */
+export function deriveValidatorSourceSnapshot(
+  reads: ValidatorSourceReads,
+  hypothesis: ValidatorSourceHypothesis = {},
+): ValidatorSourceSnapshot {
+  const {
+    project,
+    documents,
+    factRows,
+    legacyRowsByDocumentId,
+    overrideRows,
+    reviewRows,
+    ruleStateByRuleId,
+    mobileTickets,
+    loadTickets,
+    transactionData,
+    sourceArtifactSnapshotResult,
+    precedenceFamilies,
+    documentRelationships,
+    contractUploadGuidance,
+  } = reads;
+  const invoiceLineRateLinkRows = hypothesis.invoiceLineRateLinkRows
+    ? [...hypothesis.invoiceLineRateLinkRows]
+    : reads.invoiceLineRateLinkRows;
+  const regionAssertionResolution = resolveRegionAssertionsForSnapshot({
+    rows: hypothesis.additionalRegionAssertionRows
+      ? [...reads.regionAssertionRows, ...hypothesis.additionalRegionAssertionRows]
+      : reads.regionAssertionRows,
+    legacyRowsByDocumentId,
+    // V1 final closure (Codex G-05): the current source artifact, publication
+    // first (documents.current_source_artifact_id), the same identity
+    // corrections and ranks bind to.
+    currentSourceArtifactIdByDocumentId: new Map(
+      documents.map((document) => [document.id, document.current_source_artifact_id ?? null] as const)),
+  });
+
+  const sourceArtifactSnapshot = sourceArtifactSnapshotResult.entries;
+  // V1 final closure (Audit B): a human correction or fact review applies to
+  // this run only while it is bound to the document's current source (same
+  // SHA-256). Source-changed or unbound decisions stay as history and are held
+  // out of current facts until expressly re-approved.
+  // The current source is the one the write RPCs bind to:
+  // documents.current_source_sha256 (current A1 publication, else latest artifact).
+  const currentSourceShaByDocumentId: ReadonlyMap<string, string> = new Map(documents
+    .filter((document) => document.current_source_sha256)
+    .map((document) => [document.id, document.current_source_sha256 as string] as const));
+  const sourceBoundOverrideRows = overrideRows.filter((row) =>
+    correctionSourceBinding(row.reviewed_source_sha256, currentSourceShaByDocumentId.get(row.document_id)) === 'current');
+  const sourceBoundReviewRows = reviewRows.filter((row) =>
+    correctionSourceBinding(row.reviewed_source_sha256, currentSourceShaByDocumentId.get(row.document_id)) === 'current');
 
   const validationPhase = resolveProjectValidationPhase(project.validation_phase);
   const { familyDocumentIds, governingDocumentIds, truthCategoryDocumentIds } = buildDocumentIdsByFamily(
@@ -3378,6 +4144,27 @@ export async function loadValidatorSourceSnapshot(
     precedenceFamilies,
     documentRelationships,
   );
+  const guardedServing = guardedA2ServingEnabled();
+  const contractEvidenceIds = new Set([
+    ...truthCategoryDocumentIds.contract_identity, ...truthCategoryDocumentIds.amendments, ...truthCategoryDocumentIds.pricing,
+  ]);
+  const legacyWithheldDocumentIds = new Set<string>();
+  if (!guardedServing) {
+    for (const document of documents) {
+      if (contractEvidenceIds.has(document.id) && isA2BackedAuthorityRevision(document.authority_revision)) {
+        legacyWithheldDocumentIds.add(document.id);
+      }
+    }
+    // Facts are fetched after the document revisions. A generation-backed row
+    // can appear in that interval but never becomes a legacy input.
+    for (const row of factRows) {
+      if (row.source_generation_id && contractEvidenceIds.has(row.document_id)) legacyWithheldDocumentIds.add(row.document_id);
+    }
+  }
+  const contractInputDocuments = legacyWithheldDocumentIds.size === 0 ? documents : documents.map((document) =>
+    legacyWithheldDocumentIds.has(document.id) ? { ...document, intelligence_trace: null } : document);
+  const contractInputExtractions = legacyWithheldDocumentIds.size === 0 ? legacyRowsByDocumentId
+    : new Map([...legacyRowsByDocumentId].filter(([id]) => !legacyWithheldDocumentIds.has(id)));
   const excludedValidationDocumentIds = buildExcludedValidationDocumentIds({
     precedenceFamilies,
     documentRelationships,
@@ -3387,6 +4174,32 @@ export async function loadValidatorSourceSnapshot(
     ...familyDocumentIds.invoice,
     ...activeInvoiceDocumentIds(documents, excludedValidationDocumentIds),
   ]);
+  // V1 operational continuity (D-2): hold the run only for required documents
+  // whose authority is unavailable; the refusal names that document.
+  if (reads.a2Unavailable && reads.a2Unavailable.size > 0) {
+    const required = requiredGuardedDocumentIds({
+      governingDocumentIds, truthCategoryDocumentIds,
+      ceilingDocumentIds: contractCeilingDocumentIds({ families: precedenceFamilies, relationships: documentRelationships }),
+      validationInvoiceDocumentIds, excludedDocumentIds: excludedValidationDocumentIds,
+      deletedDocumentIds: new Set(documents.filter((document) => document.deleted_at != null).map((document) => document.id)),
+    });
+    for (const documentId of [...required].sort()) {
+      const refusal = reads.a2Unavailable.get(documentId);
+      if (!refusal) continue;
+      // V1 D-4: the operator's current corrections can admit it (only those
+      // corrections serve from it); otherwise the run is held, naming it and,
+      // when corrections could admit it, the fields still to correct.
+      const admission = {
+        refusal,
+        withheld: reads.a2Withheld?.get(documentId),
+        currentCorrectionFieldKeys: [...new Set(sourceBoundOverrideRows
+          .filter((row) => row.document_id === documentId && row.is_active).map((row) => row.field_key))],
+      };
+      if (operatorAdmitsUnavailableDocument(admission)) continue;
+      const gap = operatorAdmissionGap(admission);
+      throw gap === null ? refusal : new A2AuthorityUnavailable(refusal.documentId, refusal.status, refusal.pinned, gap);
+    }
+  }
   const syntheticInvoices = synthesizeInvoicesFromLegacyExtractions({
     legacyRowsByDocumentId,
     invoiceDocumentIds: validationInvoiceDocumentIds,
@@ -3396,11 +4209,13 @@ export async function loadValidatorSourceSnapshot(
   const baseInvoices = syntheticInvoices.invoices;
   const baseInvoiceLines = syntheticInvoices.invoiceLines;
   const { factsByDocumentId, allFacts } = buildFactsByDocumentId({
-    documents,
-    factRows,
-    legacyRowsByDocumentId,
-    overrideRows,
-    reviewRows,
+    documents: contractInputDocuments,
+    factRows: factRows.filter((row) => !legacyWithheldDocumentIds.has(row.document_id)),
+    legacyRowsByDocumentId: contractInputExtractions,
+    overrideRows: sourceBoundOverrideRows,
+    reviewRows: sourceBoundReviewRows,
+    regionAssertions: regionAssertionResolution.effective,
+    injectLegacyBlobFacts: !guardedServing,
   });
   const scopedInvoiceTruth = resolveValidationInvoiceScope({
     invoices: baseInvoices,
@@ -3415,20 +4230,11 @@ export async function loadValidatorSourceSnapshot(
   });
   const effectiveInvoices = effectiveInvoiceTruth.invoices;
   const effectiveInvoiceLines = effectiveInvoiceTruth.invoiceLines;
-  const contractDocumentIdForGuidance = truthCategoryDocumentIds.contract_identity[0] ?? null;
-  const [contractUploadGuidance, invoiceLineRateLinkRows] = await Promise.all([
-    contractDocumentIdForGuidance
-      ? loadContractUploadGuidanceForDocument(getSupabaseAdmin()!, contractDocumentIdForGuidance).catch(
-        () => null,
-      )
-      : Promise.resolve(null),
-    loadInvoiceLineRateLinkRows(project),
-  ]);
   const preparedContractValidationContext = prepareContractValidationContext({
     projectValidationSummary: project.validation_summary_json,
-    documents,
+    documents: contractInputDocuments,
     factsByDocumentId,
-    legacyRowsByDocumentId,
+    legacyRowsByDocumentId: contractInputExtractions,
     truthCategoryDocumentIds,
     sourceArtifactSnapshot,
     precedenceFamilies,
@@ -3437,21 +4243,44 @@ export async function loadValidatorSourceSnapshot(
     sourceIdentityStoreState: sourceArtifactSnapshotResult.storeState,
     sourceIdentityReadError: sourceArtifactSnapshotResult.readError,
     contractUploadGuidance,
+    guardedContractRateRows: reads.guardedContractRateRows ?? null,
+    a2Generations: reads.a2Generations ?? null,
   });
   const contractPricingExecution = executePreparedContractPricingAssembly(
     preparedContractValidationContext,
   );
   const contractValidationContext = contractPricingExecution.contractValidationContext;
-  const assembledContractPricingRows = retainAssembledContractPricingRows(
-    contractPricingExecution.assembly.selectedRows,
-  );
+  // Human-reviewed rate rows (B3) join the one assembled-row list that both the
+  // legacy projection and canonical truth consume. Only documents that are rate
+  // sources in this execution contribute, exactly as for extracted rows.
+  const reviewedRateDocumentIds = new Set(uniqueDocumentIds([
+    ...truthCategoryDocumentIds.contract_identity,
+    ...truthCategoryDocumentIds.pricing,
+  ]).filter((documentId) => !excludedValidationDocumentIds.has(documentId)));
+  // The single seam before legacy and canonical projection: an effective
+  // human-reviewed row supersedes the machine rows for its physical target.
+  const humanReviewedPricing = applyHumanReviewedPricing({
+    machineRows: contractPricingExecution.assembly.selectedRows,
+    effective: regionAssertionResolution.effective,
+    rateDocumentIds: reviewedRateDocumentIds,
+    currentEvidenceByDocumentId: regionAssertionResolution.currentEvidenceByDocumentId,
+  });
+  const assembledContractPricingRows = retainAssembledContractPricingRows(humanReviewedPricing.rows);
   const baseFactLookups = buildFactLookups({
     factsByDocumentId,
     contractValidationContext,
     familyDocumentIds,
     governingDocumentIds,
     truthCategoryDocumentIds,
+    precedenceFamilies,
+    documentRelationships,
+    ceilingQualifications: reads.ceilingQualifications,
+    ceilingQualificationsUnavailable: reads.ceilingQualificationsUnavailable,
     assembledContractPricingRows,
+    humanReviewGate: humanReviewedPricing.gate,
+    guardedRateRowsOnly: reads.guardedContractRateRows != null,
+    guardedContractRateRows: reads.guardedContractRateRows ?? null,
+    guardedRateRowWithheldCount: contractPricingExecution.guardedRateRowWithheld.length,
   });
 
   return {
@@ -3467,6 +4296,7 @@ export async function loadValidatorSourceSnapshot(
     sourceIdentityReadError: sourceArtifactSnapshotResult.readError,
     precedenceFamilies,
     documentRelationships,
+    a2Generations: reads.a2Generations ?? null,
     familyDocumentIds,
     governingDocumentIds,
     truthCategoryDocumentIds,
@@ -3482,7 +4312,61 @@ export async function loadValidatorSourceSnapshot(
     contractUploadGuidanceRateScheduleIncluded: contractUploadGuidance?.rate_schedule_included ?? null,
     invoiceLineRateLinkRows,
     sourceArtifactSnapshotDigest: buildSourceArtifactSnapshotDigest(sourceArtifactSnapshot),
+    heldRegionAssertions: regionAssertionResolution.held,
+    humanReviewWithheldRows: humanReviewedPricing.withheld,
+    guardedRateRowWithheld: contractPricingExecution.guardedRateRowWithheld,
+    documentPageText: buildDocumentPageText(legacyRowsByDocumentId),
   };
+}
+
+/**
+ * Each document's persisted page text (evidence_v1.page_text), keyed by
+ * document, for the document-reference pack (B7.1). Reads the blobs this
+ * snapshot already loaded; never a second read. Pages without a positive page
+ * number or with empty text are skipped.
+ */
+export function buildDocumentPageText(
+  legacyRowsByDocumentId: ReadonlyMap<string, ValidatorLegacyExtractionRow>,
+): Map<string, ValidatorDocumentPageText[]> {
+  const byDocument = new Map<string, ValidatorDocumentPageText[]>();
+  for (const [documentId, row] of legacyRowsByDocumentId) {
+    const pageText = (legacyObject(row.data) as BlobExtractionData).extraction?.evidence_v1?.page_text;
+    if (!Array.isArray(pageText)) continue;
+    const pages = pageText.flatMap((entry) => {
+      const page = entry?.page_number;
+      const text = typeof entry?.text === 'string' ? entry.text : '';
+      return typeof page === 'number' && Number.isInteger(page) && page > 0 && text.trim().length > 0
+        ? [{ page, text }] : [];
+    });
+    if (pages.length > 0) byDocument.set(documentId, pages);
+  }
+  return byDocument;
+}
+
+/**
+ * Region-bound human assertions against each document's current extraction.
+ * Pure over loaded rows: the current page digests and priced observations come
+ * from the extraction blob this snapshot already loaded, never a second read.
+ */
+export function resolveRegionAssertionsForSnapshot(params: {
+  rows: readonly HumanFactAssertionRow[];
+  legacyRowsByDocumentId: ReadonlyMap<string, ValidatorLegacyExtractionRow>;
+  /** V1 final closure: each document's current source artifact (the assertion must match it). */
+  currentSourceArtifactIdByDocumentId?: ReadonlyMap<string, string | null>;
+}): {
+  effective: readonly EffectiveRegionAssertion[];
+  held: readonly HeldRegionAssertion[];
+  currentEvidenceByDocumentId: ReadonlyMap<string, CurrentDocumentEvidence>;
+} {
+  const currentEvidenceByDocumentId = new Map<string, CurrentDocumentEvidence>();
+  if (params.rows.length === 0) return { effective: [], held: [], currentEvidenceByDocumentId };
+  for (const [documentId, row] of params.legacyRowsByDocumentId) {
+    currentEvidenceByDocumentId.set(documentId, {
+      ...currentDocumentEvidenceFromExtractionData(row.data ?? null),
+      sourceArtifactId: params.currentSourceArtifactIdByDocumentId?.get(documentId) ?? null,
+    });
+  }
+  return { ...resolveRegionBoundAssertions({ rows: params.rows, currentEvidenceByDocumentId }), currentEvidenceByDocumentId };
 }
 
 /**
@@ -3585,6 +4469,17 @@ export function buildValidatorInputFromSourceSnapshot(
       ? []
       : [...baseFactLookups.rateScheduleItems];
 
+  // Legacy fallback rows are priced only when legacy pricing governs, so only
+  // then can withholding them matter to this run.
+  const legacyPricingGoverns = !isCanonicalAuthorityEstablished(projectTruthAuthority)
+    && !isCanonicalAuthorityUnavailable(projectTruthAuthority);
+  const humanReviewDiagnostics = {
+    withheldRows: [
+      ...(snapshot.humanReviewWithheldRows ?? []),
+      ...(legacyPricingGoverns ? baseFactLookups.humanReviewFallbackWithheldRows ?? [] : []),
+    ],
+    heldAssertions: snapshot.heldRegionAssertions ?? [],
+  };
   const factLookups = {
     ...baseFactLookups,
     rateScheduleItems: authoritativeRateScheduleItems,
@@ -3618,19 +4513,11 @@ export function buildValidatorInputFromSourceSnapshot(
     : isCanonicalAuthorityUnavailable(projectTruthAuthority)
       ? []
       : null;
-  const effectiveTransactionData = canonicalTransactionRows != null
-    ? { datasets: transactionData?.datasets ?? [], rows: canonicalTransactionRows }
-    : transactionData;
-  const validatorTransactionData = effectiveTransactionData
-    ? {
-      ...effectiveTransactionData,
-      rollups: buildValidatorTransactionRollups(effectiveTransactionData),
-    }
-    : {
-      datasets: [],
-      rows: [],
-      rollups: emptyValidatorTransactionRollups(),
-    };
+  const validatorTransactionData = resolveValidatorTransactionData({
+    legacy: transactionData,
+    canonicalRows: canonicalTransactionRows,
+    canonicalUnavailable: isCanonicalAuthorityUnavailable(projectTruthAuthority),
+  });
   const projectTotals = buildProjectTotals({
     invoiceLines: effectiveInvoiceLines,
     invoices: effectiveInvoices,
@@ -3666,6 +4553,10 @@ export function buildValidatorInputFromSourceSnapshot(
     contractValidationContext,
     transactionData: validatorTransactionData,
     projectTruthAuthority,
+    humanReviewDiagnostics,
+    guardedRateRowWithheld: snapshot.guardedRateRowWithheld,
+    documentPageText: snapshot.documentPageText,
+    a2Generations: snapshot.a2Generations ?? null,
   } satisfies ProjectValidatorInput;
   const reconciliationContext = buildValidatorReconciliationContext(baseInput);
 
@@ -3673,6 +4564,63 @@ export function buildValidatorInputFromSourceSnapshot(
     ...baseInput,
     reconciliationContext,
   };
+}
+
+/**
+ * T-01: the transaction data every downstream consumer reads, gated as one
+ * unit. Datasets (row counts, coverage) and their summary rollups travel with
+ * the rows of the same authority. When canonical assembly is blocked or failed
+ * the rows are empty AND the legacy datasets and rollups are dropped, so a
+ * populated legacy dataset can neither suppress SOURCES_NO_TICKET_DATA nor
+ * supply reconciliation evidence. Legacy mode (canonicalRows null) and an
+ * established canonical run are unchanged.
+ */
+export function resolveValidatorTransactionData(params: {
+  legacy: ValidatorProjectTransactionData | null | undefined;
+  canonicalRows: ValidatorProjectTransactionData['rows'] | null;
+  canonicalUnavailable: boolean;
+}) {
+  const empty: ValidatorProjectTransactionData = { datasets: [], rows: [] };
+  const effective: ValidatorProjectTransactionData = params.canonicalUnavailable
+    ? empty
+    : params.canonicalRows != null
+      ? { datasets: params.legacy?.datasets ?? [], rows: params.canonicalRows }
+      : params.legacy ?? empty;
+  return { ...effective, rollups: buildValidatorTransactionRollups(effective) };
+}
+
+/**
+ * Labels every piece of rate evidence that rests on a human-reviewed rate row
+ * (B3), in every rule pack, so no rendered consumer can show the value as a
+ * machine reading. Adds the page when the pack did not record one. Changes
+ * nothing for rows without a review receipt.
+ */
+export function labelHumanReviewedRateEvidence(
+  findings: readonly ValidatorFindingResult[],
+  rateScheduleItems: readonly RateScheduleItem[],
+): ValidatorFindingResult[] {
+  const receipts = new Map(rateScheduleItems.flatMap((item) =>
+    item.human_review ? [[item.record_id, item.human_review] as const] : []));
+  if (receipts.size === 0) return [...findings];
+  return findings.map((finding) => {
+    if (!finding.evidence.some((entry) => entry.record_id != null && receipts.has(entry.record_id))) return finding;
+    return {
+      ...finding,
+      evidence: finding.evidence.map((entry) => {
+        const receipt = entry.record_id != null ? receipts.get(entry.record_id) : undefined;
+        if (!receipt) return entry;
+        const read = receipt.original_source_text != null
+          ? `extraction read "${receipt.original_source_text}"`
+          : 'extraction produced no value';
+        return {
+          ...entry,
+          source_page: entry.source_page ?? receipt.physical_page_number,
+          note: `${HUMAN_REVIEWED_EVIDENCE_PREFIX} contract rate (operator entered on page ${receipt.physical_page_number}; ${read}; `
+            + `assertion ${receipt.assertion_id}). ${entry.note ?? ''}`.trim(),
+        };
+      }),
+    };
+  });
 }
 
 function finalizeResult(
@@ -3688,6 +4636,8 @@ function finalizeResult(
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
     validationPhase?: ProjectValidationPhase;
+    sourceIdentity?: ValidationSummarySourceIdentity | null;
+    evidenceSet?: ValidationSummaryEvidenceSet | null;
   } = {},
 ): ValidatorResult {
   const orderedFindings = sortFindings(findings);
@@ -3712,6 +4662,8 @@ function finalizeResult(
     contractDocumentId: options.contractDocumentId ?? null,
     contractValidationContext: options.contractValidationContext ?? null,
     validationPhase: options.validationPhase ?? 'contract_setup',
+    sourceIdentity: options.sourceIdentity ?? null,
+    evidenceSet: options.evidenceSet ?? null,
   });
 
   return {
@@ -3771,6 +4723,11 @@ export function executeProjectValidation(
   findings.push(...runAuthoredRateRowQuarantineRules(input));
   rulesApplied.push(PACK_AUTHORED_RATE_ROW_QUARANTINE);
 
+  // Human-reviewed values that could not be applied, and machine rows withheld
+  // rather than double-counted beside them. Runs in both authority modes.
+  findings.push(...runHumanReviewIntegrityRules(input));
+  rulesApplied.push(PACK_HUMAN_REVIEW_INTEGRITY);
+
   // Canonical ticket-grain conflicts run before the gating packs so a disputed
   // quantity or amount blocks rather than silently feeding downstream totals.
   // Contributes nothing in legacy mode.
@@ -3798,7 +4755,7 @@ export function executeProjectValidation(
       // and return the blocked result without running financial or ticket checks.
       return {
         input,
-        result: finalizeResult(findings, rulesApplied, {
+        result: finalizeResult(labelHumanReviewedRateEvidence(findings, input.factLookups.rateScheduleItems), rulesApplied, {
           contractInvoiceReconciliation,
           invoiceTransactionReconciliation,
           crossDocumentRateVerification,
@@ -3808,6 +4765,8 @@ export function executeProjectValidation(
           contractDocumentId: input.factLookups.contractDocumentId,
           contractValidationContext: input.contractValidationContext,
           validationPhase: input.validationPhase,
+          sourceIdentity: validationSummarySourceIdentity(input.documents),
+          evidenceSet: summaryEvidenceSet(input),
         }),
       };
     }
@@ -3822,6 +4781,10 @@ export function executeProjectValidation(
     {
       id: PACK_IDENTITY_CONSISTENCY,
       run: runIdentityConsistencyRules,
+    },
+    {
+      id: PACK_DOCUMENT_REFERENCES,
+      run: runDocumentReferenceRules,
     },
     {
       id: PACK_CONTRACT_INVOICE_RECONCILIATION,
@@ -3882,7 +4845,7 @@ export function executeProjectValidation(
 
   return {
     input,
-    result: finalizeResult(findings, rulesApplied, {
+    result: finalizeResult(labelHumanReviewedRateEvidence(findings, input.factLookups.rateScheduleItems), rulesApplied, {
       contractInvoiceReconciliation,
       invoiceTransactionReconciliation,
       crossDocumentRateVerification,
@@ -3892,8 +4855,41 @@ export function executeProjectValidation(
       contractDocumentId: input.factLookups.contractDocumentId,
       contractValidationContext: input.contractValidationContext,
       validationPhase: input.validationPhase,
+      sourceIdentity: validationSummarySourceIdentity(input.documents),
+      evidenceSet: summaryEvidenceSet(input),
     }),
   };
+}
+
+/**
+ * V1 final authority acceptance (V1-A1): the evidence the summary's
+ * contract-derived values depend on — the winners, the truth categories, the
+ * documents the ceiling, its classification and the contract identity actually
+ * came from, the relationships read, and (guarded runs) the generation each
+ * dependent document was read on.
+ */
+function summaryEvidenceSet(input: ProjectValidatorInput): ValidationSummaryEvidenceSet {
+  return validationSummaryEvidenceSet({
+    precedenceFamilies: input.precedenceFamilies,
+    relationships: input.documentRelationships,
+    ceilingCandidates: contractCeilingDocumentIds({ families: input.precedenceFamilies, relationships: input.documentRelationships })
+      .filter((id) => currentCeilingFact(input.factsByDocumentId, id) != null),
+    contributors: {
+      nte_amount: input.factLookups.nteFact?.document_id ?? null,
+      // The classification comes from a fact, or else from the contract's own analysis.
+      contract_ceiling_type: input.factLookups.contractCeilingTypeFact?.document_id
+        ?? (analysisCeilingType(input.contractValidationContext) != null
+          ? input.contractValidationContext?.document_id ?? null : null),
+      contract_document_id: input.factLookups.contractDocumentId ?? input.contractValidationContext?.document_id ?? null,
+    },
+    generations: input.a2Generations ?? null,
+    documents: input.documents,
+  });
+}
+
+function analysisCeilingType(context: ValidatorContractAnalysisContext | null | undefined): unknown {
+  const analysis = context?.analysis as { pricing_model?: { contract_ceiling_type?: { value?: unknown } | null } | null } | undefined;
+  return analysis?.pricing_model?.contract_ceiling_type?.value ?? null;
 }
 
 export async function validateProject(projectId: string): Promise<ValidatorResult> {

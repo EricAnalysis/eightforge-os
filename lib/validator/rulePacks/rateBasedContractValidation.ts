@@ -119,6 +119,24 @@ function anchorEvidence(
     );
 }
 
+/**
+ * Guarded serving: why a rate-based contract has no governing rate schedule.
+ * Each state keeps its own value; only 'missing' is an evidence-qualified
+ * absence (P-A). Every one of them is still a blocker.
+ */
+const GUARDED_SCHEDULE_ACTUAL: Readonly<Record<string, string>> = {
+  verified_incomplete: 'verified_rows_schedule_incomplete',
+  review_required: 'rate_rows_review_required',
+  unknown: 'rate_authority_unknown',
+  missing: 'missing',
+};
+const GUARDED_SCHEDULE_NOTE: Readonly<Record<string, string>> = {
+  verified_incomplete: 'Rate rows are verified, but their rate-row generation is incomplete (other schedule rows are unresolved), so no rate is priceable yet. The schedule exists; it is not missing.',
+  review_required: 'Rate rows exist but none is verified; each is listed separately for review. The schedule exists; it is not missing.',
+  unknown: 'No rate row is known: a pricing document\'s rate-row authority is unread, not current, or its inventory is empty. An empty inventory is not evidence that no schedule exists.',
+  missing: 'No rate-source document exists for this project; a rate-based contract requires a valid rate schedule before work can proceed.',
+};
+
 function rateSchedulePagesValid(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.some((entry) => typeof entry === 'number' && Number.isFinite(entry));
@@ -326,7 +344,10 @@ export function runRateBasedContractValidationRules(
         subjectId,
         field: RATE_BASED_CONTRACT_VALIDATION_RULES.rate_schedule_required.field,
         expected: true,
-        actual: input.factLookups.rateSchedulePresent ?? 'missing',
+        // Guarded serving states why no governing schedule exists; an
+        // unverified or unreadable schedule is never reported as missing (P-A).
+        actual: GUARDED_SCHEDULE_ACTUAL[input.factLookups.rateScheduleAuthority ?? '']
+          ?? input.factLookups.rateSchedulePresent ?? 'missing',
         evidence: [
           ...factEvidence(
             input.factLookups.contractCeilingTypeFact,
@@ -338,7 +359,8 @@ export function runRateBasedContractValidationRules(
           ),
           ...contractDocumentEvidence(
             input,
-            'Rate-based contract requires a valid rate schedule before work can proceed.',
+            GUARDED_SCHEDULE_NOTE[input.factLookups.rateScheduleAuthority ?? '']
+              ?? 'Rate-based contract requires a valid rate schedule before work can proceed.',
           ),
         ],
       }),

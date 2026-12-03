@@ -1,4 +1,14 @@
+import { reviewValueMayApply } from '@/lib/factReviewAuthority';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  loadCurrentSourceShaByDocumentId, sourceBoundDecisions,
+} from '@/lib/server/currentSourceIdentity';
+import { A2AuthorityUnavailable, guardedA2ServingEnabled, readGuardedA2DocumentFacts, readGuardedA2DocumentRead } from '@/lib/server/guardedA2FactRead';
+import { resolveContractCeilingSource, resolveDocumentPrecedence } from '@/lib/documentPrecedence';
+import { loadContractCeilingPrecedence, loadProjectDocumentPrecedenceSnapshot } from '@/lib/server/documentPrecedence';
+import { summaryEvidenceDependentDocumentIds, type CurrentGenerationState, type CurrentSummaryEvidence } from '@/lib/validationSummarySource';
+import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
+import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
 import { isMissingProjectIdColumnError } from '@/lib/isMissingProjectIdColumnError';
 import { buildAskRelationships, detectReasoningCase, type AskReasoningCase } from '@/lib/ask/reasoning';
 import { buildValidatorContext } from '@/lib/ask/validatorIntegration';
@@ -31,6 +41,8 @@ type ExtractionFactRow = {
   id: string;
   document_id: string;
   field_key: string;
+  source?: string | null;
+  status?: string;
   field_type: string | null;
   field_value_text: string | null;
   field_value_number: number | null;
@@ -52,6 +64,48 @@ type ExtractionFactRow = {
     name: string;
   }> | null;
 };
+
+function isContractCeilingField(fieldKey: string): boolean {
+  const key = canonicalEffectiveFactKey(fieldKey);
+  return key === 'nte_amount' || key === 'contract_ceiling';
+}
+
+async function guardedProjectExtractionRows(params: {
+  admin: SupabaseClient;
+  orgId: string;
+  projectId: string;
+  fieldKeys?: readonly string[];
+  ceilingPrecedence: Parameters<typeof resolveContractCeilingSource>[0] | null;
+}): Promise<ExtractionFactRow[]> {
+  const { data: documents, error } = await params.admin.from('documents')
+    .select('id, project_id, organization_id, title, name')
+    .eq('organization_id', params.orgId)
+    .eq('project_id', params.projectId)
+    .limit(1001);
+  if (error || !documents || documents.length >= 1001) {
+    throw new Error(`Failed to load complete project documents for A2 authority: ${error?.message ?? 'row bound'}`);
+  }
+  const results = await Promise.all(documents.map(async (document) => {
+    const facts = await readGuardedA2DocumentFacts(document.id).catch((error: unknown) => {
+      // A document whose guarded generation holds contributes no machine
+      // facts. A transport failure or invalid read still fails the lookup.
+      if (error instanceof A2AuthorityUnavailable && [
+        'not_found', 'shadow', 'uninitialized', 'pending', 'stale', 'failed',
+        'pending_evidence_review', 'evidence_qualified_partial',
+      ].includes(error.status)) return [];
+      throw error;
+    });
+    return facts.filter((fact) => !params.fieldKeys || params.fieldKeys.includes(fact.field_key))
+      .map((fact) => ({ ...fact, documents: document }));
+  }));
+  const rows = results.flat() as ExtractionFactRow[];
+  const ceiling = params.ceilingPrecedence && resolveContractCeilingSource(params.ceilingPrecedence, (id) => {
+    const amounts = rows.filter((row) => row.document_id === id && row.field_key === 'nte_amount');
+    return amounts.length === 1 ? amounts[0].field_value_number : null;
+  });
+  return rows.filter((row) => !isContractCeilingField(row.field_key ?? '')
+    || (ceiling?.status === 'selected' && row.document_id === ceiling.documentId && row.field_key === 'nte_amount'));
+}
 
 type ProjectValidationFindingRow = {
   id: string;
@@ -386,10 +440,58 @@ function mapDocumentFactsRows(rows: DocumentFactsViewRow[]): StructuredFact[] {
     .filter((row): row is StructuredFact => row != null);
 }
 
-function buildCanonicalProjectFacts(project: AskProjectRecord): StructuredFact[] {
+/**
+ * V1 final closure (Codex G-01) and acceptance (V1-A3): the stored summary's
+ * contract ceiling is current evidence only while the evidence set its run
+ * recorded is current — the same winning contract (the precedence resolver,
+ * not eligibility alone), the same contributing contract and amendments, the
+ * same relationships and sources and, under guarded serving, the same complete
+ * A2 generation for every document it depends on. Otherwise it is history and
+ * is not offered as the governing contract's value. A failed read is no
+ * evidence (fail closed).
+ */
+async function currentSummaryEvidence(admin: SupabaseClient, orgId: string, project: AskProjectRecord):
+  Promise<CurrentSummaryEvidence | null> {
+  try {
+    const precedence = await loadContractCeilingPrecedence(admin, { organizationId: orgId, projectId: project.id });
+    const guardedServing = guardedA2ServingEnabled();
+    let generations: Map<string, CurrentGenerationState> | null = null;
+    if (guardedServing) {
+      generations = new Map();
+      for (const documentId of summaryEvidenceDependentDocumentIds(project.validationSummary)) {
+        try {
+          const read = await readGuardedA2DocumentRead(documentId);
+          generations.set(documentId, { status: 'complete', publicationId: read.publicationId, generationId: read.generationId });
+        } catch (error) {
+          generations.set(documentId, { status: error instanceof A2AuthorityUnavailable ? error.status : 'read_failed',
+            publicationId: null, generationId: null });
+        }
+      }
+    }
+    return { documents: precedence.documents, relationships: precedence.relationships,
+      ceilingQualifications: precedence.ceilingQualifications,
+      ceilingQualificationsUnavailable: precedence.ceilingQualificationsUnavailable,
+      servingMode: guardedServing ? 'guarded' : 'legacy', generations };
+  } catch {
+    return null;
+  }
+}
+
+function currentCeilingPrecedence(evidence: CurrentSummaryEvidence | null) {
+  if (!evidence) return null;
+  return {
+    families: resolveDocumentPrecedence({ documents: [...evidence.documents], relationships: [...evidence.relationships] }),
+    relationships: evidence.relationships,
+    ceilingQualifications: evidence.ceilingQualifications,
+    ceilingQualificationsUnavailable: evidence.ceilingQualificationsUnavailable,
+  };
+}
+
+function buildCanonicalProjectFacts(project: AskProjectRecord, currentEvidence: CurrentSummaryEvidence | null): StructuredFact[] {
   const snapshot = resolveCanonicalProjectValidationSnapshot({
     validationStatus: project.validationStatus,
     validationSummary: project.validationSummary,
+    currentEvidence,
   });
   const timestamp = snapshot.facts.last_run_at ?? new Date(0).toISOString();
   const projectSourceId = `project:${project.id}`;
@@ -506,14 +608,14 @@ async function loadFactEnhancements(params: {
   const [overridesResult, reviewsResult, anchorsResult] = await Promise.all([
     params.admin
       .from('document_fact_overrides')
-      .select('id, document_id, field_key, value_json, raw_value, created_at, is_active')
+      .select('id, document_id, field_key, value_json, raw_value, created_at, is_active, reviewed_source_sha256')
       .eq('organization_id', params.orgId)
       .eq('is_active', true)
       .in('document_id', documentIds)
       .in('field_key', fieldKeys),
     params.admin
       .from('document_fact_reviews')
-      .select('id, document_id, field_key, review_status, reviewed_value_json, reviewed_at, notes')
+      .select('id, document_id, field_key, review_status, reviewed_value_json, reviewed_at, notes, reviewed_source_sha256')
       .eq('organization_id', params.orgId)
       .in('document_id', documentIds)
       .in('field_key', fieldKeys)
@@ -528,12 +630,14 @@ async function loadFactEnhancements(params: {
       .order('created_at', { ascending: false }),
   ]);
 
+  // V1 final closure (Audit B): only decisions bound to the document's current source are current.
+  const currentShaByDocumentId = await loadCurrentSourceShaByDocumentId(params.admin, params.orgId, documentIds);
   const overrides = isDocumentFactOverridesTableUnavailableError(overridesResult.error)
     ? []
-    : ((overridesResult.data ?? []) as DocumentFactOverrideRow[]);
+    : sourceBoundDecisions((overridesResult.data ?? []) as DocumentFactOverrideRow[], currentShaByDocumentId);
   const reviews = isDocumentFactReviewsTableUnavailableError(reviewsResult.error)
     ? []
-    : ((reviewsResult.data ?? []) as DocumentFactReviewRow[]);
+    : sourceBoundDecisions((reviewsResult.data ?? []) as DocumentFactReviewRow[], currentShaByDocumentId);
   const anchors = isDocumentFactAnchorsTableUnavailableError(anchorsResult.error)
     ? []
     : ((anchorsResult.data ?? []) as DocumentFactAnchorRow[]);
@@ -560,39 +664,87 @@ async function loadFactEnhancements(params: {
     }
   }
 
+  const machineValuesByKey = new Map<string, unknown[]>();
+  for (const fact of params.facts) {
+    if (!fact.fieldKey) continue;
+    const key = `${fact.extractedFrom}:${fact.fieldKey}`;
+    machineValuesByKey.set(key, [...(machineValuesByKey.get(key) ?? []), fact.value]);
+  }
+
   return params.facts.map((fact) => {
     const key = fact.fieldKey ? `${fact.extractedFrom}:${fact.fieldKey}` : null;
     const override = key ? overrideByKey.get(key) ?? null : null;
     const review = key ? reviewByKey.get(key) ?? null : null;
     const anchor = key ? anchorByKey.get(key) ?? null : null;
     const overriddenValue = override ? overrideValue(override.value_json) ?? override.raw_value : null;
-    const reviewedValue = review ? overrideValue(review.reviewed_value_json) : null;
+    // A source-current transcription does not qualify a guarded monetary limit.
+    const guardedCeiling = guardedA2ServingEnabled() && isContractCeilingField(fact.fieldKey ?? fact.label);
+    // V1 R-10: a review never supplies a value; a confirmation may only
+    // re-affirm the value already on the fact.
+    const acceptedReview = !guardedCeiling && review && reviewValueMayApply({
+      reviewStatus: review.review_status, reviewedValue: review.reviewed_value_json,
+      machineValues: key ? machineValuesByKey.get(key) ?? [fact.value] : [fact.value],
+    }) ? review : null;
+    const reviewedValue = acceptedReview ? overrideValue(acceptedReview.reviewed_value_json) : null;
 
     return {
       ...fact,
       value: overriddenValue ?? reviewedValue ?? fact.value,
-      sourceKind: override
+      sourceKind: override && overriddenValue != null
         ? 'human_override'
-        : review
+        : acceptedReview && reviewedValue != null
           ? 'human_review'
           : fact.sourceKind,
-      sourceLabel: override
+      sourceLabel: override && overriddenValue != null
         ? 'Manual override'
-        : review
+        : acceptedReview && reviewedValue != null
           ? 'Reviewed document fact'
           : fact.sourceLabel,
       reviewStatus: review?.review_status ?? fact.reviewStatus,
       overrideId: override?.id ?? fact.overrideId,
-      confidence: override
+      confidence: override && overriddenValue != null
         ? 100
-        : review
+        : acceptedReview && reviewedValue != null
           ? Math.max(fact.confidence, 95)
           : fact.confidence,
-      timestamp: override?.created_at ?? review?.reviewed_at ?? fact.timestamp,
+      timestamp: override?.created_at ?? acceptedReview?.reviewed_at ?? fact.timestamp,
       page: anchor?.page_number ?? fact.page,
       anchorId: anchor?.id ?? fact.anchorId,
     };
   });
+}
+
+function askFactKey(documentId: string, fieldKey: string): string {
+  return `${documentId}:${canonicalEffectiveFactKey(fieldKey)}`;
+}
+
+/** Keep observations inspectable while withholding every effective machine fallback. */
+async function resolveAskMachineFacts(params: {
+  admin: SupabaseClient;
+  orgId: string;
+  rows: ExtractionFactRow[];
+  facts: StructuredFact[];
+}): Promise<{ facts: StructuredFact[]; conflicts: ActiveExtractionFactConflict[] }> {
+  const { conflicts } = resolveActiveExtractionFacts(params.rows);
+  const projectFacts = params.facts.filter((fact) => fact.extractedFrom.startsWith('project:'));
+  const documentFacts = params.facts.filter((fact) => !fact.extractedFrom.startsWith('project:'));
+  const enhanced = [...projectFacts, ...await loadFactEnhancements({ ...params, facts: documentFacts })];
+  // V1 R-10: only a source-bound correction resolves a conflict. A review
+  // never selects among conflicting machine values.
+  const humanKeys = new Set(enhanced
+    .filter((fact) => fact.sourceKind === 'human_override')
+    .map((fact) => askFactKey(fact.extractedFrom, fact.fieldKey ?? fact.label)));
+  const unresolved = conflicts.filter((conflict) => !humanKeys.has(askFactKey(conflict.documentId ?? '', conflict.fieldKey)));
+  const conflictKeys = new Set(conflicts.map((conflict) => askFactKey(conflict.documentId ?? '', conflict.fieldKey)));
+  const unique = new Map<string, StructuredFact>();
+  // Preserve the existing stable ranking/lineage order for non-conflicting facts.
+  for (const fact of enhanced) {
+    const key = askFactKey(fact.extractedFrom, fact.fieldKey ?? fact.label);
+    if (conflictKeys.has(key) && fact.sourceKind !== 'human_override') continue;
+    const identity = `${key}:${fact.sourceKind}:${JSON.stringify(fact.value)}`;
+    if (!unique.has(identity)) unique.set(identity, fact);
+  }
+  return { facts: [...unique.values()], conflicts: unresolved };
 }
 
 async function loadStructuredFacts(params: {
@@ -604,9 +756,11 @@ async function loadStructuredFacts(params: {
 }): Promise<{
   source: 'canonical_project_facts' | 'document_facts' | 'document_extractions';
   facts: StructuredFact[];
+  conflicts: ActiveExtractionFactConflict[];
 }> {
   const alias = selectFactAlias(params.question);
-  const canonicalFacts = buildCanonicalProjectFacts(params.project);
+  const evidence = await currentSummaryEvidence(params.admin, params.orgId, params.project);
+  const canonicalFacts = buildCanonicalProjectFacts(params.project, evidence);
   const documentFactsResult = await params.admin
     .from('document_facts')
     .select('*')
@@ -615,12 +769,15 @@ async function loadStructuredFacts(params: {
     .limit(400);
   const documentFacts = documentFactsResult.error
     ? []
-    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[]);
+    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[])
+      .filter((fact) => !guardedA2ServingEnabled() || !isContractCeilingField(fact.fieldKey ?? fact.label));
 
-  const extractionResult = await params.admin
+  const extractionResult = guardedA2ServingEnabled()
+    ? { data: await guardedProjectExtractionRows({ ...params, ceilingPrecedence: currentCeilingPrecedence(evidence) }), error: null }
+    : await params.admin
     .from('document_extractions')
     .select(
-      'id, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, confidence, created_at, documents!inner(id, project_id, organization_id, title, name)',
+      'id, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, status, confidence, created_at, documents!inner(id, project_id, organization_id, title, name)',
     )
     .eq('organization_id', params.orgId)
     .eq('status', 'active')
@@ -632,8 +789,12 @@ async function loadStructuredFacts(params: {
   if (extractionResult.error) {
     throw new Error(`Failed to load structured facts: ${extractionResult.error.message}`);
   }
+  if ((extractionResult.data?.length ?? 0) >= 500) {
+    throw new Error('Structured extraction facts reached the read bound; complete conflict verification requires review.');
+  }
 
   const mapped = ((extractionResult.data ?? []) as ExtractionFactRow[])
+    .filter((row) => row.status == null || row.status === 'active')
     .map((row): StructuredFact | null => {
       const document = firstRelation(row.documents);
       const value = extractionValue(row);
@@ -655,20 +816,19 @@ async function loadStructuredFacts(params: {
     })
     .filter((row): row is StructuredFact => row != null);
 
-  const enhanced = await loadFactEnhancements({
+  const resolved = await resolveAskMachineFacts({
     admin: params.admin,
     orgId: params.orgId,
-    facts: mapped,
+    rows: (extractionResult.data ?? []) as ExtractionFactRow[],
+    facts: mergeFacts(mergeFacts(canonicalFacts, documentFacts), mapped),
   });
+  const conflicts = resolved.conflicts.filter((conflict) => scoreMatch({
+    text: humanizeLabel(conflict.fieldKey), keywords: params.question.keywords,
+    exactTerms: alias.phrases, preferredFieldKeys: alias.fieldKeys,
+  }) > 0);
 
   const ranked = rankFacts({
-    facts: mergeFacts(
-      mergeFacts(
-        rankFacts({ facts: canonicalFacts, question: params.question, alias }),
-        documentFacts,
-      ),
-      enhanced,
-    ),
+    facts: resolved.facts,
     question: params.question,
     alias,
   });
@@ -677,16 +837,18 @@ async function loadStructuredFacts(params: {
     return {
       source: structuredFactsSourceForFact(ranked[0]),
       facts: ranked.slice(0, 6),
+      conflicts,
     };
   }
 
   return {
     source: 'document_extractions',
     facts: [],
+    conflicts,
   };
 }
 
-async function loadFactsByFieldKeys(params: {
+export async function loadFactsByFieldKeys(params: {
   admin: SupabaseClient;
   projectId: string;
   orgId: string;
@@ -695,14 +857,17 @@ async function loadFactsByFieldKeys(params: {
 }): Promise<{
   source: 'canonical_project_facts' | 'document_facts' | 'document_extractions';
   facts: StructuredFact[];
+  conflicts: ActiveExtractionFactConflict[];
 }> {
   if (params.fieldKeys.length === 0) {
     return {
       source: 'document_extractions',
       facts: [],
+      conflicts: [],
     };
   }
-  const canonicalFacts = buildCanonicalProjectFacts(params.project)
+  const evidence = await currentSummaryEvidence(params.admin, params.orgId, params.project);
+  const canonicalFacts = buildCanonicalProjectFacts(params.project, evidence)
     .filter((fact) => params.fieldKeys.includes(fact.fieldKey ?? ''));
   const documentFactsResult = await params.admin
     .from('document_facts')
@@ -713,12 +878,15 @@ async function loadFactsByFieldKeys(params: {
     .limit(1000);
   const documentFacts = documentFactsResult.error
     ? []
-    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[]);
+    : mapDocumentFactsRows((documentFactsResult.data ?? []) as DocumentFactsViewRow[])
+      .filter((fact) => !guardedA2ServingEnabled() || !isContractCeilingField(fact.fieldKey ?? fact.label));
 
-  const extractionResult = await params.admin
+  const extractionResult = guardedA2ServingEnabled()
+    ? { data: await guardedProjectExtractionRows({ ...params, ceilingPrecedence: currentCeilingPrecedence(evidence) }), error: null }
+    : await params.admin
     .from('document_extractions')
     .select(
-      'id, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, confidence, created_at, documents!inner(id, project_id, organization_id, title, name)',
+      'id, document_id, field_key, field_type, field_value_text, field_value_number, field_value_date, field_value_boolean, source, status, confidence, created_at, documents!inner(id, project_id, organization_id, title, name)',
     )
     .eq('organization_id', params.orgId)
     .eq('status', 'active')
@@ -730,8 +898,12 @@ async function loadFactsByFieldKeys(params: {
   if (extractionResult.error) {
     throw new Error(`Failed to load reasoning facts: ${extractionResult.error.message}`);
   }
+  if ((extractionResult.data?.length ?? 0) >= 1000) {
+    throw new Error('Reasoning extraction facts reached the read bound; complete conflict verification requires review.');
+  }
 
   const mapped = ((extractionResult.data ?? []) as ExtractionFactRow[])
+    .filter((row) => row.status == null || row.status === 'active')
     .map((row): StructuredFact | null => {
       const document = firstRelation(row.documents);
       const value = extractionValue(row);
@@ -753,23 +925,25 @@ async function loadFactsByFieldKeys(params: {
     })
     .filter((row): row is StructuredFact => row != null);
 
-  const enhanced = await loadFactEnhancements({
+  const resolved = await resolveAskMachineFacts({
     admin: params.admin,
     orgId: params.orgId,
-    facts: mapped,
+    rows: (extractionResult.data ?? []) as ExtractionFactRow[],
+    facts: mergeFacts(mergeFacts(canonicalFacts, documentFacts), mapped),
   });
-
-  const primaryFacts = mergeFacts(mergeFacts(canonicalFacts, documentFacts), enhanced);
+  const primaryFacts = resolved.facts;
   if (primaryFacts.length > 0) {
     return {
       source: structuredFactsSourceForFact(primaryFacts[0]),
       facts: primaryFacts,
+      conflicts: resolved.conflicts,
     };
   }
 
   return {
     source: 'document_extractions',
     facts: [],
+    conflicts: resolved.conflicts,
   };
 }
 
@@ -786,7 +960,7 @@ function mergeFacts(primary: StructuredFact[], supplemental: StructuredFact[]): 
   return Array.from(merged.values());
 }
 
-async function loadValidatorFindings(params: {
+export async function loadValidatorFindings(params: {
   admin: SupabaseClient;
   projectId: string;
   orgId: string;
@@ -895,6 +1069,12 @@ async function loadValidatorFindings(params: {
       linkedDecisionId: row.linked_decision_id,
       linkedActionId: row.linked_action_id,
       factId: primaryEvidence?.fact_id ?? null,
+      ruleId: row.rule_id,
+      subjectId: row.subject_id,
+      field: row.field,
+      expected: row.expected,
+      actual: row.actual,
+      evidenceDocumentIds: [...new Set(evidence.flatMap((entry) => entry.source_document_id ? [entry.source_document_id] : []))],
       searchText: [
         ...descriptionParts,
         row.category,
@@ -945,13 +1125,14 @@ async function loadValidatorFindings(params: {
   };
 }
 
-async function loadProjectDocuments(params: {
+export async function loadProjectDocuments(params: {
   admin: SupabaseClient;
   projectId: string;
   orgId: string;
   question: ClassifiedQuestion;
 }): Promise<{
   matched: AskDocument[];
+  all: AskDocument[];
   totalCount: number;
   processedCount: number;
 }> {
@@ -1007,6 +1188,7 @@ async function loadProjectDocuments(params: {
 
   return {
     matched,
+    all: documents,
     totalCount: documents.length,
     processedCount,
   };
@@ -1031,7 +1213,7 @@ async function loadProjectDocumentIds(params: {
   return ((result.data ?? []) as Array<{ id: string }>).map((row) => row.id);
 }
 
-async function loadDecisions(params: {
+export async function loadDecisions(params: {
   admin: SupabaseClient;
   projectId: string;
   orgId: string;
@@ -1192,6 +1374,7 @@ export async function retrieveProjectTruth(params: {
   });
 
   result.facts = factResult.facts;
+  result.factConflicts = factResult.conflicts;
   result.rawData.structuredFactsSource = factResult.source;
 
   if (reasoningCase) {
@@ -1204,6 +1387,9 @@ export async function retrieveProjectTruth(params: {
     });
 
     result.rawData.reasoningFacts = mergeFacts(result.facts, reasoningFactsResult.facts);
+    const conflictMap = new Map([...factResult.conflicts, ...reasoningFactsResult.conflicts]
+      .map((conflict) => [askFactKey(conflict.documentId ?? '', conflict.fieldKey), conflict]));
+    result.factConflicts = [...conflictMap.values()];
   }
 
   const shouldLoadValidator =

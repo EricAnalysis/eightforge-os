@@ -2,6 +2,9 @@
   "name": "eightforge-os",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -15,9 +18,25 @@
     "compare:authority": "node --experimental-transform-types --no-warnings=ExperimentalWarning scripts/run-authority-comparison.mjs",
     "backfill:source-identity": "vite-node scripts/backfill-source-artifact-identity.ts",
     "worker:repository-plan": "vite-node --config vitest.config.ts scripts/workers/repository-plan-worker.ts",
+    "worker:improvement-deployment": "vite-node --config vitest.config.ts scripts/workers/improvement-deployment-worker.ts",
     "qualify:dn-phase14": "vite-node --config vitest.config.ts scripts/qualify-phase14-dn-target-context.ts",
     "qualify:mixed-mode-coverage": "vite-node --config vitest.config.ts scripts/qualify-mixed-mode-extraction-coverage.ts",
     "eval:phase17-continuation": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17ContinuationEvaluation.ts --",
+    "eval:phase17-sonnet-5-5-continuation": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55ContinuationEvaluation.ts --",
+    "eval:phase17-sonnet-5-5-owner-labels": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55OwnerLabelEvaluation.ts",
+    "eval:phase17-sonnet-5-5-schema-compat": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55SchemaCompatEvaluation.ts",
+    "eval:phase17-sonnet-5-5-no-upfront-thinking": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55NoUpfrontThinkingEvaluation.ts",
+    "eval:phase17-sonnet-5-5-adaptive-low": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55AdaptiveLowEvaluation.ts",
+    "eval:phase17-sonnet-5-5-rationale-compat": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55RationaleCompatEvaluation.ts",
+    "eval:phase17-sonnet-5-5-prompt-clarification": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55PromptClarificationEvaluation.ts",
+    "eval:phase17-sonnet-5-5-bounded-rationale": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55BoundedRationaleEvaluation.ts",
+    "eval:phase17-sonnet-5-5-rationale-pattern-compat": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55RationalePatternCompatEvaluation.ts",
+    "eval:phase17-sonnet-5-5-rationale-pattern-linear": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55RationalePatternLinearEvaluation.ts",
+    "eval:phase17-sonnet-5-5-prompt-between-tools": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55PromptBetweenToolsEvaluation.ts",
+    "eval:phase17-sonnet-5-5-behavioral-prompt": "vite-node --config vitest.config.ts scripts/evaluation/phase17/runPhase17Sonnet55BehavioralPromptEvaluation.ts",
+    "eval:b461-sonnet-5-5": "vite-node --config vitest.config.ts scripts/evaluation/b461/runQualificationV2.ts --",
+    "eval:b461-sonnet-5-5-v3": "vite-node --config vitest.config.ts scripts/evaluation/b461/runQualificationV3.ts --",
+    "eval:b461-sonnet-5-5-v4": "vite-node --config vitest.config.ts scripts/evaluation/b461/runQualificationV4.ts --",
     "eval:phase17-labels": "vite-node --config vitest.config.ts scripts/evaluation/phase17/preparePhase17DnLabels.ts --"
   },
   "dependencies": {
@@ -35,6 +54,8 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "tesseract.js": "^7.0.0",
+    "undici": "7.18.2",
+    "word-extractor": "1.0.4",
     "xlsx": "^0.18.5",
     "zod": "^3.25.76"
   },
@@ -45,6 +66,7 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/word-extractor": "1.0.6",
     "dotenv": "^16.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.1.6",

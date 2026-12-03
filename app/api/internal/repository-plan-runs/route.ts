@@ -35,6 +35,12 @@ export async function POST(request: Request): Promise<Response> {
       role: actor.actor.role,
     });
     if (!result.ok) {
+      if (result.code === 'provider_disclosure_not_authorized') {
+        // G-6: actionable, and no job exists. The organization must record a
+        // ForgeWing data-policy approval for this provider and content class.
+        return response({ ok: false, error: result.code, blocked: result.blocked,
+          action: 'Record an organization ForgeWing data-policy approval for this provider and content class before generating a plan.' }, 409);
+      }
       return response({ ok: false, error: result.code }, failureStatus[result.code] ?? 500);
     }
     const body = RepositoryPlanRunCreatedResponseSchema.safeParse({

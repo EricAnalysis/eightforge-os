@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { describe, it } from 'vitest';
 
 import {
@@ -6,7 +7,105 @@ import {
   getTransactionDataForProject,
   isTransactionDataTableUnavailableError,
   persistTransactionDataForDocument,
+  publishTransactionGenerationForDocument,
 } from '@/lib/server/transactionDataPersistence';
+
+describe('source-bound transaction generation publication adapter', () => {
+  const record = (n: number) => ({
+    id: `transaction:sheet:${n}`, evidence_ref: `sheet:sheet:row:${n}`,
+    source_sheet_name: 'Sheet', source_row_number: n,
+    raw_row: { A: String(n) }, invoice_number: `I-${n}`,
+  });
+  it('uses the existing normalized records in bounded batches without touching legacy tables', async () => {
+    const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    const admin = {
+      rpc(fn: string, args: Record<string, unknown>) {
+        calls.push({ fn, args });
+        return Promise.resolve({ data: fn === 'begin_spreadsheet_transaction_generation'
+          ? [{ generation_id: 'generation-id', replayed: false }] : [{ replayed: false }], error: null });
+      },
+      from() { throw new Error('legacy table touched'); },
+    };
+    const records = Array.from({ length: 151 }, (_, index) => record(index + 2));
+    const result = await publishTransactionGenerationForDocument({
+      admin: admin as never, organizationId: 'org', projectId: 'project', documentId: 'document',
+      sourceArtifactId: 'artifact', sourceAuthorityVersion: 2, requestKey: 'request',
+      extracted: { sourceType: 'transaction_data', rowCount: records.length, records, summary: {} },
+    });
+    assert.deepEqual(result, { generationId: 'generation-id', rowCount: 151 });
+    assert.deepEqual(calls.map(call => call.fn), [
+      'begin_spreadsheet_transaction_generation',
+      'stage_spreadsheet_transaction_batch',
+      'stage_spreadsheet_transaction_batch',
+      'complete_spreadsheet_transaction_generation',
+    ]);
+    assert.equal(calls[0].args.p_expected_batch_count, 2);
+    assert.equal(JSON.parse(calls[1].args.p_rows_text as string).length, 150);
+    assert.equal(JSON.parse(calls[2].args.p_rows_text as string).length, 1);
+    assert.equal(calls[0].args.p_expected_manifest_sha256,
+      calls[3].args.p_expected_manifest_sha256);
+    const hashes = calls.slice(1, 3).map(call => {
+      const payload = call.args.p_rows_text as string;
+      const digest = createHash('sha256').update(payload).digest('hex');
+      assert.equal(call.args.p_payload_sha256, digest);
+      return digest;
+    });
+    assert.equal(calls[0].args.p_expected_manifest_sha256,
+      createHash('sha256').update(hashes.join('\n')).digest('hex'));
+  });
+  it('rejects duplicate source-row identity before making an RPC', async () => {
+    let called = false;
+    const admin = { rpc() { called = true; throw new Error('unexpected RPC'); } };
+    await assert.rejects(() => publishTransactionGenerationForDocument({
+      admin: admin as never, organizationId: 'org', projectId: 'project', documentId: 'document',
+      sourceArtifactId: 'artifact', sourceAuthorityVersion: 1, requestKey: 'request',
+      extracted: { sourceType: 'transaction_data', rowCount: 2,
+        records: [record(2), record(2)], summary: {} },
+    }), /Unique source-row identity/);
+    assert.equal(called, false);
+  });
+  it('records a failed generation when batch staging fails', async () => {
+    const calls: string[] = [];
+    const admin = { rpc(fn: string) {
+      calls.push(fn);
+      if (fn === 'begin_spreadsheet_transaction_generation') {
+        return Promise.resolve({ data: [{ generation_id: 'generation-id' }], error: null });
+      }
+      if (fn === 'stage_spreadsheet_transaction_batch') {
+        return Promise.resolve({ data: null, error: { message: 'staging refused' } });
+      }
+      return Promise.resolve({ data: [{ replayed: false }], error: null });
+    } };
+    await assert.rejects(() => publishTransactionGenerationForDocument({
+      admin: admin as never, organizationId: 'org', projectId: 'project', documentId: 'document',
+      sourceArtifactId: 'artifact', sourceAuthorityVersion: '2', requestKey: 'job-1',
+      extracted: { sourceType: 'transaction_data', rowCount: 1,
+        records: [record(2)], summary: {} },
+    }), /staging refused/);
+    assert.deepEqual(calls, ['begin_spreadsheet_transaction_generation',
+      'stage_spreadsheet_transaction_batch', 'fail_spreadsheet_transaction_generation']);
+  });
+  it('reports an uncertain completed-or-failed outcome without rewriting it', async () => {
+    const admin = { rpc(fn: string) {
+      if (fn === 'begin_spreadsheet_transaction_generation') {
+        return Promise.resolve({ data: [{ generation_id: 'generation-id' }], error: null });
+      }
+      if (fn === 'complete_spreadsheet_transaction_generation') {
+        return Promise.resolve({ data: null, error: { message: 'response lost' } });
+      }
+      if (fn === 'fail_spreadsheet_transaction_generation') {
+        return Promise.resolve({ data: null, error: { message: 'already complete' } });
+      }
+      return Promise.resolve({ data: [{ replayed: false }], error: null });
+    } };
+    await assert.rejects(() => publishTransactionGenerationForDocument({
+      admin: admin as never, organizationId: 'org', projectId: 'project', documentId: 'document',
+      sourceArtifactId: 'artifact', sourceAuthorityVersion: '2', requestKey: 'job-1',
+      extracted: { sourceType: 'transaction_data', rowCount: 1,
+        records: [record(2)], summary: {} },
+    }), /outcome requires inspection: already complete/);
+  });
+});
 
 type QueryResult = {
   data: unknown;

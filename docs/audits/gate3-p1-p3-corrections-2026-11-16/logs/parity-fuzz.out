@@ -1,0 +1,103 @@
+cases=346 match=313 diverge=33
+DIVERGE typed_fields=["x","y"]
+    ts =["[\"fields\",\"typed_fields\",\"0\"]","[\"fields\",\"typed_fields\",\"1\"]"]
+    sql=[]
+DIVERGE structured_fields=["x","y"]
+    ts =["[\"extraction\",\"evidence_v1\",\"structured_fields\",\"0\"]","[\"extraction\",\"evidence_v1\",\"structured_fields\",\"1\"]"]
+    sql=[]
+DIVERGE section_signals=["x","y"]
+    ts =["[\"extraction\",\"evidence_v1\",\"section_signals\",\"0\"]","[\"extraction\",\"evidence_v1\",\"section_signals\",\"1\"]"]
+    sql=[]
+DIVERGE ddt fields=undefined extraction=0
+    ts =[]
+    sql=["[\"extraction\",\"detected_document_type\"]"]
+DIVERGE ddt fields=undefined extraction=false
+    ts =[]
+    sql=["[\"extraction\",\"detected_document_type\"]"]
+DIVERGE ddt fields=null extraction=0
+    ts =[]
+    sql=["[\"extraction\",\"detected_document_type\"]"]
+DIVERGE ddt fields=null extraction=false
+    ts =[]
+    sql=["[\"extraction\",\"detected_document_type\"]"]
+DIVERGE ddt fields="" extraction=0
+    ts =[]
+    sql=["[\"extraction\",\"detected_document_type\"]"]
+DIVERGE ddt fields="" extraction=false
+    ts =[]
+    sql=["[\"extraction\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=undefined
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=null
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=""
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=" "
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction="contract"
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=0
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=7
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=false
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=true
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction={}
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=[]
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=0 extraction=["a"]
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=undefined
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=null
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=""
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=" "
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction="contract"
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=0
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=7
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=false
+    ts =[]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=true
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction={}
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=[]
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DIVERGE ddt fields=false extraction=["a"]
+    ts =["[\"extraction\",\"detected_document_type\"]"]
+    sql=["[\"fields\",\"detected_document_type\"]"]
+DUPKEY  dup typed+structured inventory_match=true dup=["k"]
+DUPKEY  dup structured+section inventory_match=true dup=["k"]
+DUPKEY  dup typed.document_type+ddt inventory_match=true dup=["document_type"]

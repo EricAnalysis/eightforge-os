@@ -1,0 +1,74 @@
+{
+  "version": "self_improvement_scenario_v1",
+  "scenarioId": "ei-run4-inv02-operator-concern",
+  "scenarioDigest": "2db5b8bfeb512662cf2e02d05d6f4f68644f9ba4f7fbd48b5ec324fd2335a2a2",
+  "rubricDigest": "44d2e5c66413c7710c6da092c01f25ec400b6419f2c42c3ff036c1eb7e4bc589",
+  "providerCalls": 0,
+  "paidRunAuthorized": false,
+  "ready": false,
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "qualification_manifest",
+      "availability": "identity_only"
+    },
+    {
+      "id": "E2",
+      "kind": "qualification_case",
+      "availability": "identity_only"
+    },
+    {
+      "id": "E3",
+      "kind": "verifier_assertion",
+      "availability": "identity_only"
+    },
+    {
+      "id": "E4",
+      "kind": "run_artifact",
+      "availability": "outside_repository_verify_offline_by_sha256"
+    },
+    {
+      "id": "E5",
+      "kind": "run_artifact",
+      "availability": "outside_repository_verify_offline_by_sha256"
+    },
+    {
+      "id": "E6",
+      "kind": "acceptance_report",
+      "availability": "in_repository_at_commit"
+    }
+  ],
+  "capabilities": [
+    {
+      "capabilityId": "general_investigation",
+      "role": "investigate the operator concern in conversation",
+      "status": "blocked",
+      "reason": "disabled"
+    },
+    {
+      "capabilityId": "improvement_request",
+      "role": "file the reviewable request after confirmation",
+      "status": "available",
+      "reason": null
+    },
+    {
+      "capabilityId": "improvement_triage",
+      "role": "platform triage (human, platform surface)",
+      "status": "blocked",
+      "reason": "platform_only"
+    },
+    {
+      "capabilityId": "repository_plan_generation",
+      "role": "planning request (platform surface)",
+      "status": "blocked",
+      "reason": "platform_only"
+    }
+  ],
+  "blockers": [
+    "rubric_not_independently_adjudicated",
+    "general_investigation_disabled",
+    "no_capability_reads_engineering_evidence_in_conversation",
+    "no_qualified_model_selected_for_scenario",
+    "paid_run_not_authorized"
+  ]
+}

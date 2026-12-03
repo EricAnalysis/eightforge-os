@@ -10,6 +10,7 @@ const MOCKED_MODULES = [
   '@/lib/server/intelligenceAdapter',
   '@/lib/server/documentPrecedence',
   '@/lib/server/transactionDataPersistence',
+  '@/lib/server/blobExtractionPublication',
 ] as const;
 
 async function loadModule() {
@@ -97,6 +98,8 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
       persistTransactionDataForDocument,
     }));
     const updateChain = {
+      select() { return updateChain; },
+      maybeSingle() { return Promise.resolve({ data: { id: 'doc-1' }, error: null }); },
       eq() {
         return updateChain;
       },
@@ -157,6 +160,7 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
       organizationId: 'org-1',
       projectId: 'project-1',
       extractionData,
+      extractionSource: { sourceArtifactId: 'artifact-1', sourceSha256: 'a'.repeat(64) },
     });
 
     assert.equal(result.handled, false);
@@ -395,7 +399,22 @@ function makePersistenceAdmin(params: {
   updates: Array<Record<string, unknown>>;
   onExtractionUpdate: (next: Record<string, unknown>) => void;
 }) {
+  vi.doMock('@/lib/server/blobExtractionPublication', () => ({
+    publishUpdatedBlobExtraction: vi.fn(async (_admin: unknown, input: {
+      expectedData: Record<string, unknown>;
+      data: Record<string, unknown>;
+    }) => {
+      if (JSON.stringify(input.expectedData) !== JSON.stringify(params.extractionData)) {
+        throw new Error('stale extraction JSON');
+      }
+      params.updates.push(input.data);
+      params.extractionData = input.data;
+      params.onExtractionUpdate(input.data);
+    }),
+  }));
   const updateChain = {
+    select() { return updateChain; },
+    maybeSingle() { return Promise.resolve({ data: { id: 'doc-1' }, error: null }); },
     eq() {
       return updateChain;
     },
@@ -432,6 +451,16 @@ function makePersistenceAdmin(params: {
             return updateChain;
           },
         };
+      }
+      if (table === 'document_extraction_publications') {
+        const query = {
+          select: () => query, eq: () => query, order: () => query, limit: () => query,
+          maybeSingle: async () => ({ data: {
+            preferred_payload_snapshot: params.extractionData,
+            source_artifact_id: 'artifact-1', source_sha256: 'a'.repeat(64),
+          }, error: null }),
+        };
+        return query;
       }
       if (table === 'document_extractions') {
         return {

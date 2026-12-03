@@ -11,6 +11,7 @@ import {
   persistUploadedSourceArtifactIdentity,
   type UploadedSourceArtifactIdentityResult,
 } from '@/lib/extraction/persistence/sourceArtifactIdentity';
+import { EML_LIMITS, isEmailDocument } from '@/lib/extraction/email/emlMessage';
 
 const BUCKET = 'documents';
 
@@ -88,6 +89,15 @@ export async function POST(req: Request) {
       return jsonError('bad_request', 'file is required', 400);
     }
 
+    // V1 native email: bounded size, and correspondence defaults that never
+    // make an email governing (reference_only, supporting attachment, type
+    // 'other'), whatever type the uploader chose. Applies with the extraction
+    // flag on or off; all values are already allowed by the documents CHECKs.
+    const isEmail = isEmailDocument(file.name || '', file.type || null);
+    if (isEmail && file.size > EML_LIMITS.maxBytes) {
+      return jsonError('bad_request', `Email exceeds ${EML_LIMITS.maxBytes} bytes`, 413);
+    }
+
     const ts = Date.now();
     const filename = safeFilename(file.name || 'document');
     uploadedPath = `${orgId}/${ts}-${filename}`;
@@ -115,10 +125,11 @@ export async function POST(req: Request) {
       title: title.trim(),
       name: filename,
       storage_path: uploadedPath,
-      document_type: normalizedDocumentType,
+      document_type: isEmail ? 'other' : normalizedDocumentType,
       domain: typeof domain === 'string' && domain.trim() ? domain.trim() : null,
       status: 'uploaded',
       processing_status: 'uploaded',
+      ...(isEmail ? { document_role: 'supporting_attachment', authority_status: 'reference_only' } : {}),
     };
 
     const { data: insertedDoc, error: dbError } = await admin

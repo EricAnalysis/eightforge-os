@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { currentContractSummaryEvidence } from '@/lib/__fixtures__/storedSummaryEvidence';
+import { resolveDocumentPrecedence } from '@/lib/documentPrecedence';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, it, vi } from 'vitest';
 
@@ -332,8 +334,18 @@ describe('retained validator input state', () => {
   });
 
   it('keeps rescue disabled for the project-summary persisted path', () => {
+    // [V1 final closure, OD-1] The persisted summary path now serves only the
+    // summary's own current contract identity, so the fixture names it. The
+    // former shape (no current contract at all) is the re-audit's stored-
+    // summary bypass and is asserted separately below.
+    // [V1 final closure, Codex G-02] and only while that contract is on the
+    // source the summary's run recorded.
+    // [V1 final authority acceptance] and only while the run's whole evidence set is current.
+    const current = currentContractSummaryEvidence({ contractDocumentId: 'project-summary-contract', sha256: '5'.repeat(64) });
     const context = buildContractValidationContext({
       projectValidationSummary: {
+        source_identity: current.source_identity,
+        evidence_set: current.evidence_set,
         contract_validation_context: {
           document_id: 'project-summary-contract',
           analysis: {
@@ -341,11 +353,14 @@ describe('retained validator input state', () => {
           },
         },
       },
-      documents: [],
+      documents: current.documents as never,
+      documentRelationships: [],
+      // The current precedence documents the fallback compares the stored evidence with.
+      precedenceFamilies: resolveDocumentPrecedence({ documents: current.documents as never, relationships: [] }),
       factsByDocumentId: new Map(),
       legacyRowsByDocumentId: new Map(),
       truthCategoryDocumentIds: {
-        contract_identity: [],
+        contract_identity: ['project-summary-contract'],
         pricing: [],
         compliance: [],
         amendments: [],
@@ -366,6 +381,22 @@ describe('retained validator input state', () => {
       contractValidationContext: context,
       assembledContractPricingRows: assembly.selectedRows,
     }), []);
+  });
+
+  it('a persisted summary with no current contract identity supplies no context (V1 final closure)', () => {
+    const context = buildContractValidationContext({
+      projectValidationSummary: {
+        contract_validation_context: {
+          document_id: 'project-summary-contract',
+          analysis: { rate_schedule_rows: [unresolvedPersistedRateRow] },
+        },
+      },
+      documents: [],
+      factsByDocumentId: new Map(),
+      legacyRowsByDocumentId: new Map(),
+      truthCategoryDocumentIds: { contract_identity: [], pricing: [], compliance: [], amendments: [] },
+    });
+    assert.equal(context ?? null, null);
   });
 
   it.each([

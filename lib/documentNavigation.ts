@@ -44,6 +44,20 @@ export function buildProjectDocumentHref(documentId: string, projectId: string):
   return buildDocumentDetailHref(documentId, { source: 'project', projectId });
 }
 
+/**
+ * C-2 (2026-12-01): open a document on one field with its correction editor
+ * open (action=manual_override is the existing document-page action). The
+ * document page focuses the fact only when the field matches one of its facts.
+ */
+export function buildDocumentFieldCorrectionHref(documentId: string, fieldKey: string, projectId?: string | null): string {
+  const baseHref = projectId ? buildProjectDocumentHref(documentId, projectId) : buildDocumentDetailHref(documentId);
+  const [pathname, existingQuery = ''] = baseHref.split('?');
+  const params = new URLSearchParams(existingQuery);
+  params.set('fieldKey', fieldKey);
+  params.set('action', 'manual_override');
+  return `${pathname}?${params.toString()}`;
+}
+
 export function buildContractPricingRowsHref(documentId: string, projectId: string): string {
   const baseHref = buildProjectDocumentHref(documentId, projectId);
   const [pathname, existingQuery = ''] = baseHref.split('?');

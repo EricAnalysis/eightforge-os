@@ -1,0 +1,34 @@
+{
+ "rate_rows": {
+  "status": "complete",
+  "served": 3,
+  "priced_pages": [],
+  "family": "structural_table",
+  "rows": [
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r1",
+    "description": "Operations Manager",
+    "unit": "Hour",
+    "candidate_rate": 125,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r2",
+    "description": "Data Manager",
+    "unit": "Hour",
+    "candidate_rate": 110,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r3",
+    "description": "Operations Manager (Mobilization/Demobilization)",
+    "unit": "Hour",
+    "candidate_rate": 125,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   }
+  ]
+ }
+}

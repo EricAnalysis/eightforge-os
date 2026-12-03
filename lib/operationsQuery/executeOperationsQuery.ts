@@ -349,7 +349,7 @@ function rankNteApproach(
 ): AskOperationsResult {
   const scored = rollups
     .map((r) => {
-      const s = resolveProjectValidatorSummary(r.project);
+      const s = r.validator_summary ?? resolveProjectValidatorSummary(r.project);
       const nte = s.nte_amount;
       const billed = s.total_billed;
       const util =
@@ -399,7 +399,7 @@ function rankHighestContract(
 ): AskOperationsResult {
   const ranked = rollups
     .map((r) => {
-      const s = resolveProjectValidatorSummary(r.project);
+      const s = r.validator_summary ?? resolveProjectValidatorSummary(r.project);
       return { r, nte: s.nte_amount };
     })
     .filter((x) => x.nte != null && x.nte > 0)
@@ -481,7 +481,7 @@ function rankUninvoicedExposure(
 ): AskOperationsResult {
   const scored = rollups
     .map((r) => {
-      const s = resolveProjectValidatorSummary(r.project);
+      const s = r.validator_summary ?? resolveProjectValidatorSummary(r.project);
       const nte = s.nte_amount;
       const billed = s.total_billed;
       const remaining =
@@ -517,7 +517,7 @@ function rankUninvoicedExposure(
 
   const fallback = rollups
     .map((r) => {
-      const s = resolveProjectValidatorSummary(r.project);
+      const s = r.validator_summary ?? resolveProjectValidatorSummary(r.project);
       return { r, atRisk: s.total_at_risk };
     })
     .filter((x) => x.atRisk != null && x.atRisk > 0)

@@ -1,0 +1,47 @@
+WSL disposable cluster /tmp/ef_v1_sql_02f7f847 port 57352: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+REPLAY PASS 193 migrations (last 20261117290000_v1_semantic_final_closure.sql)
+FAIL verify-v1-reviewed-source-authority.sql
+       set_config        
+-------------------------
+ {"role":"service_role"}
+(1 row)
+
+  set_config  
+--------------
+ service_role
+(1 row)
+
+NOTICE:  RS1_CURRENT_SOURCE_MAINTAINED_PUBLICATION_FIRST=PASS
+NOTICE:  RS2_CORRECTION_REVIEWED_SOURCE_ENFORCED_RETRY_IDEMPOTENT=PASS
+NOTICE:  RS3_REVIEW_REVIEWED_SOURCE_ENFORCED=PASS
+NOTICE:  RS4_PRECEDENCE_REVIEWED_SOURCE_REVISION_RECEIPT=PASS
+NOTICE:  RS5a_LINK_ATOMIC_DUPLICATE_REQUEST_REPLAYS_CHANGED_INTENT_REFUSED=PASS
+NOTICE:  RS5_RELATIONSHIP_DECISIONS_ATOMIC_AUDITED_SOURCE_BOUND=PASS
+NOTICE:  RS6_AUTHORITY_FIELDS_GUARDED_ON_INSERT_AND_UPDATE=PASS
+ERROR:  document authority fields change only through the audited precedence decision
+CONTEXT:  PL/pgSQL function extraction_authority_private.guard_document_authority_fields() line 22 at RAISE
+SQL statement "UPDATE public.documents d
+     SET current_source_sha256 = v_source.source_sha256, current_source_artifact_id = v_source.source_artifact_id
+   WHERE d.id = p_document_id AND d.organization_id = p_organization_id
+     AND (d.current_source_sha256 IS DISTINCT FROM v_source.source_sha256
+       OR d.current_source_artifact_id IS DISTINCT FROM v_source.source_artifact_id)"
+PL/pgSQL function extraction_authority_private.sync_document_current_source(uuid,uuid) line 6 at SQL statement
+SQL statement "SELECT extraction_authority_private.sync_document_current_source(NEW.organization_id, NEW.source_document_id)"
+PL/pgSQL function extraction_authority_private.retire_precedence_on_source_artifact() line 3 at PERFORM
+SQL statement "INSERT INTO public.extraction_source_artifacts(id, organization_id, source_document_id, source_sha256,
+      storage_object_version, media_type_sniffed, byte_length, storage_bucket, storage_path, created_at)
+    SELECT v_art, d.organization_id, d.id, p_sha, p_version, 'application/pdf', 2, 'documents', 'rs/' || p_k, clock_timestamp()
+      FROM public.documents d WHERE d.id = pg_temp.id(p_k)"
+PL/pgSQL function pg_temp_14.add_artifact(text,text,text) line 4 at SQL statement
+PL/pgSQL function inline_code_block line 13 at assignment
+
+Traceback (most recent call last):
+  File "C:\Users\ADMS Thompson\AppData\Local\Temp\claude\c8656d79264f4923\3cdf6b10-2b02-4453-8e2d-e8c05d156864\scratchpad\preguard\scripts\verify-v1-sql-disposable.py", line 136, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\ADMS Thompson\AppData\Local\Temp\claude\c8656d79264f4923\3cdf6b10-2b02-4453-8e2d-e8c05d156864\scratchpad\preguard\scripts\verify-v1-sql-disposable.py", line 113, in main
+    report(path, sql_file(path))
+                 ~~~~~~~~^^^^^^
+  File "C:\Users\ADMS Thompson\AppData\Local\Temp\claude\c8656d79264f4923\3cdf6b10-2b02-4453-8e2d-e8c05d156864\scratchpad\preguard\scripts\verify-v1-sql-disposable.py", line 89, in sql_file
+    raise RuntimeError(f"SQL failed: {path}")
+RuntimeError: SQL failed: C:\Users\ADMS Thompson\AppData\Local\Temp\claude\c8656d79264f4923\3cdf6b10-2b02-4453-8e2d-e8c05d156864\scratchpad\preguard\scripts\sql\verify-v1-reviewed-source-authority.sql

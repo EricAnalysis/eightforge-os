@@ -2,6 +2,11 @@
 // Server-side document extraction: text decoding, PDF text extraction, and fallbacks.
 
 import { join as joinPath } from 'node:path';
+import {
+  observeExtractionRuntimeIdentity,
+  primeExtractionRuntimeFingerprints,
+  type ExtractionRuntimeIdentity,
+} from '@/lib/server/extractionRuntimeIdentity';
 import type {
   TypedExtraction,
   ContractExtraction,
@@ -13,9 +18,20 @@ import type {
 import { extractInvoiceTypedFields } from '@/lib/invoices/invoiceParser';
 import {
   buildEvidenceV1,
+  type DocumentEvidenceV1,
   type PageTextEvidence,
   type EvidenceSourceMethod,
 } from '@/lib/server/documentEvidencePipelineV1';
+import {
+  applyClaimSpanTransform,
+  buildCollapsedPageIndex,
+  listSpanFromElements,
+  spanFromIndexedRange,
+  type ClaimEvidenceSpan,
+  type ClaimSpan,
+} from '@/lib/extraction/claimEvidence/claimSpans';
+import { cleanContractPartyName } from '@/lib/extraction/claimEvidence/partyNames';
+import { invoiceTypedFieldClaimSpans } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import {
   classifyDocumentFamily,
@@ -50,7 +66,9 @@ import {
 } from '@/lib/extraction/recovery/recoveryOperationalPolicy';
 import {
   buildPdfLayoutObservationsLayer,
+  buildPdfTableObservationsLayer,
   type PdfLayoutObservationsLayer,
+  type PdfTableObservationsLayer,
 } from '@/lib/extraction/pdf/layoutObservationEvidence';
 import type { PdfLayoutObservationIdentityContext } from '@/lib/extraction/pdf/layoutObservationIdentity';
 import {
@@ -86,6 +104,8 @@ import {
   stripUnsafeTextControls,
 } from '@/lib/extraction/textSanitization';
 import { hashCanonical, sha256Hex } from '@/lib/extraction/domain/hash';
+import { isEmailDocument, parseEmlMessage, EMAIL_PARSER } from '@/lib/extraction/email/emlMessage';
+import { buildEmailObservations } from '@/lib/extraction/email/emailObservations';
 import {
   attachLocatedOcrObservations,
   type LocatedOcrObservationSidecar,
@@ -102,6 +122,7 @@ import {
   scheduleGenericContentExtraction,
   type GenericRegion,
 } from '@/lib/extraction/domain/genericContentScheduling';
+import { extractWordDocumentText, wordDocumentFormat } from '@/lib/extraction/word/wordDocumentText';
 
 const TEXT_EXTENSIONS = new Set([
   'txt',
@@ -178,6 +199,8 @@ const FINDING_RE = /(?:finding|observation|issue|deficiency|violation)\s*(?:#?\d
 const REPORTING_PERIOD_RE = /(?:reporting\s+period|period\s+(?:of|from)|date\s+range)\s*[:=]?\s*(.{5,80})/gi;
 const AUTHOR_RE = /(?:prepared\s+by|author|inspector|monitor)\s*[:=]?\s*([A-Z][A-Za-z .,'-]{2,50})/gi;
 
+import { prepareCustomerHeaderMappingAssignments, type CustomerHeaderMappingContext } from '@/lib/customerAdaptation/headerMappingConsumption';
+
 export type DocumentMetadata = {
   id: string;
   title: string | null;
@@ -208,6 +231,7 @@ export type ExtractionProvenanceContext = {
 export type ExtractionRecoveryContext = {
   readonly confirmedRateObservations: readonly ConfirmedRateObservation[];
   readonly confirmedRecoveryCandidates?: readonly RecoveryCandidateV2[];
+  readonly confirmedHeaderSelections?: readonly Readonly<{ candidate: RecoveryCandidateV2; reviewId: string }>[];
 };
 
 export type ExtractionPayload = {
@@ -225,6 +249,7 @@ export type ExtractionPayload = {
   };
   extraction: {
     mode: ExtractionMode;
+    runtime_identity_v1?: ExtractionRuntimeIdentity;
     text_preview: string | null;
     detected_document_type: string | null;
     evidence_v1?: ReturnType<typeof buildEvidenceV1>;
@@ -258,6 +283,8 @@ export type ExtractionPayload = {
 
 type ExtractionMode =
   | 'text'
+  | 'word'
+  | 'email'
   | 'pdf_text'
   | 'pdf_fallback'
   | 'ocr_recovery'
@@ -292,6 +319,44 @@ function isSpreadsheet(fileName: string, mimeType: string | null): boolean {
   if (SPREADSHEET_EXTENSIONS.has(ext)) return true;
   if (mimeType && SPREADSHEET_MIMES.has(mimeType.toLowerCase())) return true;
   return false;
+}
+
+/**
+ * Evidence text for a text-like document: the whole decoded file up to a hard
+ * bound, with an honest coverage record. The 12k preview above stays the input
+ * of the legacy derived fields; evidence is no longer silently cut to it.
+ */
+const MAX_TEXT_EVIDENCE_CHARS = 1_000_000;
+
+export type DocumentTextCoverage = Readonly<{
+  parser: 'utf8_text_v1' | 'word_extractor_v1' | typeof EMAIL_PARSER;
+  source_method: 'text' | 'word' | 'email';
+  page_count: 1;
+  /** Unicode code points of evidence_v1.page_text[0].text. */
+  characters: number;
+  complete: boolean;
+  gaps: readonly string[];
+}>;
+
+function decodeTextEvidence(bytes: ArrayBuffer): { text: string; coverage: DocumentTextCoverage } | null {
+  try {
+    const raw = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    // jsonb cannot hold U+0000: removed, and recorded, so the text is not claimed to be the file.
+    const decoded = raw.replace(/\u0000/g, '');
+    const truncated = decoded.length > MAX_TEXT_EVIDENCE_CHARS;
+    const text = truncated ? decoded.slice(0, MAX_TEXT_EVIDENCE_CHARS) : decoded;
+    const gaps = [
+      ...(truncated ? ['text_truncated'] : []),
+      ...(decoded.length !== raw.length ? ['text_nul_removed'] : []),
+      // U+FFFD: the decoder replaced bytes it could not read; the text is not the file.
+      ...(decoded.includes('\uFFFD') ? ['text_decoding_lossy'] : []),
+      ...(/[A-Za-z]{2}/.test(text) ? [] : ['text_empty']),
+    ];
+    return { text, coverage: { parser: 'utf8_text_v1', source_method: 'text', page_count: 1,
+      characters: [...text].length, complete: gaps.length === 0, gaps } };
+  } catch {
+    return null;
+  }
 }
 
 function decodeTextPreview(bytes: ArrayBuffer): string | null {
@@ -502,25 +567,6 @@ function firstMatch(text: string, re: RegExp, group = 1): string | null {
   return m?.[group]?.trim() ?? null;
 }
 
-function cleanContractPartyName(value: string | null): string | null {
-  if (!value) return null;
-
-  let cleaned = normalizeWhitespace(value)
-    .replace(/\|/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  cleaned = cleaned.replace(/^[,;:()"'`\-]+/, '').trim();
-  cleaned = cleaned
-    .replace(/\s*\(?hereinafter\b[\s\S]*$/i, '')
-    .replace(/\s+THIS\s+CONTRACT\b[\s\S]*$/i, '')
-    .replace(/\s+on\s+this\b[\s\S]*$/i, '')
-    .trim();
-  cleaned = cleaned.replace(/[|,;:()\-"'\s]+$/g, '').trim();
-
-  return cleaned.length >= 3 ? cleaned : null;
-}
-
 function extractContractPartyName(text: string): string | null {
   for (const pattern of CONTRACT_PARTY_PATTERNS) {
     const candidate = cleanContractPartyName(firstMatch(text, pattern));
@@ -719,6 +765,143 @@ function deriveTypedFields(
     case 'invoice':  return extractInvoiceFields(text, contentLayers);
     case 'report':   return extractReportFields(text);
     default:         return null;
+  }
+}
+
+type TracedMatch = { value: string; matchStart: number; matchEnd: number; capStart: number; capEnd: number };
+
+/** allMatches / firstMatch semantics over an indexed text, keeping match and trimmed-capture ranges. */
+function traceMatches(text: string, re: RegExp, group: number, max: number): Array<TracedMatch | null> {
+  const flags = re.flags.includes('d') ? re.flags : `${re.flags}d`;
+  const copy = new RegExp(re.source, flags);
+  const out: Array<TracedMatch | null> = [];
+  let m: (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+  while ((m = copy.exec(text) as typeof m) !== null && out.filter(Boolean).length < max) {
+    const raw = m[group];
+    const value = raw?.trim();
+    const range = m.indices?.[group];
+    if (value && raw && range) {
+      out.push({
+        value, matchStart: m.index, matchEnd: m.index + m[0].length,
+        capStart: range[0] + (raw.length - raw.trimStart().length),
+        capEnd: range[1] - (raw.length - raw.trimEnd().length),
+      });
+    } else if (value === '' || value === undefined) {
+      out.push(null);
+    }
+    if (!copy.global) break;
+  }
+  return out;
+}
+
+/**
+ * Located-span proofs for typed fields (ADR-CLAIM-PROOF). The typed rules ran
+ * over the extracted text; this re-runs the same rules over the combined page
+ * text (combinePageTextEvidence form, indexed back to page offsets) and keeps a
+ * proof only when the traced value equals the stored typed value. Stored
+ * values are never changed; a disagreement simply leaves the field unproven.
+ */
+export function attachTypedFieldClaimSpans(payload: ExtractionPayload): void {
+  const typed = payload.fields.typed_fields as Record<string, unknown> | null | undefined;
+  const evidence = payload.extraction.evidence_v1 as DocumentEvidenceV1 | undefined;
+  if (!typed || typeof typed !== 'object' || !evidence || !Array.isArray(evidence.page_text)) return;
+  const pages = evidence.page_text;
+  if (typed.schema_type === 'invoice') {
+    // Invoice fields: label-bound proofs per located page, and a precise
+    // withholding for every field that cannot be proven (invoiceClaimSpans.ts).
+    const proof = invoiceTypedFieldClaimSpans(typed, pages);
+    if (proof.spans.length > 0) evidence.claim_spans = [...(evidence.claim_spans ?? []), ...proof.spans];
+    if (proof.withholdings.length > 0) {
+      evidence.claim_withholdings = [...(evidence.claim_withholdings ?? []), ...proof.withholdings];
+    }
+    return;
+  }
+  const index = buildCollapsedPageIndex(pages, combinePageTextEvidence([...pages]));
+  if (!index) return;
+  const text = index.text;
+  const spans: ClaimEvidenceSpan[] = [];
+  const locate = (key: string, hit: TracedMatch, rule: string, transform: 'verbatim' | 'contract_party_name') =>
+    spanFromIndexedRange({
+      index, pages, matchStart: hit.matchStart, matchEnd: hit.matchEnd, capStart: hit.capStart, capEnd: hit.capEnd,
+      sourcePath: ['fields', 'typed_fields', key], rule, transform,
+    });
+  // vendor_name: the extractor's party patterns, then the contractor and vendor
+  // labels, each first match cleaned by cleanContractPartyName. Proved only when
+  // a located match cleans to exactly the stored value.
+  const proveVendorName = () => {
+    if (typeof typed.vendor_name !== 'string') return;
+    const attempts = [...CONTRACT_PARTY_PATTERNS, CONTRACTOR_LABEL_RE, VENDOR_NAME_RE];
+    for (const [ordinal, re] of attempts.entries()) {
+      const hit = traceMatches(text, re, 1, 1)[0];
+      if (!hit || cleanContractPartyName(hit.value) !== typed.vendor_name) continue;
+      const span = locate('vendor_name', hit, `typed.contract.vendor_name.pattern_${ordinal + 1}@1`, 'contract_party_name');
+      if (span && applyClaimSpanTransform('contract_party_name', span.quote.slice(span.capture_start, span.capture_end))
+        === typed.vendor_name) {
+        spans.push(span);
+      }
+      return;
+    }
+  };
+  // A joined list (hauling_rates, tipping_fees): every whole match, in order,
+  // located; the normalizer joins them with ', '. Proved only when the located
+  // matches are exactly the stored list.
+  const proveList = (key: string, re: RegExp, rule: string) => {
+    const values = typed[key];
+    if (!Array.isArray(values) || values.length === 0 || !values.every((v) => typeof v === 'string')) return;
+    const hits = traceMatches(text, re, 0, 10).filter((h): h is TracedMatch => h !== null);
+    if (hits.length !== values.length || hits.some((h, i) => h.value !== values[i])) return;
+    const elements: ClaimSpan[] = [];
+    for (const [i, hit] of hits.entries()) {
+      const span = locate(key, hit, rule, 'verbatim');
+      if (!span || applyClaimSpanTransform('verbatim', span.quote.slice(span.capture_start, span.capture_end)) !== values[i]) return;
+      elements.push(span);
+    }
+    const list = listSpanFromElements({ sourcePath: ['fields', 'typed_fields', key], rule, elements });
+    if (list) spans.push(list);
+  };
+  const prove = (key: string, hit: TracedMatch | null | undefined, rule: string) => {
+    if (!hit || typeof typed[key] !== 'string' || typed[key] !== hit.value) return;
+    const span = spanFromIndexedRange({
+      index, pages, matchStart: hit.matchStart, matchEnd: hit.matchEnd, capStart: hit.capStart, capEnd: hit.capEnd,
+      sourcePath: ['fields', 'typed_fields', key], rule, transform: 'verbatim',
+    });
+    if (span && applyClaimSpanTransform('verbatim', span.quote.slice(span.capture_start, span.capture_end)) === typed[key]) {
+      spans.push(span);
+    }
+  };
+  const proveSlice = (key: string, keywords: readonly string[], width: number, rule: string) => {
+    const lower = text.toLowerCase();
+    if (lower.length !== text.length) return;
+    for (const kw of keywords) {
+      const idx = lower.indexOf(kw.toLowerCase());
+      if (idx === -1) continue;
+      const end = Math.min(idx + width, text.length);
+      const slice = text.slice(idx, end);
+      const value = slice.trim();
+      if (!value) return;
+      const capStart = idx + (slice.length - slice.trimStart().length);
+      prove(key, { value, matchStart: idx, matchEnd: end, capStart, capEnd: capStart + value.length }, rule);
+      return;
+    }
+  };
+  if (typed.schema_type === 'contract') {
+    const dates = traceMatches(text, DATE_RE, 1, 10).filter((d): d is TracedMatch => d !== null);
+    prove('contract_date', dates[0], 'typed.contract.date_ordinal_1@1');
+    prove('effective_date', dates[1], 'typed.contract.date_ordinal_2@1');
+    prove('expiration_date', dates[2], 'typed.contract.date_ordinal_3@1');
+    proveSlice('termination_clause', TERMINATION_CLAUSE_KEYWORDS, 200, 'typed.contract.termination_clause@1');
+    proveSlice('insurance_requirements', INSURANCE_KEYWORDS, 150, 'typed.contract.insurance_requirements@1');
+    proveSlice('bonding_requirements', BONDING_KEYWORDS, 150, 'typed.contract.bonding_requirements@1');
+    proveVendorName();
+    proveList('hauling_rates', HAULING_RATE_RE, 'typed.contract.hauling_rates@1');
+    proveList('tipping_fees', TIPPING_FEE_RE, 'typed.contract.tipping_fees@1');
+  } else if (typed.schema_type === 'report') {
+    prove('reporting_period', traceMatches(text, REPORTING_PERIOD_RE, 1, 1)[0], 'typed.report.reporting_period@1');
+    prove('author', traceMatches(text, AUTHOR_RE, 1, 1)[0], 'typed.report.author@1');
+    prove('date', traceMatches(text, DATE_RE, 1, 1)[0], 'typed.report.date@1');
+  }
+  if (spans.length > 0) {
+    evidence.claim_spans = [...(evidence.claim_spans ?? []), ...spans];
   }
 }
 
@@ -1462,6 +1645,7 @@ function buildBase(
     },
     extraction: {
       mode,
+      runtime_identity_v1: observeExtractionRuntimeIdentity(),
       text_preview: textPreview,
       detected_document_type: metadata.document_type ?? null,
     },
@@ -1519,6 +1703,7 @@ function applyPdfContentLayers(
     tables: ReturnType<typeof buildPdfTableExtraction>;
     pricedScheduleReconstruction: ReturnType<typeof buildPagePricedScheduleReconstruction>;
     layoutObservations: PdfLayoutObservationsLayer;
+    tableObservations?: PdfTableObservationsLayer | null;
     forms: ReturnType<typeof buildPdfFormExtraction>;
     pdfEvidenceLayer: ReturnType<typeof buildPdfEvidenceMap>;
     parsedElementsLayer?: ParsedElementsV1 | null;
@@ -1537,7 +1722,13 @@ function applyPdfContentLayers(
   const evidence = dedupeEvidence([
     ...params.pdfEvidenceLayer.evidence,
     ...parsedElementEvidence,
-  ]);
+  ]).map((item) => ({
+    ...item,
+    // These observations were produced from the same verified input bytes as
+    // the layout layer. Preserve its source identity for A2 claim checks.
+    ...(params.layoutObservations.source_artifact_id
+      ? { source_artifact_id: params.layoutObservations.source_artifact_id } : {}),
+  }));
   const gaps = dedupeGaps([
     ...params.pdfEvidenceLayer.gaps,
     ...(params.parsedElementsLayer?.gaps ?? []),
@@ -1555,6 +1746,7 @@ function applyPdfContentLayers(
       tables: params.tables,
       priced_schedule_reconstruction_v1: params.pricedScheduleReconstruction,
       layout_observations_v1: params.layoutObservations,
+      ...(params.tableObservations ? { table_observations_v1: params.tableObservations } : {}),
       forms: params.forms,
       evidence,
       confidence: params.pdfEvidenceLayer.confidence,
@@ -1684,7 +1876,9 @@ export async function extractDocument(
   fileName: string,
   provenanceContext?: ExtractionProvenanceContext | null,
   recoveryContext?: ExtractionRecoveryContext | null,
+  customerHeaderMappingContext?: CustomerHeaderMappingContext | null,
 ): Promise<ExtractionPayload> {
+  await primeExtractionRuntimeFingerprints();
   const size = fileBytes.byteLength;
   const pdfLayoutObservationIdentityContext: PdfLayoutObservationIdentityContext | null =
     provenanceContext
@@ -1734,6 +1928,40 @@ export async function extractDocument(
     return attachLocatedOcrObservations(payload, { pages: [] });
   };
 
+  if (process.env.EIGHTFORGE_EMAIL_EXTRACTION_ENABLED === '1' && isEmailDocument(fileName, mimeType)) {
+    // V1 native email (flag-gated, before the text path so raw MIME never
+    // becomes evidence text). One evidence page rendered from the parsed
+    // message, an email_message_v1 provenance layer and non-canonical
+    // correspondence observations. No typed fields and no contract, invoice or
+    // report derivations: an email is correspondence evidence, never contract
+    // authority (no NTE, party, date or rate candidates reach A2 from it).
+    const message = parseEmlMessage(fileBytes);
+    const text = message.status === 'parsed' ? message.text : '';
+    const payload = buildBase(metadata, 'email', text.length > MAX_PREVIEW_CHARS ? text.slice(0, MAX_PREVIEW_CHARS) : (text || null));
+    payload.file.mime_type = mimeType;
+    payload.file.size_bytes = size;
+    payload.extraction.detected_document_type = 'email_correspondence';
+    payload.fields.detected_document_type = 'email_correspondence';
+    payload.fields.typed_fields = null;
+    payload.extraction.content_layers_v1 = {
+      ...(payload.extraction.content_layers_v1 ?? {}),
+      document_text_coverage_v1: {
+        parser: EMAIL_PARSER, source_method: 'email', page_count: 1,
+        characters: message.status === 'parsed' ? message.characters : 0,
+        complete: message.status === 'parsed' && message.complete,
+        gaps: message.status === 'parsed' ? message.gaps : [message.reason],
+      } satisfies DocumentTextCoverage,
+      ...(message.status === 'parsed'
+        ? { email_message_v1: message.layer, email_observations_v1: buildEmailObservations(message.text, message.layer) }
+        : { email_message_v1: { schema_version: 1, source_sha256: message.source_sha256, rejected: message.reason } }),
+    };
+    payload.extraction.evidence_v1 = buildEvidenceV1({
+      pageText: text.length > 0 ? [{ page_number: 1, text, source_method: 'email' as EvidenceSourceMethod }] : [],
+      documentTypeHint: 'email_correspondence',
+    });
+    return withoutLocatedOcrObservations(payload);
+  }
+
   if (isTextLike(fileName, mimeType)) {
     const fullDecoded = decodeTextPreview(fileBytes);
     const textPreview =
@@ -1764,18 +1992,67 @@ export async function extractDocument(
     if (extractionAssist.snapshot) {
       ensureAiAssist(payload).extraction_assist = extractionAssist.snapshot;
     }
-    if (extractionAssist.mergedTypedFields) {
-      payload.fields.typed_fields = extractionAssist.mergedTypedFields;
-    }
 
-    const pageText: PageTextEvidence[] = fullDecoded
-      ? [{ page_number: 1, text: fullDecoded, source_method: 'text' as EvidenceSourceMethod }]
+    // Gate 3: evidence holds the whole decoded file (bounded), and says so.
+    const textEvidence = decodeTextEvidence(fileBytes);
+    const pageText: PageTextEvidence[] = textEvidence && textEvidence.text.length > 0
+      ? [{ page_number: 1, text: textEvidence.text, source_method: 'text' as EvidenceSourceMethod }]
       : [];
+    if (textEvidence) {
+      payload.extraction.content_layers_v1 = {
+        ...(payload.extraction.content_layers_v1 ?? {}),
+        document_text_coverage_v1: textEvidence.coverage,
+      };
+    }
     payload.extraction.evidence_v1 = buildEvidenceV1({
       pageText,
       documentTypeHint: payload.fields.detected_document_type ?? null,
     });
+    attachTypedFieldClaimSpans(payload);
     return withoutLocatedOcrObservations(payload);
+  }
+
+  const wordFormat = process.env.EIGHTFORGE_WORD_EXTRACTION_ENABLED === '1'
+    ? wordDocumentFormat(fileName, mimeType) : null;
+  if (wordFormat) {
+    // Gate 3 Word documents (flag-gated): the body text is the evidence page;
+    // anything outside it (headers, notes, embedded media) makes coverage
+    // incomplete, which withholds negatives but never a located proof.
+    let word: Awaited<ReturnType<typeof extractWordDocumentText>> | null = null;
+    try {
+      word = await extractWordDocumentText(fileBytes, wordFormat);
+    } catch {
+      word = null;
+    }
+    if (word) {
+      const preview = word.body.length > MAX_PREVIEW_CHARS ? word.body.slice(0, MAX_PREVIEW_CHARS) : word.body;
+      const payload = buildBase(metadata, 'word', preview);
+      payload.file.mime_type = mimeType;
+      payload.file.size_bytes = size;
+      const classification = await classifyDocumentFamily({
+        documentType: metadata.document_type ?? null,
+        fileName,
+        title: metadata.title ?? null,
+        mimeType,
+        textPreview: preview,
+      });
+      applyInstructorClassification(payload, classification);
+      if (preview.length > 0) applyDerivedFields(payload, preview);
+      payload.extraction.content_layers_v1 = {
+        ...(payload.extraction.content_layers_v1 ?? {}),
+        document_text_coverage_v1: {
+          parser: 'word_extractor_v1', source_method: 'word', page_count: 1, characters: word.characters,
+          complete: word.coverage.complete, gaps: word.coverage.gaps,
+        } satisfies DocumentTextCoverage,
+      };
+      payload.extraction.evidence_v1 = buildEvidenceV1({
+        pageText: word.body.length > 0
+          ? [{ page_number: 1, text: word.body, source_method: 'word' as EvidenceSourceMethod }] : [],
+        documentTypeHint: payload.fields.detected_document_type ?? null,
+      });
+      attachTypedFieldClaimSpans(payload);
+      return withoutLocatedOcrObservations(payload);
+    }
   }
 
   if (isPdf(fileName, mimeType)) {
@@ -2236,6 +2513,10 @@ export async function extractDocument(
     const pdfTableLayer = buildPdfTableExtraction({
       layout: structuredLayout,
     });
+    // Native-table provenance (Gate 3): the tokens table cells were built from.
+    const pdfTableObservationsLayer = buildPdfTableObservationsLayer({
+      layout: structuredLayout, tables: pdfTableLayer.tables, context: pdfLayoutObservationIdentityContext,
+    });
     // Qualification-capped, not raw gates: env alone cannot admit a
     // synthetic-only recovery type to candidate generation.
     const admittedRecoveryTypes = admittedRecoveryV2GenerationTypes(
@@ -2258,12 +2539,18 @@ export async function extractDocument(
         recoveryAllowed: coverage != null && coverageAllowsRecovery(coverage),
       }];
     }));
-    const pricedScheduleReconstructionLayer = buildPagePricedScheduleReconstruction({
+    const rulingLineInputs = ocrPageImages.length ? await (await import('@/lib/server/rulingLineRaster')).buildRulingLineInputsFromRenders({
+      sourceBytes: fileBytes, renders: ocrPageImages, ocrPages: ocrGeometryPages,
+    }) : [];
+    const pricedScheduleInput = {
       layout: reconciledLayout,
+      rulingLineInputs,
+      rulingLineSourceSha256: sha256Hex(fileBytes),
       // Absent or empty leaves this call byte-identical to the one made before
       // recovery re-entry existed.
       confirmedRateObservations: recoveryContext?.confirmedRateObservations,
       confirmedRecoveryCandidates: recoveryContext?.confirmedRecoveryCandidates,
+      confirmedHeaderSelections: recoveryContext?.confirmedHeaderSelections,
       currentPageEvidence,
       ...(admittedRecoveryTypes.length > 0
         && provenanceContext
@@ -2283,12 +2570,24 @@ export async function extractDocument(
             ),
           } }
         : {}),
-    });
-    const pdfLayoutObservationsLayer = buildPdfLayoutObservationsLayer({
+    };
+    let pricedScheduleReconstructionLayer = buildPagePricedScheduleReconstruction(pricedScheduleInput);
+    let pdfLayoutObservationsLayer = buildPdfLayoutObservationsLayer({
       layout: reconciledLayout,
       reconstruction: pricedScheduleReconstructionLayer,
       context: pdfLayoutObservationIdentityContext,
     });
+    if (customerHeaderMappingContext?.revisions.length && provenanceContext
+      && customerHeaderMappingContext.documentType === metadata.document_type) {
+      const assignments = prepareCustomerHeaderMappingAssignments({ mappingContext: customerHeaderMappingContext,
+        reconstruction: pricedScheduleReconstructionLayer, observations: pdfLayoutObservationsLayer,
+        sourceDocumentId: metadata.id, sourceArtifactId: provenanceContext.sourceArtifactId, currentPageEvidence });
+      if (assignments.length) {
+        pricedScheduleReconstructionLayer = buildPagePricedScheduleReconstruction({ ...pricedScheduleInput, customerHeaderMappings: assignments });
+        pdfLayoutObservationsLayer = buildPdfLayoutObservationsLayer({ layout: reconciledLayout,
+          reconstruction: pricedScheduleReconstructionLayer, context: pdfLayoutObservationIdentityContext });
+      }
+    }
     logPdf('pdf text layer built', {
       extracted_text_length: extractedText?.length ?? 0,
       text_preview_length: textPreview?.length ?? 0,
@@ -2461,6 +2760,7 @@ export async function extractDocument(
         tables: pdfTableLayer,
         pricedScheduleReconstruction: pricedScheduleReconstructionLayer,
         layoutObservations: pdfLayoutObservationsLayer,
+        tableObservations: pdfTableObservationsLayer,
         forms: pdfFormLayer,
         pdfEvidenceLayer,
         parsedElementsLayer,
@@ -2484,9 +2784,6 @@ export async function extractDocument(
       if (extractionAssist.snapshot) {
         ensureAiAssist(payload).extraction_assist = extractionAssist.snapshot;
       }
-      if (extractionAssist.mergedTypedFields) {
-        payload.fields.typed_fields = extractionAssist.mergedTypedFields;
-      }
       const fallbackPageText: PageTextEvidence[] =
         evidencePageText.length > 0
           ? evidencePageText
@@ -2503,6 +2800,7 @@ export async function extractDocument(
         documentTypeHint: payload.fields.detected_document_type ?? null,
         layoutCombinedText: pdfTextLayer.combined_text,
       });
+      attachTypedFieldClaimSpans(payload);
       // Always log fallback selection reason at least once, even if debug is off.
       if (!pdfDebug && fallbackPathUsed) {
         const contentLayers = payload.extraction.content_layers_v1 as
@@ -2587,6 +2885,7 @@ export async function extractDocument(
       tables: pdfTableLayer,
       pricedScheduleReconstruction: pricedScheduleReconstructionLayer,
       layoutObservations: pdfLayoutObservationsLayer,
+      tableObservations: pdfTableObservationsLayer,
       forms: pdfFormLayer,
       pdfEvidenceLayer,
       parsedElementsLayer,
@@ -2610,14 +2909,12 @@ export async function extractDocument(
     if (extractionAssist.snapshot) {
       ensureAiAssist(payload).extraction_assist = extractionAssist.snapshot;
     }
-    if (extractionAssist.mergedTypedFields) {
-      payload.fields.typed_fields = extractionAssist.mergedTypedFields;
-    }
     payload.extraction.evidence_v1 = buildEvidenceV1({
       pageText: evidencePageText,
       documentTypeHint: payload.fields.detected_document_type ?? null,
       layoutCombinedText: pdfTextLayer.combined_text,
     });
+    attachTypedFieldClaimSpans(payload);
     if (pdfDebug) {
       const contentLayers = payload.extraction.content_layers_v1 as
         | { pdf?: { evidence?: unknown } }

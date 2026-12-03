@@ -1,0 +1,154 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2muses pdf_text when meaningful native page text blocks the weak fallback gate
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mkeeps short valid native contract text on the pdf_text path when word-rich content is present
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mOCRs every scanned page of a weak contract through page-level coverage
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstderr[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mOCRs every scanned page of a weak contract through page-level coverage
+[22m[39m[pdf-extract] selected ocr_recovery {
+  fileName: [32m'weak-contract.pdf'[39m,
+  extraction_mode: [32m'ocr_recovery'[39m,
+  fallback_reason: [32m'ocr_recovery_used_required_pages'[39m,
+  extracted_text_length: [33m77[39m,
+  page_count: [33m3[39m,
+  ocr_trigger_reason: [32m'page_visual_coverage_incomplete'[39m,
+  ocr_pages_attempted: [33m3[39m,
+  ocr_confidence_avg: [33m88[39m,
+  native_page_text_lengths: [],
+  native_page_text_count: [33m0[39m,
+  layout_pages_parsed: [33m3[39m,
+  pdf_text_combined_length: [33m77[39m,
+  pdf_evidence_object_count: [33m0[39m,
+  evidence_v1_page_text_count: [33m3[39m,
+  parsed_elements_v1_present: [33mfalse[39m,
+  content_layers_v1_present: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mkeeps suspect OCR tables deterministic and never constructs an external vision client
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstderr[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mkeeps suspect OCR tables deterministic and never constructs an external vision client
+[22m[39m[pdf-extract] selected ocr_recovery {
+  fileName: [32m'suspect-ocr-table.pdf'[39m,
+  extraction_mode: [32m'ocr_recovery'[39m,
+  fallback_reason: [32m'ocr_recovery_used_required_pages'[39m,
+  extracted_text_length: [33m50[39m,
+  page_count: [33m1[39m,
+  ocr_trigger_reason: [32m'page_visual_coverage_incomplete'[39m,
+  ocr_pages_attempted: [33m1[39m,
+  ocr_confidence_avg: [33m88[39m,
+  native_page_text_lengths: [],
+  native_page_text_count: [33m0[39m,
+  layout_pages_parsed: [33m1[39m,
+  pdf_text_combined_length: [33m50[39m,
+  pdf_evidence_object_count: [33m0[39m,
+  evidence_v1_page_text_count: [33m1[39m,
+  parsed_elements_v1_present: [33mfalse[39m,
+  content_layers_v1_present: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mstill OCRs scanned pages whose only native text is a stamp or page number
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstderr[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mstill OCRs scanned pages whose only native text is a stamp or page number
+[22m[39m[pdf-extract] selected ocr_recovery {
+  fileName: [32m'weak-native-snippet-contract.pdf'[39m,
+  extraction_mode: [32m'ocr_recovery'[39m,
+  fallback_reason: [32m'ocr_recovery_used_required_pages'[39m,
+  extracted_text_length: [33m56[39m,
+  page_count: [33m2[39m,
+  ocr_trigger_reason: [32m'page_visual_coverage_incomplete'[39m,
+  ocr_pages_attempted: [33m2[39m,
+  ocr_confidence_avg: [33m83[39m,
+  native_page_text_lengths: [
+    { page_number: [33m1[39m, text_length: [33m25[39m },
+    { page_number: [33m2[39m, text_length: [33m11[39m }
+  ],
+  native_page_text_count: [33m2[39m,
+  layout_pages_parsed: [33m2[39m,
+  pdf_text_combined_length: [33m56[39m,
+  pdf_evidence_object_count: [33m0[39m,
+  evidence_v1_page_text_count: [33m2[39m,
+  parsed_elements_v1_present: [33mfalse[39m,
+  content_layers_v1_present: [33mtrue[39m
+}
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mOCRs only the image-only agreement pages when later contract body text is native
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstdout[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mnever recognizes or covers a scanned page whose painted image did not provably decode
+[22m[39mWarning: Indexing all PDF objects
+
+[90mstderr[2m | lib/server/documentExtraction.pdfFallbackGate.test.ts[2m > [22m[2mdocumentExtraction pdf fallback gate[2m > [22m[2mnever recognizes or covers a scanned page whose painted image did not provably decode
+[22m[39m[pdf-extract] selected ocr_recovery {
+  fileName: [32m'decode-failure-contract.pdf'[39m,
+  extraction_mode: [32m'ocr_recovery'[39m,
+  fallback_reason: [32m'ocr_recovery_used_required_pages'[39m,
+  extracted_text_length: [33m9[39m,
+  page_count: [33m3[39m,
+  ocr_trigger_reason: [32m'page_visual_coverage_incomplete'[39m,
+  ocr_pages_attempted: [33m1[39m,
+  ocr_confidence_avg: [33m88[39m,
+  native_page_text_lengths: [],
+  native_page_text_count: [33m0[39m,
+  layout_pages_parsed: [33m3[39m,
+  pdf_text_combined_length: [33m9[39m,
+  pdf_evidence_object_count: [33m0[39m,
+  evidence_v1_page_text_count: [33m1[39m,
+  parsed_elements_v1_present: [33mfalse[39m,
+  content_layers_v1_present: [33mtrue[39m
+}
+
+ [32m✓[39m lib/server/documentExtraction.pdfFallbackGate.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 5487[2mms[22m[39m
+   [33m[2m✓[22m[39m documentExtraction pdf fallback gate[2m > [22muses pdf_text when meaningful native page text blocks the weak fallback gate [33m 552[2mms[22m[39m
+   [33m[2m✓[22m[39m documentExtraction pdf fallback gate[2m > [22mkeeps short valid native contract text on the pdf_text path when word-rich content is present [33m 313[2mms[22m[39m
+   [33m[2m✓[22m[39m documentExtraction pdf fallback gate[2m > [22mOCRs every scanned page of a weak contract through page-level coverage [33m 331[2mms[22m[39m
+   [33m[2m✓[22m[39m documentExtraction pdf fallback gate[2m > [22mstill OCRs scanned pages whose only native text is a stamp or page number [33m 475[2mms[22m[39m
+   [33m[2m✓[22m[39m documentExtraction pdf fallback gate[2m > [22mOCRs only the image-only agreement pages when later contract body text is native [33m 600[2mms[22m[39m
+   [33m[2m✓[22m[39m documentExtraction pdf fallback gate[2m > [22mnever recognizes or covers a scanned page whose painted image did not provably decode [33m 584[2mms[22m[39m
+[90mstdout[2m | lib/server/documentExtraction.transactionData.test.ts[2m > [22m[2mextractDocument transaction_data routing[2m > [22m[2mroutes explicit transaction_data uploads through the dedicated spreadsheet normalization path
+[22m[39m[documents/process][spreadsheet] workbook parse start {
+  documentId: [32m'doc-transaction-data'[39m,
+  fileName: [32m'ticket_query.xlsx'[39m,
+  mimeType: [32m'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'[39m
+}
+
+[90mstdout[2m | lib/server/documentExtraction.transactionData.test.ts[2m > [22m[2mextractDocument transaction_data routing[2m > [22m[2mroutes explicit transaction_data uploads through the dedicated spreadsheet normalization path
+[22m[39m[documents/process][spreadsheet] workbook parse complete {
+  documentId: [32m'doc-transaction-data'[39m,
+  sheetCount: [33m1[39m,
+  parsedSheets: [33m1[39m,
+  rowLimitReached: [33mfalse[39m
+}
+[documents/process][spreadsheet] normalizeTransactionData start { documentId: [32m'doc-transaction-data'[39m, detectedSheets: [33m1[39m }
+[documents/process][spreadsheet] normalizeTransactionData complete { documentId: [32m'doc-transaction-data'[39m, rowCount: [33m2[39m, processedSheets: [33m1[39m }
+
+ [32m✓[39m lib/server/documentExtraction.transactionData.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3185[2mms[22m[39m
+   [33m[2m✓[22m[39m extractDocument transaction_data routing[2m > [22mroutes explicit transaction_data uploads through the dedicated spreadsheet normalization path [33m 3181[2mms[22m[39m
+[90mstderr[2m | lib/extraction/assessmentSupportingFile.test.ts[2m > [22m[2mbounded provider-free workflow supporting file representations[2m > [22m[2mextracts PDF native text with physical-page/source provenance
+[22m[39mWarning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ [32m✓[39m lib/extraction/assessmentSupportingFile.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 1099[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded provider-free workflow supporting file representations[2m > [22mextracts PDF native text with physical-page/source provenance [33m 882[2mms[22m[39m
+ [32m✓[39m lib/server/documentExtraction.wordText.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 1591[2mms[22m[39m
+   [33m[2m✓[22m[39m plain-text evidence coverage[2m > [22mkeeps the whole text as evidence (no silent 12k cut) and records complete coverage [33m 1529[2mms[22m[39m
+ [32m✓[39m lib/extraction/claimEvidence/claimSpans.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+ [32m✓[39m lib/extraction/claimEvidence/sectionSignalClaims.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m lib/extraction/claimEvidence/partyClaimSpans.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m lib/extraction/claimEvidence/dateClaimSpans.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m lib/server/documentEvidencePipelineV1.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 186[2mms[22m[39m
+ [32m✓[39m lib/server/extractionNormalizer.inventory.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m lib/extraction/claimEvidence/typedFieldClaimSpans.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m lib/extraction/claimEvidence/invoiceClaimSpans.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m      Tests [22m [1m[32m103 passed[39m[22m[90m (103)[39m
+[2m   Start at [22m 16:22:03
+[2m   Duration [22m 27.06s[2m (transform 1.67s, setup 0ms, collect 5.27s, tests 11.79s, environment 4ms, prepare 3.91s)[22m
+

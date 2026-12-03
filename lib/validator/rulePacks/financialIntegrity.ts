@@ -17,6 +17,7 @@ import {
   billingRateKeyForScheduleItem,
   deriveBillingKeysForInvoiceLine,
 } from '@/lib/validator/billingKeys';
+import { ceilingHoldReasonText, formatCeilingHold } from '@/lib/contracts/contractCeilingPresentation';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
 import { runRateBasedContractValidationRules } from '@/lib/validator/rulePacks/rateBasedContractValidation';
 
@@ -443,6 +444,7 @@ export function runFinancialIntegrityRules(
   }
 
   const nte = toNumber(input.factLookups.nteFact?.value ?? null);
+  const ceilingHold = input.factLookups.ceilingHold ?? null;
   const billedTotal = input.projectTotals.billed_total;
 
   if (
@@ -460,17 +462,30 @@ export function runFinancialIntegrityRules(
         subjectId: input.project.id,
         field: 'nte_amount',
         expected: 'extracted NTE fact',
-        actual: 'missing',
-        blockedReason: 'NTE not extracted - contract may need review',
+        // V1 operational continuity (C-2): a ceiling a governing source holds
+        // is not "not extracted"; name that source and cite it first, so the
+        // finding opens the document responsible for the hold.
+        actual: ceilingHold ? (ceilingHold.kind === 'conflict' ? 'conflicting' : 'held') : 'missing',
+        blockedReason: ceilingHold
+          ? `Contract ceiling held: ${formatCeilingHold(ceilingHold).join(' ')}`
+          : 'NTE not extracted - contract may need review',
         actionEligible: true,
-        evidence: input.familyDocumentIds.contract.map((documentId) =>
-          makeEvidenceInput({
+        evidence: [
+          ...(ceilingHold?.sources ?? []).map((source) => makeEvidenceInput({
             evidence_type: 'document',
-            source_document_id: documentId,
-            record_id: documentId,
-            note: 'Contract document linked for NTE extraction.',
-          }),
-        ),
+            source_document_id: source.documentId,
+            record_id: source.documentId,
+            note: `Holds the contract ceiling: ${ceilingHoldReasonText(source.reason)}.`,
+          })),
+          ...input.familyDocumentIds.contract
+            .filter((documentId) => !(ceilingHold?.sources ?? []).some((source) => source.documentId === documentId))
+            .map((documentId) => makeEvidenceInput({
+              evidence_type: 'document',
+              source_document_id: documentId,
+              record_id: documentId,
+              note: 'Contract document linked for NTE extraction.',
+            })),
+        ],
       }),
     );
   }

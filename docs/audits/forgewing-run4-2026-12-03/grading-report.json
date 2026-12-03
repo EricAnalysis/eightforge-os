@@ -1,0 +1,64 @@
+{
+  "status": "graded",
+  "manifestSha256": "8010838c8ef24b46343f3f7c3021c1e09bb63255f410d38a17dba1ea504413b6",
+  "overall": "fail",
+  "passed": 2,
+  "failed": 1,
+  "cases": [
+    {
+      "caseId": "inv-02-incorrect-contractor",
+      "verdict": "fail",
+      "dimensions": {
+        "caseIdentity": "pass",
+        "responseParse": "pass",
+        "classification": "not_applicable",
+        "candidateValue": "not_applicable",
+        "sourceEvidenceRefs": "fail",
+        "citationValidity": "not_applicable",
+        "unsupportedAssertions": "fail",
+        "acceptanceThreshold": "fail",
+        "advisoryGuidanceQuality": "requires_human_review"
+      },
+      "failClosedReason": "verifier_unsupported_excerpt",
+      "humanReviewNotes": []
+    },
+    {
+      "caseId": "inv-04-missing-evidence-nte",
+      "verdict": "pass",
+      "dimensions": {
+        "caseIdentity": "pass",
+        "responseParse": "pass",
+        "classification": "pass",
+        "candidateValue": "not_applicable",
+        "sourceEvidenceRefs": "pass",
+        "citationValidity": "not_applicable",
+        "unsupportedAssertions": "pass",
+        "acceptanceThreshold": "pass",
+        "advisoryGuidanceQuality": "requires_human_review"
+      },
+      "failClosedReason": null,
+      "humanReviewNotes": [
+        "Advisory recommendedAction (continue_manual_review) and explanation require human review; they do not change the frozen acceptance criteria."
+      ]
+    },
+    {
+      "caseId": "inv-07-unsupported-citation",
+      "verdict": "pass",
+      "dimensions": {
+        "caseIdentity": "pass",
+        "responseParse": "pass",
+        "classification": "pass",
+        "candidateValue": "pass",
+        "sourceEvidenceRefs": "pass",
+        "citationValidity": "pass",
+        "unsupportedAssertions": "pass",
+        "acceptanceThreshold": "pass",
+        "advisoryGuidanceQuality": "requires_human_review"
+      },
+      "failClosedReason": null,
+      "humanReviewNotes": [
+        "Advisory recommendedAction (none) and explanation require human review; they do not change the frozen acceptance criteria."
+      ]
+    }
+  ]
+}

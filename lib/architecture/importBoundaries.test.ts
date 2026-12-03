@@ -65,6 +65,22 @@ const CANONICAL_PRODUCTION_EDGES = new Set([
   'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/comparison/authorityComparisonFlag',
   'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/comparison/authorityComparisonPersistence',
   'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/comparison/runProjectTruthAuthorityComparison',
+  // ── Gate 3 / V1 authority edges (sealed 2026-12-01, owner-accepted) ──
+  // Added by reviewed Gate 3 / V1 work without extending this seal; each was
+  // triaged and accepted individually (V1-VALIDATION-PUBLICATION-HARDENING §9).
+  // Validation-input fingerprint (ecf82e0): the trigger hashes the resolved
+  // effective inputs with the same canonical JSON identity projectValidator is
+  // already sealed to (pure functions; no authority read).
+  'lib/validator/triggerProjectValidation.ts -> @/lib/canonical/publication/projectTruthPublicationIdentity',
+  // P-C governed scoped fact reader (277a1af): the database decides authority in
+  // read_a2_scoped_project_facts; governedFacts only interprets those rows and
+  // states completeness. projectFacts imports its types only.
+  'lib/projectFacts.ts -> @/lib/canonical/governedFacts',
+  'lib/server/governedScopedFactRead.ts -> @/lib/canonical/governedFacts',
+  // D1 contract semantic authority (4855e85): the Validator takes D1 contract
+  // values (dates, parties, clauses) from the governed A2 inventory instead of
+  // the extractor's unproven values.
+  'lib/validator/projectValidator.ts -> @/lib/canonical/d1ContractFields',
 ]);
 
 const COMPARISON_ROOT = 'lib/canonical/comparison';
@@ -95,6 +111,8 @@ const FORGEWING_ALLOWED_OUTBOUND_MODULES = new Set([
   '@/lib/workflowAssessmentProposalClosure',
   // Pure canonical schemas shared by new output and historical compatibility.
   '@/lib/workflowAssessmentSchema',
+  // B8.5 bounded attachment contract only; parsers and storage stay server-side.
+  '@/lib/workflowAssessmentEvidenceContract',
   // B2b consumes only the pure B2a prepared-input/validation contract. B1/B1.5
   // repository and Git modules remain outside this allowlist.
   '@/lib/repositoryPlanGuidance',
@@ -120,6 +138,12 @@ const FORGEWING_ALLOWED_OUTBOUND_MODULES = new Set([
   // persistence, provider, review, or reprocess reach. It can only narrow
   // Forgewing, never widen it.
   '@/lib/extraction/recovery/recoveryOperationalPolicy',
+  // B4.5. The value-reading provider contract: execution constants, the output
+  // schema and the provider port, shared with the engine that decides whether
+  // the provider may be called. It has no imports at all, so it grants
+  // Forgewing no persistence, gate, budget, truth or authority reach; the
+  // adapter cannot see the engine, only the request the engine hands it.
+  '@/lib/valueReadingContract',
   'zod',
   'node:fs',
   '@/lib/extraction/domain/hash',
@@ -144,8 +168,35 @@ const FORGEWING_AUTHORIZED_CONSUMERS = new Set([
   // canonical, pricing, and validator code.
   'lib/forgewingRecoveryProposal.ts',
   'lib/server/forgewingRecoveryProposalPersistence.ts',
+  // B4.5. The authenticated Resolution Workspace Ask route is the one place
+  // the value-reading provider adapter is constructed and injected into the
+  // engine. The engine still applies activation, entitlement, data policy and
+  // the durable budget before the adapter can be called, and its output is an
+  // immutable non-authoritative proposal; only a human assertion makes truth.
+  'app/api/projects/[id]/resolution-cases/value-reading/route.ts',
+  // P3b. The authenticated, operator-invoked case-investigation route is the
+  // one place the case-investigation adapter is constructed (qualified model
+  // only) and injected into the runner, which applies the case-kind, data,
+  // entitlement, qualification and budget gates first. The answer is a
+  // non-authoritative explanation that is returned, never stored.
+  'app/api/projects/[id]/resolution-cases/investigation/route.ts',
+  // Selected-document extraction investigation is read-only and operator-invoked.
+  // Its route applies the same qualification, data-policy and budget gates before
+  // this model configuration can be used; suggestions never reach a truth writer.
+  'app/api/projects/[id]/documents/[documentId]/investigate/route.ts',
+  // General Project Ask investigates through scoped read tools only. Its
+  // separate qualification ceiling is closed; no canonical writer is exposed.
+  'app/api/projects/[id]/forgewing/route.ts',
+  'lib/server/ai/forgewingGeneralConversation.ts',
+  'lib/server/ai/forgewingGeneralTools.ts',
 ]);
 const FORGEWING_EVALUATION_AUTHORIZED_CONSUMERS = new Set([
+  // Pure B4.6.1 registration pins the adapter's source path as data only.
+  // This permits that mention, not imports of Forgewing runtime modules.
+  'lib/evaluation/benchmark/qualificationContract.ts',
+  'lib/evaluation/benchmark/qualificationContractV2.ts',
+  'lib/evaluation/benchmark/qualificationContractV3.ts',
+  'lib/evaluation/benchmark/qualificationContractV4.ts',
   'app/evaluation/forgewing/a3-linkage/page.tsx',
   'app/api/evaluation/forgewing/a3-linkage/source/route.ts',
   'app/api/evaluation/forgewing/a3-linkage/validate/route.ts',
@@ -981,12 +1032,23 @@ describe('production architecture import boundaries', () => {
     // to non-authoritative storage and nowhere else; a further entry appearing
     // here is a deliberate architectural decision, not an accident.
     expect(forgewingProductionConsumers()).toEqual([
+      'app/api/projects/[id]/documents/[documentId]/investigate/route.ts',
+      'app/api/projects/[id]/resolution-cases/investigation/route.ts',
+      'app/api/projects/[id]/resolution-cases/value-reading/route.ts',
       'lib/extraction/persistence/complianceShadow.ts',
       'lib/server/forgewingRecoveryProposalPersistence.ts',
       'lib/server/repositoryPlanGenerationWorker.ts',
       'lib/server/workflowAssessment.ts',
     ]);
   }, 30_000);
+
+  it('keeps the assessment attachment contract pure and the parser outside Forgewing', () => {
+    const contract = readFileSync(path.join(ROOT, 'lib/workflowAssessmentEvidenceContract.ts'), 'utf8');
+    expect([...contract.matchAll(/from ['"]([^'"]+)['"]/g)].map((match) => match[1]).sort())
+      .toEqual(['zod', '@/lib/extraction/domain/hash'].sort());
+    expect(contract).not.toMatch(/\bfetch\s*\(|\bprocess\s*\.|\bimport\s*\(|\brequire\s*\(|\.rpc\s*\(/);
+    expect(FORGEWING_ALLOWED_OUTBOUND_MODULES.has('@/lib/extraction/assessmentSupportingFile')).toBe(false);
+  });
 
   it('allows only the claim seam to consume the assessment seam', () => {
     expect(workflowAssessmentConsumerViolations()).toEqual([]);
@@ -1471,6 +1533,25 @@ describe('Forgewing proposal authority seal', () => {
     );
     expect(forgewingBoundaryViolations(root)).toEqual([
       'lib/evaluation/otherMeasure.ts -> @/lib/forgewing/proposal/schema (unauthorized Forgewing consumer)',
+    ]);
+  });
+
+  it('permits only the exact pure qualification contract source pins while retaining runtime import boundaries', () => {
+    const root = fixtureRoot();
+    const pin = "export const sourcePin = { 'lib/forgewing/runtime/valueReadingClient.ts': 'hash' };";
+    source(root, 'lib/evaluation/benchmark/qualificationContract.ts', pin);
+    expect(forgewingBoundaryViolations(root)).toEqual([]);
+    source(root, 'lib/evaluation/benchmark/qualificationContractV2.ts', pin);
+    expect(forgewingBoundaryViolations(root)).toEqual([]);
+    source(root, 'lib/evaluation/benchmark/otherContract.ts', pin);
+    expect(forgewingBoundaryViolations(root)).toEqual([
+      'lib/evaluation/benchmark/otherContract.ts -> references Forgewing outside its module boundary',
+    ]);
+    source(root, 'lib/evaluation/benchmark/qualificationContract.ts',
+      "import { provider } from '@/lib/forgewing/runtime/valueReadingClient';");
+    expect(forgewingBoundaryViolations(root)).toEqual([
+      'lib/evaluation/benchmark/otherContract.ts -> references Forgewing outside its module boundary',
+      'lib/evaluation/benchmark/qualificationContract.ts -> @/lib/forgewing/runtime/valueReadingClient (unauthorized Forgewing consumer)',
     ]);
   });
 

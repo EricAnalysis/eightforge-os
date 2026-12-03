@@ -43,6 +43,27 @@ import {
   isForgewingTableContinuationEnabled,
 } from '@/lib/forgewing/runtime/modelConfig';
 import { ForgewingCallBudget } from '@/lib/forgewing/runtime/budget';
+import {
+  callClaudeForPricingRateClusterRecovery,
+  type ForgewingProvider,
+  type ForgewingProviderObservation,
+} from '@/lib/forgewing/runtime/client';
+import {
+  createObservedForgewingProvider,
+  type ObservedProviderTask,
+} from '@/lib/forgewing/runtime/observedProviders';
+import { recordForgewingProviderCallObservation } from '@/lib/server/forgewingProviderTelemetry';
+import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import {
+  resolveForgewingEntitlement,
+  type OrganizationForgewingEntitlementResolver,
+} from '@/lib/server/forgewingEntitlement';
+import {
+  readForgewingShadowDailyCap,
+  reserveForgewingProviderCall,
+  resolveForgewingDataPolicy,
+  type ShadowCallBudget,
+} from '@/lib/server/forgewingGates';
 import { buildRuntimeShadowParserManifest } from '@/lib/extraction/persistence/shadowRuntimeManifest';
 import { sniffExtractionMediaType } from '@/lib/extraction/persistence/shadowSourceIdentity';
 import { publishExtractionStep1ShadowNonBlocking } from '@/lib/extraction/persistence/step1Shadow';
@@ -57,6 +78,7 @@ import { RecoveryCandidateV2Schema, type RecoveryCandidateV2 }
   from '@/lib/extraction/recovery/recoveryCandidateV2';
 import {
   groupRecoveryEvaluationUnits,
+  recoveryEvaluationUnitIdentity,
   planRecoveryEvaluation,
   type RecoveryEvaluationUnit,
 } from '@/lib/extraction/recovery/recoveryEvaluationPlanner';
@@ -987,7 +1009,10 @@ export function scheduleForgewingPricingInterpretationShadow(
   if (!candidate) return;
   const task = async (): Promise<void> => {
     try {
-      const result = await (dependencies.run ?? runForgewingPricingInterpretation)(candidate);
+      const result = dependencies.run
+        ? await dependencies.run(candidate)
+        : await withShadowProviderTelemetry('pricing_interpretation', input.organizationId,
+          (provider) => runForgewingPricingInterpretation(candidate, { provider }));
       if (result.status === 'applied' || result.status === 'abstained') {
         const source = result.bundle.proposals[0] ?? result.bundle.abstentions[0];
         const persisted = await (dependencies.persist ?? persistReasoningShadowArtifact)({ input: {
@@ -1187,13 +1212,16 @@ export function scheduleForgewingPricingRateClusterRecoveryShadow(
   }
   const task = async (): Promise<void> => {
     try {
+      let budgetRefused = false;
       const result = await (dependencies.run ?? runForgewingPricingRateClusterRecovery)(
         candidate,
-        { env },
+        { env, provider: reservedShadowProvider('extraction_recovery', input.organizationId,
+          callClaudeForPricingRateClusterRecovery, { env, onRefused: () => { budgetRefused = true; } }) },
       );
+      const providerInvoked = !budgetRefused && 'metadata' in result && result.metadata.providerInvoked;
       console.info('[forgewingRecovery] pricing recovery outcome', {
         mode: 'shadow', resultState: result.status, eligibilityReason: 'ambiguous_relationship',
-        providerInvoked: 'metadata' in result ? result.metadata.providerInvoked : false,
+        providerInvoked,
         deterministicValidationSuccessful: 'metadata' in result
           ? result.metadata.deterministicValidationSuccessful : false,
         humanReviewRequired: 'metadata' in result ? result.metadata.humanReviewRequired : false,
@@ -1214,7 +1242,7 @@ export function scheduleForgewingPricingRateClusterRecoveryShadow(
             recoveryType: 'pricing_rate_single_observation',
             outcomeCode,
             sanitizedReason: sanitizeRecoveryGenerationReason(outcomeCode, result.reason),
-            providerInvoked: 'metadata' in result ? result.metadata.providerInvoked : false,
+            providerInvoked,
             candidateIds: [],
           }, dependencies.persistOutcome ?? persistForgewingRecoveryGenerationOutcome);
         }
@@ -1365,11 +1393,18 @@ export function scheduleRecoveryCandidateV2Shadow(
     const unitCandidates = unit.candidates;
     const representative = unitCandidates[0]!;
     try {
-      const recommendation = await (dependencies.run ?? runRecoveryCandidateV2Recommendation)({
+      const recoveryInput = {
         organizationId: input.organizationId,
         extractionSnapshotId: input.extractionSnapshotId,
         candidates: unitCandidates,
-      }, { env, budget: new ForgewingCallBudget(1) });
+      };
+      let budgetRefused = false;
+      const recommendation = dependencies.run
+        ? await dependencies.run(recoveryInput, { env, budget: new ForgewingCallBudget(1) })
+        : await withShadowProviderTelemetry('recovery_candidate_v2', input.organizationId,
+          (provider) => runRecoveryCandidateV2Recommendation(recoveryInput,
+            { env, budget: new ForgewingCallBudget(1), provider }),
+          { env, onRefused: () => { budgetRefused = true; } });
       if (recommendation.status !== 'requires_human_review') {
         const outcomeCode: RecoveryGenerationOutcomeCode =
           recommendation.status === 'eligible_not_executed'
@@ -1377,7 +1412,8 @@ export function scheduleRecoveryCandidateV2Shadow(
         await recordRecoveryGenerationOutcome({
           ...base, outcomeCode,
           sanitizedReason: sanitizeRecoveryGenerationReason(outcomeCode, recommendation.reason),
-          providerInvoked: recommendation.providerCalls > 0,
+          // A budget refusal throws before the provider: no call happened.
+          providerInvoked: !budgetRefused && recommendation.providerCalls > 0,
         }, dependencies.persistOutcome ?? persistForgewingRecoveryGenerationOutcome);
         return;
       }
@@ -1442,11 +1478,45 @@ export function scheduleRecoveryCandidateV2Shadow(
       });
       return;
     }
-    const plan = planRecoveryEvaluation(units, prior.state, {
+    // A singleton preserved header option is reviewable without an advisory
+    // provider answer. It still passes the same kill switch and exact prior-state
+    // closure; this envelope supplies no human authority and consumes no AI slot.
+    const singletonHeaders = units.filter((unit) =>
+      unit.recoveryType === 'priced_schedule_header_role_selection'
+      && unit.candidates.length === 1
+      && operational.activationByType.priced_schedule_header_role_selection !== 'disabled');
+    for (const unit of singletonHeaders) {
+      if (prior.state.proposedUnitIdentities.includes(recoveryEvaluationUnitIdentity(unit))
+        || unit.candidateIds.some((id) => prior.state.confirmedCandidateIds.includes(id))) continue;
+      const durable = buildDurableRecoveryProposalV2({
+        organizationId: input.organizationId,
+        extractionSnapshotId: input.extractionSnapshotId,
+        candidates: unit.candidates,
+        selectedCandidateId: unit.candidateIds[0]!,
+        certainty: 0,
+        reasonCategory: 'preserved_single_header_option',
+        providerModel: 'deterministic_header_options',
+        promptTemplateId: 'preserved_header_options',
+        promptTemplateVersion: '1',
+      });
+      const recorded = durable ? await (dependencies.persistProposal
+        ?? persistForgewingRecoveryProposalV2)(durable) : null;
+      if (!recorded || recorded.status !== 'persisted') {
+        await recordRecoveryGenerationOutcome({
+          ...outcomeBase(unit), outcomeCode: 'deterministic_validation_failed',
+          sanitizedReason: recorded
+            ? sanitizeRecoveryGenerationReason('deterministic_validation_failed', recorded.reason)
+            : 'projection_failed',
+          providerInvoked: false,
+        }, dependencies.persistOutcome ?? persistForgewingRecoveryGenerationOutcome);
+      }
+    }
+    const plan = planRecoveryEvaluation(units.filter((unit) => !singletonHeaders.includes(unit)), prior.state, {
       overallCap: dependencies.budget
         ? Math.max(0, dependencies.budget.limit - dependencies.budget.used)
         : operational.maxCalls,
       perTypeCap: {
+        priced_schedule_header_role_selection: operational.maxCalls,
         priced_schedule_continuation_attribution:
           RECOVERY_OPERATIONAL_POLICY.priced_schedule_continuation_attribution.perTypeCallCap
             ?? operational.maxCalls,
@@ -1454,6 +1524,8 @@ export function scheduleRecoveryCandidateV2Shadow(
           RECOVERY_OPERATIONAL_POLICY.pricing_rate_multi_observation_cluster.perTypeCallCap ?? 0,
       },
       activation: {
+        priced_schedule_header_role_selection:
+          operational.activationByType.priced_schedule_header_role_selection,
         priced_schedule_continuation_attribution:
           operational.activationByType.priced_schedule_continuation_attribution,
         pricing_rate_multi_observation_cluster:
@@ -1497,6 +1569,174 @@ export function scheduleRecoveryCandidateV2Shadow(
   }
 }
 
+/**
+ * Forgewing wraps the deterministic Step 3 bridge only for an entitled
+ * organization (EightForge Core vs Core + Forgewing). The deterministic bridge
+ * itself, and the publication around it, run for every organization, so
+ * canonical truth is identical in both tiers. Not entitled returns the SAME
+ * bridge, unwrapped.
+ */
+export function step3BridgeForForgewingEntitlement(
+  deterministicBridge: Step3InterpretationBridge | undefined,
+  entitled: boolean,
+  organizationId: string,
+  sourceDocumentId: string,
+): Step3InterpretationBridge | undefined {
+  return entitled
+    ? withForgewingRegionClassificationShadow(deterministicBridge, organizationId, sourceDocumentId)
+    : deterministicBridge;
+}
+
+/**
+ * Runs one shadow / recovery task with an observed provider and records one
+ * content-free telemetry row per provider call (S7 pattern; no content, no
+ * prompt, no output). The request is identical to the task's default
+ * provider; recording is best effort and never changes the task's result.
+ */
+/** The durable daily budget each shadow / recovery task spends (census D2). */
+export function shadowTaskBudget(task: ObservedProviderTask): ShadowCallBudget {
+  return task === 'recovery_candidate_v2' ? 'extraction_recovery' : 'extraction_shadow';
+}
+
+/**
+ * Durable reservation before every shadow / recovery provider call (census
+ * D2): one slot of the organization's daily budget in the shared reservation
+ * ledger, bound to the exact request (digest only; no content is stored).
+ * Anything but a granted slot throws BEFORE the provider is called, so a
+ * provider call never happens without a durable reservation. The task treats
+ * the throw as a provider failure and the deterministic shadow is unaffected.
+ * The in-request call budget still applies on top of this.
+ */
+export class ShadowBudgetRefusal extends Error {
+  constructor(readonly code: 'budget_exhausted' | 'reservation_failed' | 'budget_unavailable' | 'reservation_late') {
+    super(code);
+    this.name = 'ShadowBudgetRefusal';
+  }
+}
+
+type ShadowReservationDependencies = Readonly<{
+  admin?: SupabaseClient | null;
+  reserve?: typeof reserveForgewingProviderCall;
+  env?: Readonly<Record<string, string | undefined>>;
+  /** Told when the budget refuses, so an outcome never records a call that did not happen. */
+  onRefused?: (code: ShadowBudgetRefusal['code']) => void;
+}>;
+
+/** Reserves one durable slot for exactly this request, or throws before any provider call. */
+async function reserveShadowProviderSlot(
+  budget: ShadowCallBudget,
+  organizationId: string,
+  requestDigestSha256: string,
+  admin: SupabaseClient | null,
+  dependencies: ShadowReservationDependencies,
+  /** performance.now() by which the task's own timeout has fired; never call a provider after it. */
+  deadline: number,
+): Promise<string> {
+  const refuse = (code: ShadowBudgetRefusal['code']): never => {
+    dependencies.onRefused?.(code);
+    throw new ShadowBudgetRefusal(code);
+  };
+  if (!admin) return refuse('budget_unavailable');
+  const reservation = await (dependencies.reserve ?? reserveForgewingProviderCall)(admin, {
+    organizationId,
+    requestDigestSha256,
+    reservedBy: null,
+    dailyCap: readForgewingShadowDailyCap(budget, dependencies.env ?? process.env),
+    workflow: budget,
+  });
+  if (reservation.status !== 'reserved') {
+    return refuse(reservation.status === 'budget_exhausted' ? 'budget_exhausted' : 'reservation_failed');
+  }
+  // The task's timeout started before the reservation. If the reservation
+  // outlived it, the task has already given up: never start a call nobody
+  // will read. The slot stays spent (append-only ledger; no refunds).
+  if (performance.now() >= deadline) return refuse('reservation_late');
+  return reservation.reservationId;
+}
+
+/**
+ * A provider that spends a durable slot before delegating to `base`, for a
+ * recovery task that is not an observed provider task (the deprecated V1
+ * pricing rate-cluster recovery, census D2 follow-up). The request `base`
+ * sends is unchanged.
+ */
+export function reservedShadowProvider(
+  budget: ShadowCallBudget,
+  organizationId: string,
+  base: ForgewingProvider,
+  dependencies: ShadowReservationDependencies = {},
+): ForgewingProvider {
+  return async (request) => {
+    const deadline = performance.now() + request.timeoutMs;
+    const admin = dependencies.admin === undefined ? getSupabaseAdmin() : dependencies.admin;
+    await reserveShadowProviderSlot(budget, organizationId,
+      hashCanonical({ budget, request }), admin, dependencies, deadline);
+    return base(request);
+  };
+}
+
+export async function withShadowProviderTelemetry<T>(
+  task: ObservedProviderTask,
+  organizationId: string,
+  run: (provider: ForgewingProvider) => Promise<T>,
+  dependencies: ShadowReservationDependencies & Readonly<{
+    createProvider?: typeof createObservedForgewingProvider;
+  }> = {},
+): Promise<T> {
+  let invokedModel: string | null = null;
+  let reservationId: string | null = null;
+  let requestDigestSha256: string | null = null;
+  let observation: ForgewingProviderObservation | null = null;
+  let failure: unknown;
+  // True only while a provider call is in flight.
+  let callPending = false;
+  const startedAt = performance.now();
+  const admin = dependencies.admin === undefined ? getSupabaseAdmin() : dependencies.admin;
+  const observed = (dependencies.createProvider ?? createObservedForgewingProvider)(task, (entry) => { observation = entry; });
+  const result = await run(async (request) => {
+    const deadline = performance.now() + request.timeoutMs;
+    requestDigestSha256 = hashCanonical({ task, request });
+    reservationId = await reserveShadowProviderSlot(shadowTaskBudget(task), organizationId, requestDigestSha256,
+      admin, dependencies, deadline);
+    invokedModel = request.model;
+    callPending = true;
+    try {
+      return await observed(request);
+    } catch (error) {
+      failure = error;
+      throw error;
+    } finally {
+      callPending = false;
+    }
+  });
+  if (invokedModel) {
+    if (admin) {
+      const observed = observation as ForgewingProviderObservation | null;
+      const message = failure instanceof Error ? failure.message : failure === undefined ? null : String(failure);
+      await recordForgewingProviderCallObservation(admin, {
+        workflow: task,
+        organizationId,
+        reservationId,
+        requestDigestSha256,
+        model: invokedModel,
+        returnedModel: observed?.returnedModel,
+        providerRequestId: observed?.requestId,
+        stopReason: observed?.stopReason,
+        inputTokens: observed?.inputTokens,
+        outputTokens: observed?.outputTokens,
+        latencyMs: observed?.latencyMs ?? performance.now() - startedAt,
+        // A call still in flight when the task returned means the task's own
+        // timeout ended it: a timeout, never a success.
+        outcome: callPending ? 'provider_timeout'
+          : message == null ? 'succeeded'
+            : message === 'provider_timeout' ? 'provider_timeout'
+              : message === 'provider_truncated_output' ? 'output_truncated' : 'provider_failed',
+      });
+    }
+  }
+  return result;
+}
+
 export function withForgewingRegionClassificationShadow(
   deterministicBridge: Step3InterpretationBridge | undefined,
   organizationId: string,
@@ -1513,9 +1753,9 @@ export function withForgewingRegionClassificationShadow(
     if (isForgewingObservationArbitrationEnabled()) {
       const task = async (): Promise<void> => {
         try {
-          const result = await runForgewingObservationArbitration(
-            forgewingObservationArbitrationInput(input, organizationId, sourceDocumentId),
-          );
+          const result = await withShadowProviderTelemetry('observation_arbitration', organizationId,
+            (provider) => runForgewingObservationArbitration(
+              forgewingObservationArbitrationInput(input, organizationId, sourceDocumentId), { provider }));
           if (result.status === 'applied' || result.status === 'abstained') {
             const source = result.bundle.proposals[0] ?? result.bundle.abstentions[0];
             const persist = persistence.persist ?? persistReasoningShadowArtifact;
@@ -1573,7 +1813,8 @@ export function withForgewingRegionClassificationShadow(
             sourceDocumentId,
           );
           if (!columnInput) return;
-          const result = await runForgewingColumnMapping(columnInput);
+          const result = await withShadowProviderTelemetry('column_mapping', organizationId,
+            (provider) => runForgewingColumnMapping(columnInput, { provider }));
           if (result.status === 'applied' || result.status === 'abstained') {
             const source = result.bundle.proposals[0] ?? result.bundle.abstentions[0];
             const persist = persistence.persist ?? persistReasoningShadowArtifact;
@@ -1628,9 +1869,9 @@ export function withForgewingRegionClassificationShadow(
     if (isForgewingTableContinuationEnabled()) {
       const task = async (): Promise<void> => {
         try {
-          const result = await runForgewingTableContinuation(
-            forgewingTableContinuationInput(input, organizationId, sourceDocumentId),
-          );
+          const result = await withShadowProviderTelemetry('table_continuation', organizationId,
+            (provider) => runForgewingTableContinuation(
+              forgewingTableContinuationInput(input, organizationId, sourceDocumentId), { provider }));
           if (result.status === 'applied' || result.status === 'abstained') {
             const source = result.bundle.proposals[0] ?? result.bundle.abstentions[0];
             const persist = persistence.persist ?? persistReasoningShadowArtifact;
@@ -1689,9 +1930,9 @@ export function withForgewingRegionClassificationShadow(
     }
     if (!isForgewingRegionClassificationEnabled()) return deterministicPayload;
     try {
-      const result = await runForgewingRegionClassification(
-        forgewingInput(input, organizationId, sourceDocumentId),
-      );
+      const result = await withShadowProviderTelemetry('region_classification', organizationId,
+        (provider) => runForgewingRegionClassification(
+          forgewingInput(input, organizationId, sourceDocumentId), { provider }));
       if (result.status === 'applied' || result.status === 'abstained') {
         const source = result.bundle.proposals[0] ?? result.bundle.abstentions[0];
         const persistenceInput: ReasoningShadowPersistenceInput = {
@@ -1932,6 +2173,10 @@ export async function publishExtractionComplianceShadowNonBlocking(
  */
 export function scheduleExtractionComplianceShadow(
   input: ScheduledShadowWriteInput,
+  dependencies: Readonly<{
+    resolveEntitlement?: OrganizationForgewingEntitlementResolver;
+    resolveDataPolicy?: typeof resolveForgewingDataPolicy;
+  }> = {},
 ): Promise<void> {
   return (async () => {
     if (!input.storageVersionBeforeDownload) {
@@ -1993,8 +2238,17 @@ export function scheduleExtractionComplianceShadow(
       await settleWithin(publishExtractionStep1ShadowNonBlocking({
           ...commonInput,
           locatedObservations,
-          step3InterpretationBridge: withForgewingRegionClassificationShadow(
+          step3InterpretationBridge: step3BridgeForForgewingEntitlement(
             input.step3InterpretationBridge,
+            (await (dependencies.resolveEntitlement ?? resolveForgewingEntitlement)(
+              input.admin,
+              input.organizationId,
+            )).entitled
+              // The shadow tasks send customer document text: only under an
+              // approved text_excerpts data policy (S3 chain; census D2).
+              && (await (dependencies.resolveDataPolicy ?? resolveForgewingDataPolicy)(input.admin, {
+                organizationId: input.organizationId, provider: 'anthropic', contentClasses: ['text_excerpts'],
+              })).approved,
             input.organizationId,
             input.sourceDocumentId,
           ),

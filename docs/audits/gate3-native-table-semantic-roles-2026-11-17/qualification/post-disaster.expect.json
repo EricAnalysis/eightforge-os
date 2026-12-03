@@ -1,0 +1,130 @@
+{
+ "rate_rows": {
+  "status": "evidence_qualified_partial",
+  "served": 0,
+  "priced_pages": [],
+  "family": "structural_table",
+  "rows": [
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r1",
+    "description": "Project Manager",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r2",
+    "description": "Senior Grant Management Consultant",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r3",
+    "description": "Grant Management Consultant",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r4",
+    "description": "Grant Management Analyst",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r1",
+    "description": "Project Manager",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r2",
+    "description": "Field Supervisor",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r3",
+    "description": "Debris Monitors (Collection)",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r4",
+    "description": "Debris Monitors (Disposal)",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r5",
+    "description": "Debris Monitors (Bucket Trucks)",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r6",
+    "description": "Debris Monitors (Bucket Trucks) Parks and Trails",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r7",
+    "description": "Data Manager",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r8",
+    "description": "Clerical Assistant",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r9",
+    "description": "Automated Debris Monitoring System",
+    "unit": "Hour",
+    "candidate_rate": null,
+    "evidence_verdict": "verified",
+    "withholding_reason": null
+   },
+   {
+    "row_id": "structural_table:pdf:table:p1:t1:r5",
+    "description": null,
+    "unit": null,
+    "candidate_rate": null,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_row_not_priced_by_extractor"
+   },
+   {
+    "row_id": "structural_table:pdf:table:p2:t2:r10",
+    "description": null,
+    "unit": null,
+    "candidate_rate": null,
+    "evidence_verdict": "unsupported",
+    "withholding_reason": "rate_row_not_priced_by_extractor"
+   }
+  ]
+ }
+}

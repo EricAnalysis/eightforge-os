@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isSupportedPricedScheduleVersion } from '@/lib/extraction/pdf/pricedScheduleVersion';
 import {
   buildDocumentIntelligence,
   type BuildIntelligenceParams,
@@ -20,9 +21,16 @@ import {
 import {
   pickPreferredExtractionBlob,
 } from '@/lib/blobExtractionSelection';
+import { NormalizationBindingFailure, publishUpdatedBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import { bindContractRateRows } from '@/lib/server/contractRateRowPublication';
 import {
   scheduleEligiblePricingReasoningShadow,
 } from '@/lib/extraction/persistence/complianceShadow';
+import {
+  resolveForgewingEntitlement,
+  type OrganizationForgewingEntitlementResolver,
+} from '@/lib/server/forgewingEntitlement';
+import { resolveForgewingDataPolicy } from '@/lib/server/forgewingGates';
 import {
   resolvePdfLayoutDiagnosticEvidence,
   resolvePdfLayoutObservationEvidenceByRow,
@@ -47,6 +55,12 @@ import {
   type IntelligenceTaskInsert,
 } from '@/lib/server/intelligenceAdapter';
 import { loadPrecedenceAwareRelatedDocs } from '@/lib/server/documentPrecedence';
+import {
+  planIntelligenceDecisionPersistence,
+  planIntelligenceTaskPersistence,
+  type ExistingIntelligenceDecision,
+  type ExistingIntelligenceTask,
+} from '@/lib/server/intelligencePersistencePlan';
 import {
   persistTransactionDataForDocument,
   type PersistTransactionDataResult,
@@ -73,25 +87,8 @@ type DocumentRow = {
   projects: { name?: string | null } | Array<{ name?: string | null }> | null;
 };
 
-type ExistingDecisionRow = {
-  id: string;
-  decision_type: string;
-  status: string;
-  assigned_to: string | null;
-  assigned_at: string | null;
-  due_at: string | null;
-  details: Record<string, unknown> | null;
-};
-
-type ExistingTaskRow = {
-  id: string;
-  task_type: string;
-  status: string;
-  assigned_to: string | null;
-  assigned_at: string | null;
-  due_at: string | null;
-  details: Record<string, unknown> | null;
-};
+type ExistingDecisionRow = ExistingIntelligenceDecision;
+type ExistingTaskRow = ExistingIntelligenceTask;
 
 type ExistingGeneratedDecisionRow = ExistingDecisionRow & {
   source: string | null;
@@ -104,11 +101,15 @@ type ExistingGeneratedTaskRow = ExistingTaskRow & {
 type PreferredBlobExtraction = {
   id: string;
   data: Record<string, unknown> | null;
+  source: TraceExtractionSource | null;
 };
+
+type TraceExtractionSource = Readonly<{ sourceArtifactId: string; sourceSha256: string }>;
 
 type ResolvedBuildContext = {
   buildParams: BuildIntelligenceParams;
   extractionSnapshotId?: string;
+  extractionSource: TraceExtractionSource | null;
 };
 
 export type PersistCanonicalIntelligenceResult = {
@@ -204,12 +205,12 @@ export function pricingLayoutSourceObservations(
   const pdf = asRecord(document.content_layers?.pdf);
   const rawReconstruction = asRecord(pdf?.priced_schedule_reconstruction_v1);
   if (
-    rawReconstruction?.parser_version !== 'priced_schedule_reconstruction_v1'
+    !isSupportedPricedScheduleVersion(rawReconstruction?.parser_version)
     || !Array.isArray(rawReconstruction.pages)
   ) return [];
   const authorizedPageSet = new Set(authoritativePages);
   const scopedReconstruction: PagePricedScheduleReconstruction = {
-    parser_version: 'priced_schedule_reconstruction_v1',
+    parser_version: rawReconstruction.parser_version,
     pages: (rawReconstruction.pages as PagePricedScheduleReconstruction['pages'])
       .filter((page) => authorizedPageSet.has(page.physical_page_number)),
   };
@@ -242,11 +243,11 @@ export function pricingRateClusterRecoveryDiagnostics(
     : null;
   const pdf = asRecord(document.content_layers?.pdf);
   const rawReconstruction = asRecord(pdf?.priced_schedule_reconstruction_v1);
-  if (rawReconstruction?.parser_version !== 'priced_schedule_reconstruction_v1'
+  if (!isSupportedPricedScheduleVersion(rawReconstruction?.parser_version)
     || !Array.isArray(rawReconstruction.pages)) return [];
   const authorizedPageSet = new Set(authoritativePages);
   const scopedReconstruction: PagePricedScheduleReconstruction = {
-    parser_version: 'priced_schedule_reconstruction_v1',
+    parser_version: rawReconstruction.parser_version,
     pages: (rawReconstruction.pages as PagePricedScheduleReconstruction['pages'])
       .filter((page) => authorizedPageSet.has(page.physical_page_number)),
   };
@@ -338,6 +339,8 @@ async function loadLatestExtractionSnapshot(
 async function persistExtractionDiagnostics(
   admin: SupabaseClient,
   params: {
+    documentId: string;
+    organizationId: string;
     extractionSnapshotId: string;
     extractionData: Record<string, unknown> | null;
     diagnosticsPatch: Record<string, unknown>;
@@ -361,15 +364,23 @@ async function persistExtractionDiagnostics(
     },
   };
 
-  const { error } = await admin
-    .from('document_extractions')
-    .update({ data: nextData })
-    .eq('id', params.extractionSnapshotId);
-
-  if (error) {
-    console.error(`[generateAndPersistCanonicalIntelligence] failed to persist ${params.logLabel}`, {
+  try {
+    await publishUpdatedBlobExtraction(admin, {
+      documentId: params.documentId,
+      organizationId: params.organizationId,
+      extractionId: params.extractionSnapshotId,
+      expectedData: root,
+      data: nextData,
+    });
+  } catch (error) {
+    // A NormalizationBindingFailure means the diagnostics committed (authority
+    // advanced) but normalized facts kept the previous generation; the A2 read
+    // boundary reports them stale until the next successful publication.
+    console.error(error instanceof NormalizationBindingFailure
+      ? `[generateAndPersistCanonicalIntelligence] ${params.logLabel} published; normalized facts left stale`
+      : `[generateAndPersistCanonicalIntelligence] failed to persist ${params.logLabel}`, {
       extractionSnapshotId: params.extractionSnapshotId,
-      message: error.message,
+      message: error instanceof Error ? error.message : 'Extraction diagnostics publication failed',
     });
   }
 }
@@ -378,6 +389,7 @@ async function persistExtractionInspectionSnapshots(
   admin: SupabaseClient,
   params: {
     documentId: string;
+    organizationId: string;
     extractionSnapshotId?: string;
     extractionData: Record<string, unknown> | null;
     extracted: unknown;
@@ -404,6 +416,8 @@ async function persistExtractionInspectionSnapshots(
   if (!extractionSnapshotId) return;
 
   await persistExtractionDiagnostics(admin, {
+    documentId: params.documentId,
+    organizationId: params.organizationId,
     extractionSnapshotId,
     extractionData: root,
     diagnosticsPatch: snapshots,
@@ -415,6 +429,7 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
   admin: SupabaseClient,
   params: {
     documentId: string;
+    organizationId: string;
     projectId?: string | null;
     relatedDocs: RelatedDocInput[];
     extracted: unknown;
@@ -465,6 +480,8 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
 
   if (warnings.length > 0 || !contract) {
     await persistExtractionDiagnostics(admin, {
+      documentId: params.documentId,
+      organizationId: params.organizationId,
       extractionSnapshotId: latestInvoiceSnapshot.id,
       extractionData: latestInvoiceSnapshot.data,
       diagnosticsPatch: {
@@ -484,6 +501,8 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
   });
 
   await persistExtractionDiagnostics(admin, {
+    documentId: params.documentId,
+    organizationId: params.organizationId,
     extractionSnapshotId: latestInvoiceSnapshot.id,
     extractionData: latestInvoiceSnapshot.data,
     diagnosticsPatch: {
@@ -677,23 +696,6 @@ function hasV2DetailsMarker(details: Record<string, unknown> | null | undefined)
     details?.generated_by === INTELLIGENCE_PERSISTENCE_GENERATOR;
 }
 
-function hasSupersededMarker(details: Record<string, unknown> | null | undefined): boolean {
-  return typeof details?.superseded_at === 'string' && details.superseded_at.length > 0;
-}
-
-function getIdentityKey(details: Record<string, unknown> | null | undefined): string | null {
-  const identityKey = details?.identity_key;
-  return typeof identityKey === 'string' && identityKey.length > 0 ? identityKey : null;
-}
-
-function isReusableDecisionRow(row: ExistingDecisionRow): boolean {
-  return !hasSupersededMarker(row.details) && ['open', 'in_review'].includes(row.status);
-}
-
-function isReusableTaskRow(row: ExistingTaskRow): boolean {
-  return !hasSupersededMarker(row.details) && ['open', 'in_progress', 'blocked'].includes(row.status);
-}
-
 function withSupersededDetails(
   details: Record<string, unknown> | null | undefined,
   supersededAt: string,
@@ -713,7 +715,7 @@ async function loadDocumentRow(
 ): Promise<DocumentRow | null> {
   const { data, error } = await admin
     .from('documents')
-    .select('id, title, name, document_type, project_id, projects(name)')
+    .select('id, title, name, document_type, project_id, projects!documents_project_id_fkey(name)')
     .eq('id', documentId)
     .eq('organization_id', organizationId)
     .maybeSingle();
@@ -725,11 +727,13 @@ async function loadDocumentRow(
 async function loadPreferredBlobExtraction(
   admin: SupabaseClient,
   documentId: string,
+  organizationId: string,
 ): Promise<PreferredBlobExtraction | null> {
   const { data, error } = await admin
     .from('document_extractions')
     .select('id, data')
     .eq('document_id', documentId)
+    .eq('organization_id', organizationId)
     .is('field_key', null)
     .order('created_at', { ascending: false });
 
@@ -738,9 +742,57 @@ async function loadPreferredBlobExtraction(
     data as Array<{ id: string; data?: Record<string, unknown> | null }>,
   );
   if (!preferred) return null;
+  // Read the immutable payload and its identity together. A mutable blob's ID
+  // alone does not identify the bytes represented by a publication snapshot.
+  const { data: publication, error: publicationError } = await admin
+    .from('document_extraction_publications')
+    .select('preferred_payload_snapshot, source_artifact_id, source_sha256')
+    .eq('organization_id', organizationId)
+    .eq('document_id', documentId)
+    .eq('preferred_extraction_id', preferred.id)
+    .order('authority_version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (publication?.preferred_payload_snapshot && publication.source_artifact_id && publication.source_sha256) {
+    return {
+      id: preferred.id,
+      data: asRecord(publication.preferred_payload_snapshot),
+      source: { sourceArtifactId: publication.source_artifact_id, sourceSha256: publication.source_sha256 },
+    };
+  }
+
+  if (!publicationError && !publication) {
+    // The shadow insert ledger retains the extraction input and its source.
+    // Later diagnostic writes to the mutable extraction are not source proof.
+    const { data: shadow } = await admin.from('document_extraction_shadow_writes')
+      .select('data, source_artifact_id')
+      .eq('organization_id', organizationId)
+      .eq('document_id', documentId)
+      .eq('extraction_id', preferred.id)
+      .eq('operation', 'insert')
+      .maybeSingle();
+    if (shadow?.source_artifact_id) {
+      const { data: artifact } = await admin.from('extraction_source_artifacts')
+        .select('source_sha256')
+        .eq('organization_id', organizationId)
+        .eq('source_document_id', documentId)
+        .eq('id', shadow.source_artifact_id)
+        .maybeSingle();
+      if (artifact?.source_sha256) {
+        return {
+          id: preferred.id,
+          data: asRecord(shadow.data),
+          source: { sourceArtifactId: shadow.source_artifact_id, sourceSha256: artifact.source_sha256 },
+        };
+      }
+    }
+  }
+
   return {
     id: preferred.id as string,
     data: preferred.data ?? null,
+    source: null,
   };
 }
 
@@ -763,6 +815,7 @@ async function loadBuildParams(
     documentId: string;
     organizationId: string;
     extractionData?: Record<string, unknown> | null;
+    extractionSource?: TraceExtractionSource | null;
   },
 ): Promise<ResolvedBuildContext | null> {
   const document = await loadDocumentRow(admin, params.documentId, params.organizationId);
@@ -773,9 +826,10 @@ async function loadBuildParams(
       return Promise.resolve<PreferredBlobExtraction | null>({
         id: '',
         data: params.extractionData ?? null,
+        source: params.extractionData ? params.extractionSource ?? null : null,
       });
     }
-    return loadPreferredBlobExtraction(admin, params.documentId);
+    return loadPreferredBlobExtraction(admin, params.documentId, params.organizationId);
   })();
 
   const relatedDocs = await loadRelatedDocs(admin, document, params.organizationId);
@@ -792,6 +846,7 @@ async function loadBuildParams(
       relatedDocs,
     },
     extractionSnapshotId: resolvedExtractionRecord?.id || undefined,
+    extractionSource: resolvedExtractionRecord?.source ?? null,
   };
 }
 
@@ -801,8 +856,12 @@ async function persistDocumentExecutionTrace(
     documentId: string;
     organizationId: string;
     executionTrace: DocumentExecutionTrace;
+    extractionSource: TraceExtractionSource | null;
   },
 ): Promise<{ persisted: boolean; error: string | null }> {
+  const source = params.extractionSource;
+  if (!source) return { persisted: false, error: 'Intelligence trace extraction source is unverified' };
+
   const preparedTrace = prepareExecutionTraceForPersistence(params.executionTrace);
 
   if (preparedTrace.compacted) {
@@ -824,17 +883,23 @@ async function persistDocumentExecutionTrace(
     payloadBytes: preparedTrace.afterBytes,
   });
   try {
-    const { error } = await withStageTimeout(
-      admin
-        .from('documents')
-        .update({
-          intelligence_trace: preparedTrace.executionTrace,
-        })
+    const { data, error } = await withStageTimeout(
+      admin.from('documents').update({
+        intelligence_trace: {
+          ...preparedTrace.executionTrace,
+          source_identity: { version: 'trace_source_identity_v2', source_sha256: source.sourceSha256 },
+        },
+      })
         .eq('id', params.documentId)
-        .eq('organization_id', params.organizationId),
+        .eq('organization_id', params.organizationId)
+        .eq('current_source_sha256', source.sourceSha256)
+        .eq('current_source_artifact_id', source.sourceArtifactId)
+        .select('id')
+        .maybeSingle(),
       'documents.intelligence_trace update',
       EXECUTION_TRACE_PERSIST_TIMEOUT_MS,
     );
+    if (!error && !data) return { persisted: false, error: 'Intelligence trace extraction source is no longer current' };
 
     if (error) {
       console.error('[generateAndPersistCanonicalIntelligence] persist execution trace failed', {
@@ -1027,43 +1092,21 @@ async function upsertV2Decisions(
   const { documentId, organizationId, projectId, decisions, allowLegacyTypeFallback } = params;
   const now = new Date().toISOString();
   const existing = await loadExistingV2Decisions(admin, documentId, organizationId);
-  const reusableExisting = existing.filter((row) => isReusableDecisionRow(row));
-  const existingByIdentityKey = new Map(
-    reusableExisting
-      .map((row) => [getIdentityKey(row.details), row] as const)
-      .filter((entry): entry is [string, ExistingDecisionRow] => entry[0] != null),
-  );
-  const fallbackRowsByType = new Map<string, ExistingDecisionRow[]>();
-  for (const row of reusableExisting) {
-    if (getIdentityKey(row.details)) continue;
-    const rows = fallbackRowsByType.get(row.decision_type) ?? [];
-    rows.push(row);
-    fallbackRowsByType.set(row.decision_type, rows);
-  }
-  const incomingCountByType = new Map<string, number>();
-  for (const decision of decisions) {
-    incomingCountByType.set(
-      decision.decision_type,
-      (incomingCountByType.get(decision.decision_type) ?? 0) + 1,
-    );
-  }
-  const matchedExistingIds = new Set<string>();
+  const operations = planIntelligenceDecisionPersistence({
+    incoming: decisions,
+    existing,
+    allowLegacyTypeFallback,
+    now,
+  });
   const decisionIdsByLocalId = new Map<string, string>();
-
   let created = 0;
   let updated = 0;
+  let deleted = 0;
+  let preserved = 0;
 
-  for (const decision of decisions) {
-    const fallbackRows = allowLegacyTypeFallback
-      ? (fallbackRowsByType.get(decision.decision_type) ?? [])
-      : [];
-    const existingRow =
-      existingByIdentityKey.get(decision.identity_key) ??
-      (fallbackRows.length === 1 && (incomingCountByType.get(decision.decision_type) ?? 0) === 1
-        ? fallbackRows[0]
-        : undefined);
-
-    if (existingRow) {
+  for (const operation of operations) {
+    if (operation.kind === 'update') {
+      const { incoming: decision, existing: existingRow } = operation;
       const { error } = await admin
         .from('decisions')
         .update({
@@ -1077,92 +1120,69 @@ async function upsertV2Decisions(
           updated_at: now,
         })
         .eq('id', existingRow.id);
-
       if (error) {
         throw new Error(`Failed to update v2 decision ${existingRow.id}: ${error.message}`);
       }
-
-      matchedExistingIds.add(existingRow.id);
       decisionIdsByLocalId.set(decision.local_id, existingRow.id);
       updated += 1;
       continue;
     }
 
-    const { data: inserted, error } = await admin
-      .from('decisions')
-      .insert({
-        organization_id: organizationId,
-        document_id: documentId,
-        project_id: projectId ?? null,
-        decision_type: decision.decision_type,
-        title: decision.title,
-        summary: decision.summary,
-        severity: decision.severity,
-        status: decision.lifecycle_status,
-        confidence: decision.confidence,
-        details: decision.details,
-        source: decision.source,
-        first_detected_at: now,
-        last_detected_at: now,
-        created_at: now,
-        updated_at: now,
-      })
-      .select('id')
-      .single();
-
-    if (error || !inserted) {
-      throw new Error(`Failed to insert v2 decision ${decision.decision_type}: ${error?.message ?? 'unknown error'}`);
-    }
-
-    const insertedId = (inserted as { id: string }).id;
-    matchedExistingIds.add(insertedId);
-    decisionIdsByLocalId.set(decision.local_id, insertedId);
-    created += 1;
-  }
-
-  let deleted = 0;
-  let preserved = 0;
-
-  for (const existingRow of existing) {
-    if (matchedExistingIds.has(existingRow.id)) continue;
-
-    if (hasSupersededMarker(existingRow.details)) {
-      preserved += 1;
-      continue;
-    }
-
-    if (isOperatorManagedDecision(existingRow)) {
-      const { error } = await admin
+    if (operation.kind === 'insert') {
+      const decision = operation.incoming;
+      const { data: inserted, error } = await admin
         .from('decisions')
-        .update({
-          details: withSupersededDetails(existingRow.details, now),
+        .insert({
+          organization_id: organizationId,
+          document_id: documentId,
+          project_id: projectId ?? null,
+          decision_type: decision.decision_type,
+          title: decision.title,
+          summary: decision.summary,
+          severity: decision.severity,
+          status: decision.lifecycle_status,
+          confidence: decision.confidence,
+          details: decision.details,
+          source: decision.source,
+          first_detected_at: now,
+          last_detected_at: now,
+          created_at: now,
           updated_at: now,
         })
-        .eq('id', existingRow.id);
-
-      if (error) {
-        throw new Error(`Failed to preserve stale v2 decision ${existingRow.id}: ${error.message}`);
+        .select('id')
+        .single();
+      if (error || !inserted) {
+        throw new Error(`Failed to insert v2 decision ${decision.decision_type}: ${error?.message ?? 'unknown error'}`);
       }
-
-      preserved += 1;
+      decisionIdsByLocalId.set(decision.local_id, (inserted as { id: string }).id);
+      created += 1;
       continue;
     }
 
-    const { error } = await admin
-      .from('decisions')
-      .delete()
-      .eq('id', existingRow.id);
-
-    if (error) {
-      throw new Error(`Failed to delete stale v2 decision ${existingRow.id}: ${error.message}`);
+    if (operation.kind === 'already_superseded') {
+      preserved += 1;
+      continue;
     }
-
+    if (operation.kind === 'preserve') {
+      const { error } = await admin
+        .from('decisions')
+        .update({ details: operation.details, updated_at: now })
+        .eq('id', operation.existing.id);
+      if (error) {
+        throw new Error(`Failed to preserve stale v2 decision ${operation.existing.id}: ${error.message}`);
+      }
+      preserved += 1;
+      continue;
+    }
+    const { error } = await admin.from('decisions').delete().eq('id', operation.existing.id);
+    if (error) {
+      throw new Error(`Failed to delete stale v2 decision ${operation.existing.id}: ${error.message}`);
+    }
     deleted += 1;
   }
 
   return { decisionIdsByLocalId, created, updated, deleted, preserved };
 }
-
 async function upsertV2Tasks(
   admin: SupabaseClient,
   params: {
@@ -1183,46 +1203,24 @@ async function upsertV2Tasks(
   const { documentId, organizationId, projectId, tasks, decisionIdsByLocalId, allowLegacyTypeFallback } = params;
   const now = new Date().toISOString();
   const existing = await loadExistingV2Tasks(admin, documentId, organizationId);
-  const reusableExisting = existing.filter((row) => isReusableTaskRow(row));
-  const existingByIdentityKey = new Map(
-    reusableExisting
-      .map((row) => [getIdentityKey(row.details), row] as const)
-      .filter((entry): entry is [string, ExistingTaskRow] => entry[0] != null),
-  );
-  const fallbackRowsByType = new Map<string, ExistingTaskRow[]>();
-  for (const row of reusableExisting) {
-    if (getIdentityKey(row.details)) continue;
-    const rows = fallbackRowsByType.get(row.task_type) ?? [];
-    rows.push(row);
-    fallbackRowsByType.set(row.task_type, rows);
-  }
-  const incomingCountByType = new Map<string, number>();
-  for (const task of tasks) {
-    incomingCountByType.set(
-      task.task_type,
-      (incomingCountByType.get(task.task_type) ?? 0) + 1,
-    );
-  }
-  const matchedExistingIds = new Set<string>();
+  const operations = planIntelligenceTaskPersistence({
+    incoming: tasks,
+    existing,
+    allowLegacyTypeFallback,
+    now,
+  });
   const taskIdsByLocalId = new Map<string, string>();
-
   let created = 0;
   let updated = 0;
+  let deleted = 0;
+  let preserved = 0;
 
-  for (const task of tasks) {
-    const fallbackRows = allowLegacyTypeFallback
-      ? (fallbackRowsByType.get(task.task_type) ?? [])
-      : [];
-    const existingRow =
-      existingByIdentityKey.get(task.identity_key) ??
-      (fallbackRows.length === 1 && (incomingCountByType.get(task.task_type) ?? 0) === 1
-        ? fallbackRows[0]
-        : undefined);
-    const decisionId = task.related_decision_local_id
-      ? decisionIdsByLocalId.get(task.related_decision_local_id) ?? null
-      : null;
-
-    if (existingRow) {
+  for (const operation of operations) {
+    if (operation.kind === 'update') {
+      const { incoming: task, existing: existingRow } = operation;
+      const decisionId = task.related_decision_local_id
+        ? decisionIdsByLocalId.get(task.related_decision_local_id) ?? null
+        : null;
       const { error } = await admin
         .from('workflow_tasks')
         .update({
@@ -1236,103 +1234,91 @@ async function upsertV2Tasks(
           updated_at: now,
         })
         .eq('id', existingRow.id);
-
       if (error) {
         throw new Error(`Failed to update v2 workflow task ${existingRow.id}: ${error.message}`);
       }
-
-      matchedExistingIds.add(existingRow.id);
       taskIdsByLocalId.set(task.local_id, existingRow.id);
       updated += 1;
       continue;
     }
 
-    const { data: inserted, error } = await admin
-      .from('workflow_tasks')
-      .insert({
-        organization_id: organizationId,
-        document_id: documentId,
-        project_id: projectId ?? null,
-        decision_id: decisionId,
-        task_type: task.task_type,
-        title: task.title,
-        description: task.description,
-        priority: task.priority,
-        status: task.lifecycle_status,
-        source: task.source,
-        source_metadata: task.source_metadata,
-        details: task.details,
-        created_at: now,
-        updated_at: now,
-      })
-      .select('id')
-      .single();
-
-    if (error || !inserted) {
-      throw new Error(`Failed to insert v2 workflow task ${task.task_type}: ${error?.message ?? 'unknown error'}`);
-    }
-
-    const insertedId = (inserted as { id: string }).id;
-    taskIdsByLocalId.set(task.local_id, insertedId);
-    created += 1;
-  }
-
-  let deleted = 0;
-  let preserved = 0;
-
-  for (const existingRow of existing) {
-    if (matchedExistingIds.has(existingRow.id)) continue;
-
-    if (hasSupersededMarker(existingRow.details)) {
-      preserved += 1;
-      continue;
-    }
-
-    if (isOperatorManagedTask(existingRow)) {
-      const { error } = await admin
+    if (operation.kind === 'insert') {
+      const task = operation.incoming;
+      const decisionId = task.related_decision_local_id
+        ? decisionIdsByLocalId.get(task.related_decision_local_id) ?? null
+        : null;
+      const { data: inserted, error } = await admin
         .from('workflow_tasks')
-        .update({
-          details: withSupersededDetails(existingRow.details, now),
+        .insert({
+          organization_id: organizationId,
+          document_id: documentId,
+          project_id: projectId ?? null,
+          decision_id: decisionId,
+          task_type: task.task_type,
+          title: task.title,
+          description: task.description,
+          priority: task.priority,
+          status: task.lifecycle_status,
+          source: task.source,
+          source_metadata: task.source_metadata,
+          details: task.details,
+          created_at: now,
           updated_at: now,
         })
-        .eq('id', existingRow.id);
-
-      if (error) {
-        throw new Error(`Failed to preserve stale v2 workflow task ${existingRow.id}: ${error.message}`);
+        .select('id')
+        .single();
+      if (error || !inserted) {
+        throw new Error(`Failed to insert v2 workflow task ${task.task_type}: ${error?.message ?? 'unknown error'}`);
       }
-
-      preserved += 1;
+      taskIdsByLocalId.set(task.local_id, (inserted as { id: string }).id);
+      created += 1;
       continue;
     }
 
-    const { error } = await admin
-      .from('workflow_tasks')
-      .delete()
-      .eq('id', existingRow.id);
-
-    if (error) {
-      throw new Error(`Failed to delete stale v2 workflow task ${existingRow.id}: ${error.message}`);
+    if (operation.kind === 'already_superseded') {
+      preserved += 1;
+      continue;
     }
-
+    if (operation.kind === 'preserve') {
+      const { error } = await admin
+        .from('workflow_tasks')
+        .update({ details: operation.details, updated_at: now })
+        .eq('id', operation.existing.id);
+      if (error) {
+        throw new Error(`Failed to preserve stale v2 workflow task ${operation.existing.id}: ${error.message}`);
+      }
+      preserved += 1;
+      continue;
+    }
+    const { error } = await admin.from('workflow_tasks').delete().eq('id', operation.existing.id);
+    if (error) {
+      throw new Error(`Failed to delete stale v2 workflow task ${operation.existing.id}: ${error.message}`);
+    }
     deleted += 1;
   }
 
   return { taskIdsByLocalId, created, updated, deleted, preserved };
 }
-
 export async function generateAndPersistCanonicalIntelligence(params: {
   admin: SupabaseClient;
   documentId: string;
   organizationId: string;
   projectId?: string | null;
   extractionData?: Record<string, unknown> | null;
+  /** Identity of bytes the processing caller read to compute extractionData. */
+  extractionSource?: TraceExtractionSource | null;
   /** Server-derived. False for confirmed-recovery reprocessing only. */
   providerWorkAllowed?: boolean;
+  /** Test seam. Production always resolves the organization's entitlement server-side. */
+  resolveForgewingEntitlement?: OrganizationForgewingEntitlementResolver;
+  /** Test seam. Production always resolves the organization's data policy server-side. */
+  resolveForgewingDataPolicy?: typeof resolveForgewingDataPolicy;
 }): Promise<PersistCanonicalIntelligenceResult> {
   const buildContext = await loadBuildParams(params.admin, {
     documentId: params.documentId,
     organizationId: params.organizationId,
     extractionData: params.extractionData,
+    extractionSource: params.extractionSource,
   });
 
   if (!buildContext) {
@@ -1407,6 +1393,17 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     && buildContext.extractionSnapshotId
     && typeof pricingSourceArtifactId === 'string'
     && pricingSourceArtifactId.trim().length > 0
+    // Forgewing pricing/recovery work runs only for an entitled organization.
+    // Everything above and below this block is EightForge Core and runs for all.
+    && (await (params.resolveForgewingEntitlement ?? resolveForgewingEntitlement)(
+      params.admin,
+      params.organizationId,
+    )).entitled
+    // Pricing reasoning and recovery send customer document text: only under
+    // an approved text_excerpts data policy (S3 chain; census D2).
+    && (await (params.resolveForgewingDataPolicy ?? resolveForgewingDataPolicy)(params.admin, {
+      organizationId: params.organizationId, provider: 'anthropic', contentClasses: ['text_excerpts'],
+    })).approved
   ) {
     const pricingLayoutObservations = pricingLayoutSourceObservations(
       pipelineResult.primaryDocument,
@@ -1443,16 +1440,46 @@ export async function generateAndPersistCanonicalIntelligence(params: {
 
   await persistExtractionInspectionSnapshots(params.admin, {
     documentId: params.documentId,
+    organizationId: params.organizationId,
     extractionSnapshotId: buildContext.extractionSnapshotId,
     extractionData: buildContext.buildParams.extractionData,
     extracted: pipelineResult.extracted,
   });
+
+  // Gate 3 contract rate rows (ADR-RATE-ROWS 2b): bind the pricing scope this
+  // analysis used to the A1 publication and promote exactly its consumer rows.
+  // Authoritative mode only; a failure leaves rate rows unserved, never wrong.
+  const pricingScopeRecord = pipelineResult.contractAnalysis?.pricing_scope_record;
+  if (pricingScopeRecord) {
+    try {
+      const bound = await bindContractRateRows(params.admin, {
+        organizationId: params.organizationId,
+        documentId: params.documentId,
+        scopeRecord: pricingScopeRecord,
+        consumerRows: pipelineResult.contractAnalysis?.rate_schedule_rows ?? [],
+      });
+      // A failed (inventory or stale-scope) or incomplete generation is never
+      // pricing authority: the guarded reader reports its status and the
+      // Validator withholds every row. Surface it rather than pass silently.
+      if (bound && bound.status !== 'complete') {
+        console.warn('[generateAndPersistCanonicalIntelligence] contract rate rows not complete', {
+          documentId: params.documentId, generationId: bound.generationId, status: bound.status,
+        });
+      }
+    } catch (error) {
+      console.error('[generateAndPersistCanonicalIntelligence] contract rate rows not bound', {
+        documentId: params.documentId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   const transactionDataDocument = isTransactionDataExtracted(pipelineResult.extracted);
   const invoiceDocument = isInvoiceDocumentType(buildContext.buildParams.documentType);
   if (invoiceDocument) {
     const rateDiffResult = await persistOperationalRateDiffFromInspectionSnapshots(params.admin, {
       documentId: params.documentId,
+      organizationId: params.organizationId,
       projectId: params.projectId ?? null,
       relatedDocs: buildContext.buildParams.relatedDocs,
       extracted: pipelineResult.extracted,
@@ -1578,6 +1605,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
       documentId: params.documentId,
       organizationId: params.organizationId,
       executionTrace: mapped.executionTrace,
+      extractionSource: buildContext.extractionSource,
     });
     return {
       handled: false,
@@ -1658,6 +1686,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
       decisionIdsByLocalId: decisionResult.decisionIdsByLocalId,
       taskIdsByLocalId: taskResult.taskIdsByLocalId,
     }),
+    extractionSource: buildContext.extractionSource,
   });
 
   const legacyTasksCancelled = await cancelLegacyGeneratedTasks(

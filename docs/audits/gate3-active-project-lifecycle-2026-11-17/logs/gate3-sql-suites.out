@@ -1,0 +1,12 @@
+single run at 2026-11-17T19:44:37-05:00 after 330s; available 1980 MB; HEAD dfc4691 + uncommitted lifecycle suite (rerun after fixture fix)
+FAIL 20260724010000_phase3_step1_shadow_publication.sql
+
+Traceback (most recent call last):
+  File "C:\Dev\eightforge-os-gate3-complete\scripts\verify-gate3-legacy-backfill-disposable.py", line 59, in <module>
+    sql_file(migration)
+    ~~~~~~~~^^^^^^^^^^^
+  File "C:\Dev\eightforge-os-gate3-complete\scripts\verify-gate3-legacy-backfill-disposable.py", line 38, in sql_file
+    raise RuntimeError(f"SQL failed: {path}")
+RuntimeError: SQL failed: C:\Dev\eightforge-os-gate3-complete\supabase\migrations\20260724010000_phase3_step1_shadow_publication.sql
+EXIT 1
+ENGINE DOWN AFTER RUN

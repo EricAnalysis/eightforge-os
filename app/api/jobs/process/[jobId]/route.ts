@@ -5,12 +5,19 @@
 import { after, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { getActorContext } from '@/lib/server/getActorContext';
-import { getJob, updateJobStatus, setDocumentStatus } from '@/lib/server/analysisJobService';
+import {
+  claimQueuedJob,
+  getJob,
+  updateJobStatus,
+  setDocumentStatus,
+} from '@/lib/server/analysisJobService';
 import { extractDocument } from '@/lib/server/documentExtraction';
+import { loadActiveCustomerHeaderMappings } from '@/lib/server/customerHeaderMappingLifecycle';
 import { loadConfirmedRecoverySelections } from '@/lib/server/effectiveRecoveryConfirmations';
 import { runAiEnrichment } from '@/lib/server/documentAiEnrichment';
 import { persistAiEnrichmentDecisions } from '@/lib/server/aiDecisionPersistence';
 import { runDecisionEngine } from '@/lib/server/heuristicDecisionEngine';
+import { deterministicDecisionsOnly } from '@/lib/pipeline/decisionEngine';
 import { persistDecisions, documentDecisionsToPersisted } from '@/lib/server/decisionPersistence';
 import { runWorkflowEngine } from '@/lib/server/legacyWorkflowEngine';
 import { createWorkflowTasksFromDecisions } from '@/lib/server/workflowTasks';
@@ -24,6 +31,13 @@ import { getLocatedOcrObservations } from '@/lib/extraction/ocrObservationSideca
 import { buildStep3SemanticInterpretation } from '@/lib/interpretation/step3ShadowBridge';
 import { persistUploadedSourceArtifactIdentity } from '@/lib/extraction/persistence/sourceArtifactIdentity';
 import { loadExtractionPageGuidance } from '@/lib/contracts/contractUploadGuidance';
+import { publishProcessedBlobExtraction } from '@/lib/server/blobExtractionPublication';
+import {
+  admitDocumentProcessing,
+  closeDocumentProcessingAdmission,
+  documentProcessingRefusalResponse,
+} from '@/lib/server/documentProcessingHold';
+import { runWithDocumentProcessingAdmission } from '@/lib/server/documentProcessingAdmissionContext';
 
 const BUCKET = process.env.NEXT_PUBLIC_SUPABASE_DOCS_BUCKET || 'documents';
 
@@ -52,6 +66,8 @@ export async function POST(
 
   let jobId: string | null = null;
   let job: Awaited<ReturnType<typeof getJob>> = null;
+  let admissionId: string | null = null;
+  let admissionOutcome: 'completed' | 'failed' = 'failed';
   try {
     const resolved = await params;
     jobId = resolved.jobId ?? null;
@@ -79,6 +95,19 @@ export async function POST(
       return jsonError('Server not configured', 503);
     }
 
+    // Processing hold: decided by the database before this dispatch touches
+    // the job or the document. A refused dispatch leaves the job queued.
+    const admission = await admitDocumentProcessing(admin, {
+      entryPoint: 'job_process',
+      organizationId: job.organization_id,
+      documentId: job.document_id,
+      jobId,
+    });
+    if (admission.status !== 'admitted') {
+      return documentProcessingRefusalResponse(admission);
+    }
+    admissionId = admission.admissionId;
+
     const { data: docRow, error: docError } = await admin
       .from('documents')
       .select('id, title, name, document_type, status, storage_path, organization_id, project_id')
@@ -96,11 +125,27 @@ export async function POST(
       return jsonError('storage_path missing', 400);
     }
 
-    await updateJobStatus({
-      jobId,
-      status: 'running',
-      startedAt: new Date().toISOString(),
-    });
+    let claimed: boolean;
+    try {
+      claimed = await claimQueuedJob({
+        jobId,
+        attemptCount: job.attempt_count ?? 0,
+        startedAt: new Date().toISOString(),
+        claimAdmissionId: admission.admissionId,
+      });
+    } catch (claimError) {
+      // The claim outcome is unknown, so another dispatch may own the job:
+      // never mark it failed from here.
+      console.error('[jobs/process] job claim error:', claimError);
+      return jsonError('Job could not be claimed. Please try again.', 503);
+    }
+    if (!claimed) {
+      // Another dispatch claimed this job first; it owns the job's outcome.
+      return NextResponse.json(
+        { error: 'Job is not in queued state' },
+        { status: 409 }
+      );
+    }
     await setDocumentStatus({ documentId: job.document_id, status: 'processing' });
 
     const extractionShadowObservedAt = new Date().toISOString();
@@ -158,6 +203,9 @@ export async function POST(
           sourceArtifactId: processingIdentity.sourceArtifactId,
         })
       : null;
+    const customerHeaderMappings = processingIdentity.status === 'persisted' && metadata.document_type
+      ? await loadActiveCustomerHeaderMappings({ organizationId: job.organization_id, documentType: metadata.document_type }, admin)
+      : null;
     const payload = (await extractDocument(
       metadata,
       bytes,
@@ -173,6 +221,7 @@ export async function POST(
       // exact accepted or modified reviews. Empty unless a human authorized a
       // re-entry, so ordinary processing is unchanged.
       processingIdentity.status === 'persisted' ? recoverySelections : null,
+      customerHeaderMappings,
     )) as ExtractionPayload & { ai_enrichment?: unknown };
 
     after(scheduleExtractionComplianceShadow({
@@ -219,23 +268,38 @@ export async function POST(
       console.log('AI decision persistence result', aiDecisionResult);
     }
 
-    const { data: inserted, error: insertError } = await admin
-      .from('document_extractions')
-      .insert({
-        document_id: job.document_id,
-        organization_id: job.organization_id,
-        data: payload,
-      })
-      .select('id, data, created_at')
-      .single();
-
-    if (insertError) {
-      await markJobFailed(jobId, job.document_id, insertError.message);
+    let inserted: { id: string; data: Record<string, unknown> | null; created_at: string | null };
+    if (!job || !jobId) throw new Error('Claimed job identity unavailable');
+    const publicationJob = job;
+    const publicationJobId = jobId;
+    try {
+      // This route inserted the blob only; it never normalized facts.
+      const published = await runWithDocumentProcessingAdmission(admission.admissionId, async () =>
+        publishProcessedBlobExtraction(admin, {
+          documentId: publicationJob.document_id,
+          organizationId: publicationJob.organization_id,
+          data: payload as unknown as Record<string, unknown>,
+          legacyFactPayload: null,
+          verifiedSource: processingIdentity.status === 'persisted' ? {
+            sourceArtifactId: processingIdentity.sourceArtifactId,
+            sourceSha256: processingIdentity.sourceSha256,
+            storageObjectVersion: processingIdentity.storageObjectVersion,
+          } : null,
+          unverifiedSource: processingIdentity.status === 'persisted' ? undefined : {
+            code: processingIdentity.failure.code,
+            safeMessage: processingIdentity.failure.safeMessage,
+          },
+          requestId: publicationJobId,
+        }));
+      inserted = published.extraction;
+    } catch (insertError) {
+      await markJobFailed(jobId, job.document_id,
+        insertError instanceof Error ? insertError.message : 'Extraction publication failed');
       return jsonError('Analysis failed. Please try again.', 500);
     }
 
     try {
-      const decisions = await runDecisionEngine({
+      const decisions = deterministicDecisionsOnly(await runDecisionEngine({
         documentId: job.document_id,
         organizationId: job.organization_id,
         extraction: payload as unknown as {
@@ -243,9 +307,9 @@ export async function POST(
           extraction?: { mode: string; text_preview: string | null };
           ai_enrichment?: Record<string, unknown>;
         },
-      });
+      }));
 
-      if (decisions?.length) {
+      if (decisions.length) {
         const toPersist = documentDecisionsToPersisted(decisions, {
           document_type: docRow.document_type ?? null,
         });
@@ -280,7 +344,7 @@ export async function POST(
         await runWorkflowEngine({
           documentId: job.document_id,
           organizationId: job.organization_id,
-          decisions: (decisions ?? []).map((d) => ({
+          decisions: decisions.map((d) => ({
             decision_type: d.decision_type,
             decision_value: d.decision_value,
           })),
@@ -304,6 +368,7 @@ export async function POST(
       void triggerProjectValidation(docRow.project_id, 'document_processed');
     }
 
+    admissionOutcome = 'completed';
     return NextResponse.json({
       success: true,
       extraction: inserted,
@@ -324,5 +389,9 @@ export async function POST(
     }
 
     return NextResponse.json({ error: 'Job processing failed' }, { status: 500 });
+  } finally {
+    if (admissionId) {
+      await closeDocumentProcessingAdmission(getSupabaseAdmin(), admissionId, admissionOutcome);
+    }
   }
 }

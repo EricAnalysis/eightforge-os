@@ -1,0 +1,63 @@
+// Scratch measurement (not committed): NTE outcomes on the frozen corpus.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { extractDocument } from '@/lib/server/documentExtraction';
+import { extractNode } from '@/lib/pipeline/nodes/extractNode';
+import { normalizeNode } from '@/lib/pipeline/nodes/normalizeNode';
+
+const NEW = process.env.CORPUS_V1_ROOT!;
+const OLD = process.env.CORPUS_LEGACY_ROOT!;
+const FILES = [
+  `${NEW}/Golden Project-Williamson/Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf`,
+  `${NEW}/Goodlettsville/Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf`,
+  `${NEW}/Goodlettsville/Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Price Sheet_1 (1).pdf`,
+  `${NEW}/Neenah/Neenah, WI Contract Emergency Signed.pdf`,
+  `${OLD}/TDOT/SWC 820 - Fern - Contract #89633 PHILLIPS HEAVY INC- PJ.pdf`,
+  `${OLD}/TDOT/MOU #3 for Ash Britt - Adding Counties Signed.pdf`,
+  `${OLD}/TDOT/MOU #3 for Phillips Heavy Inc - Adding Counties - PJ.pdf`,
+  `${OLD}/TDOT/MOU #4 for Ash Britt - Adding Fern Lines Signed.pdf`,
+  `${OLD}/TDOT/MOU #4 for Phillips Heavy Inc - Adding Fern Lines Signed - PJ.pdf`,
+  `${OLD}/MDOT/310225302000_Executed_Contractor.pdf`,
+  `${OLD}/MVSU/MVSU Draft Contract.pdf`,
+  `${OLD}/MVSU/Exhibit A.pdf`,
+];
+
+const NTE_PATH = JSON.stringify(['extraction', 'evidence_v1', 'structured_fields', 'nte_amount']);
+
+async function main() {
+  const out: unknown[] = [];
+  for (const file of FILES) {
+    const name = file.split('/').pop()!;
+    const buf = readFileSync(file);
+    const bytes = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+    const sha256 = createHash('sha256').update(buf).digest('hex');
+    try {
+      const payload = await extractDocument(
+        { id: `m-${sha256.slice(0, 8)}`, title: name, name, document_type: 'contract', storage_path: '' },
+        bytes, 'application/pdf', name,
+      );
+      const ev = (payload.extraction.evidence_v1 ?? {}) as Record<string, any>;
+      const span = (ev.claim_spans ?? []).find((s: any) => JSON.stringify(s.source_path) === NTE_PATH) ?? null;
+      const withholding = (ev.claim_withholdings ?? []).find((w: any) => JSON.stringify(w.source_path) === NTE_PATH) ?? null;
+      const extracted = extractNode({
+        documentId: `m-${sha256.slice(0, 8)}`, documentType: 'contract', documentName: name, documentTitle: name,
+        projectName: null, extractionData: payload as unknown as Record<string, unknown>, relatedDocs: [],
+      });
+      const ceiling = normalizeNode(extracted).primaryDocument.fact_map.contract_ceiling ?? null;
+      out.push({
+        file: name, sha256, bytes: buf.byteLength,
+        evidence_nte_amount: ev.structured_fields?.nte_amount ?? null,
+        nte_span: span ? { page: span.page, capture: span.quote.slice(span.capture_start, span.capture_end), id: span.id } : null,
+        nte_withholding: withholding?.reason ?? null,
+        monetary_expressions_v1: ev.monetary_expressions_v1 ?? null,
+        typed_nte_amount: (payload as any).fields?.typed_fields?.nte_amount ?? null,
+        contract_ceiling: ceiling ? { value: ceiling.value, evidence_refs: ceiling.evidence_refs } : null,
+      });
+    } catch (error) {
+      out.push({ file: name, sha256, error: String(error) });
+    }
+  }
+  writeFileSync(process.argv[2]!, JSON.stringify(out, null, 2));
+}
+
+void main();

@@ -1,6 +1,10 @@
 'use client';
 
+import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
+import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
+import { correctableFieldLabel, pausedValidationActionText } from '@/lib/validator/pausedValidationGuidance';
 import Link from 'next/link';
+import { buildDocumentFieldCorrectionHref, buildProjectDocumentHref } from '@/lib/documentNavigation';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ForgeMetricCard } from '@/components/forge/ForgeMetricCard';
@@ -9,18 +13,32 @@ import { ValidatorDecisionExecutionPanel } from '@/components/validator/Validato
 import { ValidatorEvidenceDrawer } from '@/components/validator/ValidatorEvidenceDrawer';
 import { ValidatorFindingsPanel } from '@/components/validator/ValidatorFindingsPanel';
 import { getIssueDisplayLabel } from '@/lib/issueDisplayFormatter';
+import { resolutionWorkspaceHref } from '@/lib/resolution/resolutionDeepLink';
 import type { IssueObject } from '@/lib/issueObjects';
 import {
-  resolveValidationSummaryFromProjectFacts,
   type CanonicalTransactionSummary,
+  type CanonicalProjectDocumentRelationshipInput,
+  type CanonicalProjectGovernedAuthorityInput,
   type CanonicalProjectTransactionDatasetInput,
   type CanonicalProjectTruthDocumentInput,
   type CanonicalProjectTruthState,
   type CanonicalProjectValidatorCoverageItem,
 } from '@/lib/projectFacts';
 import { supabase } from '@/lib/supabaseClient';
-import { resolveLoadedValidatorWorkspace } from '@/lib/validator/validatorWorkspaceLoad';
+import {
+  resolveValidatorTabSummary,
+  resolveValidatorTabWorkspace,
+  type ValidatorTabStoredSummary,
+} from '@/lib/validator/validatorWorkspaceLoad';
 import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
+import {
+  latestValidationAttemptBlocksRevalidate,
+  latestValidationAttemptNeedsAttention,
+  resolveLatestValidationAttempt,
+  resolveValidationCurrency,
+  type LatestValidationAttemptFailure,
+  type ValidationCurrency,
+} from '@/lib/validator/latestValidationAttempt';
 import type {
   ValidationEvidence,
   ValidationFinding,
@@ -33,6 +51,13 @@ import type {
 type ValidatorTabProps = {
   projectId: string;
   documents?: readonly CanonicalProjectTruthDocumentInput[];
+  /**
+   * V1 acceptance: the project's relationships and its governed read (null =
+   * the server's explicit legacy answer). The stored summary's contract values
+   * are compared with them; without them they hold.
+   */
+  documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   transactionSummary?: CanonicalTransactionSummary | null;
   validationEvidence?: readonly ValidationEvidence[];
@@ -49,7 +74,7 @@ type ValidatorProjectRow = {
 type ValidatorRunRow = Pick<
   ValidationRun,
   'id' | 'run_at' | 'completed_at' | 'triggered_by' | 'rules_applied' | 'status'
->;
+> & { terminal_reason?: string | null };
 
 type RevalidateTriggerResult =
   | {
@@ -64,6 +89,7 @@ type RevalidateTriggerResult =
   | {
       status: 'failed';
       error: string;
+      authorityFailure?: { documentId: string; authorityStatus: string; correctableFieldKeys?: readonly string[] };
     };
 
 type GateTone = 'critical' | 'warning' | 'success';
@@ -127,20 +153,6 @@ function isValidationStatus(value: unknown): value is ValidationStatus {
     || value === 'VALIDATED'
     || value === 'FINDINGS_OPEN'
   );
-}
-
-function parseSummary(
-  raw: unknown,
-  fallbackStatus: ValidationStatus,
-  findings: ValidationFinding[],
-  transactionDatasets: readonly CanonicalProjectTransactionDatasetInput[],
-): ValidationSummary {
-  return resolveValidationSummaryFromProjectFacts({
-    validationStatus: fallbackStatus,
-    validationSummary: raw,
-    validationFindings: findings,
-    transactionDatasets,
-  });
 }
 
 function sortFindings(findings: ValidationFinding[]): ValidationFinding[] {
@@ -209,10 +221,6 @@ function formatCurrency(value: number | null | undefined): string {
     currency: 'USD',
     maximumFractionDigits: 2,
   }).format(value);
-}
-
-function isRunInProgress(status: string | null | undefined): boolean {
-  return status === 'pending' || status === 'running';
 }
 
 function truthStateBadgeClass(state: CanonicalProjectTruthState): string {
@@ -437,6 +445,8 @@ function buildOdpNote(issueObjects: readonly IssueObject[], selectedIssue: Issue
 export function ValidatorTab({
   projectId,
   documents = [],
+  documentRelationships,
+  governedAuthority,
   transactionDatasets = [],
   transactionSummary = null,
   validationEvidence = [],
@@ -447,9 +457,14 @@ export function ValidatorTab({
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<ValidationSummary>(EMPTY_SUMMARY);
+  // November 26 acceptance (STA-2): the stored summary as written. Both stages
+  // (the summary cards and the workspace) evaluate it against the current
+  // authority; neither works from the other's projection.
+  const [storedSummary, setStoredSummary] = useState<ValidatorTabStoredSummary | null>(null);
   const [findings, setFindings] = useState<ValidationFinding[]>([]);
   const [latestRun, setLatestRun] = useState<ValidatorRunRow | null>(null);
+  const [latestFailure, setLatestFailure] = useState<LatestValidationAttemptFailure | null>(null);
+  const [validationCurrency, setValidationCurrency] = useState<ValidationCurrency>({ kind: 'unknown' });
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [evidenceByFindingId, setEvidenceByFindingId] = useState<Record<string, ValidationEvidence[]>>(() =>
     validationEvidence.reduce<Record<string, ValidationEvidence[]>>((accumulator, evidence) => {
@@ -461,6 +476,9 @@ export function ValidatorTab({
   );
   const [evidenceLoadingId, setEvidenceLoadingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [revalidationHold, setRevalidationHold] = useState<{
+    documentId: string; authorityStatus: string; correctableFieldKeys?: readonly string[];
+  } | null>(null);
   const [revalidateLoading, setRevalidateLoading] = useState(false);
 
   useEffect(() => {
@@ -481,10 +499,10 @@ export function ValidatorTab({
       }
       setError(null);
 
-      const [projectResult, findingsResult, runResult] = await Promise.all([
+      const [projectResult, findingsResult, runResult, completedRunResult] = await Promise.all([
         supabase
           .from('projects')
-          .select('validation_status, validation_summary_json')
+          .select('validation_status, validation_summary_json, authority_input_revision')
           .eq('id', projectId)
           .maybeSingle(),
         supabase
@@ -494,8 +512,17 @@ export function ValidatorTab({
           .eq('status', 'open'),
         supabase
           .from('project_validation_runs')
-          .select('id, run_at, completed_at, triggered_by, rules_applied, status')
+          .select('id, run_at, completed_at, triggered_by, rules_applied, status, terminal_reason')
           .eq('project_id', projectId)
+          .order('run_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        // C-3: the revision the last completed run read, against the project's.
+        supabase
+          .from('project_validation_runs')
+          .select('inputs_authority_revision')
+          .eq('project_id', projectId)
+          .eq('status', 'complete')
           .order('run_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
@@ -519,12 +546,12 @@ export function ValidatorTab({
       const status = isValidationStatus(validatorProject.validation_status)
         ? validatorProject.validation_status
         : 'NOT_READY';
-      const nextSummary = parseSummary(
-        validatorProject.validation_summary_json,
+      const nextStoredSummary: ValidatorTabStoredSummary = {
+        raw: validatorProject.validation_summary_json,
         status,
-        loadedFindings,
+        findings: loadedFindings,
         transactionDatasets,
-      );
+      };
       const loadedFindingIds = loadedFindings.map((finding) => finding.id);
       const evidenceByLoadedFindingId: Record<string, ValidationEvidence[]> = {};
       if (loadedFindingIds.length > 0) {
@@ -542,13 +569,42 @@ export function ValidatorTab({
         }
       }
 
-      setSummary(nextSummary);
+      setStoredSummary(nextStoredSummary);
       setFindings(loadedFindings);
       setEvidenceByFindingId((current) => ({
         ...current,
         ...evidenceByLoadedFindingId,
       }));
-      setLatestRun((runResult.data ?? null) as ValidatorRunRow | null);
+      // The latest attempt drives the operator view (founder decision 2026-12-01).
+      // A failed run's reason is the status_changed event the server recorded on it.
+      const nextLatestRun = (runResult.data ?? null) as ValidatorRunRow | null;
+      let nextLatestFailure: LatestValidationAttemptFailure | null = null;
+      if (nextLatestRun?.status === 'failed') {
+        const failureResult = await supabase
+          .from('activity_events')
+          .select('new_value')
+          .eq('entity_type', 'project_validation_run')
+          .eq('entity_id', nextLatestRun.id)
+          .eq('event_type', 'status_changed')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const value = (failureResult.data as { new_value?: Record<string, unknown> | null } | null)?.new_value ?? null;
+        if (!failureResult.error && value) {
+          nextLatestFailure = {
+            reason_code: typeof value.reason_code === 'string' ? value.reason_code : null,
+            reason: typeof value.reason === 'string' ? value.reason : null,
+          };
+        }
+      }
+      setLatestRun(nextLatestRun);
+      setLatestFailure(nextLatestFailure);
+      setValidationCurrency(completedRunResult.error
+        ? { kind: 'unknown' }
+        : resolveValidationCurrency(
+          (projectResult.data as { authority_input_revision?: number | null } | null)?.authority_input_revision ?? null,
+          (completedRunResult.data ?? null) as { inputs_authority_revision?: number | null } | null,
+        ));
       setLoading(false);
     },
     [projectId, transactionDatasets],
@@ -581,14 +637,21 @@ export function ValidatorTab({
     };
   }, [loadValidatorState]);
 
-  const validationInProgress = isRunInProgress(latestRun?.status);
-  const allowManualRevalidate = !validationInProgress && !revalidateLoading;
+  const latestAttempt = useMemo(
+    () => resolveLatestValidationAttempt(latestRun, latestFailure, Date.now()),
+    [latestRun, latestFailure],
+  );
+  // A pending/running row whose worker is gone (stalled) is not in progress:
+  // it must not hold the Revalidate action or keep the tab polling.
+  const validationInProgress = latestAttempt.kind === 'in_progress';
+  const allowManualRevalidate = !latestValidationAttemptBlocksRevalidate(latestAttempt) && !revalidateLoading;
 
   const triggerManualRevalidate = useCallback(async () => {
     if (!allowManualRevalidate) return;
     setRevalidateLoading(true);
     setNotice(null);
     setError(null);
+    setRevalidationHold(null);
 
     try {
       const {
@@ -627,6 +690,10 @@ export function ValidatorTab({
       }
 
       if (result.status === 'failed') {
+        if (result.authorityFailure) {
+          setRevalidationHold(result.authorityFailure);
+          return;
+        }
         throw new Error(result.error || 'Validation failed. Please try again.');
       }
 
@@ -696,6 +763,7 @@ export function ValidatorTab({
     }
 
     const requestedIssueId = searchParams.get('selectedIssue');
+    const requestedFindingId = searchParams.get('findingId');
     const requestedDecisionId = searchParams.get('decisionId');
     const requestedExecutionItemId = searchParams.get('executionItemId');
 
@@ -707,6 +775,7 @@ export function ValidatorTab({
           )
         : null)
       ?? (requestedIssueId ? issueObjects.find((issue) => issue.issueId === requestedIssueId) : null)
+      ?? (requestedFindingId ? issueObjects.find((issue) => issue.findingId === requestedFindingId) : null)
       ?? (requestedDecisionId ? issueObjects.find((issue) => issue.decisionId === requestedDecisionId) : null);
 
     if (requested) {
@@ -776,6 +845,14 @@ export function ValidatorTab({
     };
   }, [evidenceByFindingId, selectedFindingId]);
 
+  const currentAuthority = useMemo(
+    () => ({ documents, documentRelationships, governedAuthority }),
+    [documents, documentRelationships, governedAuthority],
+  );
+  const summary = useMemo(
+    () => storedSummary ? resolveValidatorTabSummary(storedSummary, currentAuthority) : EMPTY_SUMMARY,
+    [storedSummary, currentAuthority],
+  );
   const status = summary.status;
   const selectedEvidence = selectedFindingId
     ? evidenceByFindingId[selectedFindingId] ?? []
@@ -784,20 +861,26 @@ export function ValidatorTab({
     () => buildOdpNote(issueObjects, selectedIssue),
     [issueObjects, selectedIssue],
   );
-  const lastRunAt = summary.last_run_at ?? latestRun?.completed_at ?? latestRun?.run_at ?? null;
-  const triggerSource = summary.trigger_source ?? latestRun?.triggered_by ?? null;
-  const rulesAppliedCount = Array.isArray(latestRun?.rules_applied)
-    ? latestRun.rules_applied.length
+  // These describe the published (last completed) validation shown in the gate,
+  // so they fall back to the newest run only when that run is the completed one.
+  const completedLatestRun = latestRun?.status === 'complete' ? latestRun : null;
+  const lastRunAt = summary.last_run_at ?? completedLatestRun?.completed_at ?? completedLatestRun?.run_at ?? null;
+  const triggerSource = summary.trigger_source ?? completedLatestRun?.triggered_by ?? null;
+  const rulesAppliedCount = Array.isArray(completedLatestRun?.rules_applied)
+    ? completedLatestRun.rules_applied.length
     : 0;
+  const attemptNeedsAttention = latestValidationAttemptNeedsAttention(latestAttempt);
+  const findingsWrittenByAttempt = attemptNeedsAttention
+    ? findings.filter((finding) => finding.status === 'open' && finding.run_id === latestAttempt.runId).length
+    : 0;
+  const selectedFindingFromAttempt = attemptNeedsAttention && selectedFinding?.run_id === latestAttempt.runId;
   const validatorWorkspace = useMemo(
-    () => resolveLoadedValidatorWorkspace(loading, {
-      validationStatus: summary.status,
-      validationSummary: summary,
-      documents,
+    // undefined governed authority (no governed read supplied) stays unknown and holds.
+    () => resolveValidatorTabWorkspace(loading, storedSummary, summary, currentAuthority, {
       transactionDatasets,
       precomputed: transactionSummary,
     }),
-    [documents, loading, summary, transactionDatasets, transactionSummary],
+    [currentAuthority, loading, storedSummary, summary, transactionDatasets, transactionSummary],
   );
   const readinessGaps = useMemo(
     () => [...(validatorWorkspace?.coverage_items ?? [])]
@@ -863,6 +946,43 @@ export function ValidatorTab({
 
   return (
     <div className="space-y-6">
+      {(validationCurrency.kind === 'inputs_changed' || validationCurrency.kind === 'unbound') && !validationInProgress ? (
+        <section
+          data-testid="validator-currency"
+          className="rounded-sm border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-4 text-sm text-[var(--ef-text-primary)]"
+        >
+          <p className="font-semibold">{validationCurrency.headline}</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--ef-text-secondary)]">{validationCurrency.detail}</p>
+        </section>
+      ) : null}
+
+      {attemptNeedsAttention ? (
+        <section
+          data-testid="validator-latest-attempt"
+          className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] p-5 text-sm text-[var(--ef-text-primary)]"
+        >
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+            Latest Validation Attempt
+          </p>
+          <h2 className="mt-2 text-xl font-bold">{latestAttempt.headline}</h2>
+          <p className="mt-1 text-xs text-[var(--ef-text-secondary)]">
+            {latestAttempt.kind === 'stalled'
+              ? `Started ${formatTimestamp(latestAttempt.startedAt)}`
+              : `Ended ${formatTimestamp(latestAttempt.endedAt)}`}
+          </p>
+          <p className="mt-3">{latestAttempt.reason}</p>
+          <p className="mt-2 font-semibold">{latestAttempt.guidance}</p>
+          <p className="mt-3 text-xs leading-5 text-[var(--ef-text-secondary)]">
+            This attempt produced no validation result. The approval gate below is from the last completed
+            validation{lastRunAt ? ` (${formatTimestamp(lastRunAt)})` : ''}, not from this attempt, and a failed or
+            refused attempt makes nothing eligible for approval.
+            {findingsWrittenByAttempt > 0
+              ? ` ${findingsWrittenByAttempt} open finding${findingsWrittenByAttempt === 1 ? ' was' : 's were'} last written by this attempt before it stopped; treat ${findingsWrittenByAttempt === 1 ? 'it' : 'them'} as diagnostic, not as a validated result, until a validation completes.`
+              : ''}
+          </p>
+        </section>
+      ) : null}
+
       <section className={`rounded-sm border p-5 ${approvalGatePanelClassName(gateTone)}`}>
         <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
           <div className="max-w-3xl">
@@ -882,6 +1002,13 @@ export function ValidatorTab({
             <p className="mt-3 text-sm leading-6 text-[var(--ef-text-secondary)]">
               {gateExplanation}
             </p>
+            {summary.nte_amount != null ? (
+              <p className="mt-2 text-sm text-[var(--ef-text-secondary)]">
+                Contract ceiling <span className="font-semibold">{formatCurrency(summary.nte_amount)}</span>
+              </p>
+            ) : null}
+            {validatorWorkspace?.ceilingPresentation && <ContractCeilingNote note={validatorWorkspace.ceilingPresentation} />}
+            {validatorWorkspace?.ceilingHold && <CeilingHoldNotice hold={validatorWorkspace.ceilingHold} />}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -907,7 +1034,7 @@ export function ValidatorTab({
             </button>
             {gateDisplayState === 'not_ready' ? (
               <p className="basis-full text-xs leading-5 text-[var(--ef-text-secondary)]">
-                No blockers are open. Revalidate the project to refresh the approval state.
+                Approval needs a current completed validation. Check the readiness gaps and any unavailable evidence below, address the cause, then revalidate.
               </p>
             ) : null}
           </div>
@@ -982,6 +1109,35 @@ export function ValidatorTab({
         </div>
       ) : null}
 
+      {revalidationHold ? (
+        <div className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-sm text-[var(--ef-text-primary)]">
+          <p className="font-semibold">Validation paused by unavailable document evidence</p>
+          <p className="mt-1">
+            {documents?.find((document) => document.id === revalidationHold.documentId)?.title
+              ?? documents?.find((document) => document.id === revalidationHold.documentId)?.name
+              ?? 'The affected document'} has {revalidationHold.authorityStatus.replaceAll('_', ' ')} authority.
+            Its facts cannot support a current validation decision.
+          </p>
+          <p className="mt-1">{pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}</p>
+          {/* C-2: open the document on each field to correct, with its correction editor open. */}
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {(revalidationHold.correctableFieldKeys ?? []).map((fieldKey) => (
+              <Link
+                key={fieldKey}
+                data-testid="validator-hold-correct-field"
+                className="inline-block font-semibold underline"
+                href={buildDocumentFieldCorrectionHref(revalidationHold.documentId, fieldKey, projectId)}
+              >
+                Correct {correctableFieldLabel(fieldKey)} on the document
+              </Link>
+            ))}
+            <Link className="inline-block font-semibold underline" href={buildProjectDocumentHref(revalidationHold.documentId, projectId)}>
+              Open affected document
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
       <section className="space-y-4">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
@@ -1048,6 +1204,13 @@ export function ValidatorTab({
             Findings are read only. Evidence &amp; Truth is read only. Only Decision &amp; Execution writes,
             and only through Execution.
           </p>
+          <Link
+            href={resolutionWorkspaceHref(projectId, { findingId: selectedIssue?.findingId ?? null })}
+            data-testid="validator-resolve-link"
+            className="mt-2 inline-block text-[11px] font-semibold text-[var(--ef-purple-primary)] hover:underline"
+          >
+            {selectedIssue?.findingId ? 'Resolve this finding in the workspace' : 'Open the Resolution Workspace'}
+          </Link>
         </div>
 
         {loading ? (
@@ -1066,6 +1229,15 @@ export function ValidatorTab({
             </div>
 
             <div className="max-h-[75vh] overflow-y-auto">
+              {selectedFindingFromAttempt ? (
+                <p
+                  data-testid="validator-finding-from-attempt"
+                  className="mb-2 rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-xs text-[var(--ef-text-primary)]"
+                >
+                  Last written by the latest validation attempt, which did not complete. Diagnostic only: it is not a
+                  validated result.
+                </p>
+              ) : null}
               <ValidatorEvidenceDrawer
                 finding={selectedFinding}
                 evidence={selectedEvidence}

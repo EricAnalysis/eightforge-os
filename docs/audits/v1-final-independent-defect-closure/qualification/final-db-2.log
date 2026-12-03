@@ -1,0 +1,19 @@
+=== upgrade 20261117250000 rerun
+=== rc 0
+PRE-FIX REPLAY PASS 189 migrations (last 20261117250000_gate3_semantic_closure.sql)
+UPGRADE APPLIED 4 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== RS7 failing-before (094e0cd migrations, final RS suite)
+=== rc 1
+REPLAY PASS 193 migrations (last 20261117290000_v1_semantic_final_closure.sql)
+FAIL verify-v1-reviewed-source-authority.sql
+NOTICE:  RS5a_LINK_ATOMIC_DUPLICATE_REQUEST_REPLAYS_CHANGED_INTENT_REFUSED=PASS
+ERROR:  document authority fields change only through the audited precedence decision
+=== postgrest
+=== postgrest rc 124
+PostgREST tarball verified: sha256 3fb8d83b10b964d0258cf47d3b1775d8c38e4b8fae791f9efb0e7550973c6960 (official v14.7 linux-static-x86-64)
+WSL disposable cluster /tmp/ef_pgrst_ceb8a8f5 port 57163: postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PostgREST 14.7
+FRESH REPLAY: PASS (193 migrations, last 20261117290000_v1_semantic_final_closure.sql)
+FAIL authoritative: lib/server/contractRateRows.postgrest.test.ts lib/server/invoiceClaimProofs.postgrest.test.ts [no summary]
+FINAL_DB2_DONE

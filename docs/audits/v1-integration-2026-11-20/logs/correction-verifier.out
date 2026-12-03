@@ -1,0 +1,186 @@
+REPLAY 25/186
+REPLAY 50/186
+REPLAY 75/186
+REPLAY 100/186
+REPLAY 125/186
+REPLAY 150/186
+REPLAY 175/186
+REPLAY PASS 186 migrations
+AUTHORITATIVE MODE SET (disposable)
+AUDIT T1 fixture PASS
+AUDIT t2.sql exit=0
+
+AUDIT t3.sql exit=0
+
+AUDIT t4.sql exit=0
+
+AUDIT inv2.sql exit=0
+
+----------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ baseline | DIVERGE ts=[["fields", "typed_fields", "a"], ["fields", "typed_fields", "n"], ["fields", "typed_fields", "b"], ["extraction", "evidence_v1", "structured_fields", "s"], ["extraction", "evidence_v1", "section_signals", "g"], ["fields", "detected_document_type"], ["fields", "rate_mentions"]] sql=[["extraction", "evidence_v1", "section_signals", "g"], ["extraction", "evidence_v1", "structured_fields", "s"], ["fields", "typed_fields", "a"], ["fields", "typed_fields", "b"], ["fields", "typed_fields", "n"]]
+(1 row)
+
+  ?column?  | case
+------------+-------
+ typed_null | MATCH
+(1 row)
+
+   ?column?   | case
+--------------+-------
+ typed_nested | MATCH
+(1 row)
+
+     ?column?     | case
+------------------+-------
+ typed_array_bool | MATCH
+(1 row)
+
+        ?column?        | case
+------------------------+-------
+ typed_array_null_first | MATCH
+(1 row)
+
+      ?column?      | case
+--------------------+-------
+ dtype_empty_fields | MATCH
+(1 row)
+
+    ?column?     |                           case
+-----------------+----------------------------------------------------------
+ dtype_nonstring | DIVERGE ts=[["fields", "detected_document_type"]] sql=[]
+(1 row)
+
+       ?column?       |                      case
+----------------------+-------------------------------------------------
+ rate_mentions_string | DIVERGE ts=[["fields", "rate_mentions"]] sql=[]
+(1 row)
+
+     ?column?     | case
+------------------+-------
+ ev_array_objects | MATCH
+(1 row)
+
+   ?column?    | case
+---------------+-------
+ ev_array_bool | MATCH
+(1 row)
+
+     ?column?      | case
+-------------------+-------
+ ev_array_emptystr | MATCH
+(1 row)
+
+    ?column?     | case
+-----------------+-------
+ ev_empty_string | MATCH
+(1 row)
+
+     ?column?      | case
+-------------------+-------
+ typed_schema_type | MATCH
+(1 row)
+
+
+AUDIT t4d closed-admission control exit=0
+
+verify-gate3-a2-claim-binding.sql PASS
+  set_config  |       set_config
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+
+NOTICE:  A2_CLAIM_FORGED_NUMBER_REFUSED=PASS
+NOTICE:  A2_CLAIM_FORGED_JSON_REFUSED=PASS
+NOTICE:  A2_CLAIM_WRONG_KEY_REFUSED=PASS
+NOTICE:  A2_CLAIM_WRONG_PATH_REFUSED=PASS
+NOTICE:  A2_CLAIM_DUPLICATE_KEY_RETAINED_NONSERVING=PASS
+NOTICE:  A2_CLAIM_CROSS_TENANT_REF_NONAUTHORITATIVE=PASS
+NOTICE:  A2_CLAIM_LEGITIMATE_TEXT_AND_NUMBER_ACCEPTED=PASS
+
+verify-gate3-a1-pointer-consistency.sql PASS
+NOTICE:  A1 pointer: verified wrapper accepted
+NOTICE:  A1 pointer: owner-context legacy publish refused
+NOTICE:  A1 pointer: owner-context legacy backfill refused
+NOTICE:  A1 pointer: stale reader and deferred consistency refusal
+
+verify-gate3-a2-retry.sql PASS
+  set_config  |       set_config
+--------------+-------------------------
+ service_role | {"role":"service_role"}
+(1 row)
+
+                              name                              | verdict | detail
+----------------------------------------------------------------+---------+--------
+ A4 failed attempt retained and reader reports failed, no facts | PASS    |
+ A4 exact failed-attempt replay idempotent                      | PASS    |
+ A4 changed failure replay refused                              | PASS    |
+ A4 direct base promotion cannot bypass retry lineage           | PASS    |
+ A4 corrected retry complete with one active generation         | PASS    |
+ A4 late failure cannot supersede complete                      | PASS    |
+ A4 cross-tenant diagnostic refused                             | PASS    |
+ A4 stale publication diagnostic refused                        | PASS    |
+ A4 Processing Hold rejects unadmitted failure record           | PASS    |
+(9 rows)
+
+
+A3 SQL PARITY PASS
+NOTICE:  A2 inventory parity PASS: baseline
+NOTICE:  A2 inventory parity PASS: empty primary type uses extraction type
+NOTICE:  A2 inventory parity PASS: non-array mentions are unsupported
+NOTICE:  A2 inventory parity PASS: typed and evidence non-claim values
+NOTICE:  A2 inventory parity PASS: valid mention arrays
+NOTICE:  A2 inventory parity PASS: duplicate field_key across families keeps every source path
+NOTICE:  A2 inventory parity PASS: date-like text values remain one candidate each
+NOTICE:  A2 inventory parity PASS: P-D keyword-mention typed fields are diagnostic
+
+AUDIT VERDICTS
+A1-1 verified publication + snapshot + digest + pointer|PASS|v=1
+A1-2 forged sha refused|PASS|55000 verified source artifact does not match document and bytes
+A1-3 missing source refused|PASS|55000 new extraction requires verified source binding
+A1-4 cross-tenant source refused|PASS|55000 verified source artifact does not match document and bytes
+A1-4b other-document source refused|PASS|55000 verified source artifact does not match document and bytes
+A1-5 exact replay: replayed, no version advance, no new blob|PASS|
+A1-6 changed replay refused|PASS|55000 publication request identity changed
+A1-8 old publish revoked|PASS|permission denied for function publish_blob_extraction_reservation
+A1-8b old backfill revoked|PASS|permission denied for function backfill_blob_extraction_authority
+A1-9 direct pointer write refused|PASS|permission denied for table document_extraction_authority
+A1-7 publication UPDATE refused (postgres)|PASS|extraction publication history is immutable
+A1-7b publication DELETE refused (postgres)|PASS|extraction publication history is immutable
+A2-0a incomplete inventory refused|PASS|incomplete A2 candidate inventory
+A2-0b extra/duplicate path refused|PASS|incomplete A2 candidate inventory
+A2-0c foreign path refused|PASS|A2 candidate source path missing
+A2-6 cross-tenant promote refused|PASS|42501 document outside organization
+A2-6b cross-tenant read = not_found, 0 facts|PASS|
+A2-2 falsified value + self-asserted verdict -> unsupported, nonserving|PASS|
+A2-2b second generation for same publication refused (unique publication,owner)|PASS|55000 A2 retry requires a non-complete prior generation
+A2-4a A1 advanced, prior generation -> reader stale|PASS|
+A2-1 supported PDF form fact -> complete, 1 fact served|PASS|v=2
+A2-4b promote against superseded A1 publication refused|PASS|stale or unbound A1 publication
+A2-1b exact A2 replay returns same generation|PASS|
+A2-1c changed A2 replay refused|PASS|23505
+INT-3 A1 advance + A2 failure -> stale, 0 served, 0 active legacy rows|PASS|
+A2-3 mixed generation -> evidence_qualified_partial, 0 served|PASS|
+A2-5 binding enforced|PASS|55000 A2 fact identity or metadata differs from source path
+LEG-1 legacy active facts nonserving under guarded RPC (uninitialized); legacy reader still sees 1|PASS|
+LEG-2 legacy document cannot be reprocessed (no service_role backfill)|FINDING|blob authority requires initial backfill
+FLAG-OFF legacy readers see 0 active facts for partial (docA2) and A2-failed (docA) docs|FINDING|pre-Gate-3 promote would have written all candidates as active
+INT-2 closed admission refused|PASS|protected processing write refused: closed
+INT-2b admission bound to another document refused|PASS|protected processing write refused: document_mismatch
+INT-2c superseded admission refused|PASS|protected processing write refused: superseded
+INT-2d.1 A1 publish under valid admission accepted|PASS|v=1
+INT-2d.2 A2 promote after admission closed refused|PASS|A2 candidate source path missing
+INT-2d.3 reader reports pending (not clean/complete)|PASS|
+INT-1 held + unadmitted A1 publication refused|PASS|protected processing write refused: held_unadmitted
+INT-1b held + unadmitted diagnostic write refused|PASS|protected processing write refused: held_unadmitted
+INT-1c held + valid pre-hold admission drains (accepted)|PASS|v=1
+LEG-3 authority row INSERT fires A2 invalidation|FINDING|active legacy facts after insert=0
+INT-2d.2b A2 promote (valid inventory) after admission closed refused|PASS|protected processing write refused: closed
+A4 failed attempt retained and reader reports failed, no facts|PASS|
+A4 exact failed-attempt replay idempotent|PASS|
+A4 changed failure replay refused|PASS|
+A4 direct base promotion cannot bypass retry lineage|PASS|
+A4 corrected retry complete with one active generation|PASS|
+A4 late failure cannot supersede complete|PASS|
+A4 cross-tenant diagnostic refused|PASS|
+A4 stale publication diagnostic refused|PASS|
+A4 Processing Hold rejects unadmitted failure record|PASS|

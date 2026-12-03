@@ -2,10 +2,27 @@
 // Deterministic, inspectable evidence layer for contracts (v1).
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
+import {
+  applyClaimSpanTransform, buildNormalizedIndex, buildPartySearchIndex,
+  firstOfWithClaimSpan, normalizeEvidenceWhitespace, spanFromIndexedRange, traceGroupSpan,
+  type ClaimEvidenceSpan, type ClaimSpan,
+} from '@/lib/extraction/claimEvidence/claimSpans';
+import {
+  MONETARY_EXPRESSION_RULE,
+  readMonetaryExpressionAt,
+  type MonetaryExpressionReading,
+  type MonetaryMagnitude,
+  type MonetaryQualifier,
+  type MonetaryWithholdingReason,
+} from '@/lib/extraction/money/monetaryExpression';
+import type { ClaimWithholding } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
+import { sectionSignalClaims } from '@/lib/extraction/claimEvidence/sectionSignalClaims';
+import { anyDateToIso, ordinalDayMonthYearToIso } from '@/lib/extraction/claimEvidence/dateTransforms';
+import { takeBestNameCandidate } from '@/lib/extraction/claimEvidence/partyNames';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
-export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text';
+export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text' | 'word' | 'email';
 
 export type PageTextEvidence = {
   page_number: number; // 1-indexed
@@ -53,20 +70,35 @@ export type DocumentEvidenceV1 = {
   page_text: PageTextEvidence[];
   structured_fields: Record<string, unknown>;
   section_signals: Record<string, unknown>;
+  claim_spans?: ClaimEvidenceSpan[];
+  /** Why a typed field has no proof (invoiceClaimSpans.ts); explains, never verifies. */
+  claim_withholdings?: ClaimWithholding[];
+  /**
+   * F-3 audit record, present only when a monetary expression was scaled,
+   * qualified or withheld. Diagnostic only: no reader or verifier consumes it
+   * as a value, and it never proves anything.
+   */
+  monetary_expressions_v1?: MonetaryExpressionDiagnosticV1[];
+};
+
+export type MonetaryExpressionDiagnosticV1 = {
+  source_path: string[];
+  rule: string;
+  status: 'exact' | 'scaled' | 'withheld';
+  reason: MonetaryWithholdingReason | null;
+  expression: string;
+  value: number | null;
+  magnitude: MonetaryMagnitude | null;
+  qualifiers: MonetaryQualifier[];
 };
 
 function normalizeWhitespace(s: string): string {
-  return s.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  // Lockstep with the claim-span index (lib/extraction/claimEvidence/claimSpans.ts).
+  return normalizeEvidenceWhitespace(s);
 }
 
 function safeLower(s: string): string {
   return s.toLowerCase();
-}
-
-function parseMoney(raw: string): number | null {
-  const cleaned = raw.replace(/[$,\s]/g, '');
-  const n = parseFloat(cleaned);
-  return Number.isFinite(n) ? n : null;
 }
 
 function uniqStrings(values: string[]): string[] {
@@ -82,46 +114,29 @@ function uniqStrings(values: string[]): string[] {
   return out;
 }
 
-function takeBestNameCandidate(raw: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\b(the)\b/gi, '')
-    .replace(/[“”"]/g, '')
-    .trim();
-  if (cleaned.length < 3) return null;
-  if (
-    /\b(?:contract|vendor)\s+no\.?\b/i.test(cleaned) ||
-    /^no\.?\s*[A-Za-z0-9-]+$/i.test(cleaned) ||
-    /\b(?:acknowledg(?:ment)?|notary|subscribed and sworn|my commission expires|docusign envelope id)\b/i.test(cleaned)
-  ) {
-    return null;
-  }
-  // Avoid capturing long clause text; cap to a reasonable org name length.
-  return cleaned.length > 120 ? cleaned.slice(0, 120).trim() : cleaned;
-}
-
-function partySearchText(text: string): string {
-  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+/** Which trimmed, non-empty lines the party search keeps (shared with the claim-span index). */
+export function partySearchKeepFlags(lines: readonly string[]): boolean[] {
   let insideAcknowledgment = false;
-  const kept: string[] = [];
-
-  for (const line of lines) {
+  return lines.map((line) => {
     if (/\b(?:acknowledg(?:ment)?|notary)\b/i.test(line)) {
       insideAcknowledgment = true;
-      continue;
+      return false;
     }
-    if (/\b(?:contract|vendor)\s+no\.?\b/i.test(line)) continue;
+    if (/\b(?:contract|vendor)\s+no\.?\b/i.test(line)) return false;
     if (
       insideAcknowledgment &&
       /^(?:state of\b(?!.*\bdepartment\b)|county of\b|subscribed and sworn\b|before me\b|my commission expires\b|\)\s*ss\b)/i.test(line)
     ) {
-      continue;
+      return false;
     }
-    kept.push(line);
-  }
+    return true;
+  });
+}
 
-  return normalizeWhitespace(kept.join('\n'));
+export function partySearchText(text: string): string {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const keep = partySearchKeepFlags(lines);
+  return normalizeWhitespace(lines.filter((_, i) => keep[i]).join('\n'));
 }
 
 function firstGroup(text: string, re: RegExp): string | null {
@@ -185,9 +200,6 @@ const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ] as const;
-const MONTH_MAP: Record<string, number> = Object.fromEntries(
-  MONTHS.map((name, idx) => [name.toLowerCase(), idx + 1]),
-) as Record<string, number>;
 
 const DATE_CAPTURE = `(` +
   `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
@@ -220,42 +232,6 @@ const SMALL_NUMBER_WORDS: Record<string, number> = {
   eleven: 11,
   twelve: 12,
 };
-
-function monthDayYearToIso(value: string): string | null {
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  const m = /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})$/i.exec(normalized);
-  if (!m) return null;
-  const month = MONTH_MAP[m[1].toLowerCase()] ?? 0;
-  const day = Number(m[2]);
-  const year = Number(m[3]);
-  if (!month || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function numericDateToIso(value: string): string | null {
-  const normalized = value.trim();
-  const m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(normalized);
-  if (!m) return null;
-  const month = Number(m[1]);
-  const day = Number(m[2]);
-  const yearRaw = Number(m[3]);
-  const year = yearRaw < 100 ? 2000 + yearRaw : yearRaw;
-  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function anyDateToIso(value: string): string | null {
-  const cleaned = value
-    .replace(/\b(?:the\s+date\s+of|date\s+of)\b/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return (
-    ordinalDayMonthYearToIso(cleaned) ??
-    monthDayYearToIso(cleaned) ??
-    numericDateToIso(cleaned) ??
-    null
-  );
-}
 
 function extractOpeningPartyPair(text: string): { owner: string | null; contractor: string | null } | null {
   const match = OPENING_PARTY_PAIR_RE.exec(text);
@@ -348,28 +324,6 @@ function termClauseDebugWindow(sourceText: string, rawMatch: string | null | und
     sourceText.match(/\bfrom the date of\b[\s\S]{0,160}/i)?.[0] ??
     sourceText.slice(0, 320)
   );
-}
-
-function ordinalDayMonthYearToIso(value: string): string | null {
-  // Input shape (from ORDINAL_EXECUTED_DATE_RE capture):
-  // "28th day of August, 2025"
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  const m = /^(\d{1,2})(?:st|nd|rd|th)\s+day\s+of\s+(January|February|March|April|May|June|July|August|September|October|November|December),?\s+(\d{4})$/i.exec(normalized);
-  if (!m) return null;
-  const day = Number(m[1]);
-  const year = Number(m[3]);
-  if (!Number.isFinite(day) || day < 1 || day > 31) return null;
-  if (!Number.isFinite(year) || year < 1900 || year > 2100) return null;
-  const monthName = m[2].toLowerCase();
-  const monthMap: Record<string, number> = {
-    january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
-    july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
-  };
-  const month = monthMap[monthName];
-  if (!month) return null;
-  const mm = String(month).padStart(2, '0');
-  const dd = String(day).padStart(2, '0');
-  return `${year}-${mm}-${dd}`;
 }
 
 const RATE_HEADING_KEYWORDS = [
@@ -707,6 +661,9 @@ export function buildEvidenceV1(params: {
 
   const structured_fields: Record<string, unknown> = {};
   const section_signals: Record<string, unknown> = {};
+  const claim_spans: ClaimEvidenceSpan[] = [];
+  const claim_withholdings: ClaimWithholding[] = [];
+  const monetary_expressions: MonetaryExpressionDiagnosticV1[] = [];
 
   if (isContractLike) {
     const contract = parseContractEvidenceV1({
@@ -715,6 +672,14 @@ export function buildEvidenceV1(params: {
     });
     Object.assign(structured_fields, contract.structured_fields);
     Object.assign(section_signals, contract.section_signals);
+    claim_spans.push(...contract.claim_spans);
+    claim_withholdings.push(...contract.claim_withholdings);
+    monetary_expressions.push(...contract.monetary_expressions);
+    // Gate 3 section signals: located spans for true keyword signals, and
+    // verified-negative claims for false ones (decided in SQL, P-A).
+    const signalClaims = sectionSignalClaims(contract.section_signals, params.pageText);
+    claim_spans.push(...signalClaims.spans);
+    claim_withholdings.push(...signalClaims.withholdings);
   }
 
   return {
@@ -722,6 +687,10 @@ export function buildEvidenceV1(params: {
     page_text: [...params.pageText],
     structured_fields,
     section_signals,
+    // Located-span claim proofs: additive, present only when one was proven.
+    ...(claim_spans.length > 0 ? { claim_spans } : {}),
+    ...(claim_withholdings.length > 0 ? { claim_withholdings } : {}),
+    ...(monetary_expressions.length > 0 ? { monetary_expressions_v1: monetary_expressions } : {}),
   };
 }
 
@@ -731,6 +700,9 @@ export function parseContractEvidenceV1(params: {
 }): {
   structured_fields: ContractStructuredFieldsV1;
   section_signals: ContractSectionSignalsV1;
+  claim_spans: ClaimSpan[];
+  claim_withholdings: ClaimWithholding[];
+  monetary_expressions: MonetaryExpressionDiagnosticV1[];
 } {
   const pages = [...(params.pages ?? [])].sort((a, b) => a.page_number - b.page_number);
   const combined = normalizeWhitespace(pages.map((p) => p.text).join('\n\n'));
@@ -768,6 +740,62 @@ export function parseContractEvidenceV1(params: {
     takeBestNameCandidate(firstGroup(firstNormalized, PARTY_OWNER_RE)) ??
     takeBestNameCandidate(firstGroup(combined, PARTY_OWNER_RE));
 
+  // Party-name claim proofs: a shadow trace of the exact chains above. The
+  // stored values are not touched; a proof is kept only when the trace reaches
+  // the stored value and the located raw capture reproduces it.
+  const partyProofPages = pages.filter((p) => p.page_number <= 2);
+  const partyIndexes = {
+    ps: buildPartySearchIndex(partyProofPages, partySearchKeepFlags, firstPartySearch),
+    fn: buildNormalizedIndex(partyProofPages),
+    all: buildNormalizedIndex(pages),
+  };
+  const partyTexts = { ps: firstPartySearch, fn: firstNormalized, all: combined };
+  type PartyVariant = keyof typeof partyTexts;
+  const traceName = (variant: PartyVariant, re: RegExp, group: number, field: 'contractor_name' | 'owner_name') =>
+    traceGroupSpan({
+      index: partyIndexes[variant], text: partyTexts[variant], pages: variant === 'all' ? pages : partyProofPages,
+      re, group, sourcePath: ['extraction', 'evidence_v1', 'structured_fields', field],
+      rule: `evidence_v1.${field}@1`, transform: 'party_name',
+    });
+  const openingVariant = (['ps', 'fn'] as const).find((v) =>
+    new RegExp(OPENING_PARTY_PAIR_RE.source, OPENING_PARTY_PAIR_RE.flags.replace('g', '')).test(partyTexts[v])) ?? null;
+  const tracePartyChain = (
+    field: 'contractor_name' | 'owner_name',
+    stored: string | null,
+    explicit: ReadonlyArray<readonly [PartyVariant, RegExp]>,
+    pairGroup: number,
+    singles: ReadonlyArray<readonly [PartyVariant, RegExp]>,
+  ): ClaimSpan | null => {
+    let traced: string | null = null;
+    let span: ClaimSpan | null = null;
+    for (const [variant, re] of explicit) {
+      const hit = traceName(variant, re, 1, field);
+      if (hit.value !== null) { traced = takeBestNameCandidate(hit.value); span = hit.span; break; }
+    }
+    if (traced === null && openingVariant) {
+      const hit = traceName(openingVariant, OPENING_PARTY_PAIR_RE, pairGroup, field);
+      traced = takeBestNameCandidate(hit.raw);
+      span = hit.span;
+    }
+    for (const [variant, re] of traced === null ? singles : []) {
+      const hit = traceName(variant, re, 1, field);
+      traced = takeBestNameCandidate(hit.value);
+      span = hit.span;
+      if (traced !== null) break;
+    }
+    if (stored === null || traced !== stored || !span) return null;
+    return applyClaimSpanTransform('party_name', span.quote.slice(span.capture_start, span.capture_end)) === stored
+      ? span : null;
+  };
+  const contractorProof = tracePartyChain('contractor_name', contractor,
+    [['ps', AND_DEFINED_CONTRACTOR_RE], ['ps', DEFINED_CONTRACTOR_RE], ['fn', AND_DEFINED_CONTRACTOR_RE],
+      ['fn', DEFINED_CONTRACTOR_RE], ['all', AND_DEFINED_CONTRACTOR_RE], ['all', DEFINED_CONTRACTOR_RE]],
+    2,
+    [['ps', PARTY_CONTRACTOR_RE], ['ps', BETWEEN_RE], ['fn', PARTY_CONTRACTOR_RE], ['fn', BETWEEN_RE],
+      ['all', PARTY_CONTRACTOR_RE]]);
+  const ownerProof = tracePartyChain('owner_name', owner, [], 1,
+    [['ps', PARTY_OWNER_RE], ['fn', PARTY_OWNER_RE], ['all', PARTY_OWNER_RE]]);
+
   // Term range extraction (explicit ranges win; do not allow unrelated later dates to override once found).
   // Haystacks: native page text first, then optional pdf.js layout combined (often closer to on-screen reading order).
   const layoutNorm = params.layoutCombinedText ? normalizeWhitespace(params.layoutCombinedText) : '';
@@ -801,22 +829,34 @@ export function parseContractEvidenceV1(params: {
   }
 
   // Normalize captured date value to collapse any mid-value newlines (e.g. "28th day of\nAugust").
-  const rawExecutedDate =
-    firstGroup(firstPartySearch, AGREEMENT_DATE_RE) ??
-    firstGroup(firstPartySearch, MADE_ENTERED_DATE_RE) ??
-    firstGroup(firstNormalized, EXECUTED_DATE_RE) ??
-    firstGroup(firstNormalized, ORDINAL_EXECUTED_DATE_RE) ??
-    firstGroup(firstNormalized, AGREEMENT_DATE_RE) ??
-    firstGroup(firstNormalized, MADE_ENTERED_DATE_RE) ??
-    firstGroup(combined, EXECUTED_DATE_RE) ??
-    firstGroup(combined, ORDINAL_EXECUTED_DATE_RE);
+  // Same chain and order as before. Attempts over the page text itself carry a
+  // located-span proof; the party-search text is rewritten, so its hits do not.
+  const firstProofPages = pages.filter((p) => p.page_number <= 2);
+  const executedHit = firstOfWithClaimSpan(
+    { sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'executed_date'],
+      rule: 'evidence_v1.executed_date@1', transform: 'executed_date' },
+    [
+      { text: firstPartySearch, re: AGREEMENT_DATE_RE },
+      { text: firstPartySearch, re: MADE_ENTERED_DATE_RE },
+      { pages: firstProofPages, re: EXECUTED_DATE_RE },
+      { pages: firstProofPages, re: ORDINAL_EXECUTED_DATE_RE },
+      { pages: firstProofPages, re: AGREEMENT_DATE_RE },
+      { pages: firstProofPages, re: MADE_ENTERED_DATE_RE },
+      { pages, re: EXECUTED_DATE_RE },
+      { pages, re: ORDINAL_EXECUTED_DATE_RE },
+    ],
+  );
+  const rawExecutedDate = executedHit.value;
   const executed_date = rawExecutedDate
     ? (ordinalDayMonthYearToIso(rawExecutedDate) ?? rawExecutedDate.replace(/\s+/g, ' ').trim())
     : null;
 
-  const effectiveDateRaw =
-    firstGroup(firstNormalized, EFFECTIVE_DATE_ONLY_RE) ??
-    firstGroup(combined, EFFECTIVE_DATE_ONLY_RE);
+  const effectiveHit = firstOfWithClaimSpan(
+    { sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'term_start_date'],
+      rule: 'evidence_v1.term_start_date.effective@1', transform: 'any_date' },
+    [{ pages: firstProofPages, re: EFFECTIVE_DATE_ONLY_RE }, { pages, re: EFFECTIVE_DATE_ONLY_RE }],
+  );
+  const effectiveDateRaw = effectiveHit.value;
   const effective_date = effectiveDateRaw
     ? (anyDateToIso(effectiveDateRaw) ?? effectiveDateRaw.replace(/\s+/g, ' ').trim())
     : null;
@@ -838,19 +878,42 @@ export function parseContractEvidenceV1(params: {
   const term_end_date = explicitTermEndDate ?? derivedTermEndDate;
 
   // Expiration: prefer explicit term end when present; otherwise fall back to explicit expiry language.
-  const expirationRaw =
-    term_end_date ??
-    firstGroup(combined, EXPIRATION_DATE_RE) ??
-    (termRange == null ? firstGroup(firstNormalized, THROUGH_UNTIL_RE) : null) ??
-    null;
+  const expirationHit = term_end_date === null
+    ? firstOfWithClaimSpan(
+      { sourcePath: ['extraction', 'evidence_v1', 'structured_fields', 'expiration_date'],
+        rule: 'evidence_v1.expiration_date@1', transform: 'any_date' },
+      [
+        { pages, re: EXPIRATION_DATE_RE },
+        ...(termRange == null ? [{ pages: firstProofPages, re: THROUGH_UNTIL_RE }] : []),
+      ],
+    )
+    : { value: null, span: null };
+  const expirationRaw = term_end_date ?? expirationHit.value ?? null;
   const expiration_date = expirationRaw
     ? (anyDateToIso(expirationRaw) ?? expirationRaw.replace(/\s+/g, ' ').trim())
     : null;
 
-  const nteRaw =
-    firstGroup(firstNormalized, NTE_RE) ??
-    firstGroup(combined, NTE_RE);
-  const nte_amount = nteRaw ? parseMoney(nteRaw) : null;
+  // Same two searches as before (first pages, then all pages); the located
+  // span of the winning match is recorded as the value's claim proof.
+  // F-3: the whole monetary expression is read (magnitude, truncation,
+  // currency, qualifiers, unit rates, conflicting ceilings). A proof is kept
+  // only for an exact amount the `decimal` transform replays.
+  const nteFirstScope = pages.filter((p) => p.page_number <= 2);
+  const nteFirst = resolveNteAmount(nteFirstScope);
+  const nteResult = nteFirst.matched ? nteFirst : resolveNteAmount(pages);
+  const nte_amount = nteResult.value;
+  const claim_spans: ClaimSpan[] = [];
+  if (nte_amount !== null && nteResult.span) claim_spans.push(nteResult.span);
+  // Each proof is recorded only when its hit is the value actually stored.
+  if (executed_date !== null && executedHit.span) claim_spans.push(executedHit.span);
+  if (explicitTermStartDate === null && effective_date !== null && effectiveHit.span) {
+    claim_spans.push(effectiveHit.span);
+  }
+  if (term_end_date === null && expiration_date !== null && expirationHit.span) {
+    claim_spans.push(expirationHit.span);
+  }
+  if (contractorProof) claim_spans.push(contractorProof);
+  if (ownerProof) claim_spans.push(ownerProof);
 
   // Pricing / rate-bearing section detection (operational meaning, not literal label).
   const ratePages: Array<{ page: number; score: number; label: string | null; rateRows: number; units: string[] }> = [];
@@ -932,6 +995,197 @@ export function parseContractEvidenceV1(params: {
     permit_or_tdec_reference_present,
   };
 
-  return { structured_fields, section_signals };
+  return {
+    structured_fields, section_signals, claim_spans,
+    claim_withholdings: nteResult.withholding ? [nteResult.withholding] : [],
+    monetary_expressions: nteResult.diagnostics,
+  };
+}
+
+const NTE_SOURCE_PATH = ['extraction', 'evidence_v1', 'structured_fields', 'nte_amount'] as const;
+const NTE_RULE = 'evidence_v1.nte_amount@1';
+const MAX_MONETARY_DIAGNOSTICS = 10;
+const NTE_READ_OPTIONS = { withholdQualified: true, withholdUnitRate: true, strictCeiling: true } as const;
+
+// Closure (M-03): TS mirror of the competing-ceiling classification in
+// supabase/migrations/20261117250000_gate3_semantic_closure.sql
+// (a2_nte_masked / a2_nte_long_pre / a2_nte_long_post /
+// a2_nte_sentence_disqualified / a2_nte_other_subject and the conflict scan
+// grammars). The database stays the authority; this only keeps the producer
+// from withholding (or proposing) on a different classification.
+// Built with the constructor: the `d` (match indices) flag is ES2022 syntax in a literal.
+const NTE_CONFLICT_RE = new RegExp(String.raw`\b(?:not[\s-]+(?:to[\s-]+)?exceed|nte|maximum\s+(?:amount|contract|price|of)|capped\s+at|cap\s+of|(?:not|no)\s+(?:more|greater)\s+than|exceed|limited\s+to|limit\s+of|ceiling\s+of)\b[^$]{0,120}\$\s*([\d,]+(?:\.\d{1,2})?)`, 'gid');
+const NTE_ABBREVIATION_RE = /\b(secs?|nos?|arts?|inc|co|corp|ltd|llc|st|mr|mrs|ms|dr|vs|ord|res|paras?|ch|vol|figs?|ex|exh|approx|etc|jr|sr|dept|govt|ave|blvd|rd|[A-Za-z])\./gi;
+const NTE_DISQUALIFIER_RE = new RegExp(String.raw`\b(?:penalt[a-z]*|fines?|fined|punish[a-z]*|imprison[a-z]*|misdemeanor|felony|damages|liquidated`
+  + String.raw`|deductibles?|insurance|coverage|liabilit[a-z]*|indemn[a-z]*|retainage|interest|bids?|bidding`
+  + String.raw`|purchases?|procure[a-z]*|thresholds?|(?:change|task|work|purchase|delivery)\s+orders?`
+  + String.raw`|travel|expenses?|mobiliz[a-z]*|subcontract[a-z]*|statut[a-z]*|ordinances?`
+  + String.raw`|deposits?|bonds?|bonding|escrow|per\s+(?:day|diem|occurrence|claim|violation|incident|event))\b`, 'i');
+const NTE_STATUTE_RE = /§|F\.\s?S\.|U\.\s?S\.\s?C/;
+const NTE_INCLUSION_TAIL_RE = /\b(?:including|inclusive\s+of|includes|which\s+includes?)\b[\s\S]*$/i;
+const NTE_SUBJECT_TERM_RE = new RegExp(String.raw`\b(?:compensat[a-z]*|pay|pays|paid|payable|payments?|fees?|prices?|pricing|sums?|amounts?`
+  + String.raw`|costs?|values?|totals?|ceilings?|contract[a-z]*|agreements?|obligations?|budgets?|projects?|works?`
+  + String.raw`|services?|invoic[a-z]*|bill[a-z]*|charges?|consideration|maximum|limits?|nte|engagements?|scope`
+  + String.raw`|jobs?|orders?|expenditures?|spend[a-z]*|funds?|funding|money|monies|dollars?|reimburs[a-z]*`
+  + String.raw`|contractors?|consultants?|vendors?|owners?|clients?|part(?:y|ies)|count(?:y|ies)|city|state`
+  + String.raw`|departments?|agenc(?:y|ies)|compan(?:y|ies)|firms?)\b`, 'i');
+const NTE_SUBJECT_STOPWORD_RE = new RegExp(String.raw`\b(?:the|a|an|this|that|these|those|it|its|they|them|their|such|said|which|who`
+  + String.raw`|shall|will|may|must|can|could|would|should|is|are|be|been|being|was|were|has|have|had|do|does|did`
+  + String.raw`|not|no|never|in|on|at|of|for|to|by|with|from|into|under|upon|any|all|each|every|event|case|time`
+  + String.raw`|herein|hereunder|thereunder|hereof|then|also|only|however|so|than|as|if|other`
+  + String.raw`|sec|secs|section|sections|art|arts|article|articles|para|paras|paragraph|paragraphs|clause|clauses`
+  + String.raw`|exhibit|exh|schedule|appendix|attachment|item|nos?)\b`, 'gi');
+
+function maskNteAbbreviations(text: string): string {
+  return text.replace(NTE_ABBREVIATION_RE, (_m, word: string) => `${word}_`);
+}
+
+/** Start of the long sentence holding offset `at` (abbreviation periods masked). */
+function nteLongSentenceStart(masked: string, at: number): number {
+  const from = Math.max(0, at - 600);
+  const window = masked.slice(from, at);
+  let cut = 0;
+  for (const m of window.matchAll(/[.!?;]\s+(?=[A-Z"'“‘(\[])|\n\s*\n/g)) cut = m.index! + m[0].length;
+  return from + cut;
+}
+
+/** End (exclusive) of the long sentence after offset `at`. */
+function nteLongSentenceEnd(masked: string, at: number): number {
+  const rest = masked.slice(at);
+  const m = /^([\s\S]{0,255}?)(?:[.!?;](?:\s+(?=[A-Z"'“‘(\[])|\s*$)|\n\s*\n|$)/.exec(rest);
+  return at + (m ? m[1]!.length : Math.min(255, rest.length));
+}
+
+/** a2_nte_sentence_disqualified: the amount bounds something other than the compensation. */
+function nteSentenceDisqualified(text: string, masked: string, keywordStart: number, capStart: number, capEnd: number): boolean {
+  const from = Math.min(keywordStart, capStart);
+  const post = text.slice(capEnd, nteLongSentenceEnd(masked, capEnd)).replace(NTE_INCLUSION_TAIL_RE, '');
+  const sentence = text.slice(nteLongSentenceStart(masked, from), capEnd) + post;
+  return NTE_DISQUALIFIER_RE.test(sentence) || NTE_STATUTE_RE.test(sentence);
+}
+
+/**
+ * Owner decision (NTE authority, 2026-11-26): an amount the document only
+ * proposes, requests or would set ("The City has proposed to increase the
+ * not-to-exceed amount to $480,000") is not a current ceiling. It neither
+ * becomes authoritative nor competes with the established amount. An
+ * executed change in the same document ("is hereby increased to") still
+ * competes.
+ */
+const NTE_PROSPECTIVE_CHANGE_RE = new RegExp(String.raw`\b(?:propos(?:ed|es|e|al|als)|request(?:ed|s)?|draft|would|contemplat(?:ed|es)`
+  + String.raw`|(?:may|might|could)\s+(?:be\s+)?(?:increas|rais|amend|adjust|revis)[a-z]*`
+  + String.raw`|(?:has|have)\s+not\s+(?:yet\s+)?been\s+(?:executed|approved|adopted|signed))\b`, 'i');
+function nteProspectiveChange(text: string, masked: string, keywordStart: number, capEnd: number): boolean {
+  const sentence = text.slice(nteLongSentenceStart(masked, keywordStart), nteLongSentenceEnd(masked, capEnd));
+  return NTE_PROSPECTIVE_CHANGE_RE.test(sentence);
+}
+
+/** a2_nte_other_subject: the clause before the keyword names a non-compensation subject. */
+function nteOtherSubject(masked: string, keywordStart: number): boolean {
+  const window = masked.slice(Math.max(0, keywordStart - 300), keywordStart);
+  let cut = 0;
+  for (const m of window.matchAll(/[.!?;]\s|\n\s*\n|[,:(]|\b(?:and|but|or|whereas|while)\b/g)) cut = m.index! + m[0].length;
+  const subject = window.slice(cut).replace(/_/g, ' ');
+  if (/\b(?:optional|additional|ancillary)\s+services?\b/i.test(subject)) return true;
+  return !NTE_SUBJECT_TERM_RE.test(subject) && /[A-Za-z]{2,}/.test(subject.replace(NTE_SUBJECT_STOPWORD_RE, ' '));
+}
+
+type NteHit = { matchStart: number; matchEnd: number; capStart: number; capEnd: number; reading: MonetaryExpressionReading };
+
+/** The database conflict scan's grammars ("capped at", "limited to", ...), for comparison only. */
+function conflictScanHits(text: string): NteHit[] {
+  const out: NteHit[] = [];
+  const re = new RegExp(NTE_CONFLICT_RE.source, NTE_CONFLICT_RE.flags);
+  for (let m = re.exec(text) as (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+    m; m = re.exec(text) as typeof m) {
+    const range = m.indices?.[1];
+    if (!range) continue;
+    out.push({ matchStart: m.index, matchEnd: m.index + m[0].length, capStart: range[0], capEnd: range[1],
+      reading: readMonetaryExpressionAt(text, range[0], range[1], { keywordStart: m.index, ...NTE_READ_OPTIONS }) });
+  }
+  return out;
+}
+
+/**
+ * F-3: every NTE_RE match in scope, read as a whole monetary expression.
+ * Unit rates and non-amounts are not ceilings. The first remaining match
+ * decides; it must be complete, unqualified, and agree with every other
+ * readable ceiling in scope, or the field is withheld (null).
+ */
+function resolveNteAmount(scopePages: readonly PageTextEvidence[]): {
+  matched: boolean;
+  value: number | null;
+  span: ClaimSpan | null;
+  withholding: ClaimWithholding | null;
+  diagnostics: MonetaryExpressionDiagnosticV1[];
+} {
+  const index = buildNormalizedIndex(scopePages);
+  const text = index?.text ?? normalizeEvidenceWhitespace(scopePages.map((p) => p.text).join('\n\n'));
+  const re = new RegExp(NTE_RE.source, 'gid');
+  const hits: Array<{ matchStart: number; matchEnd: number; capStart: number; capEnd: number;
+    reading: MonetaryExpressionReading }> = [];
+  for (let m = re.exec(text) as (RegExpExecArray & { indices?: Array<[number, number] | undefined> }) | null;
+    m; m = re.exec(text) as typeof m) {
+    const range = m.indices?.[1];
+    if (!range) continue;
+    hits.push({
+      matchStart: m.index, matchEnd: m.index + m[0].length, capStart: range[0], capEnd: range[1],
+      reading: readMonetaryExpressionAt(text, range[0], range[1], {
+        keywordStart: m.index, withholdQualified: true, withholdUnitRate: true, strictCeiling: true,
+      }),
+    });
+  }
+  if (hits.length === 0) return { matched: false, value: null, span: null, withholding: null, diagnostics: [] };
+
+  const diagnostic = (reading: MonetaryExpressionReading, reason = reading.reason): MonetaryExpressionDiagnosticV1 => ({
+    source_path: [...NTE_SOURCE_PATH], rule: MONETARY_EXPRESSION_RULE, status: reason ? 'withheld' : reading.status,
+    reason, expression: reading.expression, value: reason ? null : reading.value, magnitude: reading.magnitude,
+    qualifiers: [...reading.qualifiers],
+  });
+  const diagnostics = hits
+    .filter((hit) => hit.reading.status !== 'exact' || hit.reading.qualifiers.length > 0)
+    .map((hit) => diagnostic(hit.reading));
+  const ceilings = hits.filter((hit) => hit.reading.reason !== 'unit_rate' && hit.reading.reason !== 'not_monetary');
+  const primary = ceilings[0] ?? null;
+  const withheld = (extra: MonetaryExpressionDiagnosticV1[] = []) => ({
+    matched: true, value: null, span: null,
+    withholding: { source_path: NTE_SOURCE_PATH, reason: 'claim_value_incomplete' as const },
+    diagnostics: [...diagnostics, ...extra].slice(0, MAX_MONETARY_DIAGNOSTICS),
+  });
+  if (!primary || primary.reading.status === 'withheld') return withheld();
+
+  // Closure (M-03), mirroring 20261117250000: every competing ceiling in the
+  // database's grammars is classified before comparison. An amount whose long
+  // sentence bounds something else (penalty, bid, deposit, ...), or whose own
+  // clause names another subject ("Equipment rental is capped at"), is not a
+  // competing ceiling; every other readable amount must agree.
+  const masked = maskNteAbbreviations(text);
+  const competitors = [...ceilings, ...conflictScanHits(text)]
+    .filter((hit) => hit === primary
+      || (!nteSentenceDisqualified(text, masked, hit.matchStart, hit.capStart, hit.capEnd)
+        && !nteOtherSubject(masked, hit.matchStart)
+        && !nteProspectiveChange(text, masked, hit.matchStart, hit.capEnd)));
+  const readable = new Set(competitors
+    .filter((hit) => hit.reading.status !== 'withheld')
+    .map((hit) => hit.reading.value));
+  if (readable.size > 1) return withheld([diagnostic(primary.reading, 'conflicting_amounts')]);
+
+  if (primary.reading.status === 'scaled') {
+    return {
+      matched: true, value: primary.reading.value, span: null,
+      // The value is right but `decimal` cannot replay a magnitude: unverified.
+      withholding: { source_path: NTE_SOURCE_PATH, reason: 'claim_derived_value_unsupported' },
+      diagnostics: diagnostics.slice(0, MAX_MONETARY_DIAGNOSTICS),
+    };
+  }
+  const span = index ? spanFromIndexedRange({
+    index, pages: scopePages, matchStart: primary.matchStart, matchEnd: primary.matchEnd,
+    capStart: primary.capStart, capEnd: primary.capEnd,
+    sourcePath: NTE_SOURCE_PATH, rule: NTE_RULE, transform: 'decimal',
+  }) : null;
+  return {
+    matched: true, value: primary.reading.value, span, withholding: null,
+    diagnostics: diagnostics.slice(0, MAX_MONETARY_DIAGNOSTICS),
+  };
 }
 

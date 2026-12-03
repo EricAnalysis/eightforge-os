@@ -1,0 +1,24 @@
+REPLAY PASS 186 migrations (last 20261117220000_gate3_monetary_claim_completeness.sql)
+PASS neenah-contract.sql (0 PASS lines)
+PASS neenah-inv-AF35001.sql (0 PASS lines)
+PASS neenah-inv-AF35002.sql (0 PASS lines)
+PASS neenah-inv-AF35003.sql (0 PASS lines)
+PASS neenah-inv-AF35004.sql (0 PASS lines)
+PASS neenah-inv-AF35005.sql (0 PASS lines)
+PASS neenah-inv-AF35006.sql (0 PASS lines)
+PASS neenah-inv-AF35007.sql (0 PASS lines)
+PASS neenah-inv-AF35008.sql (0 PASS lines)
+PASS neenah-inv-AF35009.sql (0 PASS lines)
+PASS neenah-inv-AF35010.sql (0 PASS lines)
+EXIT 0 after 64s
+"nte_amount": ["verified_scoped", "150000"]
+"total_amount": ["verified_scoped", "508464.6"]
+"total_amount": ["verified_scoped", "358356.2"]
+"total_amount": ["verified_scoped", "72105.4"]
+"total_amount": ["verified_scoped", "77806.8"]
+"total_amount": ["verified_scoped", "76400"]
+"total_amount": ["verified_scoped", "107534.1"]
+"total_amount": ["verified_scoped", "401750.15"]
+"total_amount": ["verified_scoped", "53056"]
+"total_amount": ["verified_scoped", "7932"]
+"total_amount": ["verified_scoped", "141883"]

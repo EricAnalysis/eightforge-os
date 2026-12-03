@@ -1,0 +1,26 @@
+golden-contract              doc..101 contract_date              BEFORE verified_scoped:January 22, 2026                               AFTER withheld:claim_role_unproven
+golden-contract              doc..101 effective_date             BEFORE verified_scoped:January 24, 2026                               AFTER withheld:claim_role_unproven
+golden-contract              doc..101 expiration_date            BEFORE verified_scoped:January 24, 2026                               AFTER withheld:claim_role_unproven
+golden-contract              doc..101 insurance_requirements     BEFORE verified_scoped:Insurance Requirements. Contractor shall mai   AFTER withheld:claim_obligation_unproven
+goodlettsville-contract      doc..101 bonding_requirements       BEFORE verified_scoped:BONDING REQUIREMENTS In addition to the bond   AFTER withheld:claim_obligation_unproven
+goodlettsville-contract      doc..101 contract_date              BEFORE verified_scoped:February 9, 2026                               AFTER withheld:claim_role_unproven
+goodlettsville-contract      doc..101 executed_date              BEFORE verified_scoped:February 9, 2026                               AFTER withheld:claim_role_unproven
+goodlettsville-contract      doc..101 insurance_requirements     BEFORE verified_scoped:liability or waiving any right established h   AFTER withheld:claim_obligation_unproven
+lee-contract                 doc..101 bonding_requirements       BEFORE verified_scoped:Bond� and � Formal Written Protest � must be   AFTER withheld:claim_obligation_unproven
+lee-contract                 doc..101 contract_date              BEFORE verified_scoped:July 01, 2022                                  AFTER withheld:claim_role_unproven
+lee-contract                 doc..101 effective_date             BEFORE verified_scoped:September 19, 2022                             AFTER withheld:claim_role_unproven
+lee-contract                 doc..101 insurance_requirements     BEFORE verified_scoped:INSURANCE A. Vendor shall procure and mainta   AFTER withheld:claim_obligation_unproven
+lee-contract                 doc..101 owner_name                 BEFORE verified_scoped:Board Approval Date                            AFTER withheld:claim_role_unproven
+post-disaster                doc..101 contract_date              BEFORE verified_scoped:June 18, 2024                                  AFTER withheld:claim_role_unproven
+post-disaster                doc..102 contract_date              BEFORE duplicate_source:June 18, 2024                                 AFTER withheld:claim_role_unproven
+tdot-contract                doc..101 bonding_requirements       BEFORE verified_scoped:Bond. The Contractor shall provide to the St   AFTER withheld:claim_obligation_unproven
+tdot-contract                doc..101 contract_date              BEFORE verified_scoped:February 9, 2026                               AFTER withheld:claim_role_unproven
+tdot-contract                doc..101 effective_date             BEFORE verified_scoped:12-3-309                                       AFTER withheld:claim_date_invalid
+tdot-contract                doc..101 expiration_date            BEFORE verified_scoped:12-3-309                                       AFTER withheld:claim_date_invalid
+tdot-contract                doc..101 insurance_requirements     BEFORE verified_scoped:insurance coverage, provide health insurance   AFTER withheld:claim_obligation_unproven
+tdot-contract                doc..101 owner_name                 BEFORE verified_scoped:Billing Address                                AFTER withheld:claim_role_unproven
+williamson-contract          doc..101 contract_date              BEFORE verified_scoped:January 22, 2026                               AFTER withheld:claim_role_unproven
+williamson-contract          doc..101 effective_date             BEFORE verified_scoped:January 24, 2026                               AFTER withheld:claim_role_unproven
+williamson-contract          doc..101 expiration_date            BEFORE verified_scoped:January 24, 2026                               AFTER withheld:claim_role_unproven
+williamson-contract          doc..101 insurance_requirements     BEFORE verified_scoped:Insurance Requirements. Contractor shall mai   AFTER withheld:claim_obligation_unproven
+TOTAL CHANGED FIELDS: 25 across 19 documents

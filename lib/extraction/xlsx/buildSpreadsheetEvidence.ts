@@ -254,28 +254,27 @@ export function buildSpreadsheetEvidence(params: {
     });
   });
 
+  // Per-cell evidence is one object per record per mapped field (about 120k
+  // for a complete 5k-row export), so it is appended in a loop: push(...spread)
+  // passes every element as a call argument and overflows the stack.
   if (params.ticketExport) {
-    evidence.push(
-      ...buildTicketCellEvidence({
-        docId,
-        path,
-        workbook: params.workbook,
-        detectedSheets: params.detectedSheets,
-        ticketExport: params.ticketExport,
-      }),
-    );
+    for (const entry of buildTicketCellEvidence({
+      docId,
+      path,
+      workbook: params.workbook,
+      detectedSheets: params.detectedSheets,
+      ticketExport: params.ticketExport,
+    })) evidence.push(entry);
   }
 
   if (params.transactionData) {
-    evidence.push(
-      ...buildTransactionDataCellEvidence({
-        docId,
-        path,
-        workbook: params.workbook,
-        detectedSheets: params.detectedSheets,
-        transactionData: params.transactionData,
-      }),
-    );
+    for (const entry of buildTransactionDataCellEvidence({
+      docId,
+      path,
+      workbook: params.workbook,
+      detectedSheets: params.detectedSheets,
+      transactionData: params.transactionData,
+    })) evidence.push(entry);
   }
 
   const contributingScores = [

@@ -15,6 +15,12 @@
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { loadWorkflowIntakeSubmission } from '@/lib/server/workflowIntakeRead';
+import { loadAssessmentAttachmentContext } from '@/lib/server/workflowAssessmentEvidence';
+import { parseAssessmentSupportingFileContext } from '@/lib/workflowAssessmentEvidenceContract';
+import { hashCanonical } from '@/lib/extraction/domain/hash';
+import { buildFdeReadinessPlan, type FdeReadinessPlan } from '@/lib/projectIntelligence/fdeReadiness';
+import { buildFdeIntakePlan, type FdeIntakeFile, type FdeIntakePlan } from '@/lib/projectIntelligence/fdeIntakePlan';
+import { readWorkflowFollowUpAnswers, type WorkflowFollowUpAnswer } from '@/lib/server/workflowFollowUpAnswers';
 
 /**
  * Table names, restated rather than imported.
@@ -78,6 +84,17 @@ export type WorkflowExistingReview = Readonly<{
 
 /** Everything the review surface needs, and nothing it does not. */
 export type WorkflowReviewPacket = Readonly<{
+  attachmentCount: number;
+  /** Derived for the reviewer from this assessment; null when it has no steps. Never authoritative. */
+  readinessPlan: FdeReadinessPlan | null;
+  /** A nonempty manifest could not be authenticated or read; never infer missing customer evidence. */
+  attachmentEvidenceUnavailable: boolean;
+  /** Read-only FDE proposal pinned to this packet's sources; never approved by an assessment review. */
+  fdeIntakePlan: FdeIntakePlan | null;
+  /** Every revision, oldest first. Null when unreadable or the submission has no organization. */
+  followUpAnswers: readonly WorkflowFollowUpAnswer[] | null;
+  /** Files an answer may cite. */
+  answerableFiles: readonly Readonly<{ attachmentId: string; filename: string }>[];
   assessmentId: string;
   assessmentVersion: number;
   sourceSubmissionId: string;
@@ -108,6 +125,25 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const SHA256 = /^[0-9a-f]{64}$/u;
+type ManifestAttachment = Readonly<{ attachmentId: string; sourceSha256: string; representationDigestSha256: string }>;
+
+function manifestAttachments(value: unknown): readonly ManifestAttachment[] | null {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 5) return null;
+  const entries: ManifestAttachment[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.attachmentId !== 'string' || !UUID.test(item.attachmentId)
+      || typeof item.sourceSha256 !== 'string' || !SHA256.test(item.sourceSha256)
+      || typeof item.representationDigestSha256 !== 'string' || !SHA256.test(item.representationDigestSha256)) return null;
+    entries.push({ attachmentId: item.attachmentId, sourceSha256: item.sourceSha256,
+      representationDigestSha256: item.representationDigestSha256 });
+  }
+  if (new Set(entries.map((entry) => entry.attachmentId)).size !== entries.length) return null;
+  return entries;
+}
+
 /**
  * The pending queue, newest first.
  *
@@ -116,12 +152,14 @@ function num(value: unknown): number {
  */
 export async function readWorkflowReviewQueue(
   limit = 50,
+  organizationId?: string,
 ): Promise<WorkflowReviewQueueResult> {
   const admin = getSupabaseAdmin();
   if (!admin) return { status: 'not_configured' };
 
   const { data, error } = await admin.rpc(WORKFLOW_REVIEW_QUEUE_FUNCTION, {
     p_limit: limit,
+    ...(organizationId === undefined ? {} : { p_organization_id: organizationId }),
   });
   if (error) return { status: 'read_failed', reason: error.message };
 
@@ -156,8 +194,52 @@ export async function readWorkflowReviewQueue(
  * completed review is evidence, and the page renders it rather than offering to
  * edit it.
  */
+async function loadSuppliedFiles(
+  admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  submissionId: string,
+  organizationId: string | null | undefined,
+  manifest: unknown,
+): Promise<Readonly<{ files: readonly FdeIntakeFile[]; manifestAttachments: readonly ManifestAttachment[]; unavailable: boolean }>> {
+  // V1 unassigned submissions have no assessment attachments. A nonempty manifest
+  // without an organization is inconsistent evidence, not an empty submission.
+  const pinned = manifestAttachments(manifest);
+  if (!pinned) return { files: [], manifestAttachments: [], unavailable: true };
+  if (pinned.length === 0) return { files: [], manifestAttachments: [], unavailable: false };
+  if (!organizationId) return { files: [], manifestAttachments: pinned, unavailable: true };
+  try {
+    const contexts = await loadAssessmentAttachmentContext(admin, submissionId, organizationId, pinned);
+    const files = contexts.map((raw) => {
+      const context = parseAssessmentSupportingFileContext(raw);
+      return {
+        attachmentId: context.attachmentId,
+        filename: context.originalFilename,
+        sourceSha256: context.sourceSha256,
+        representationDigestSha256: context.representationDigestSha256,
+        contextDigest: hashCanonical({ truncated: context.truncated, limitations: context.limitations, sections: context.sections }),
+        truncated: context.truncated,
+        limitations: context.limitations,
+        sectionLabels: context.sections.map((section) => section.label),
+      };
+    });
+    return { files, manifestAttachments: pinned, unavailable: false };
+  } catch {
+    // No partial evidence is trusted after a closure or read failure.
+    return { files: [], manifestAttachments: pinned, unavailable: true };
+  }
+}
+
 export async function readWorkflowReviewPacket(
   assessmentId: string,
+  organizationId?: string,
+  supplemental?: Readonly<{
+    files: readonly FdeIntakeFile[];
+    evidenceRevision: number;
+    unavailable?: boolean;
+    documents: readonly Readonly<{
+      attachmentId: string; sourceSha256: string; representationDigestSha256: string | null;
+      contextDigest: string | null; status: 'processed' | 'failed'; associatedNeedIds: readonly string[];
+    }>[];
+  }>,
 ): Promise<WorkflowReviewPacketResult> {
   const admin = getSupabaseAdmin();
   if (!admin) return { status: 'not_configured' };
@@ -181,9 +263,23 @@ export async function readWorkflowReviewPacket(
   // The intake is read through the same SECURITY DEFINER seam the assessment
   // itself used; the table grants INSERT only, so there is no other path.
   const submission = await loadWorkflowIntakeSubmission(sourceSubmissionId, admin);
-  if (!submission) return { status: 'assessment_not_found' };
+  if (!submission || (organizationId !== undefined && submission.organizationId !== null
+    && submission.organizationId !== organizationId)) return { status: 'assessment_not_found' };
 
   const assessmentVersion = num(row.assessment_version);
+  const attachmentEvidence = await loadSuppliedFiles(admin, sourceSubmissionId, submission.organizationId, submission.attachmentManifest);
+  const suppliedFiles = attachmentEvidence.files;
+
+  // An aid to the review, so a failed read must not block it. Null shows the reviewer
+  // answers are unavailable, and readiness then treats every follow-up as still open.
+  let followUpAnswers: readonly WorkflowFollowUpAnswer[] | null = null;
+  if (submission.organizationId) {
+    try {
+      followUpAnswers = await readWorkflowFollowUpAnswers(admin, { organizationId: submission.organizationId, sourceSubmissionId });
+    } catch {
+      console.warn('[workflowReviewPacket] follow_up_answers_unavailable');
+    }
+  }
 
   const reviewRow = await admin
     .from(WORKFLOW_ASSESSMENT_REVIEW_TABLE)
@@ -235,6 +331,19 @@ export async function readWorkflowReviewPacket(
   return {
     status: 'ok',
     packet: {
+      attachmentCount: Array.isArray(submission.attachmentManifest) ? submission.attachmentManifest.length : 0,
+      readinessPlan: buildFdeReadinessPlan(row.assessment, suppliedFiles, followUpAnswers?.map((entry) => ({ answerId: entry.answerId, followUpId: entry.followUpId })) ?? []),
+      attachmentEvidenceUnavailable: attachmentEvidence.unavailable,
+      fdeIntakePlan: buildFdeIntakePlan({
+        assessmentId, assessmentVersion, sourceSubmissionId,
+        intake: submission.answers, assessment: row.assessment,
+        suppliedFiles: [...suppliedFiles, ...(supplemental?.files ?? [])], manifestAttachments: attachmentEvidence.manifestAttachments,
+        supplementalEvidence: { evidenceRevision: supplemental?.evidenceRevision ?? 0, documents: supplemental?.documents ?? [] },
+        attachmentEvidenceUnavailable: attachmentEvidence.unavailable || supplemental?.unavailable === true,
+        answers: followUpAnswers, existingReview,
+      }),
+      followUpAnswers,
+      answerableFiles: suppliedFiles.map((file) => ({ attachmentId: file.attachmentId, filename: file.filename })),
       assessmentId,
       assessmentVersion,
       sourceSubmissionId,

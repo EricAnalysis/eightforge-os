@@ -1,0 +1,4 @@
+NOTICE:  A1 pointer: verified wrapper accepted
+NOTICE:  A1 pointer: owner-context legacy publish refused
+NOTICE:  A1 pointer: owner-context legacy backfill refused
+NOTICE:  A1 pointer: stale reader and deferred consistency refusal

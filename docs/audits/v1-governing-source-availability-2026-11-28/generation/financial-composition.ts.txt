@@ -1,0 +1,80 @@
+// Financial composition with governing source availability: the actual Validator
+// snapshot derivation, input composition, financial rules, decision routing and
+// exposure. An unavailable governing amendment must leave no NTE, no utilization
+// and no NTE-exceeded decision; a non-governing unavailable document keeps the
+// base. Inputs are complete governed fact rows plus the qualification set the
+// ceiling loader reads with precedence. No Decision persisted.
+import assert from 'node:assert/strict';
+import { deriveValidatorSourceSnapshot, buildValidatorInputFromSourceSnapshot } from '@/lib/validator/projectValidator';
+import { resolveDocumentPrecedence, type ContractCeilingQualification } from '@/lib/documentPrecedence';
+import { runFinancialIntegrityRules } from '@/lib/validator/rulePacks/financialIntegrity';
+import { evaluateFindingRouting } from '@/lib/validator/validatorRouting';
+import { resolveProjectExposure } from '@/lib/projectOverview';
+
+const project = { id: 'p', organization_id: 'org', name: 'Availability composition', code: 'AV', validation_phase: 'billing_review' };
+const doc = (id: string, subtype: string, created: string, extra: Record<string, unknown> = {}) => ({
+  id, organization_id: 'org', project_id: 'p', title: id, name: id + '.pdf', document_type: 'contract', document_subtype: subtype,
+  created_at: created, effective_date: subtype === 'amendment' ? created : null, authority_status: 'active',
+  current_source_sha256: 'a'.repeat(64), authority_revision: 'r1', ...extra });
+const base = doc('base', 'base_contract', '2026-01-01');
+const a1 = doc('a1', 'amendment', '2026-02-01');
+const a3 = doc('a3', 'amendment', '2026-03-01');
+const fact = (id: string, value: number) => ({ id: id + '-nte', document_id: id, field_key: 'nte_amount', field_type: 'number',
+  field_value_number: value, status: 'active', source: 'evidence_v1' });
+const edge = (source: string, target: string, type = 'amends') => ({ id: source + '-' + target, project_id: 'p',
+  source_document_id: source, target_document_id: target, relationship_type: type });
+const unavailable = (documentId: string, generationStatus: string): ContractCeilingQualification => ({ documentId,
+  publicationId: documentId + '-pub', generationId: documentId + '-gen', pageNumber: null, sentence: '',
+  availability: 'unavailable', generationStatus });
+const billed = 950000;
+
+function run(label: string, docs: Record<string, unknown>[], rows: Record<string, unknown>[], relationships: Record<string, unknown>[],
+  qualifications: ContractCeilingQualification[]) {
+  const snapshot = deriveValidatorSourceSnapshot({
+    project, documents: docs, factRows: rows, legacyRowsByDocumentId: new Map(), overrideRows: [], reviewRows: [],
+    ruleStateByRuleId: new Map(), mobileTickets: [], loadTickets: [], transactionData: null,
+    sourceArtifactSnapshotResult: { state: 'read', entries: [], digest: null }, regionAssertionRows: [],
+    precedenceFamilies: resolveDocumentPrecedence({ documents: docs as never, relationships: relationships as never }),
+    documentRelationships: relationships, ceilingQualifications: qualifications, contractUploadGuidance: null, invoiceLineRateLinkRows: [],
+  } as never);
+  const input = buildValidatorInputFromSourceSnapshot(snapshot, { authorityMode: 'legacy' });
+  input.projectTotals.billed_total = billed;
+  const nte = input.factLookups.nteFact?.value ?? null;
+  const findings = runFinancialIntegrityRules(input).filter((f) => f.rule_id.startsWith('FINANCIAL_NTE_'))
+    .map((f) => ({ rule: f.rule_id, severity: f.severity, decision: evaluateFindingRouting(f as never).decision_eligible }));
+  const exposure = resolveProjectExposure(project as never, docs as never,
+    { nte_amount: nte, total_billed: billed, validator_readiness: 'NOT_READY' } as never);
+  const result = { label, nte, utilization: exposure.percent, findings };
+  console.log(JSON.stringify(result));
+  return result;
+}
+
+const rows = [fact('base', 833640)];
+const results = [
+  run('base only', [base], rows, [], []),
+  run('stale governing amendment', [base, a1], rows, [edge('a1', 'base')], [unavailable('a1', 'stale')]),
+  run('failed governing amendment', [base, a1], rows, [edge('a1', 'base')], [unavailable('a1', 'failed')]),
+  run('unpublished governing amendment', [base, a1], rows, [edge('a1', 'base')], [unavailable('a1', 'uninitialized')]),
+  run('detached stale amendment', [base, a1], rows, [], [unavailable('a1', 'stale')]),
+  run('supplements stale amendment', [base, a1], rows, [edge('a1', 'base', 'supplements')], [unavailable('a1', 'stale')]),
+  run('archived stale amendment', [base, { ...a1, authority_status: 'archived' }], rows, [edge('a1', 'base')], [unavailable('a1', 'stale')]),
+  run('later replacement over stale amendment', [base, a1, a3], [...rows, fact('a3', 905000)], [edge('a1', 'base'), edge('a3', 'a1')],
+    [unavailable('a1', 'stale')]),
+  run('stale amendment over replacement', [base, a1, a3], [...rows, fact('a1', 918200)], [edge('a1', 'base'), edge('a3', 'a1')],
+    [unavailable('a3', 'stale')]),
+];
+const by = Object.fromEntries(results.map((r) => [r.label, r]));
+const exceeded = (r: typeof results[number]) => r.findings.some((f) => f.rule === 'FINANCIAL_NTE_EXCEEDED' && f.severity === 'critical' && f.decision);
+for (const label of ['base only', 'detached stale amendment', 'supplements stale amendment', 'archived stale amendment']) {
+  assert.equal(by[label].nte, 833640, label);
+  assert.ok(exceeded(by[label]), label);
+}
+for (const label of ['stale governing amendment', 'failed governing amendment', 'unpublished governing amendment',
+  'stale amendment over replacement']) {
+  assert.equal(by[label].nte, null, label);
+  assert.equal(by[label].utilization, null, label);
+  assert.ok(!by[label].findings.some((f) => f.rule === 'FINANCIAL_NTE_EXCEEDED'), label);
+}
+assert.equal(by['later replacement over stale amendment'].nte, 905000);
+assert.ok(exceeded(by['later replacement over stale amendment']));
+console.log('AVAILABILITY_FINANCIAL=PASS');

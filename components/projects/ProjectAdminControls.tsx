@@ -2,12 +2,13 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { hasProjectAdminRole } from '@/lib/projectAdmin';
 import type { ProjectRecord } from '@/lib/projectOverview';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import type { ProjectApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 import { ProjectBlockedBanner } from '@/components/approval/ProjectBlockedBanner';
+import { ApprovalNotCurrentBanner } from '@/components/approval/ApprovalNotCurrentBanner';
+import type { ApprovalNotCurrentReason } from '@/lib/server/approvalEligibility';
 
 type ProjectAdminControlsProps = {
   project: ProjectRecord;
@@ -34,15 +35,20 @@ export function ProjectAdminControls({
   variant = 'panel',
 }: ProjectAdminControlsProps) {
   const router = useRouter();
-  const { role, loading } = useCurrentOrg();
+  // V1 user access policy: every signed-in member of the organization has these controls.
+  const { organization, loading } = useCurrentOrg();
+  const isMember = organization?.id != null;
   const [busyAction, setBusyAction] = useState<'archive' | 'delete' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [approvalStatus, setApprovalStatus] = useState<ProjectApprovalSnapshot | null>(null);
   const [dismissedBanner, setDismissedBanner] = useState(false);
+  // V1 A–D R-8: S4 eligibility from the same approval-status read.
+  const [approvalCurrency, setApprovalCurrency] = useState<{ current: boolean | null; reason: ApprovalNotCurrentReason | null }>(
+    { current: null, reason: null });
 
   useEffect(() => {
-    if (loading || !hasProjectAdminRole(role)) {
+    if (loading || !isMember) {
       return;
     }
 
@@ -65,6 +71,8 @@ export function ProjectAdminControls({
         }
         const data = await response.json();
         setApprovalStatus(data.approval_status);
+        setApprovalCurrency({ current: typeof data.approval_current === 'boolean' ? data.approval_current : null,
+          reason: data.approval_not_current_reason ?? null });
       } catch (err) {
         // Log but don't block UI on approval status load failure
         console.error('[ProjectAdminControls] Failed to load approval status:', err);
@@ -72,9 +80,9 @@ export function ProjectAdminControls({
     };
 
     loadApprovalStatus();
-  }, [loading, project.id, role]);
+  }, [loading, project.id, isMember]);
 
-  if (loading || !hasProjectAdminRole(role)) {
+  if (loading || !isMember) {
     return null;
   }
 
@@ -145,6 +153,11 @@ export function ProjectAdminControls({
 
   return (
     <>
+      {approvalCurrency.current === false && (
+        <div className="mb-4">
+          <ApprovalNotCurrentBanner projectId={project.id} reason={approvalCurrency.reason} />
+        </div>
+      )}
       {approvalStatus?.approval_status === 'blocked' && !dismissedBanner && (
         <div className="mb-4">
           <ProjectBlockedBanner

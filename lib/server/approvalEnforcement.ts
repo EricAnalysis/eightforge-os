@@ -11,6 +11,7 @@
  */
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { currentApprovalEligibility, isApprovalGrantingStatus } from '@/lib/server/approvalEligibility';
 import {
   getLatestApprovalSnapshot,
   type ProjectApprovalSnapshot,
@@ -64,6 +65,20 @@ export async function canProjectProceed(projectId: string): Promise<ApprovalChec
         snapshot,
         reason: `Project requires review before proceeding. ${snapshot.needs_review_invoice_count} invoices need attention.`,
       };
+    }
+
+    // V1 operator authority integrity (S4): an approval is relied on only
+    // while it is current (its run is the latest completed run and the
+    // project's inputs are unchanged). A stale approval is history, never
+    // permission: fail closed, as this gate does for an unknown state.
+    if (isApprovalGrantingStatus(snapshot.approval_status)) {
+      const eligibility = await currentApprovalEligibility(projectId, { readLatestSnapshot: async () => snapshot });
+      if (eligibility.current !== true) {
+        return {
+          status: 'unknown',
+          error: 'The latest approval is not current: the project changed or could not be revalidated since it was approved. Revalidate the project.',
+        };
+      }
     }
 
     // Otherwise allow

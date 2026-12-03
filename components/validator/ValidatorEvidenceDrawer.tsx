@@ -23,6 +23,9 @@ import {
   type ValidationEvidenceTarget,
 } from '@/lib/validator/evidenceNavigation';
 import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
+import { resolveValidatorRuleActions } from '@/lib/validator/ruleActions';
+import { validatorRuleExplanation } from '@/lib/validator/ruleExplanations';
+import { isHumanReviewedEvidenceNote } from '@/lib/validator/humanReviewedEvidence';
 import type {
   ValidationEvidence,
   ValidationFinding,
@@ -293,14 +296,19 @@ function resolveFixSteps(finding: ValidationFinding): string[] {
       ? [
         "Confirm the invoice line's billing code. If the contract schedule has no explicit code, confirm the matched schedule row or approved description-based billing key. Reject the proposed match if it points to the wrong rate item.",
       ]
-      : [
-        'Populate the invoice line billing code, or confirm the description-based billing key used for validation.',
-      ];
+      // The rule's own recommended action (shared catalogue, B6.1).
+      : [nextAction];
   }
 
   if (finding.rule_id === 'FINANCIAL_UNIT_TYPE_MISMATCH') {
+    return [nextAction];
+  }
+
+  // B7.1: the generic required-source steps below describe invoice-line support.
+  if (finding.rule_id === 'SOURCES_REFERENCED_AMENDMENT_MISSING') {
     return [
-      'Review the billed unit against the contract unit and correct the invoice or contract mapping before approval.',
+      'Open each cited page and confirm it names the amendment number.',
+      nextAction,
     ];
   }
 
@@ -422,6 +430,31 @@ function DetailBlock(props: {
       >
         {value && value.trim().length > 0 ? value : NOT_CAPTURED}
       </p>
+    </ForgeSectionCard>
+  );
+}
+
+/**
+ * Human-reviewed authority is shown explicitly, never inferred from the value:
+ * the badge plus the provenance note (operator value, what extraction read,
+ * assertion id).
+ */
+function HumanReviewedAuthorityNotice(props: { entries: readonly EvidenceEntry[] }) {
+  const notes = [...new Set(props.entries
+    .map((entry) => entry.item.note)
+    .filter((note): note is string => isHumanReviewedEvidenceNote(note)))];
+  if (notes.length === 0) return null;
+  return (
+    <ForgeSectionCard as="div" surface="primary" radius="sm" padding="md" className="mb-2">
+      <p
+        data-testid="human-reviewed-authority"
+        className="inline-block rounded-sm border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--ef-success-soft)]"
+      >
+        Human reviewed
+      </p>
+      {notes.map((note) => (
+        <p key={note} className="mt-2 break-words text-sm leading-6 text-[var(--ef-text-primary)]">{note}</p>
+      ))}
     </ForgeSectionCard>
   );
 }
@@ -677,6 +710,18 @@ export function ValidatorEvidenceDrawer({
         : 'Evidence exists, but it does not include an exact document target yet.'
     );
   const fixSteps = resolveFixSteps(activeFinding);
+  // What the rule checks, and the source-document actions it offers, from the shared catalogue (B6).
+  const ruleExplanation = validatorRuleExplanation(activeFinding.rule_id);
+  const sourceDocumentActions = resolveValidatorRuleActions({
+    ruleId: activeFinding.rule_id,
+    projectId: activeFinding.project_id,
+    findingId: activeFinding.id,
+    subjectId: activeFinding.subject_id,
+    evidence: evidence.map((item) => ({ documentId: item.source_document_id, page: item.source_page })),
+  }).flatMap((action) => (
+    action.kind === 'open_linked_documents' || action.kind === 'upload_document' ? [action] : []
+  ));
+  const askAboutFindingHref = `/platform/projects/${activeFinding.project_id}?askFinding=${encodeURIComponent(activeFinding.id)}#project-ask`;
   const documentEvidenceGroups = documentEvidence.reduce<Record<string, EvidenceEntry[]>>((groups, entry) => {
     const key = classifyDocumentEvidence(entry, activeFinding);
     groups[key] = [...(groups[key] ?? []), entry];
@@ -697,6 +742,9 @@ export function ValidatorEvidenceDrawer({
         <h3 className="mt-2 text-lg font-bold text-[var(--ef-text-primary)]">
           {issueCategoryLabel(activeFinding)} finding review
         </h3>
+        <a href={askAboutFindingHref} className="mt-1 inline-block text-[11px] font-semibold text-[var(--ef-text-secondary)] underline underline-offset-2">
+          Ask what this needs
+        </a>
       </div>
 
       <section className="mt-5 space-y-3" data-testid="subject-identity-summary">
@@ -726,6 +774,18 @@ export function ValidatorEvidenceDrawer({
           </span>
         </div>
       </section>
+
+      {ruleExplanation ? (
+        <section className="mt-6 space-y-3" data-testid="rule-explanation">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+            What This Checks
+          </p>
+          <ForgeSectionCard as="div" surface="secondary" radius="sm" padding="md">
+            <p className="text-sm font-semibold text-[var(--ef-text-primary)]">{ruleExplanation.title}</p>
+            <p className="mt-2 text-sm leading-6 text-[var(--ef-text-secondary)]">{ruleExplanation.explanation}</p>
+          </ForgeSectionCard>
+        </section>
+      ) : null}
 
       <section className="mt-6 space-y-3">
         <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
@@ -828,6 +888,7 @@ export function ValidatorEvidenceDrawer({
               );
               return (
                 <div key={group.key} data-testid="evidence-record-block">
+                  <HumanReviewedAuthorityNotice entries={group.entries} />
                   {populatedFields.length >= 2 && distinctFieldNames.size >= 2 ? (
                     <BusinessRecordBlock
                       group={group}
@@ -928,6 +989,15 @@ export function ValidatorEvidenceDrawer({
             >
               {executionItemId ? 'Open Execution History' : 'Open Execution'}
             </Link>
+            {sourceDocumentActions.map((action) => (
+              <Link
+                key={action.kind}
+                href={action.href}
+                className="rounded-sm border border-[var(--ef-border-subtle)] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-primary)] transition-colors hover:border-[var(--ef-text-primary)] hover:text-white"
+              >
+                {action.kind === 'upload_document' ? 'Upload Document' : 'Open Linked Documents'}
+              </Link>
+            ))}
           </div>
 
           {!primaryReviewHref ? (

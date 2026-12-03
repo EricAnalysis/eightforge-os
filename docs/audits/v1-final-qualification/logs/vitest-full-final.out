@@ -1,0 +1,10 @@
+      Tests  5 failed | 7861 passed | 158 skipped (8024)
+   Duration  427.41s (transform 16.54s, setup 0ms, collect 152.66s, tests 431.66s, environment 140ms, prepare 104.39s)
+ FAIL  lib/architecture/importBoundaries.test.ts > production architecture import boundaries > enforces Extraction -> Interpretation -> Validation with frozen legacy exceptions
+ FAIL  lib/architecture/importBoundaries.test.ts > production architecture import boundaries > freezes the only production import into the canonical tree
+ FAIL  lib/architecture/linearProjectionDeliveryBoundaries.test.ts > Linear delivery authority boundaries > keeps direct PostgreSQL lifecycle proof in the fresh replay gate
+ FAIL  lib/architecture/replayServiceRoleFidelity.test.ts > migration replay service_role fidelity > never downgrades service_role away from BYPASSRLS on the already-exists path
+ FAIL  lib/evaluation/goldenTransactionFixtureManifest.test.ts > Golden transaction fixture manifest > is deterministic and contains no personal absolute path
+ Test Files  4 failed | 682 passed | 20 skipped (706)
+exit=1
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯

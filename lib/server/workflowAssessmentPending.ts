@@ -13,11 +13,23 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 export const WORKFLOW_PENDING_ASSESSMENT_FUNCTION =
   'read_pending_workflow_assessments' as const;
 
+/**
+ * Where an unassessed submission stands with respect to automatic execution.
+ * `recovered` and `exhausted` will never be claimed again automatically.
+ */
+export type PendingWorkflowAssessmentClaimState =
+  | 'unattempted' | 'retry_eligible' | 'claimed' | 'recovered' | 'exhausted' | 'unknown';
+
 export type PendingWorkflowAssessment = Readonly<{
   submissionId: string;
   schemaVersion: string;
   submittedAt: string;
+  claimState: PendingWorkflowAssessmentClaimState;
 }>;
+
+const CLAIM_STATES: readonly PendingWorkflowAssessmentClaimState[] = [
+  'unattempted', 'retry_eligible', 'claimed', 'recovered', 'exhausted',
+];
 
 export type PendingWorkflowAssessmentResult =
   | Readonly<{ status: 'not_configured' }>
@@ -46,10 +58,12 @@ export async function readPendingWorkflowAssessments(
       const schemaVersion = row.schema_version;
       const submittedAt = row.submitted_at;
       if (typeof submissionId !== 'string' || typeof schemaVersion !== 'string') return [];
+      const claimState = CLAIM_STATES.find((state) => state === row.claim_state) ?? 'unknown';
       return [{
         submissionId,
         schemaVersion,
         submittedAt: typeof submittedAt === 'string' ? submittedAt : '',
+        claimState,
       }];
     },
   );

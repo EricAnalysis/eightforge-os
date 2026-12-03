@@ -1,0 +1,12 @@
+PRE-FIX REPLAY PASS 184 migrations (last 20261117200000_gate3_termination_clause_authority.sql)
+PASS verify-gate3-d1-upgrade-pre.sql (1 PASS lines)
+NOTICE:  UP0_PRE_FIX_D1_VALUES_SERVED=PASS (termination complete, form owner complete, verbatim owner partial, independent nte complete)
+UPGRADE APPLIED 2 migration(s) -> 186 total (head 20261117220000_gate3_monetary_claim_completeness.sql)
+PASS verify-gate3-d1-upgrade-post.sql (5 PASS lines)
+NOTICE:  UP1_UPGRADE_REVOKES_PRE_FIX_D1_GENERATIONS_HISTORY_KEPT=PASS up_form=owner_name,up_partial=owner_name,up_term=termination_clause
+NOTICE:  UP2_REVOKED_NONSERVING_INDEPENDENT_FACT_KEEPS_AUTHORITY=PASS
+NOTICE:  UP3_RETRY_WITHHOLDS_D1_VALUE=PASS owner_name=pending:claim_role_unproven status=pending_evidence_review
+NOTICE:  UP4_COMPLETE_REVOKED_REGENERATES_VIA_A1_D1_WITHHELD_NON_D1_KEPT=PASS form=evidence_qualified_partial term=pending_evidence_review
+NOTICE:  UP5_LEDGER_STABLE_AFTER_UPGRADE=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 60s

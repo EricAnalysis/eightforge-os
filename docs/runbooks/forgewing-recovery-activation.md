@@ -7,12 +7,18 @@ This runbook describes the repo-owned operational ceiling for Forgewing recovery
 | Recovery type | Qualification | Maximum activation | New scheduling |
 | --- | --- | --- | --- |
 | Priced-schedule continuation attribution | `corpus_qualified` | `controlled` | Permitted when requested |
+| Priced-schedule header role selection | `corpus_qualified` | `controlled` | Permitted when requested |
 | Pricing multi-observation cluster V2 | `synthetic_qualified` | `disabled` | Disabled even when requested |
 | Pricing single-observation V1 | `synthetic_qualified` | `disabled` | Deprecated and disabled |
 
 `enabled` activation is reserved for `production_qualified` recovery. No Phase 16 recovery type is production-qualified. Human review remains mandatory at every activation level. Policy cannot accept a review or start a reprocess.
 
 Existing V1 proposals, reviews, confirmations, and deterministic re-entry remain valid. Phase 16 disables only new V1 provider scheduling.
+
+**Continuation attribution stays at `corpus_qualified` / `controlled` on `claude-sonnet-4-6` (owner decision, 2026-10-22).** Its path to `production_qualified` is qualification-blocked:
+- The Phase 17 source-bound successor was closed for lack of held-out supply: 10 of the 13 required units, and 28 public procurement documents yielded none.
+- Raising this ceiling would need a new, separately approved qualification.
+- See the hardening engineering log, entries 44 and 48.
 
 ## Runtime gates
 
@@ -43,7 +49,16 @@ If prior state cannot be read, recovery schedules zero provider calls and logs `
 
 ## Review and reprocess
 
-Forgewing recovery recommendations are non-authoritative proposals. A human remains the sole authority for accepting, modifying, rejecting, or deferring a proposal, and an accepted review still requires explicit reprocessing before it affects reconstructed output.
+Forgewing recovery recommendations are non-authoritative proposals. A human remains the sole authority for accepting, modifying, rejecting, or deferring a proposal.
+
+Recording a review never changes output by itself and never starts processing. An accepted or modified review affects reconstructed output only when the document is next processed:
+
+- **Which runs apply it.** Every processing run of the same evidence applies it: an operator's explicit `recovery_reprocess` or any later normal run, on both the `processDocument` and `jobs/process` paths. Both load confirmations through the one seam `loadConfirmedRecoverySelections`. This is deliberate: human-reviewed input is final and must survive reprocessing (invariant D0), so a normal re-run never silently drops a human confirmation.
+- **Binding.** A confirmation is bound to the exact source artifact and page-representation digest the human reviewed. If the evidence changes, it no longer applies and the target needs review again; it is never carried to new evidence.
+- **Conflicts.** More than one approving review for the same proposal yields nothing and a diagnostic.
+- **`recovery_reprocess`.** It applies only effective confirmations, fails without one, and suppresses all provider work. A normal run applies confirmations and still allows provider work for the page's remaining abstentions.
+
+Pinned by `lib/pipeline/processDocument.test.ts` (normal-run and `recovery_reprocess` cases) and `lib/server/effectiveRecoveryConfirmations.test.ts`.
 
 `processingPurpose='recovery_reprocess'` suppresses all Forgewing provider work. Phase 16 does not change Unstructured extraction, OpenAI Instructor extraction/classification, or OpenAI vision extraction; those providers belong to separate extraction-policy concerns.
 

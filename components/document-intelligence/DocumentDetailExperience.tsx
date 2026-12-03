@@ -9,6 +9,7 @@ import type { DocumentIntelligenceViewModel } from '@/lib/documentIntelligenceVi
 import { deriveLedgerInsightSignals, type LedgerInsightSignals } from '@/lib/invoiceLedgerInsights';
 import { DocumentIntelligenceStrip } from '@/components/document-intelligence/DocumentIntelligenceStrip';
 import { DocumentIntelligenceWorkspace } from '@/components/document-intelligence/DocumentIntelligenceWorkspace';
+import { DocumentResolutionEntryPoints } from '@/components/document-intelligence/DocumentResolutionEntryPoints';
 import { InvoiceSurface } from '@/components/document-intelligence/InvoiceSurface';
 import { SpreadsheetReviewSurface } from '@/components/document-intelligence/SpreadsheetReviewSurface';
 import { DiagnosticsDrawer } from '@/components/document-intelligence/DiagnosticsDrawer';
@@ -524,6 +525,7 @@ export function DocumentDetailExperience({
   navigationProjectId,
   navigationDecisionHref,
   navigationValidatorHref,
+  resolutionProjectId,
 }: {
   breadcrumbs: BreadcrumbItem[];
   contextLabel: string;
@@ -573,6 +575,8 @@ export function DocumentDetailExperience({
     rawValue?: string | null;
     actionType: DocumentFactOverrideActionType;
     reason?: string | null;
+    /** C-4: re-bind the held correction's value to the current source (existing facts/override re-approval). */
+    reapprove?: boolean;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onSaveFactReview: (input: {
     fieldKey: string;
@@ -614,6 +618,7 @@ export function DocumentDetailExperience({
   navigationProjectId?: string | null;
   navigationDecisionHref?: string | null;
   navigationValidatorHref?: string | null;
+  resolutionProjectId?: string | null;
 }) {
   const headerEntities = entities.slice(0, 6);
   const hasAuditData =
@@ -629,8 +634,8 @@ export function DocumentDetailExperience({
     ? 'Generating secure source access.'
     : fileError
       ? fileError
-      : navigationAction === 'manual_override' && !isSpreadsheetDocument
-        ? 'Selected fact is focused for manual override in the evidence panel.'
+      : (navigationAction === 'manual_override' || navigationAction === 'request_correction') && !isSpreadsheetDocument
+        ? 'The requested fact is focused with its correction editor open in the evidence panel; record the corrected value with Correct value or Add value.'
         : navigationAction != null && !isSpreadsheetDocument
           ? 'Selected fact is focused in the evidence panel for confirmation or correction.'
           : selectedRateRowId
@@ -872,6 +877,10 @@ export function DocumentDetailExperience({
             </div>
           </section>
 
+          {activeTab === 'extraction' || activeTab === 'evidence' ? (
+            <DocumentResolutionEntryPoints projectId={resolutionProjectId ?? null} documentId={documentId} />
+          ) : null}
+
           {/* Single SpreadsheetReviewSurface instance hoisted above tab conditionals.
               CSS-hidden (display:none via HTML hidden attribute) when not on Extraction
               or Evidence tab so the DOM node stays alive and React does not tear it down
@@ -989,6 +998,7 @@ export function DocumentDetailExperience({
               </div>
               <div className="min-h-[840px]">
                 <DocumentIntelligenceWorkspace
+                  projectId={resolutionProjectId ?? null}
                   key={`${documentId}:${navigationKey ?? 'default'}:${initialSelectedFactId ?? initialSelectedFieldKey ?? selectedRateRowId ?? 'workspace'}`}
                   model={intelligenceViewModel}
                   signedUrl={signedUrl}
@@ -998,11 +1008,16 @@ export function DocumentDetailExperience({
                   initialSelectedFieldKey={initialSelectedFieldKey}
                   initialPage={initialPage}
                   navigationKey={navigationKey}
+                  openCorrectionForRequestedFact={!isSpreadsheetDocument
+                    && (navigationAction === 'manual_override' || navigationAction === 'request_correction')}
                   onSaveFactOverride={onSaveFactOverride}
                   onSaveFactReview={onSaveFactReview}
                   onSaveFactAnchor={onSaveFactAnchor}
                   onSaveRateScheduleAnchor={onSaveRateScheduleAnchor}
                   variant="workspace"
+                  authorityHref={resolutionProjectId
+                    ? `/platform/projects/${encodeURIComponent(resolutionProjectId)}?activeTab=documents#project-documents`
+                    : null}
                 />
               </div>
             </section>

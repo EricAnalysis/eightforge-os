@@ -13,11 +13,13 @@ import {
   type DocumentFactReviewStatus,
 } from '@/lib/documentFactReviews';
 import {
+  correctionSourceBinding,
   displaySourceFromActionType,
   type DocumentFactDisplaySource,
   type DocumentFactOverrideActionType,
   type DocumentFactOverrideRecord,
 } from '@/lib/documentFactOverrides';
+import { sameFactValue } from '@/lib/factReviewAuthority';
 import { extractNode } from '@/lib/pipeline/nodes/extractNode';
 import { normalizeNode } from '@/lib/pipeline/nodes/normalizeNode';
 import {
@@ -155,6 +157,8 @@ export type DocumentFactOverrideHistoryItem = {
   createdAt: string;
   isActive: boolean;
   supersedesOverrideId: string | null;
+  /** C-4: why the database's active correction is held (not applied); null when it is not held. */
+  heldSourceBinding?: 'source_changed' | 'unbound' | 'source_unavailable' | null;
 };
 
 export type DocumentFactReviewSummary = {
@@ -215,6 +219,12 @@ export type DocumentFact = {
   reviewedAt: string | null;
   reviewNotes: string | null;
   reviewHistory: DocumentFactReviewHistoryItem[];
+  /**
+   * V1 R-9: a value a fact *review* recorded that no canonical consumer applies
+   * (a contract-ceiling review: Project Truth, the S1 rule and guarded validation
+   * read only source-bound corrections). Shown as a note, never as the value.
+   */
+  unappliedReviewDisplay?: string | null;
   humanDefinedSchedule: boolean;
   overrideHistory: DocumentFactOverrideHistoryItem[];
   /** Pipeline normalizeNode resolution path (undefined for adapter-only facts). */
@@ -528,6 +538,12 @@ type GeometryCandidate = {
 };
 
 type BuildParams = {
+  /**
+   * V1 final closure (Codex G-04): documents.current_source_sha256. A
+   * correction or review takes effect only while bound to it; others stay in
+   * the field's history. Absent: nothing takes effect (fail closed).
+   */
+  currentSourceSha256?: string | null;
   documentId: string;
   documentType: string | null;
   documentName: string;
@@ -2990,6 +3006,16 @@ function applyFactReviews(
   }
 
   if (latest.reviewStatus === 'confirmed') {
+    if (latest.reviewedValueJson != null && !sameFactValue(latest.reviewedValueJson, fact.machineValue)) {
+      // V1 R-10: a confirmation carrying a different value is not a correction.
+      return {
+        ...reviewedBase,
+        reviewState: 'reviewed',
+        statusLabel: 'Review note (not applied)',
+        unappliedReviewDisplay: formatFactValue(latest.reviewedValueJson,
+          resolvedValueTypeForDisplay(fact.fieldKey, fact.valueType, latest.reviewedValueJson)),
+      };
+    }
     if (latest.reviewedValueJson != null) {
       const resolvedValueType = resolvedValueTypeForDisplay(
         fact.fieldKey,
@@ -3029,16 +3055,14 @@ function applyFactReviews(
       fact.valueType,
       latest.reviewedValueJson,
     );
-    const reviewedDisplay = formatFactValue(latest.reviewedValueJson, resolvedValueType);
+    // V1 R-9 (ceiling) and R-10 (every field): no consumer applies a corrected
+    // review, so it must not read as the effective value (only a source-bound
+    // correction can be). The machine value stays the display.
     return {
       ...reviewedBase,
-      valueType: resolvedValueType,
       reviewState: 'reviewed',
-      statusLabel: reviewStatusLabel(latest.reviewStatus),
-      displaySource: 'human_corrected',
-      displayValue: reviewedDisplay,
-      humanValue: latest.reviewedValueJson,
-      humanDisplay: reviewedDisplay,
+      statusLabel: 'Review note (not applied)',
+      unappliedReviewDisplay: formatFactValue(latest.reviewedValueJson, resolvedValueType),
     };
   }
 
@@ -3064,6 +3088,7 @@ function toOverrideHistoryItem(
     createdAt: override.createdAt,
     isActive: override.isActive,
     supersedesOverrideId: override.supersedesOverrideId,
+    heldSourceBinding: override.heldSourceBinding ?? null,
   };
 }
 
@@ -5814,8 +5839,21 @@ export function buildDocumentIntelligenceViewModel(params: BuildParams): Documen
   });
   const { byId: geometryById, byPage: geometryByPage } = buildGeometryCandidates(extractionData);
   const decisionMeta = buildDecisionMeta(family, params.normalizedDecisions);
-  const reviewsByField = groupFactReviews(params.factReviews ?? [], family);
-  const overridesByField = groupFactOverrides(params.factOverrides ?? [], family);
+  // V1 final closure (Codex G-04): a correction reviewed against another
+  // source is history, not the current human value; it stays in the override
+  // history as inactive. Only reviews bound to the current source apply.
+  const currentSourceSha256 = params.currentSourceSha256 ?? null;
+  // C-4: a held correction keeps the reason it is held, so the page can say
+  // why and offer the existing re-approval.
+  const sourceBoundOverrides = (params.factOverrides ?? []).map((override) => {
+    if (!override.isActive) return override;
+    const binding = correctionSourceBinding(override.reviewedSourceSha256, currentSourceSha256);
+    return binding === 'current' ? override : { ...override, isActive: false, heldSourceBinding: binding };
+  });
+  const sourceBoundReviews = (params.factReviews ?? []).filter((review) =>
+    correctionSourceBinding(review.reviewedSourceSha256, currentSourceSha256) === 'current');
+  const reviewsByField = groupFactReviews(sourceBoundReviews, family);
+  const overridesByField = groupFactOverrides(sourceBoundOverrides, family);
   const persistedAnchorsByField = groupFactAnchors(params.factAnchors ?? [], family);
   const humanRateScheduleAnchorRecord =
     (persistedAnchorsByField.get(RATE_SCHEDULE_CONTROL_FIELD_KEY) ?? []).find(

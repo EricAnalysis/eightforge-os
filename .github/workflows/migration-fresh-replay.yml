@@ -5,12 +5,25 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'scripts/verify-step0-migration-replay.sh'
+      - 'scripts/verify-workflow-assessment-claim-fencing-concurrency.sh'
       - 'scripts/sql/**'
       - 'scripts/verify-approved-engineering-request-from-postgres.ts'
       - 'scripts/verify-phase12-effective-recovery-from-postgres.ts'
       - 'scripts/verify-phase13-recovery-v2-from-postgres.ts'
       - 'scripts/verify-phase14-recovery-target-context-from-postgres.ts'
       - 'scripts/verify-phase15-diagnostics-from-postgres.ts'
+      - 'scripts/verify-region-bound-assertions-from-postgres.ts'
+      - 'scripts/verify-value-reading-from-postgres.ts'
+      - 'scripts/verify-value-reading-engine-from-postgres.ts'
+      - 'scripts/verify-value-reading-disposition-concurrency.ts'
+      - 'scripts/lib/**'
+      - 'lib/humanFactAssertions/**'
+      - 'lib/server/regionBoundHumanAssertions.ts'
+      - 'lib/server/forgewingGates.ts'
+      - 'lib/server/valueReadingProposals.ts'
+      - 'lib/resolution/valueReadingLifecycle.ts'
+      - 'lib/server/valueReadingEngine.ts'
+      - 'lib/valueReadingContract.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'vitest.config.ts'
@@ -45,12 +58,25 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'scripts/verify-step0-migration-replay.sh'
+      - 'scripts/verify-workflow-assessment-claim-fencing-concurrency.sh'
       - 'scripts/sql/**'
       - 'scripts/verify-approved-engineering-request-from-postgres.ts'
       - 'scripts/verify-phase12-effective-recovery-from-postgres.ts'
       - 'scripts/verify-phase13-recovery-v2-from-postgres.ts'
       - 'scripts/verify-phase14-recovery-target-context-from-postgres.ts'
       - 'scripts/verify-phase15-diagnostics-from-postgres.ts'
+      - 'scripts/verify-region-bound-assertions-from-postgres.ts'
+      - 'scripts/verify-value-reading-from-postgres.ts'
+      - 'scripts/verify-value-reading-engine-from-postgres.ts'
+      - 'scripts/verify-value-reading-disposition-concurrency.ts'
+      - 'scripts/lib/**'
+      - 'lib/humanFactAssertions/**'
+      - 'lib/server/regionBoundHumanAssertions.ts'
+      - 'lib/server/forgewingGates.ts'
+      - 'lib/server/valueReadingProposals.ts'
+      - 'lib/resolution/valueReadingLifecycle.ts'
+      - 'lib/server/valueReadingEngine.ts'
+      - 'lib/valueReadingContract.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'vitest.config.ts'
@@ -88,7 +114,9 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # Production runs PostgreSQL 17 (Supabase). The 153-migration replay was
+        # also verified on PostgreSQL 16 before this change (2026-11-11).
+        image: postgres:17-alpine
         env:
           POSTGRES_DB: postgres
           POSTGRES_PASSWORD: postgres
@@ -115,7 +143,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install Node.js dependencies

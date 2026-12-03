@@ -1,0 +1,185 @@
+
+> eightforge-os@0.1.0 build
+> next build
+
+▲ Next.js 16.1.6 (Turbopack)
+
+  Creating an optimized production build ...
+Turbopack build encountered 2 warnings:
+./components/document-intelligence
+Package pdfjs-dist can't be external
+The request pdfjs-dist/legacy/build/pdf.worker.mjs matches serverExternalPackages (or the default list).
+The package seems invalid. require() resolves to a EcmaScript module, which would result in an error in Node.js.
+
+
+./components/recovery
+Package pdfjs-dist can't be external
+The request pdfjs-dist/legacy/build/pdf.worker.mjs matches serverExternalPackages (or the default list).
+The package seems invalid. require() resolves to a EcmaScript module, which would result in an error in Node.js.
+
+
+✓ Compiled successfully in 28.0s
+  Running TypeScript ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/69) ...
+  Generating static pages using 11 workers (17/69) 
+  Generating static pages using 11 workers (34/69) 
+  Generating static pages using 11 workers (51/69) 
+✓ Generating static pages using 11 workers (69/69) in 1644.2ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/actionable-items
+├ ƒ /api/actionable-summary
+├ ƒ /api/admin/reset-stuck-documents
+├ ƒ /api/ask-operations/gap
+├ ƒ /api/ask/document
+├ ƒ /api/ask/intelligence
+├ ƒ /api/ask/portfolio
+├ ƒ /api/ask/project
+├ ƒ /api/ask/search
+├ ƒ /api/customer-header-mappings
+├ ƒ /api/customer-header-mappings/[id]/activate
+├ ƒ /api/customer-header-mappings/[id]/withdraw
+├ ƒ /api/customer-header-mappings/approve
+├ ƒ /api/debug/extraction/[id]
+├ ƒ /api/decisions/[id]/assign
+├ ƒ /api/decisions/[id]/due-date
+├ ƒ /api/decisions/[id]/feedback
+├ ƒ /api/decisions/[id]/status
+├ ƒ /api/decisions/[id]/workflow-outcomes
+├ ƒ /api/documents/[id]
+├ ƒ /api/documents/[id]/analyze
+├ ƒ /api/documents/[id]/customer-header-evidence
+├ ƒ /api/documents/[id]/evaluate
+├ ƒ /api/documents/[id]/facts/anchor
+├ ƒ /api/documents/[id]/facts/override
+├ ƒ /api/documents/[id]/facts/region-assertions
+├ ƒ /api/documents/[id]/facts/review
+├ ƒ /api/documents/[id]/file
+├ ƒ /api/documents/[id]/project
+├ ƒ /api/documents/[id]/rate-schedule/anchor
+├ ƒ /api/documents/[id]/review
+├ ƒ /api/documents/[id]/upload-guidance
+├ ƒ /api/documents/process
+├ ƒ /api/documents/upload
+├ ƒ /api/evaluation/forgewing/a3-linkage/attestation
+├ ƒ /api/evaluation/forgewing/a3-linkage/manifest
+├ ƒ /api/evaluation/forgewing/a3-linkage/source
+├ ƒ /api/evaluation/forgewing/a3-linkage/validate
+├ ƒ /api/evaluation/forgewing/v2-field-labels/finalize
+├ ƒ /api/evaluation/forgewing/v2-field-labels/source
+├ ƒ /api/evaluation/forgewing/v2-field-labels/validate
+├ ƒ /api/execution-items/[id]/outcome
+├ ƒ /api/extractor-diagnostics
+├ ƒ /api/fde-plans/[assessmentId]
+├ ƒ /api/fde-plans/[assessmentId]/documents
+├ ƒ /api/fde-plans/[assessmentId]/documents/[documentId]
+├ ƒ /api/internal/document-diagnostics
+├ ƒ /api/internal/document-processing-hold
+├ ƒ /api/internal/forgewing-friction
+├ ƒ /api/internal/forgewing-friction/submissions
+├ ƒ /api/internal/forgewing-recovery-review
+├ ƒ /api/internal/forgewing-shadow-cleanup
+├ ƒ /api/internal/improvement-lifecycle
+├ ƒ /api/internal/improvement-lifecycle/fix-attestations
+├ ƒ /api/internal/improvement-lifecycle/measurement-decisions
+├ ƒ /api/internal/improvement-lifecycle/measurements
+├ ƒ /api/internal/improvement-lifecycle/recurrence-successors
+├ ƒ /api/internal/improvement-signals/triage
+├ ƒ /api/internal/improvement-signals/triage-queue
+├ ƒ /api/internal/linear-projections
+├ ƒ /api/internal/orchestrator
+├ ƒ /api/internal/project-intelligence/signals
+├ ƒ /api/internal/project-intelligence/signals/[signalId]/review
+├ ƒ /api/internal/repository-engineering-reviews
+├ ƒ /api/internal/repository-plan-runs
+├ ƒ /api/internal/repository-plan-runs/[jobId]
+├ ƒ /api/internal/workflow-assessment
+├ ƒ /api/internal/workflow-assessment-review
+├ ƒ /api/internal/workflow-assessment-sweep
+├ ƒ /api/internal/workflow-assessments/[assessmentId]/follow-up-answers
+├ ƒ /api/internal/workflow-assessments/[assessmentId]/implementation-plan
+├ ƒ /api/internal/workflow-assessments/[assessmentId]/review
+├ ƒ /api/internal/workflow-assessments/pending
+├ ƒ /api/internal/workflow-assessments/review-queue
+├ ƒ /api/jobs/process/[jobId]
+├ ƒ /api/operations
+├ ƒ /api/portfolio/overview
+├ ƒ /api/portfolio/summary
+├ ƒ /api/project-query/log
+├ ƒ /api/projects
+├ ƒ /api/projects/[id]
+├ ƒ /api/projects/[id]/approval-action-history
+├ ƒ /api/projects/[id]/approval-status
+├ ƒ /api/projects/[id]/ask
+├ ƒ /api/projects/[id]/document-precedence
+├ ƒ /api/projects/[id]/execute-approval-actions
+├ ƒ /api/projects/[id]/governed-facts
+├ ƒ /api/projects/[id]/invoice-line-rate-link
+├ ƒ /api/projects/[id]/relationship-proposals
+├ ƒ /api/projects/[id]/relationship-proposals/[proposalId]/review
+├ ƒ /api/projects/[id]/resolution-cases
+├ ƒ /api/projects/[id]/resolution-cases/context
+├ ƒ /api/projects/[id]/resolution-cases/impact
+├ ƒ /api/projects/[id]/resolution-cases/investigation
+├ ƒ /api/projects/[id]/resolution-cases/value-reading
+├ ƒ /api/projects/[id]/resolution-cases/value-reading-review
+├ ƒ /api/projects/[id]/revalidate
+├ ƒ /api/projects/[id]/shadow-mismatches
+├ ƒ /api/projects/[id]/validation-phase
+├ ƒ /api/rules
+├ ƒ /api/rules/[id]
+├ ƒ /api/signals/[id]/status
+├ ƒ /api/test/anthropic
+├ ƒ /api/test/openai
+├ ƒ /api/truth/query
+├ ƒ /api/workflow-intake
+├ ƒ /api/workflow-intake/[submissionId]
+├ ƒ /api/workflow-intake/drafts
+├ ƒ /api/workflow-intake/drafts/[draftId]/attachments
+├ ƒ /api/workflow-intake/drafts/[draftId]/attachments/[attachmentId]
+├ ƒ /api/workflow-intake/drafts/[draftId]/attachments/[attachmentId]/file
+├ ƒ /api/workflow-tasks/[id]/assign
+├ ƒ /api/workflow-tasks/[id]/due-date
+├ ƒ /api/workflow-tasks/[id]/status
+├ ƒ /evaluation/forgewing/a3-linkage
+├ ƒ /evaluation/forgewing/v2-field-labels
+├ ○ /internal/orchestrator
+├ ○ /login
+├ ○ /platform
+├ ○ /platform/agents
+├ ○ /platform/dashboard
+├ ○ /platform/decisions
+├ ƒ /platform/decisions/[id]
+├ ○ /platform/documents
+├ ƒ /platform/documents/[id]
+├ ○ /platform/issues
+├ ○ /platform/portfolio
+├ ○ /platform/projects
+├ ƒ /platform/projects/[id]
+├ ƒ /platform/projects/[id]/resolve
+├ ○ /platform/reviews
+├ ○ /platform/rules
+├ ƒ /platform/rules/[id]/edit
+├ ○ /platform/rules/new
+├ ○ /platform/settings
+├ ○ /platform/workflows
+├ ƒ /platform/workflows/[id]
+├ ○ /platform/workflows/assessment
+├ ƒ /platform/workflows/fde-plans/[assessmentId]
+├ ○ /platform/workflows/improvement-signals
+├ ○ /platform/workflows/reviews
+├ ƒ /platform/workflows/reviews/[assessmentId]
+├ ƒ /platform/workflows/reviews/[assessmentId]/implementation-plan
+├ ○ /platform/workspace
+├ ƒ /platform/workspace/projects/[id]
+├ ƒ /projects/[projectId]/approval-history
+└ ƒ /projects/[projectId]/decisions
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

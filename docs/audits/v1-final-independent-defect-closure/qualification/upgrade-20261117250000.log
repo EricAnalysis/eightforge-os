@@ -1,0 +1,13 @@
+WSL disposable cluster /tmp/ef_v1_sql_cbda6c08 port 57675: wsl: Failed to start the systemd user session for 'adms_thompson'. See journalctl for more details.
+postgres (PostgreSQL) 18.4 (Ubuntu 18.4-0ubuntu0.26.04.1)
+PRE-FIX REPLAY PASS 189 migrations (last 20261117250000_gate3_semantic_closure.sql)
+PASS verify-v1-atomic-authority-upgrade-pre.sql (1 PASS lines)
+NOTICE:  ATU0_PRE_STATE=PASS (3 corrections, 1 review)
+UPGRADE APPLIED 4 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-v1-atomic-authority-upgrade-post.sql (4 PASS lines)
+NOTICE:  ATU1_IN_FORCE_DECISIONS_BOUND=PASS
+NOTICE:  ATU2_REPLACED_SOURCE_CORRECTION_UNBOUND_HISTORY_KEPT=PASS
+NOTICE:  ATU3_UNSOURCED_CORRECTION_UNBOUND=PASS
+NOTICE:  ATU4_NO_HISTORY_DELETED=PASS
+UPGRADE CONTROL PASS
+EXIT 0 after 51s

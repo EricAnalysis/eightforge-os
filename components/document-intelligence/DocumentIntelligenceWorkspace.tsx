@@ -6,7 +6,8 @@ import type {
   DocumentFactAnchorRecord,
 } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
-import type { DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import {
   RATE_SCHEDULE_KIND_FIELD_KEY,
   type DocumentIntelligenceViewModel,
@@ -36,7 +37,7 @@ function normalizeFieldKey(value: string | null | undefined): string | null {
   return normalized || null;
 }
 
-function resolveRequestedFactId(params: {
+export function resolveRequestedFactId(params: {
   model: DocumentIntelligenceViewModel;
   factId?: string | null;
   fieldKey?: string | null;
@@ -50,10 +51,19 @@ function resolveRequestedFactId(params: {
     return params.model.defaultFactId;
   }
 
+  // C-2: a link may name a fact by an alias of the key this page lists it
+  // under (a ceiling refusal names nte_amount; the page may list
+  // contract_ceiling). Exact key first, then the shared alias rules.
+  const requestedCanonical = canonicalEffectiveFactKey(normalizedFieldKey);
   return (
     params.model.facts.find(
       (fact) => normalizeFieldKey(fact.fieldKey) === normalizedFieldKey,
-    )?.id ?? params.model.defaultFactId
+    )?.id
+    ?? params.model.facts.find((fact) =>
+      (isContractCeilingFieldKey(normalizedFieldKey) && isContractCeilingFieldKey(fact.fieldKey))
+      || canonicalEffectiveFactKey(fact.fieldKey) === requestedCanonical,
+    )?.id
+    ?? params.model.defaultFactId
   );
 }
 
@@ -75,6 +85,7 @@ function findAnchorIdForPage(
 
 export function DocumentIntelligenceWorkspace({
   model,
+  projectId,
   signedUrl,
   fileExt,
   filename,
@@ -87,8 +98,11 @@ export function DocumentIntelligenceWorkspace({
   initialPage,
   navigationKey,
   variant = 'default',
+  authorityHref = null,
+  openCorrectionForRequestedFact = false,
 }: {
   model: DocumentIntelligenceViewModel;
+  projectId: string | null;
   signedUrl: string | null;
   fileExt: string;
   filename: string;
@@ -98,6 +112,8 @@ export function DocumentIntelligenceWorkspace({
     rawValue?: string | null;
     actionType: DocumentFactOverrideActionType;
     reason?: string | null;
+    /** C-4: re-bind the held correction's value to the current source (existing facts/override re-approval). */
+    reapprove?: boolean;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onSaveFactReview: (input: {
     fieldKey: string;
@@ -130,7 +146,15 @@ export function DocumentIntelligenceWorkspace({
   initialSelectedFieldKey?: string | null;
   initialPage?: number | null;
   navigationKey?: string | null;
+  /** V1 R-9: where governing authority is set (Document precedence), passed to the fact panel. */
+  authorityHref?: string | null;
   variant?: 'default' | 'workspace';
+  /**
+   * C-2 (2026-12-01): a link asked to correct the requested fact. The editor
+   * opens once, and only when the link named a fact this document has (never
+   * on the default fact the panel falls back to).
+   */
+  openCorrectionForRequestedFact?: boolean;
 }) {
   const requestedFactId = useMemo(
     () =>
@@ -147,6 +171,15 @@ export function DocumentIntelligenceWorkspace({
     return findAnchorIdForPage(requestedFact, initialPage ?? null);
   }, [initialPage, model.factById, requestedFactId]);
 
+  const requestedFactExplicit = useMemo(
+    () => requestedFactId != null && requestedFactId === resolveRequestedFactId({
+      model: { ...model, defaultFactId: null },
+      factId: initialSelectedFactId,
+      fieldKey: initialSelectedFieldKey,
+    }),
+    [initialSelectedFactId, initialSelectedFieldKey, model, requestedFactId],
+  );
+  const [correctionRequestPending, setCorrectionRequestPending] = useState(openCorrectionForRequestedFact);
   const [selectedFactId, setSelectedFactId] = useState<string | null>(requestedFactId);
   const [manualAnchorId, setManualAnchorId] = useState<string | null>(requestedAnchorId);
   const [captureMode, setCaptureMode] = useState<DocumentAnchorCaptureMode | null>(null);
@@ -274,6 +307,7 @@ export function DocumentIntelligenceWorkspace({
 
           <aside className="min-h-0 bg-[var(--ef-background-primary)]">
             <FactEvidencePanel
+              projectId={projectId}
               key={selectedFact?.id ?? 'no-fact-selected'}
               fact={selectedFact}
               activeAnchorId={activeAnchorId}
@@ -285,6 +319,10 @@ export function DocumentIntelligenceWorkspace({
               canMarkRateSchedule={canMarkRateSchedule}
               onStartAnchorCapture={setCaptureMode}
               onCancelAnchorCapture={() => setCaptureMode(null)}
+              authorityHref={authorityHref}
+              openCorrectionOnMount={correctionRequestPending && requestedFactExplicit
+                && resolvedSelectedFactId === requestedFactId}
+              onCorrectionRequestHandled={() => setCorrectionRequestPending(false)}
               variant="workspace"
             />
           </aside>
@@ -335,6 +373,7 @@ export function DocumentIntelligenceWorkspace({
           />
           <div className="shrink-0">
             <FactEvidencePanel
+              projectId={projectId}
               key={selectedFact?.id ?? 'no-fact-selected'}
               fact={selectedFact}
               activeAnchorId={activeAnchorId}
@@ -346,6 +385,10 @@ export function DocumentIntelligenceWorkspace({
               canMarkRateSchedule={canMarkRateSchedule}
               onStartAnchorCapture={setCaptureMode}
               onCancelAnchorCapture={() => setCaptureMode(null)}
+              authorityHref={authorityHref}
+              openCorrectionOnMount={correctionRequestPending && requestedFactExplicit
+                && resolvedSelectedFactId === requestedFactId}
+              onCorrectionRequestHandled={() => setCorrectionRequestPending(false)}
             />
           </div>
         </div>

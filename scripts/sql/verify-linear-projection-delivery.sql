@@ -218,13 +218,13 @@ BEGIN
     PERFORM public.confirm_linear_projection_delivery(
       v_original.correlation_id, v_original.claim_token, 'linear-issue-id', 'EF-VERIFY');
     RAISE EXCEPTION 'stale Linear token unexpectedly confirmed';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
   BEGIN
     PERFORM public.fail_linear_projection_delivery(
       v_original.correlation_id, v_original.claim_token, 'stale_failure');
     RAISE EXCEPTION 'stale Linear token unexpectedly failed the claim';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 
   PERFORM public.confirm_linear_projection_delivery(

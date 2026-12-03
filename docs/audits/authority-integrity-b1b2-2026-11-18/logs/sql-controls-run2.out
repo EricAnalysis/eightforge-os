@@ -1,0 +1,7 @@
+REPLAY PASS 184 migrations (last 20261117200000_gate3_termination_clause_authority.sql)
+PASS verify-gate3-claim-span-proofs.sql (13 PASS lines)
+PASS verify-gate3-contract-fact-semantics.sql (2 PASS lines)
+  F3_EXACT value=1500000 ref=8c9307e109d7e910d2ea6a60f1215b30 verdict=verified reason=<NULL> status=complete
+  F3_SCALED value=1500000 ref=null verdict=pending reason=claim_derived_value_unsupported status=pending_evidence_review
+  F3_LEGACY_PREFIX value=1.5 ref=legacy-span verdict=verified reason=<NULL> status=complete
+PASS F-3 control

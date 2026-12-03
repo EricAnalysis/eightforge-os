@@ -1,0 +1,23 @@
+REPLAY PASS 186 migrations (last 20261117220000_gate3_monetary_claim_completeness.sql)
+FAIL verify-forgewing-value-reading-outcomes.sql
+  set_config
+--------------
+ service_role
+(1 row)
+
+ERROR:  value-reading outcome source binding mismatch
+CONTEXT:  PL/pgSQL function public.record_forgewing_value_reading_outcome(uuid,uuid,uuid,text,integer,text,text,text,uuid,text,text,text,boolean,text) line 23 at RAISE
+SQL function "outcome" statement 1
+SQL statement "SELECT *        FROM pg_temp.outcome('off-1', 'recovery_disabled', 'kill_switch_off', false)"
+PL/pgSQL function inline_code_block line 2 at SQL statement
+
+Traceback (most recent call last):
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 100, in <module>
+    main()
+    ~~~~^^
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 77, in main
+    report(path, sql_file(path))
+                 ~~~~~~~~^^^^^^
+  File "C:\Dev\eightforge-os-v1\scripts\verify-v1-sql-disposable.py", line 44, in sql_file
+    raise RuntimeError(f"SQL failed: {path}")
+RuntimeError: SQL failed: C:\Dev\eightforge-os-v1\scripts\sql\verify-forgewing-value-reading-outcomes.sql

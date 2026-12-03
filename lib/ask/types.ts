@@ -130,6 +130,13 @@ export interface ValidatorFinding {
   linkedActionId?: string | null;
   factId?: string | null;
   searchText?: string;
+  /** Identity for rule-catalogue lookups and per-finding routes. Not part of the Ask request context. */
+  ruleId?: string;
+  subjectId?: string | null;
+  field?: string | null;
+  expected?: string | null;
+  actual?: string | null;
+  evidenceDocumentIds?: string[];
 }
 
 export interface AskPresentedValidatorFinding {
@@ -299,6 +306,8 @@ export interface AskProjectRecord {
 
 export interface RetrievalResult {
   facts: StructuredFact[];
+  /** Withheld machine observations; existing human review may resolve the key. */
+  factConflicts?: import('@/lib/extraction/activeFactConflicts').ActiveExtractionFactConflict[];
   validatorFindings: ValidatorFinding[];
   decisions: DecisionRecord[];
   documents: AskDocument[];

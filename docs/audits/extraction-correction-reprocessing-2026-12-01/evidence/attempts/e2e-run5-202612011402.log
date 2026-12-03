@@ -1,0 +1,99 @@
+WSL disposable cluster /tmp/ef_pgrst_bcbe8790 postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+FRESH REPLAY: PASS (214 migrations, last 20261129060000_v1_validation_run_member_delete_removed.sql)
+SEED: organization, actor, project, contract document row (no extraction, artifact or correction)
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-fwx
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output
+ECR_EVIDENCE {"stage":"original_machine_output","source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","source_artifact_id":"8951d78c-d3da-4de3-a5e3-374ae99d5da8","publication_id":"f33e9bbf-a423-430e-9b8a-d6d54a7146d6","preferred_extraction_id":"9f9a377b-5e48-4d0b-a05c-7e1423a35e30","normalization_generation":{"id":"d2c023ce-1f45-40d7-a963-089775d133b2","status":"evidence_qualified_partial","attempt_ordinal":1},"machine_effective_date":"February 28, 2027"}
+
+ ✓ lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 1-3: upload identity, real Nodes extraction and A1/A2 publication produce the machine output 3052ms
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective
+ECR_EVIDENCE {"stage":"correction_applied","override":{"id":"2d64c786-fb1d-4dce-9fa3-d7145288b43c","field_key":"effective_date","value_json":"2026-03-01","is_active":true,"created_by":"ec000000-0000-4000-8000-000000000099","reason":"Page 1 states Effective date: March 1, 2026","reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","supersedes_override_id":null,"request_id":"d6a6f88d-2565-43c5-8906-02192a141fb9","created_at":"2026-12-01T14:03:54.226283-05:00"},"journal_event":{"id":"59a49783-7d27-41a6-920d-8a8252e8e02d","event_type":"override_applied","entity_id":"ec000000-0000-4000-8000-000000000101","changed_by":"ec000000-0000-4000-8000-000000000099","new_value":{"reason":"Page 1 states Effective date: March 1, 2026","evidence":null,"field_key":"effective_date","raw_value":null,"new_status":"active","reapproval":false,"value_json":"2026-03-01","action_type":"correct","document_id":"ec000000-0000-4000-8000-000000000101","override_id":"2d64c786-fb1d-4dce-9fa3-d7145288b43c","document_title":"Master services agreement","effective_value":"2026-03-01","original_machine_value":null,"reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","supersedes_override_id":null,"reviewed_publication_id":"f33e9bbf-a423-430e-9b8a-d6d54a7146d6","superseded_override_ids":[],"original_machine_confidence":null,"reviewed_source_artifact_id":"8951d78c-d3da-4de3-a5e3-374ae99d5da8","operator_reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9"},"created_at":"2026-12-01T14:03:54.226283-05:00"},"document_review":{"fact_key":"executed_date","display_value":"2026-03-01","machine_display":"2026-03-01","display_source":"human_corrected"}}
+
+ ✓ lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 4-5: a source-bound correction through the route is recorded, journaled and effective 358ms
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+ECR_EVIDENCE {"stage":"debug_project_truth_rows","rows":[["governing_contract","Governing Contract","Master services agreement"],["contract_ceiling","Contract Ceiling","Unavailable"],["rate_schedule","Rate Schedule","Rate authority unavailable."],["contract_period","Contract Period","Mar 1, 2026 -> Unavailable"],["expiration_status","Expiration Status","Unavailable"],["active_invoice","Active Invoice","Unavailable"],["invoice_context","Invoice Context","Unavailable"],["billed_amount","Invoice Billed Amount","Unavailable"],["support_coverage","Support Coverage","Unavailable"],["billing_period","Billing Period / Date","Unavailable"],["ticket_records","Total Transaction Rows","Unavailable"],["unique_tickets","Unique Ticket Numbers","Unavailable"],["volume","Resolved Volume","Unavailable"],["eligibility","Eligibility","Unavailable"],["total_invoiced_amount","Workbook Invoiced Amount","Unavailable"],["validation_status","Validation Status","Not Ready"],["approval_readiness","Readiness","Not Evaluated"],["blockers","Blockers","0"],["warnings","Warnings","0"],["blocked_amount","Blocked Amount","Unavailable"],["at_risk_amount","At Risk Amount","Unavailable"],["unsupported_amount","Unsupported Amount","Unavailable"],["requires_verification_amount","Requires Verification","Unavailable"],["evidence_coverage","Evidence Coverage","Evidence incomplete: 0 of 1 document fully verified; 1 partially verified."]]}
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream 901ms
+   → expected undefined to be '2026-03-01' // Object.is equality
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+ECR_EVIDENCE {"stage":"debug_project_truth_rows","rows":[["governing_contract","Governing Contract","Master services agreement"],["contract_ceiling","Contract Ceiling","Unavailable"],["rate_schedule","Rate Schedule","Rate authority unavailable."],["contract_period","Contract Period","Unavailable"],["expiration_status","Expiration Status","Unavailable"],["active_invoice","Active Invoice","Unavailable"],["invoice_context","Invoice Context","Unavailable"],["billed_amount","Invoice Billed Amount","Unavailable"],["support_coverage","Support Coverage","Unavailable"],["billing_period","Billing Period / Date","Unavailable"],["ticket_records","Total Transaction Rows","Unavailable"],["unique_tickets","Unique Ticket Numbers","Unavailable"],["volume","Resolved Volume","Unavailable"],["eligibility","Eligibility","Unavailable"],["total_invoiced_amount","Workbook Invoiced Amount","Unavailable"],["validation_status","Validation Status","Not Ready"],["approval_readiness","Readiness","Not Evaluated"],["blockers","Blockers","0"],["warnings","Warnings","0"],["blocked_amount","Blocked Amount","Unavailable"],["at_risk_amount","At Risk Amount","Unavailable"],["unsupported_amount","Unsupported Amount","Unavailable"],["requires_verification_amount","Requires Verification","Unavailable"],["evidence_coverage","Evidence Coverage","Evidence incomplete: 0 of 1 document fully verified; 1 partially verified."]]}
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+ECR_EVIDENCE {"stage":"validator_changed_source","facts":[],"refusal":{"status":"evidence_qualified_partial","correctableFieldKeys":["contract_date","contractor_name_source","effective_date","executed_date","expiration_date","insurance_requirements","owner_name","vendor_name"]}}
+ECR_EVIDENCE {"stage":"changed_source_hold","source_sha256":"ca9fc2f07a5d377f1783cd73e91bdc06f95bfc70ed29caf52afe02dfc66813a9","source_artifact_id":"24588b88-0f46-411e-a31c-ba44d6fb7fd9","publication_id":"e815154e-117a-4d28-8639-5118fb0e364c","correction":{"id":"2d64c786-fb1d-4dce-9fa3-d7145288b43c","field_key":"effective_date","value_json":"2026-03-01","is_active":true,"created_by":"ec000000-0000-4000-8000-000000000099","reason":"Page 1 states Effective date: March 1, 2026","reviewed_source_sha256":"8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9","supersedes_override_id":null,"request_id":"d6a6f88d-2565-43c5-8906-02192a141fb9","created_at":"2026-12-01T14:03:54.226283-05:00"},"document_review":{"display_value":"2026-03-01","display_source":"auto","continuity":{"kind":"held","correction":{"id":"2d64c786-fb1d-4dce-9fa3-d7145288b43c","fieldKey":"executed_date","valueJson":"2026-03-01","valueDisplay":"2026-03-01","rawValue":null,"actionType":"correct","displaySource":"human_corrected","reason":"Page 1 states Effective date: March 1, 2026","createdBy":"ec000000-0000-4000-8000-000000000099","createdAt":"2026-12-01T14:03:54.226283-05:00","isActive":false,"supersedesOverrideId":null,"heldSourceBinding":"source_changed"},"binding":"source_changed","canReapprove":true,"text":"This correction was recorded on an earlier version of this document's source file. The source has changed since, so the correction is held and not applied: Project Truth and the Validator use the machine value, or show the field as unavailable. Check the value against the current source, then re-approve it for this source or record a new value."}},"project_truth":{"effective_date":null,"correction":{"documentId":"ec000000-0000-4000-8000-000000000101","fieldKey":"effective_date","overrideId":"2d64c786-fb1d-4dce-9fa3-d7145288b43c","value":"2026-03-01","displaySource":"human_corrected","machine":"withheld","sourceBinding":"source_changed"}},"validator":{"facts":[],"refusal":{"status":"evidence_qualified_partial","correctableFieldKeys":["contract_date","contractor_name_source","effective_date","executed_date","expiration_date","insurance_requirements","owner_name","vendor_name"]}}}
+
+stdout | lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+ECR_EVIDENCE {"stage":"debug_project_truth_rows","rows":[["governing_contract","Governing Contract","Master services agreement"],["contract_ceiling","Contract Ceiling","Unavailable"],["rate_schedule","Rate Schedule","Rate authority unavailable."],["contract_period","Contract Period","Mar 1, 2026 -> Unavailable"],["expiration_status","Expiration Status","Unavailable"],["active_invoice","Active Invoice","Unavailable"],["invoice_context","Invoice Context","Unavailable"],["billed_amount","Invoice Billed Amount","Unavailable"],["support_coverage","Support Coverage","Unavailable"],["billing_period","Billing Period / Date","Unavailable"],["ticket_records","Total Transaction Rows","Unavailable"],["unique_tickets","Unique Ticket Numbers","Unavailable"],["volume","Resolved Volume","Unavailable"],["eligibility","Eligibility","Unavailable"],["total_invoiced_amount","Workbook Invoiced Amount","Unavailable"],["validation_status","Validation Status","Not Ready"],["approval_readiness","Readiness","Not Evaluated"],["blockers","Blockers","0"],["warnings","Warnings","0"],["blocked_amount","Blocked Amount","Unavailable"],["at_risk_amount","At Risk Amount","Unavailable"],["unsupported_amount","Unsupported Amount","Unavailable"],["requires_verification_amount","Requires Verification","Unavailable"],["evidence_coverage","Evidence Coverage","Evidence incomplete: 0 of 1 document fully verified; 1 partially verified."]]}
+
+ × lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance 1254ms
+   → expected undefined to be '2026-03-01' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > 6-12: reprocessing the unchanged source keeps the correction effective, distinguishable and consumed downstream
+AssertionError: expected undefined to be '2026-03-01' // Object.is equality
+
+- Expected: 
+"2026-03-01"
+
++ Received: 
+undefined
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:276:36
+    274|     const truth = await projectTruth();
+    275|     expect(truth.correction).toMatchObject({ overrideId: ids.override,…
+    276|     expect(truth.effective?.value).toBe(CORRECTED);
+       |                                    ^
+    277|     // 11: the Validator's input carries the operator value.
+    278|     const validated = await validator();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  lib/server/extractionCorrectionReprocess.postgrest.test.ts > extraction correction end to end: Nodes, correction, reprocess, downstream (disposable PostgREST) > changed source: the correction is held everywhere, never silently re-applied, and re-approval restores it with provenance
+AssertionError: expected undefined to be '2026-03-01' // Object.is equality
+
+- Expected: 
+"2026-03-01"
+
++ Received: 
+undefined
+
+ ❯ lib/server/extractionCorrectionReprocess.postgrest.test.ts:342:41
+    340|     const truthAfter = await projectTruth();
+    341|     expect(truthAfter.correction).toMatchObject({ overrideId: after[1]…
+    342|     expect(truthAfter.effective?.value).toBe(CORRECTED);
+       |                                         ^
+    343|     const validatedAfter = await validator();
+    344|     evidence('validator_after_reapproval', validatedAfter);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  14:03:43
+   Duration  13.00s (transform 3.47s, setup 0ms, collect 6.84s, tests 5.57s, environment 0ms, prepare 197ms)
+
+
+FAIL lib/server/extractionCorrectionReprocess.postgrest.test.ts [2 failed | 2 passed (4)]
+EXTRACTION CORRECTION E2E (WSL): FAIL

@@ -5,6 +5,8 @@ import {
   rehydratePhysicalPageCoordinate,
 } from '@/lib/extraction/provenance/physicalPageCoordinate';
 import type { PdfLayout, PdfToken } from '@/lib/extraction/pdf/extractText';
+import { pricingAuthoritativePage, pricingAuthorityDiagnostics } from '@/lib/extraction/pdf/pricedScheduleAuthority';
+import { isSupportedPricedScheduleVersion } from '@/lib/extraction/pdf/pricedScheduleVersion';
 import {
   CANONICAL_FRAME_VERSION,
   type CanonicalBox,
@@ -117,7 +119,7 @@ type LocatedRef = Readonly<{
 }>;
 
 function acceptedRefs(reconstruction: PagePricedScheduleReconstruction): LocatedRef[] {
-  return reconstruction.pages.flatMap((page) => page.rows.flatMap((row) =>
+  return reconstruction.pages.flatMap((page) => (pricingAuthoritativePage(page, reconstruction.parser_version)?.rows ?? []).flatMap((row) =>
     row.cells.flatMap((cell) => cell.source_refs.map((ref) => ({
       page: page.physical_page_number,
       ref,
@@ -126,6 +128,8 @@ function acceptedRefs(reconstruction: PagePricedScheduleReconstruction): Located
 
 function diagnosticRefs(reconstruction: PagePricedScheduleReconstruction): LocatedRef[] {
   return reconstruction.pages.flatMap((page) => [
+    ...(page.header_interpretation?.status === 'unresolved' ? page.header_interpretation.source_refs : [])
+      .map(ref => ({ page: page.physical_page_number, ref })),
     ...page.rejected_spines.flatMap((entry) => entry.source_refs.map((ref) => ({
       page: page.physical_page_number,
       ref,
@@ -135,6 +139,40 @@ function diagnosticRefs(reconstruction: PagePricedScheduleReconstruction): Locat
       ref,
     }))),
   ]);
+}
+
+/** Durable observations remain inspectable without becoming pricing anchors. */
+function structuralRefs(reconstruction: PagePricedScheduleReconstruction): LocatedRef[] {
+  return reconstruction.pages.flatMap((page) => [
+    ...(page.table_edge_lines ?? []).flatMap((line) => line.source_refs.map((ref) => ({
+      page: page.physical_page_number,
+      ref,
+    }))),
+    ...(Array.isArray(page.ruling_line_resolutions) ? page.ruling_line_resolutions : []).flatMap((resolution) =>
+      resolution?.source_ref ? [{ page: page.physical_page_number, ref: resolution.source_ref }] : []),
+  ]);
+}
+
+/**
+ * Evidence deterministic reconstruction could not resolve: role-less cells,
+ * role-less tokens no row could take, rows of pages whose pricing authority was
+ * withheld, and pages that produced no table at all. Materialized so a later
+ * review can bind to exact observations. Never pricing anchors, and never part
+ * of closure, which accounts only for accepted and diagnostic refs.
+ */
+function unresolvedEvidenceRefs(reconstruction: PagePricedScheduleReconstruction): LocatedRef[] {
+  const located = (page: number) => (ref: PricedScheduleCellSourceRef): LocatedRef => ({ page, ref });
+  return [
+    ...reconstruction.pages.flatMap((page) => [
+      ...page.rows.flatMap((row) => [...row.cells, ...(row.unresolved_role_cells ?? [])]
+        .flatMap((cell) => cell.source_refs)),
+      ...(page.unattached_role_less_tokens ?? []),
+    ].map(located(page.physical_page_number))),
+    ...(reconstruction.unresolved_pages ?? []).flatMap((page) =>
+      [...page.header_lines, ...page.priced_lines]
+        .flatMap((line) => line.source_refs)
+        .map(located(page.physical_page_number))),
+  ];
 }
 
 function tokenObservation(params: {
@@ -312,6 +350,42 @@ function refMatchesObservation(
     && bbox.y_max === located.ref.y_max;
 }
 
+/** Exact source-ref closure for non-pricing interpretation evidence (e.g. headers).
+ * This resolves persisted primitives only; it grants no row/pricing authority. */
+export function resolvePdfLayoutSourceRefEvidence(params: {
+  sourceRefs: readonly PricedScheduleCellSourceRef[];
+  physicalPageNumber: number;
+  persistedLayer: unknown;
+  context: PdfLayoutObservationBindingContext;
+}): readonly PdfLayoutTokenObservation[] | null {
+  const layer = params.persistedLayer;
+  if (!isRecord(layer) || layer.parser_version !== PDF_LAYOUT_OBSERVATIONS_LAYER_VERSION
+    || layer.observation_version !== PDF_LAYOUT_OBSERVATION_VERSION || layer.source_kind !== 'pdf'
+    || layer.materialization_scope !== 'priced_schedule_reconstruction_refs'
+    || layer.source_document_id !== params.context.sourceDocumentId
+    || layer.source_artifact_id !== params.context.sourceArtifactId
+    || layer.total_physical_pages !== params.context.totalPhysicalPages
+    || !Number.isSafeInteger(params.context.totalPhysicalPages) || params.context.totalPhysicalPages < 1
+    || !Array.isArray(layer.observations) || params.sourceRefs.length === 0) return null;
+  const resolved: PdfLayoutTokenObservation[] = [];
+  const seen = new Set<string>();
+  for (const ref of params.sourceRefs) {
+    if (!ref.observation_id || seen.has(ref.observation_id)
+      || ![ref.x_min, ref.x_max, ref.y_min, ref.y_max].every(Number.isFinite)
+      || ref.x_min >= ref.x_max || ref.y_min >= ref.y_max) return null;
+    const matches = layer.observations.filter((entry) => isRecord(entry) && entry.id === ref.observation_id);
+    const observation = matches[0];
+    if (matches.length !== 1 || !isPdfLayoutTokenObservation(observation)
+      || observation.source_document_id !== params.context.sourceDocumentId
+      || observation.source_artifact_id !== params.context.sourceArtifactId
+      || !refMatchesObservation({ page: params.physicalPageNumber, ref }, observation, params.context,
+        params.context.totalPhysicalPages)) return null;
+    seen.add(ref.observation_id);
+    resolved.push(observation);
+  }
+  return Object.freeze(resolved);
+}
+
 export function validatePdfLayoutObservationClosure(params: {
   reconstruction: PagePricedScheduleReconstruction;
   /** Persisted input is treated as untrusted JSON and closure is always recomputed. */
@@ -408,6 +482,8 @@ export function resolvePdfLayoutObservationEvidence(params: {
   persistedLayer: unknown;
   context: PdfLayoutObservationBindingContext | null;
 }): readonly PdfLayoutTokenObservation[] | null {
+  if (!isSupportedPricedScheduleVersion(params.reconstruction.parser_version)
+    || pricingAuthorityDiagnostics(params.reconstruction).length) return null;
   if (params.reconstruction.pages.some((page) =>
     page.rows.some((row) => row.physical_page_number !== page.physical_page_number))) {
     return null;
@@ -463,7 +539,9 @@ export function resolvePdfLayoutObservationEvidenceByRow(params: {
   context: PdfLayoutObservationBindingContext | null;
 }): readonly PdfLayoutTokenObservation[] {
   const byId = new Map<string, PdfLayoutTokenObservation>();
-  for (const page of params.reconstruction.pages) {
+  for (const structuralPage of params.reconstruction.pages) {
+    const page = pricingAuthoritativePage(structuralPage, params.reconstruction.parser_version);
+    if (!page) continue;
     for (const row of page.rows) {
       const resolved = resolvePdfLayoutObservationEvidence({
         reconstruction: {
@@ -495,7 +573,7 @@ export function resolvePdfLayoutDiagnosticEvidence(params: {
   if (!params.context || !isRecord(params.persistedLayer)) return [];
   const layer = params.persistedLayer;
   if (
-    params.reconstruction.parser_version !== 'priced_schedule_reconstruction_v1'
+    !isSupportedPricedScheduleVersion(params.reconstruction.parser_version)
     || layer.parser_version !== PDF_LAYOUT_OBSERVATIONS_LAYER_VERSION
     || layer.observation_version !== PDF_LAYOUT_OBSERVATION_VERSION
     || layer.source_kind !== 'pdf'
@@ -693,6 +771,8 @@ export function buildPdfLayoutObservationsLayer(params: {
   const durableIds = new Set([
     ...acceptedRefs(params.reconstruction),
     ...diagnosticRefs(params.reconstruction),
+    ...structuralRefs(params.reconstruction),
+    ...unresolvedEvidenceRefs(params.reconstruction),
   ].flatMap((entry) => entry.ref.observation_id ? [entry.ref.observation_id] : []));
   const definitions = new Map<string, PdfLayoutTokenObservation[]>();
   if (params.context) {
@@ -755,5 +835,79 @@ export function buildPdfLayoutObservationsLayer(params: {
       : {}),
     ...(canonicalGeometry ? { canonical_geometry_v1: canonicalGeometry } : {}),
     closure,
+  });
+}
+
+/**
+ * Gate 3 native-table provenance sidecar. The table extractor records, per
+ * cell, the observation ids of the tokens it was built from
+ * (PdfTableCell.source_observation_ids); this layer materializes exactly those
+ * tokens, with the same identity and shape as layout_observations_v1, for the
+ * cells of money-bearing table rows (the only rows a table rate can come
+ * from). It is a separate layer so the priced-schedule layer, its closure and
+ * its materialization scope are unchanged. Never a pricing anchor by itself:
+ * the database verifies table-row facts against it.
+ */
+export const PDF_TABLE_OBSERVATIONS_LAYER_VERSION = 'pdf_table_observations_v1' as const;
+
+export type PdfTableObservationsLayer = Readonly<{
+  parser_version: typeof PDF_TABLE_OBSERVATIONS_LAYER_VERSION;
+  observation_version: typeof PDF_LAYOUT_OBSERVATION_VERSION;
+  source_kind: 'pdf';
+  // Money rows' cells, plus, for a table with a column model, its header
+  // cells and every row's cells (the semantic-role proof's inventory).
+  materialization_scope: 'pdf_table_money_row_cells' | 'pdf_table_cells_and_headers';
+  source_document_id: string;
+  source_artifact_id: string;
+  total_physical_pages: number;
+  observations: readonly PdfLayoutTokenObservation[];
+}>;
+
+const TABLE_MONEY_TEXT = /\$\s?\d|\b\d[\d,]*\.\d{2}\b/;
+
+export function buildPdfTableObservationsLayer(params: {
+  layout: PdfLayout;
+  tables: ReadonlyArray<{
+    rows: ReadonlyArray<{ cells: ReadonlyArray<{ text: string; source_observation_ids?: readonly string[] }> }>;
+    column_model?: { columns: ReadonlyArray<{ source_observation_ids: readonly string[] }> };
+  }>;
+  context: PdfLayoutObservationIdentityContext | null;
+}): PdfTableObservationsLayer | null {
+  if (!params.context) return null;
+  const wanted = new Set(params.tables.flatMap((table) => [
+    ...table.rows
+      .filter((row) => table.column_model || row.cells.some((cell) => TABLE_MONEY_TEXT.test(cell.text)))
+      .flatMap((row) => row.cells.flatMap((cell) => cell.source_observation_ids ?? [])),
+    ...(table.column_model?.columns.flatMap((column) => column.source_observation_ids) ?? []),
+  ]));
+  const semantic = params.tables.some((table) => table.column_model);
+  if (wanted.size === 0) return null;
+  const observations: PdfLayoutTokenObservation[] = [];
+  for (const page of params.layout.pages) {
+    for (const line of page.lines) {
+      for (const token of line.tokens) {
+        if (!token.observation_id || !wanted.has(token.observation_id)) continue;
+        const observation = tokenObservation({
+          token, page: page.page_number, context: params.context, totalPhysicalPages: params.layout.page_count,
+        });
+        if (observation) observations.push(observation);
+      }
+    }
+  }
+  if (observations.length === 0) return null;
+  // Duplicate definitions are kept, not resolved: verification requires an id
+  // to resolve to exactly one observation.
+  observations.sort((left, right) => (left.id === right.id
+    ? (observationIntegrityKey(left) < observationIntegrityKey(right) ? -1 : 1)
+    : (left.id < right.id ? -1 : 1)));
+  return Object.freeze({
+    parser_version: PDF_TABLE_OBSERVATIONS_LAYER_VERSION,
+    observation_version: PDF_LAYOUT_OBSERVATION_VERSION,
+    source_kind: 'pdf',
+    materialization_scope: semantic ? 'pdf_table_cells_and_headers' : 'pdf_table_money_row_cells',
+    source_document_id: params.context.sourceDocumentId,
+    source_artifact_id: params.context.sourceArtifactId,
+    total_physical_pages: params.layout.page_count,
+    observations: Object.freeze(observations),
   });
 }

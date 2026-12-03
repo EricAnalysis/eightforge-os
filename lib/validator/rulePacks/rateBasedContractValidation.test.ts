@@ -694,3 +694,38 @@ describe('rate-based contract validator rules', () => {
     );
   });
 });
+
+describe('rate schedule required under guarded serving (Gate 3)', () => {
+  type State = 'governing' | 'verified_incomplete' | 'review_required' | 'unknown' | 'missing';
+  const guarded = (authority: State) => {
+    const input = buildInput({
+      contractCeilingType: 'rate_based',
+      rateSchedulePresent: authority === 'governing' ? true : null,
+      rateRowCount: null,
+      rateSchedulePages: null,
+      rateUnitsDetected: [],
+      timeAndMaterialsPresent: false,
+      contractValidationContext: null,
+      hasRateScheduleFacts: false,
+    });
+    input.factLookups.rateScheduleAuthority = authority;
+    return runFinancialIntegrityRules(input)
+      .filter((finding) => finding.rule_id === 'FINANCIAL_RATE_BASED_SCHEDULE_REQUIRED');
+  };
+
+  it('keeps every non-governing state distinct; only an evidence-qualified absence is "missing"', () => {
+    const cases = [['verified_incomplete', 'verified_rows_schedule_incomplete'],
+      ['review_required', 'rate_rows_review_required'], ['unknown', 'rate_authority_unknown'],
+      ['missing', 'missing']] as const;
+    for (const [authority, actual] of cases) {
+      const findings = guarded(authority);
+      assert.equal(findings.length, 1, authority);
+      assert.equal(findings[0]?.actual, actual);
+      assert.equal(findings[0]?.severity, 'critical');
+    }
+  });
+
+  it('does not fire for a governing schedule', () => {
+    assert.deepEqual(guarded('governing'), []);
+  });
+});

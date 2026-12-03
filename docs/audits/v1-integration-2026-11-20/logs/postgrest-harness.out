@@ -1,0 +1,113 @@
+FRESH REPLAY: PASS (186 migrations)
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-v1
+
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > binds the consumer scope and serves verified priced rows; exact replay 978ms
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > a guidance change makes the bound scope stale until it is re-bound on a new A1 version 851ms
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > a record that disagrees with current guidance is a recorded failed generation 240ms
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > a source-precedence change to an unbound family never completes 203ms
+ ✓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (authoritative mode, disposable PostgREST) > verifies label-bound invoice fields through A1 publication; withholds the rest precisely 374ms
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > incomplete inventory, forged evidence: partial, and a partial generation serves nothing 517ms
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > promotion against a non-current publication is refused 50ms
+ ✓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (authoritative mode, disposable PostgREST) > never verifies an amount due copied from the total 188ms
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (authoritative mode, disposable PostgREST) > Processing Hold refuses an unadmitted invoice publication; nothing is promoted
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (authoritative mode, disposable PostgREST) > shadow mode promotes no authoritative invoice facts
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > a byte-identical re-upload is a separate document with its own authority 136ms
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > prepares the hold document: scope record already bound in A1 54ms
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > Processing Hold: unadmitted binding refused, the admitted unit of work proceeds
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (authoritative mode, disposable PostgREST) > shadow mode binds and promotes nothing
+
+ Test Files  2 passed (2)
+      Tests  10 passed | 4 skipped (14)
+   Start at  12:19:53
+   Duration  6.06s (transform 2.65s, setup 0ms, collect 5.54s, tests 3.62s, environment 1ms, prepare 1.16s)
+
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-v1
+
+ ✓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (authoritative mode, disposable PostgREST) > serves verified invoice facts scoped, withholds the rest, never a clean project 566ms
+ ✓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (authoritative mode, disposable PostgREST) > cross-project and cross-tenant reads are refused 34ms
+ ✓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (authoritative mode, disposable PostgREST) > a partial rate schedule is inspectable but never governing; Validator reads stay fenced 76ms
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (authoritative mode, disposable PostgREST) > Processing Hold refuses new publication but leaves served reads unchanged
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (authoritative mode, disposable PostgREST) > shadow mode serves nothing and the project is nonserving
+
+ Test Files  1 passed (1)
+      Tests  3 passed | 2 skipped (5)
+   Start at  12:20:03
+   Duration  4.94s (transform 1.40s, setup 0ms, collect 2.90s, tests 684ms, environment 0ms, prepare 518ms)
+
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-v1
+
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > binds the consumer scope and serves verified priced rows; exact replay
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > a guidance change makes the bound scope stale until it is re-bound on a new A1 version
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > a record that disagrees with current guidance is a recorded failed generation
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > a source-precedence change to an unbound family never completes
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > incomplete inventory, forged evidence: partial, and a partial generation serves nothing
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > promotion against a non-current publication is refused
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > a byte-identical re-upload is a separate document with its own authority
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > prepares the hold document: scope record already bound in A1
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > Processing Hold: unadmitted binding refused, the admitted unit of work proceeds 233ms
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (hold mode, disposable PostgREST) > shadow mode binds and promotes nothing
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (hold mode, disposable PostgREST) > verifies label-bound invoice fields through A1 publication; withholds the rest precisely
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (hold mode, disposable PostgREST) > never verifies an amount due copied from the total
+ ✓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (hold mode, disposable PostgREST) > Processing Hold refuses an unadmitted invoice publication; nothing is promoted 104ms
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (hold mode, disposable PostgREST) > shadow mode promotes no authoritative invoice facts
+
+ Test Files  2 passed (2)
+      Tests  2 passed | 12 skipped (14)
+   Start at  12:20:12
+   Duration  3.94s (transform 1.78s, setup 0ms, collect 3.72s, tests 354ms, environment 1ms, prepare 743ms)
+
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-v1
+
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (hold mode, disposable PostgREST) > serves verified invoice facts scoped, withholds the rest, never a clean project
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (hold mode, disposable PostgREST) > cross-project and cross-tenant reads are refused
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (hold mode, disposable PostgREST) > a partial rate schedule is inspectable but never governing; Validator reads stay fenced
+ ✓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (hold mode, disposable PostgREST) > Processing Hold refuses new publication but leaves served reads unchanged 100ms
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (hold mode, disposable PostgREST) > shadow mode serves nothing and the project is nonserving
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  12:20:20
+   Duration  3.29s (transform 1.04s, setup 0ms, collect 1.99s, tests 107ms, environment 0ms, prepare 485ms)
+
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-v1
+
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > binds the consumer scope and serves verified priced rows; exact replay
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > a guidance change makes the bound scope stale until it is re-bound on a new A1 version
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > a record that disagrees with current guidance is a recorded failed generation
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > a source-precedence change to an unbound family never completes
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > incomplete inventory, forged evidence: partial, and a partial generation serves nothing
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > promotion against a non-current publication is refused
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > a byte-identical re-upload is a separate document with its own authority
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > prepares the hold document: scope record already bound in A1
+ ↓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > Processing Hold: unadmitted binding refused, the admitted unit of work proceeds
+ ✓ lib/server/contractRateRows.postgrest.test.ts > contract rate rows end to end (shadow mode, disposable PostgREST) > shadow mode binds and promotes nothing 81ms
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (shadow mode, disposable PostgREST) > verifies label-bound invoice fields through A1 publication; withholds the rest precisely
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (shadow mode, disposable PostgREST) > never verifies an amount due copied from the total
+ ↓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (shadow mode, disposable PostgREST) > Processing Hold refuses an unadmitted invoice publication; nothing is promoted
+ ✓ lib/server/invoiceClaimProofs.postgrest.test.ts > invoice claim proofs end to end (shadow mode, disposable PostgREST) > shadow mode promotes no authoritative invoice facts 76ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed | 12 skipped (14)
+   Start at  12:20:29
+   Duration  4.10s (transform 1.76s, setup 0ms, collect 3.68s, tests 173ms, environment 1ms, prepare 1.10s)
+
+
+ RUN  v3.2.4 C:/Dev/eightforge-os-v1
+
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (shadow mode, disposable PostgREST) > serves verified invoice facts scoped, withholds the rest, never a clean project
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (shadow mode, disposable PostgREST) > cross-project and cross-tenant reads are refused
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (shadow mode, disposable PostgREST) > a partial rate schedule is inspectable but never governing; Validator reads stay fenced
+ ↓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (shadow mode, disposable PostgREST) > Processing Hold refuses new publication but leaves served reads unchanged
+ ✓ lib/server/governedScopedFactRead.postgrest.test.ts > governed scoped reader end to end (shadow mode, disposable PostgREST) > shadow mode serves nothing and the project is nonserving 97ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  12:20:38
+   Duration  4.35s (transform 1.40s, setup 0ms, collect 2.65s, tests 106ms, environment 0ms, prepare 664ms)
+
+GATE3 CONTRACT RATE ROWS E2E: PASS

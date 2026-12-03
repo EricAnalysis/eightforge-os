@@ -1,0 +1,18 @@
+WSL disposable cluster /tmp/ef_v1_sql_9787dd89 port 57624: postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+REPLAY PASS 214 migrations (last 20261129060000_v1_validation_run_member_delete_removed.sql)
+PASS scoped-same-source-reprocess.sql (1 PASS lines)
+NOTICE:  QUALIFY copy=1 owner=normalization status=evidence_qualified_partial candidates=13 verified=5 reasons={"verified": 5, "claim_span_invalid": 1, "claim_role_unproven": 5, "claim_evidence_missing": 1, "claim_obligation_unproven": 1}
+NOTICE:  QUALIFY copy=1 owner=normalization fields={"owner_name": ["pending", "claim_role_unproven"], "vendor_name": ["unsupported", "claim_span_invalid"], "contract_date": ["pending", "claim_role_unproven"], "executed_date": ["pending", "claim_role_unproven"], "effective_date": ["pending", "claim_role_unproven"], "contractor_name": ["verified", null], "expiration_date": ["pending", "claim_role_unproven"], "term_start_date": ["verified", null], "contractor_name_source": ["pending", "claim_evidence_missing"], "fema_reference_present": ["verified", null], "insurance_requirements": ["pending", "claim_obligation_unproven"], "time_and_materials_present": ["verified", null], "permit_or_tdec_reference_present": ["verified", null]}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows status=pending_evidence_review candidates=0 verified=0 reasons={}
+NOTICE:  QUALIFY copy=1 owner=contract_rate_rows fields={}
+NOTICE:  QUALIFY copy=1 reader served=0 rows=[]
+NOTICE:  QUALIFY copy=1 artifact=30000000-0000-4000-8000-000000000201 sha256=8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9 bytes=7275 priced_pages=[] family=none
+NOTICE:  PROBE correction=1892ac02-ef2a-4c9a-993c-b9d71cfc55fa, event=47fc19c9-a158-4183-b7a3-19ca91876b65, reviewed_sha=8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9, first_publication=c08e4110-3b4d-479e-9026-ab46e626166c, first_extraction=f12863d2-a100-499d-ab56-3202d5e918f8, first_generation=da7cb3f7-1859-48dd-be20-2a442eaaf995
+NOTICE:  PROBE second_publication=eeb3fad4-af93-4d0d-b8ac-90f377028b8e, second_extraction=63df2f93-f593-4fc3-b1c6-0947f2e6ec65, second_generation=9e98aaa7-9e00-4af3-85d1-d2bb36eaccdc, machine_raw_effective_date=February 28, 2027, governed_machine_effective_date=[{"date": null, "text": null, "field": "effective_date", "scope": "withheld"}], correction_effective_date="2026-03-01"
+NOTICE:  PROBE_SAME_SOURCE_CORRECTION_PERSISTED=PASS
+PASS scoped-durable-read.sql (1 PASS lines)
+NOTICE:  DURABLE correction=1892ac02-ef2a-4c9a-993c-b9d71cfc55fa, event=47fc19c9-a158-4183-b7a3-19ca91876b65, publication=eeb3fad4-af93-4d0d-b8ac-90f377028b8e, predecessor=c08e4110-3b4d-479e-9026-ab46e626166c, extraction=63df2f93-f593-4fc3-b1c6-0947f2e6ec65, generation=9e98aaa7-9e00-4af3-85d1-d2bb36eaccdc, sha=8844eb6245736f6a29b8bd19df049123f7f1f932cadeb6eb13e3fb3416ea07f9
+NOTICE:  DURABLE inventory publications=2 extractions=2 normalization_generations=2 machine_raw=February 28, 2027 guarded_scope=withheld correction="2026-03-01"
+NOTICE:  DURABLE_SAME_SOURCE_CORRECTION_PERSISTED=PASS
+EXIT 0 after 58s
+RUNNER_EXIT_CODE=0

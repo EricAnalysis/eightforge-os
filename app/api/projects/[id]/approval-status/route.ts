@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getProjectApprovalStatus } from '@/lib/server/approvalEnforcement';
+import { currentApprovalEligibility } from '@/lib/server/approvalEligibility';
 import { loadScopedProject } from '@/lib/server/projectAdmin';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
@@ -30,7 +31,16 @@ export async function GET(
 
   try {
     const approvalStatus = await getProjectApprovalStatus(projectId);
-    return NextResponse.json({ approval_status: approvalStatus });
+    // V1 operator authority integrity (S4): the snapshot is history and is
+    // returned unchanged; whether it is still a current approval is separate.
+    const eligibility = approvalStatus
+      ? await currentApprovalEligibility(projectId, { readLatestSnapshot: async () => approvalStatus })
+      : null;
+    return NextResponse.json({
+      approval_status: approvalStatus,
+      approval_current: eligibility ? eligibility.current : null,
+      ...(eligibility && eligibility.current === false ? { approval_not_current_reason: eligibility.reason } : {}),
+    });
   } catch (error) {
     console.error('[approval-status] Failed to fetch approval status:', {
       projectId,

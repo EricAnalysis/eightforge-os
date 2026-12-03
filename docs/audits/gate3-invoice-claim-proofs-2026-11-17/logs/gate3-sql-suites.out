@@ -1,0 +1,147 @@
+REPLAY PASS 177 migrations (last 20261117130000_gate3_invoice_claim_proofs.sql)
+verify-gate3-invoice-claim-proofs.sql PASS (3 PASS lines)
+NOTICE:  INV1 complete {"period_end": ["verified", null], "client_name": ["verified", null], "vendor_name": ["verified", null], "invoice_date": ["verified", null], "period_start": ["verified", null], "total_amount": ["verified", null], "invoice_number": ["verified", null], "invoice_status": ["verified", null], "period_through": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "subtotal_amount": ["verified", null], "current_amount_due": ["verified", null], "invoice_number_raw": ["verified", null], "service_period_end": ["verified", null], "service_period_start": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 date-unlabeled {"client_name": ["pending", "claim_value_incomplete"], "invoice_date": ["pending", "claim_label_not_found"], "total_amount": ["verified", null], "invoice_number": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 due-copied {"period_end": ["verified", null], "client_name": ["verified", null], "vendor_name": ["verified", null], "invoice_date": ["verified", null], "period_start": ["verified", null], "total_amount": ["verified", null], "invoice_number": ["verified", null], "invoice_status": ["verified", null], "period_through": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "subtotal_amount": ["verified", null], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["verified", null], "service_period_end": ["verified", null], "service_period_start": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 number-conflict {"client_name": ["pending", "claim_value_incomplete"], "total_amount": ["verified", null], "invoice_number": ["pending", "claim_label_conflict"], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["pending", "claim_label_conflict"], "invoice_number_normalized": ["pending", "claim_label_conflict"]}
+NOTICE:  INV1 number-numeric {"client_name": ["pending", "claim_value_incomplete"], "invoice_date": ["verified", null], "total_amount": ["verified", null], "invoice_number": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 other-quantities {"period_end": ["verified", null], "client_name": ["verified", null], "vendor_name": ["verified", null], "invoice_date": ["verified", null], "period_start": ["verified", null], "total_amount": ["verified", null], "invoice_number": ["verified", null], "invoice_status": ["verified", null], "period_through": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["verified", null], "invoice_number_raw": ["verified", null], "service_period_end": ["verified", null], "service_period_start": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 page-conflict {"period_end": ["verified", null], "client_name": ["verified", null], "vendor_name": ["verified", null], "invoice_date": ["verified", null], "period_start": ["verified", null], "total_amount": ["pending", "claim_label_conflict"], "invoice_number": ["verified", null], "invoice_status": ["verified", null], "period_through": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["verified", null], "invoice_number_raw": ["verified", null], "service_period_end": ["verified", null], "service_period_start": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 party-truncated {"client_name": ["pending", "claim_value_incomplete"], "total_amount": ["verified", null], "invoice_number": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 status-unpaid {"client_name": ["pending", "claim_value_incomplete"], "total_amount": ["verified", null], "invoice_number": ["verified", null], "invoice_status": ["pending", "claim_value_differs_from_label"], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 total-conflict {"period_end": ["verified", null], "client_name": ["verified", null], "vendor_name": ["verified", null], "invoice_date": ["verified", null], "period_start": ["verified", null], "total_amount": ["pending", "claim_label_conflict"], "invoice_number": ["verified", null], "invoice_status": ["verified", null], "period_through": ["verified", null], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["verified", null], "invoice_number_raw": ["verified", null], "service_period_end": ["verified", null], "service_period_start": ["verified", null], "invoice_number_normalized": ["verified", null]}
+NOTICE:  INV1 unlocated {"client_name": ["pending", "claim_page_unlocated"], "total_amount": ["pending", "claim_page_unlocated"], "invoice_number": ["pending", "claim_page_unlocated"], "line_item_count": ["pending", "claim_derived_value_unsupported"], "current_amount_due": ["unsupported", "amount_due_not_explicit"], "invoice_number_raw": ["pending", "claim_page_unlocated"], "invoice_number_normalized": ["pending", "claim_page_unlocated"]}
+NOTICE:  INV1_PRODUCTION_INVOICE_PROOFS_AND_WITHHOLDINGS=PASS
+NOTICE:  INV2 stored-total refused: claim_span_invalid
+NOTICE:  INV2 label-tax refused: claim_span_invalid
+NOTICE:  INV2 basis-copied refused: amount_due_not_explicit
+NOTICE:  INV2 page-edit refused: claim_span_invalid
+NOTICE:  INV2 vendor-label refused: claim_span_invalid
+NOTICE:  INV2_TAMPERED_INVOICE_PROOFS_REFUSED=PASS
+NOTICE:  INV3_SQL_INVOICE_NORMALIZERS_MIRROR_EXTRACTOR=PASS
+verify-gate3-claim-span-proofs.sql PASS (13 PASS lines)
+NOTICE:  CS1_LOCATED_SPAN_PROOF_COMPLETES_AND_SERVES=PASS
+NOTICE:  CS2_FORGED_OR_MISMATCHED_PROOFS_WITHHELD=PASS
+NOTICE:  CS3_UNREFERENCED_CANDIDATE_NOT_VERIFIED=PASS
+NOTICE:  CS4_TRIGGER_REFUSES_FORGED_VERIFIED_SPAN=PASS
+NOTICE:  CS5_SHADOW_DIAGNOSTICS_RECORD_VERIFIED_SPAN=PASS
+NOTICE:  CS6_CONTRACT_DATE_PROOFS_COMPLETE_MISMATCH_WITHHELD=PASS
+NOTICE:  CS7_SQL_DATE_MIRRORS_MATCH_PARSER=PASS
+NOTICE:  CS8_PARTY_NAME_PROOF_COMPLETES_MISMATCH_WITHHELD=PASS
+NOTICE:  CS9_SQL_PARTY_NAME_MIRROR_MATCHES_PARSER=PASS
+NOTICE:  CS10_TYPED_FIELD_CLAIM_SPAN_COMPLETES_MISMATCH_WITHHELD=PASS
+NOTICE:  CS11_VENDOR_NAME_PROOF_COMPLETES_MISMATCH_WITHHELD=PASS
+NOTICE:  CS12_JOINED_LIST_PROOF_COMPLETES_ALTERED_LISTS_WITHHELD=PASS
+NOTICE:  CS13_SQL_CONTRACT_PARTY_NAME_MIRROR_MATCHES_EXTRACTOR=PASS
+verify-gate3-native-table-rate-rows.sql PASS (7 PASS lines)
+NOTICE:  NT1_ALIGNED_SEMANTIC_TABLE_COMPLETES_AND_SERVES=PASS
+NOTICE:  NT2_REORDERED_COLUMNS_READ_BY_ROLE=PASS
+NOTICE:  NT3_MULTIROW_HOURLY_HEADER_STAFFING_RATE_SERVES_TOTAL_NEVER_RATE=PASS
+NOTICE:  NT4 positional withheld: rate_row_header_missing
+NOTICE:  NT4 no-headers withheld: rate_row_header_missing
+NOTICE:  NT4 ambiguous-unknown withheld: rate_row_column_roles_unverified
+NOTICE:  NT4 ambiguous-two-rates withheld: rate_row_column_roles_unverified
+NOTICE:  NT4 numeric-unit withheld: rate_row_text_mismatch
+NOTICE:  NT4 total-amount withheld: rate_row_column_roles_unverified
+NOTICE:  NT4 extended-cost withheld: rate_row_column_roles_unverified
+NOTICE:  NT4 shifted-header withheld: rate_row_header_unaligned
+NOTICE:  NT4 shifted-header-band withheld: rate_row_cell_unaligned
+NOTICE:  NT4 header-left-of-data withheld: rate_row_header_unaligned
+NOTICE:  NT4 cross-table withheld: rate_row_header_observation_invalid
+NOTICE:  NT4 missing-obs withheld: rate_row_observation_incomplete
+NOTICE:  NT4 merged-cell withheld: rate_row_cell_unaligned
+NOTICE:  NT4 multirow-label withheld: rate_row_header_mismatch
+NOTICE:  NT4 continuation withheld: rate_row_header_missing
+NOTICE:  NT4 wrong-unit-row withheld: rate_row_cells_invalid
+NOTICE:  NT4 ambiguous-association withheld: rate_row_association_ambiguous
+NOTICE:  NT4 forged-role withheld: rate_row_cells_invalid
+NOTICE:  NT4 retired-v1-rule withheld: rate_row_unverified_metadata
+NOTICE:  NT4 unit-basis-forged withheld: rate_row_unit_basis_unverified
+NOTICE:  NT4 forged-rate withheld: rate_row_rate_mismatch
+NOTICE:  NT4 scanned-rate withheld: rate_row_observation_incomplete
+NOTICE:  NT4 unrepaired withheld: rate_row_text_mismatch
+NOTICE:  NT4 forged-meta withheld: rate_row_unverified_metadata
+NOTICE:  NT4 wrong-row withheld: rate_row_identity_mismatch
+NOTICE:  NT4_SEMANTIC_ROLE_NEGATIVE_CONTROLS_WITHHELD=PASS
+NOTICE:  NT5_TABLE_MONEY_ROWS_NEVER_ESCAPE_INVENTORY=PASS
+NOTICE:  NT6_SQL_TRANSFORMS_AND_ROLES_MIRROR_EXTRACTOR=PASS
+NOTICE:  NT7_TRIGGER_REFUSES_FORGED_VERIFIED_TABLE_ROW=PASS
+verify-gate3-contract-rate-rows.sql PASS (13 PASS lines)
+NOTICE:  RR4_UNRESOLVED_PAGE_NOT_IN_INVENTORY=PASS
+NOTICE:  RR1_ROW_CLOSES_OVER_OBSERVATIONS_COMPLETES_AND_SERVES=PASS
+NOTICE:  RR2_FORGED_OR_UNPROVEN_ROWS_WITHHELD_WITH_REASON=PASS
+NOTICE:  RR3_INVENTORY_MISMATCH_FAILS_GENERATION=PASS
+NOTICE:  RS_SCOPE_BINDING_FAMILIES_INVENTORY_SCOPE_CHANGE=PASS
+NOTICE:  IC_F1_INVENTORY_RECONCILES_EXACTLY=PASS
+NOTICE:  IC_F3_EXACT_CELL_COVERAGE_AND_METADATA=PASS
+NOTICE:  IC_F4_PARTIAL_GENERATION_NOT_SERVED=PASS
+NOTICE:  IC_F5_GUIDANCE_CHANGE_INVALIDATES_SCOPE=PASS
+NOTICE:  IC_FAILED_AND_NONCURRENT_PUBLICATION_NOT_SERVED=PASS
+NOTICE:  IC_F2_PROCESSING_HOLD_FENCES_RATE_ROWS=PASS
+NOTICE:  RR6_TRIGGER_REFUSES_FORGED_VERIFIED_ROW=PASS
+NOTICE:  RR5_SHADOW_REFUSES_PROMOTION_READER_NONSERVING=PASS
+verify-gate3-legacy-backfill.sql PASS (20 PASS lines)
+NOTICE:  L1_ASSESSMENT_OUTCOMES=PASS
+NOTICE:  L1_DIAGNOSTICS_RETAINED_NON_AUTHORITATIVE=PASS
+NOTICE:  L1_ASSESSMENT_CHANGES_NO_FACTS_BLOBS_OR_AUTHORITY=PASS
+NOTICE:  L2_CANDIDATE_SET_AND_PREFERRED_RECHECKED=PASS
+NOTICE:  L3_RESUMABLE_LEDGER_FAILURES_STAY_PENDING=PASS
+NOTICE:  L3_DIAGNOSTICS_FAILURE_IS_RETRYABLE=PASS
+NOTICE:  L5_CROSS_TENANT_REFUSED=PASS
+NOTICE:  L4_BOOTSTRAP_REFUSED_IN_SHADOW=PASS
+NOTICE:  L12_LEDGER_NOT_WRITABLE_BY_SERVICE_ROLE=PASS
+NOTICE:  L6_PROCESSING_HOLD_REFUSES_ASSESSMENT=PASS
+NOTICE:  L3_RESUMED_RUN_COMPLETES=PASS
+NOTICE:  L7 legacy refused: bootstrap requires the latest, recent evidence_complete assessment
+NOTICE:  L7 partial refused: bootstrap requires the latest, recent evidence_complete assessment
+NOTICE:  L7 changed refused: bootstrap requires the latest, recent evidence_complete assessment
+NOTICE:  L7 stale refused: blob candidate set changed since assessment
+NOTICE:  L7 edited refused: preferred blob changed since assessment
+NOTICE:  L7 empty refused: bootstrap requires the latest, recent evidence_complete assessment
+NOTICE:  L7_NON_QUALIFYING_BOOTSTRAPS_REFUSED_UNCHANGED=PASS
+NOTICE:  L5_CROSS_TENANT_BOOTSTRAP_REFUSED=PASS
+NOTICE:  L7_ONLY_LATEST_ASSESSMENT_COUNTS=PASS
+NOTICE:  L10_UNINITIALIZED_DOCUMENT_STILL_REFUSED_BY_A1=PASS
+NOTICE:  L6_PROCESSING_HOLD_REFUSES_BOOTSTRAP=PASS
+NOTICE:  L8_BOOTSTRAP_INITIALIZES_A1_A2_ATOMICALLY=PASS
+NOTICE:  L9_BOOTSTRAP_RETRY_IDEMPOTENT=PASS
+NOTICE:  L11_INITIALIZED_DOCUMENT_JOINS_NORMAL_A1=PASS
+NOTICE:  L12_CLIENT_ROLES_CANNOT_EXECUTE=PASS
+verify-gate3-shadow-isolation.sql PASS (15 PASS lines)
+NOTICE:  S1_EXISTING_ACTIVE_FACTS_PRESENT=PASS
+NOTICE:  S2_SHADOW_WRITE_MATCHES_EXISTING_PRODUCTION_WRITER=PASS
+NOTICE:  S7_CANDIDATE_DIAGNOSTICS_RETAINED=PASS
+NOTICE:  S5_NO_A1_AUTHORITY_ADVANCE=PASS
+NOTICE:  S6_NO_AUTHORITATIVE_A2_PROMOTION=PASS
+NOTICE:  S3_IDENTICAL_ACTIVE_FACTS_AFTERWARD=PASS
+NOTICE:  S4_IDENTICAL_LEGACY_READER_RESULTS=PASS
+NOTICE:  S7_DIAGNOSTIC_FAILURE_RECORDED_WRITE_PRESERVED=PASS
+NOTICE:  S10_SHADOW_RETRY_DOES_NOT_MUTATE=PASS
+NOTICE:  S9_CROSS_TENANT_REFUSED=PASS
+NOTICE:  S6_AUTHORITY_PATHS_REFUSED_AND_GUARDED_READER_NONSERVING=PASS
+NOTICE:  S_MODE_AND_LEDGER_NOT_WRITABLE_BY_SERVICE_ROLE=PASS
+NOTICE:  S8_PROCESSING_HOLD_REFUSAL=PASS
+NOTICE:  S_NO_SECOND_AUTHORITY_PATH_FOR_INITIALIZED_DOCUMENT=PASS
+NOTICE:  S_AMBIGUOUS_MODE_FAILS_CLOSED=PASS
+verify-gate3-a2-p1-p3.sql PASS (13 PASS lines)
+NOTICE:  P1_IDENTICAL_DUPLICATE_RETAINED_WITHHELD=PASS
+NOTICE:  P1_DUPLICATE_RECORDED_READER_NONSERVING=PASS
+NOTICE:  P1_EXACT_REPLAY_IDEMPOTENT_CHANGED_REPLAY_REFUSED=PASS
+NOTICE:  P1_EXPLICIT_RETRY_PRESERVED=PASS
+NOTICE:  P1_CONFLICT_RETAINED_WITHHELD=PASS
+NOTICE:  P2_FAMILY_EVIDENCE_WITHHELD_PARTIAL_NONSERVING=PASS
+NOTICE:  P2_CROSS_TENANT_EVIDENCE_REFUSED=PASS
+NOTICE:  P2_LEGITIMATE_FORM_EVIDENCE_COMPLETE=PASS
+NOTICE:  P3_DATE_RANGE_TEXT_PRESERVED=PASS
+NOTICE:  P3_LEGITIMATE_DATE_COMPLETE=PASS
+NOTICE:  P3_IMPOSSIBLE_DATE_IS_TEXT=PASS
+NOTICE:  P1_CANDIDATE_TABLE_NOT_DIRECTLY_WRITABLE=PASS
+NOTICE:  P1_ONE_VERIFIED_CANDIDATE_PER_KEY_ENFORCED=PASS
+verify-gate3-a2-claim-binding.sql PASS (7 PASS lines)
+NOTICE:  A2_CLAIM_FORGED_NUMBER_REFUSED=PASS
+NOTICE:  A2_CLAIM_FORGED_JSON_REFUSED=PASS
+NOTICE:  A2_CLAIM_WRONG_KEY_REFUSED=PASS
+NOTICE:  A2_CLAIM_WRONG_PATH_REFUSED=PASS
+NOTICE:  A2_CLAIM_DUPLICATE_KEY_RETAINED_NONSERVING=PASS
+NOTICE:  A2_CLAIM_CROSS_TENANT_REF_NONAUTHORITATIVE=PASS
+NOTICE:  A2_CLAIM_LEGITIMATE_TEXT_AND_NUMBER_ACCEPTED=PASS

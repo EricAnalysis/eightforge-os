@@ -18,6 +18,8 @@ scripts/ask/artifacts/*.json
 scripts/audit-golden-phase-a-output.json
 # Phase 17 raw provider payloads and labeling workbooks: source text, never commit.
 scripts/evaluation/artifacts/phase17/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5/**/local/
+scripts/evaluation/artifacts/b461-sonnet-5-5/local/
 
 # next.js
 /.next/
@@ -62,6 +64,7 @@ supabase/.temp/
 response*.json
 
 # Python caches
+scripts/ask/artifacts/
 __pycache__/
 *.py[cod]
 
@@ -70,3 +73,23 @@ __pycache__/
 # are copied into lib/evaluation/benchmark/labels/ instead.
 .benchmark-workspace/
 .benchmark-review/
+
+# B4.6 value-reading benchmark runs: row text and readings are client material.
+scripts/evaluation/artifacts/b46/local/
+scripts/evaluation/artifacts/b461/local/
+
+/scripts/evaluation/artifacts/b461-sonnet-5-5-v3/local/
+/scripts/evaluation/artifacts/b461-sonnet-5-5-v4/local/
+
+/scripts/evaluation/artifacts/phase17-sonnet-5-5-owner20261014/
+# Additive Phase 17 compatibility evidence contains local provider/source payloads.
+scripts/evaluation/artifacts/phase17-sonnet-5-5-schema-compat/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-no-upfront-thinking/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-adaptive-low/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-rationale-compat/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-prompt-clarification/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-bounded-rationale/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-rationale-pattern-compat/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-rationale-pattern-linear/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-prompt-between-tools/**/local/
+scripts/evaluation/artifacts/phase17-sonnet-5-5-behavioral-prompt/**/local/

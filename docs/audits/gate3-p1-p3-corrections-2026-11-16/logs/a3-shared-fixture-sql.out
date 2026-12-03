@@ -1,0 +1,7 @@
+NOTICE:  A2 inventory parity PASS: baseline
+NOTICE:  A2 inventory parity PASS: empty primary type uses extraction type
+NOTICE:  A2 inventory parity PASS: non-array mentions are unsupported
+NOTICE:  A2 inventory parity PASS: typed and evidence non-claim values
+NOTICE:  A2 inventory parity PASS: valid mention arrays
+NOTICE:  A2 inventory parity PASS: duplicate field_key across families keeps every source path
+NOTICE:  A2 inventory parity PASS: date-like text values remain one candidate each

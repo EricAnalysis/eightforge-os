@@ -14,6 +14,8 @@ export type DocumentFactReviewRow = {
   reviewed_by: string;
   reviewed_at: string;
   notes: string | null;
+  /** V1 final closure: the source this review was recorded against (null = unbound). */
+  reviewed_source_sha256?: string | null;
 };
 
 export type DocumentFactReviewRecord = {
@@ -26,6 +28,8 @@ export type DocumentFactReviewRecord = {
   reviewedBy: string;
   reviewedAt: string;
   notes: string | null;
+  /** V1 final closure: the source SHA-256 this review was recorded against (null = unbound). */
+  reviewedSourceSha256?: string | null;
 };
 
 export const DOCUMENT_FACT_REVIEW_STATUSES = [
@@ -57,6 +61,7 @@ export function mapDocumentFactReviewRow(
     reviewedBy: row.reviewed_by,
     reviewedAt: row.reviewed_at,
     notes: row.notes,
+    reviewedSourceSha256: row.reviewed_source_sha256 ?? null,
   };
 }
 

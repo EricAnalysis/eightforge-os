@@ -108,12 +108,15 @@ export async function parseWorkbook(bytes: ArrayBuffer): Promise<WorkbookParseRe
 
     for (const sheetName of sheetNames) {
       const sheet = workbook.Sheets[sheetName];
-      const rawRows = utils.sheet_to_json(sheet, {
+      const firstPhysicalRow = sheet['!ref'] ? utils.decode_range(sheet['!ref']).s.r + 1 : 1;
+      const rawRows = (utils.sheet_to_json(sheet, {
         header: 1,
         raw: false,
         defval: '',
-        blankrows: false,
-      }) as unknown[][];
+        blankrows: true,
+      }) as unknown[][])
+        .map((cells, index) => ({ cells, rowNumber: firstPhysicalRow + index }))
+        .filter((row) => filledCells(row.cells) > 0);
 
       if (rawRows.length === 0) {
         gaps.push(buildGap({
@@ -128,24 +131,24 @@ export async function parseWorkbook(bytes: ArrayBuffer): Promise<WorkbookParseRe
       let headerRowIndex = 0;
       let bestScore = -1;
       for (let index = 0; index < Math.min(rawRows.length, 10); index += 1) {
-        const score = filledCells(rawRows[index]?.slice(0, MAX_COLUMNS) ?? []);
+        const score = filledCells(rawRows[index]?.cells.slice(0, MAX_COLUMNS) ?? []);
         if (score > bestScore) {
           bestScore = score;
           headerRowIndex = index;
         }
       }
 
-      const headerCandidates = rawRows[headerRowIndex]?.slice(0, MAX_COLUMNS) ?? [];
+      const headerCandidates = rawRows[headerRowIndex]?.cells.slice(0, MAX_COLUMNS) ?? [];
       const headers = uniqueHeaders(headerCandidates.map((header, index) => normalizeHeader(header, index)));
       const dataRows = rawRows
         .slice(headerRowIndex + 1)
-        .map((row, index) => {
-          const trimmed = row.slice(0, MAX_COLUMNS);
+        .map((row) => {
+          const trimmed = row.cells.slice(0, MAX_COLUMNS);
           const values = Object.fromEntries(
             headers.map((header, headerIndex) => [header, parseCell(trimmed[headerIndex])]),
           );
           return {
-            row_number: headerRowIndex + index + 2,
+            row_number: row.rowNumber,
             cells: trimmed.map((cell) => parseCell(cell)),
             values,
           } satisfies WorkbookRow;
@@ -164,7 +167,7 @@ export async function parseWorkbook(bytes: ArrayBuffer): Promise<WorkbookParseRe
       sheets.push({
         key: stableSheetKey(sheetName),
         name: sheetName,
-        header_row_number: headerRowIndex + 1,
+        header_row_number: rawRows[headerRowIndex].rowNumber,
         headers,
         row_count: dataRows.length,
         column_count: headers.length,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ actor: vi.fn(), admin: vi.fn(), resolve: vi.fn() }));
 vi.mock('@/lib/server/getActorContext', () => ({ getActorContext: mocks.actor }));
@@ -31,7 +31,10 @@ function client(responses: Response[] = [
   { data: { id: pin.reviewId }, error: null },
   { data: [], error: null },
 ]) {
-  const queries = responses.map((response) => {
+  const queries = responses.map((response, index) => {
+    if (index === 0 && response.data && typeof response.data === 'object') {
+      response = { ...response, data: { organization_id: null, ...response.data } };
+    }
     const settled = Promise.resolve(response);
     const query = {
       select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn(async () => response),
@@ -49,14 +52,16 @@ function client(responses: Response[] = [
 }
 
 describe('effective reviewed specification read authorization and pinning', () => {
+  it('hides new foreign-organization evidence even from an eligible reviewer', async () => {
+    client([{ data: { id: pin.assessmentId, organization_id: 'foreign-org' }, error: null }]);
+    expect(await readEffectiveReviewedSpecification(request(), pin)).toEqual({ ok: false, code: 'assessment_not_found' });
+    expect(mocks.resolve).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_EMAILS', actor.email);
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_ROLES', '');
-    mocks.actor.mockResolvedValue({ ok: true, actor });
+    mocks.actor.mockResolvedValue({ ok: true, actor: { ...actor, platformOwner: true } });
     mocks.resolve.mockReturnValue({ ok: true, artifact: { test: 'resolved' } });
   });
-  afterEach(() => vi.unstubAllEnvs());
 
   it('resolves session identity before reading exactly the pinned assessment and review', async () => {
     const { from, queries } = client();
@@ -78,7 +83,7 @@ describe('effective reviewed specification read authorization and pinning', () =
     expect(queries[1]!.maybeSingle).toHaveBeenCalledOnce();
     expect(queries[2]!.maybeSingle).not.toHaveBeenCalled();
     expect(queries.map((query) => query.select.mock.calls[0]![0])).toEqual([
-      'id, assessment_version, source_submission_id, assessment, authority, requires_human_review, created_at',
+      'id, assessment_version, source_submission_id, assessment, authority, requires_human_review, created_at, organization_id',
       'id, assessment_id, assessment_version, source_submission_id, review_version, reviewer_actor_id, overall_disposition, reviewer_summary, created_at',
       'id, review_id, assessment_step_id, proposed_classification, reviewed_classification, disposition, reviewer_notes, accepted_specification, created_at',
     ]);
@@ -99,16 +104,17 @@ describe('effective reviewed specification read authorization and pinning', () =
     expect(mocks.admin).not.toHaveBeenCalled();
   });
 
-  it('fails closed when allowlists are empty', async () => {
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_EMAILS', '');
+  it.each([undefined, false])('fails closed without platformOwner (%s)', async (platformOwner) => {
+    mocks.actor.mockResolvedValue({ ok: true, actor: { ...actor, platformOwner } });
     expect(await readEffectiveReviewedSpecification(request(), pin)).toEqual({ ok: false, code: 'reviewer_not_eligible' });
     expect(mocks.admin).not.toHaveBeenCalled();
   });
 
-  it('honors an explicitly allowlisted verified role', async () => {
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_EMAILS', '');
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_ROLES', 'workflow-reviewer');
+  it('does not grant access from a role name alone; only platformOwner does', async () => {
     mocks.actor.mockResolvedValue({ ok: true, actor: { ...actor, role: 'workflow-reviewer' } });
+    expect(await readEffectiveReviewedSpecification(request(), pin)).toEqual({ ok: false, code: 'reviewer_not_eligible' });
+    expect(mocks.admin).not.toHaveBeenCalled();
+    mocks.actor.mockResolvedValue({ ok: true, actor: { ...actor, role: 'workflow-reviewer', platformOwner: true } });
     client();
     expect((await readEffectiveReviewedSpecification(request(), pin)).ok).toBe(true);
   });
@@ -156,7 +162,8 @@ describe('effective reviewed specification read authorization and pinning', () =
     expect(await readEffectiveReviewedSpecification(request(), pin)).toBe(failure);
     expect(mocks.resolve).toHaveBeenCalledWith({ pin, assessmentRow, reviewRow, stepReviewRows });
     const input = mocks.resolve.mock.calls[0]![0];
-    expect(input.assessmentRow).toBe(assessmentRow);
+    // Access-control metadata is projected out; evidence bytes/values stay exact.
+    expect(input.assessmentRow).toStrictEqual(assessmentRow);
     expect(input.reviewRow).toBe(reviewRow);
     expect(input.stepReviewRows).toBe(stepReviewRows);
   });

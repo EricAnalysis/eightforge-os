@@ -8,6 +8,9 @@
  */
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { guardedA2ServingEnabled } from '@/lib/server/guardedA2FactRead';
+import { readScopedProjectFacts } from '@/lib/server/governedScopedFactRead';
+import { resolveActiveExtractionFacts, type ActiveExtractionFactRow } from '@/lib/extraction/activeFactConflicts';
 import { resolveCanonicalProjectFacts } from '@/lib/projectFacts';
 import {
   operatorApprovalLabel,
@@ -20,6 +23,7 @@ import {
   type OperatorApprovalLabel,
 } from '@/lib/truthToAction';
 import type { InvoiceApprovalSnapshot, ProjectApprovalSnapshot } from '@/lib/server/approvalSnapshots';
+import { isHumanReviewedEvidenceNote } from '@/lib/validator/humanReviewedEvidence';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -127,12 +131,11 @@ function snapshotStatusToTruth(
 function findingToTruth(
   finding: FindingRow,
 ): TruthValidationState {
+  // The full row: semantic normalization humanizes rule_id and subject_type.
   const label = findingApprovalLabel({
+    ...finding,
     status: finding.status as 'open' | 'resolved' | 'dismissed' | 'muted',
     severity: finding.severity as 'critical' | 'warning' | 'info',
-    blocked_reason: finding.blocked_reason,
-    decision_eligible: finding.decision_eligible,
-    action_eligible: finding.action_eligible,
   });
   switch (label) {
     case 'Requires Verification': return 'Requires Verification';
@@ -327,6 +330,27 @@ function contractQueryLabel(queryValue: string): string {
   }
 }
 
+async function loadScopedContractFactRows(
+  admin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  projectId: string,
+  documentIds: readonly string[],
+  fieldKey: string,
+): Promise<ActiveExtractionFactRow[]> {
+  const { data: project } = await admin.from('projects').select('organization_id').eq('id', projectId).maybeSingle();
+  const organizationId = (project as { organization_id?: string } | null)?.organization_id;
+  if (!organizationId) return [];
+  const read = await readScopedProjectFacts(admin, organizationId, projectId);
+  if (read.status !== 'read') return [];
+  const wanted = new Set(documentIds);
+  return read.documents
+    .filter((document) => wanted.has(document.documentId) && document.duplicateOfDocumentId === null)
+    .flatMap((document) => document.facts.filter((fact) => fact.fieldKey === fieldKey).map((fact) => ({
+      id: fact.id, document_id: document.documentId, status: 'active', source: fact.source, field_key: fact.fieldKey,
+      field_type: fact.fieldType, field_value_text: fact.valueText, field_value_number: fact.valueNumber,
+      field_value_date: fact.valueDate, field_value_boolean: fact.valueBoolean,
+    })));
+}
+
 async function loadContractFactHints(projectId: string): Promise<{
   contractCeilingType: string | null;
 }> {
@@ -346,21 +370,24 @@ async function loadContractFactHints(projectId: string): Promise<{
     return { contractCeilingType: null };
   }
 
-  const { data: factRows } = await admin
-    .from('document_extractions')
-    .select('field_key, field_value_text')
-    .in('document_id', documentIds)
-    .eq('status', 'active')
-    .in('field_key', ['contract_ceiling_type']);
+  // Guarded serving (P-C): individually verified facts of the contract
+  // documents, scoped or governing, from one project snapshot. An unreadable
+  // project leaves the hint unknown instead of failing the whole query; a
+  // repeated upload contributes nothing.
+  const factRows = guardedA2ServingEnabled()
+    ? await loadScopedContractFactRows(admin, projectId, documentIds, 'contract_ceiling_type')
+    : (await admin
+      .from('document_extractions')
+      .select('document_id, field_key, field_value_text')
+      .in('document_id', documentIds)
+      .eq('status', 'active')
+      .in('field_key', ['contract_ceiling_type'])).data;
 
-  const contractCeilingType = ((factRows ?? []) as Array<{
-    field_key: string | null;
-    field_value_text: string | null;
-  }>)
-    .find((row) => row.field_key === 'contract_ceiling_type')
-    ?.field_value_text
-    ?.trim()
-    .toLowerCase() ?? null;
+  const rows = (factRows ?? []) as ActiveExtractionFactRow[];
+  const resolution = resolveActiveExtractionFacts(rows);
+  const values = new Set(rows.map(row => row.field_value_text?.trim().toLowerCase()).filter(Boolean));
+  const contractCeilingType = resolution.conflicts.length === 0 && values.size === 1
+    ? [...values][0] ?? null : null;
 
   return { contractCeilingType };
 }
@@ -464,6 +491,18 @@ async function resolveInvoiceTruth(
 // Rate code truth
 // ---------------------------------------------------------------------------
 
+/**
+ * Finding ids whose evidence rests on a human-reviewed value (B3.1). A truth
+ * answer built from such a finding must say so; the value alone does not.
+ */
+export function humanReviewedFindingIds(
+  evidenceRows: readonly { finding_id?: unknown; note?: unknown }[],
+): Set<string> {
+  return new Set(evidenceRows.flatMap((row) =>
+    typeof row.finding_id === 'string' && isHumanReviewedEvidenceNote(typeof row.note === 'string' ? row.note : null)
+      ? [row.finding_id] : []));
+}
+
 async function resolveRateCodeTruth(
   projectId: string,
   rateCode: string,
@@ -483,6 +522,13 @@ async function resolveRateCodeTruth(
     );
 
   const findings = (findingRows ?? []) as FindingRow[];
+  const { data: evidenceRows } = findings.length > 0
+    ? await admin
+      .from('project_validation_evidence')
+      .select('finding_id, note')
+      .in('finding_id', findings.map((finding) => finding.id))
+    : { data: [] };
+  const humanReviewed = humanReviewedFindingIds((evidenceRows ?? []) as { finding_id?: unknown; note?: unknown }[]);
 
   if (findings.length === 0) {
     // No active findings for this rate code — clear
@@ -505,27 +551,29 @@ async function resolveRateCodeTruth(
     (a, b) => (severityOrder[a.severity] ?? 9) - (severityOrder[b.severity] ?? 9),
   )[0];
 
-  const findingLabel = findingApprovalLabel({
+  // The full finding row: semantic normalization humanizes rule_id and
+  // subject_type, so a partial descriptor made this query fail for any match.
+  const worstDescriptor = {
+    ...worst,
     status: worst.status as 'open' | 'resolved' | 'dismissed' | 'muted',
     severity: worst.severity as 'critical' | 'warning' | 'info',
-    blocked_reason: worst.blocked_reason,
-    decision_eligible: worst.decision_eligible,
-    action_eligible: worst.action_eligible,
-  });
+  };
+  const findingLabel = findingApprovalLabel(worstDescriptor);
 
   const validationState = findingToTruth(worst);
 
   // Value: what the rate code resolves to
   const valueParts: string[] = [`Rate ${rateCode}`];
   if (worst.actual != null && worst.expected != null) {
-    valueParts.push(`${worst.actual} (expected ${worst.expected})`);
+    valueParts.push(`${worst.actual} (expected ${worst.expected}${humanReviewed.has(worst.id) ? ', human-reviewed' : ''})`);
   } else if (worst.actual != null) {
     valueParts.push(worst.actual);
   }
 
   const evidence: TruthEvidence[] = findings.slice(0, 4).map((finding) => ({
     kind: 'finding' as const,
-    label: `${finding.severity.charAt(0).toUpperCase() + finding.severity.slice(1)} finding`,
+    label: `${finding.severity.charAt(0).toUpperCase() + finding.severity.slice(1)} finding`
+      + (humanReviewed.has(finding.id) ? ' · human-reviewed value' : ''),
     detail: findingEvidenceDetail(finding),
   }));
 
@@ -535,20 +583,8 @@ async function resolveRateCodeTruth(
     value: valueParts.join(' — '),
     validationState,
     approvalLabel: findingLabel,
-    gateImpact: findingGateImpact({
-      status: worst.status as 'open' | 'resolved' | 'dismissed' | 'muted',
-      severity: worst.severity as 'critical' | 'warning' | 'info',
-      blocked_reason: worst.blocked_reason,
-      decision_eligible: worst.decision_eligible,
-      action_eligible: worst.action_eligible,
-    }),
-    nextAction: findingNextAction({
-      status: worst.status as 'open' | 'resolved' | 'dismissed' | 'muted',
-      severity: worst.severity as 'critical' | 'warning' | 'info',
-      blocked_reason: worst.blocked_reason,
-      decision_eligible: worst.decision_eligible,
-      action_eligible: worst.action_eligible,
-    }),
+    gateImpact: findingGateImpact(worstDescriptor),
+    nextAction: findingNextAction(worstDescriptor),
     evidence,
     sourceHref: `/platform/projects/${projectId}#project-validator`,
   };

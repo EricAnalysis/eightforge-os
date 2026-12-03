@@ -87,6 +87,10 @@ export type DocumentPrecedenceRecord = {
   effective_date?: string | null;
   precedence_rank?: number | null;
   operator_override_precedence?: boolean | null;
+  /** V1 final closure: documents.current_source_sha256 (publication first). */
+  current_source_sha256?: string | null;
+  /** V1 acceptance: public.authority_revision(documents), the effective authority revision. */
+  authority_revision?: string | null;
 };
 
 export type DocumentRelationshipRecord = {
@@ -362,6 +366,11 @@ function inferFamilyFromSubtype(subtype: DocumentSubtype | null): GoverningDocum
   }
 }
 
+/** A document whose stored file is an RFC 5322 message (.eml). */
+export function isEmailOriginDocument(document: Pick<DocumentPrecedenceRecord, 'name'>): boolean {
+  return /\.eml$/i.test(document.name ?? '');
+}
+
 export function inferGoverningDocumentFamily(
   document: Pick<DocumentPrecedenceRecord, 'document_role' | 'document_subtype' | 'document_type' | 'title' | 'name'>,
 ): GoverningDocumentFamily | null {
@@ -372,6 +381,12 @@ export function inferGoverningDocumentFamily(
   const explicitRole = normalizeRole(document.document_role ?? null);
   const familyFromRole = inferFamilyFromRole(explicitRole);
   if (familyFromRole) return familyFromRole;
+
+  // V1 native email: correspondence never infers a governing family from its
+  // document type, title or name (an email titled "Contract Amendment" or
+  // uploaded as type contract is still correspondence). Only an explicit
+  // operator subtype or role above can place it in a family.
+  if (isEmailOriginDocument(document)) return null;
 
   const documentType = normalizeText(document.document_type);
   const combinedText = normalizeText(`${document.title ?? ''} ${document.name}`);
@@ -599,9 +614,58 @@ function compareNullableNumbers(left: number | null, right: number | null, desce
   return descending ? right - left : left - right;
 }
 
+/** The same authority criteria are shared by family and amendment selection. */
+function compareAuthorityPrecedence(
+  left: EnrichedDocument, right: EnrichedDocument,
+  relationshipStats: Map<string, RelationshipStats>, hasOperatorOverride: boolean,
+): number {
+  if (hasOperatorOverride) {
+    const leftOverride = Boolean(left.operator_override_precedence);
+    const rightOverride = Boolean(right.operator_override_precedence);
+    if (leftOverride !== rightOverride) return leftOverride ? -1 : 1;
+    if (leftOverride && rightOverride) {
+      const manualRankCompare = compareNullableNumbers(
+        left.precedence_rank ?? null,
+        right.precedence_rank ?? null,
+      );
+      if (manualRankCompare !== 0) return manualRankCompare;
+    }
+  }
+
+  if (left.authority_tier !== right.authority_tier) {
+    return left.authority_tier - right.authority_tier;
+  }
+
+  const leftRelationshipStats = relationshipStats.get(left.id);
+  const rightRelationshipStats = relationshipStats.get(right.id);
+  const incomingCompare = compareNullableNumbers(
+    leftRelationshipStats?.incoming_weight ?? 0,
+    rightRelationshipStats?.incoming_weight ?? 0,
+  );
+  if (incomingCompare !== 0) return incomingCompare;
+
+  const outgoingCompare = compareNullableNumbers(
+    leftRelationshipStats?.outgoing_weight ?? 0,
+    rightRelationshipStats?.outgoing_weight ?? 0,
+    true,
+  );
+  if (outgoingCompare !== 0) return outgoingCompare;
+
+  if (left.role_priority !== right.role_priority) {
+    return left.role_priority - right.role_priority;
+  }
+
+  const effectiveCompare = compareNullableNumbers(
+    left.effective_timestamp,
+    right.effective_timestamp,
+    true,
+  );
+  return effectiveCompare;
+}
+
 function buildRelationshipStats(
-  documents: EnrichedDocument[],
-  relationships: DocumentRelationshipRecord[],
+  documents: readonly Pick<DocumentPrecedenceRecord, 'id'>[],
+  relationships: readonly DocumentRelationshipRecord[],
 ): Map<string, RelationshipStats> {
   const documentIds = new Set(documents.map((document) => document.id));
   const stats = new Map<string, RelationshipStats>();
@@ -809,28 +873,118 @@ function selectGoverningDocument(params: {
   );
   if (eligibleDocuments.length === 0) return null;
 
-  if (family !== 'contract') return eligibleDocuments[0] ?? null;
+  // V1 authority closure (A-03, OD-1): every family selects only among
+  // documents with current governing eligibility. A reference-only document is
+  // evidence; a superseded or archived document is history. Neither becomes
+  // the current governing source by ranking, override flag, recency or the
+  // absence of an active document. Both stay listed and considered.
+  const currentDocuments = eligibleDocuments.filter(isCurrentGoverningEligibleDocument);
+  if (family !== 'contract') return currentDocuments[0] ?? null;
 
-  const candidates = eligibleDocuments.filter((document) =>
+  const candidates = currentDocuments.filter((document) =>
     isContractGoverningCandidate(document, relationshipStats),
   );
 
   return candidates[0] ?? null;
 }
 
+/**
+ * F-2 / A-03: an explicit `reference_only` classification is evidence, never
+ * governing authority, in every family.
+ *
+ * History: F-2 and A-04 let an operator's own selection (override flag plus
+ * manual rank 1) make a reference-only document governing. The independent V1
+ * audit (A-03) showed that rank 1 is not an authorized, auditable decision:
+ * generic reorder assigns rank 1 even when the order is unchanged, a
+ * reclassification to reference-only kept the old rank, the precedence route
+ * checks no actor permission, the audit event is written after the mutation and
+ * best-effort, and nothing binds the selection to the document's current
+ * source. No existing decision record can express an authorized governing
+ * selection of a reference-only document, so this fails closed: the override
+ * flag and rank are ignored here. An operator who decides a document governs
+ * reclassifies it out of `reference_only` (a separately audited status change)
+ * and it then competes under ordinary precedence.
+ *
+ * The parameter type still admits the override fields so existing callers are
+ * unchanged; they no longer affect the result.
+ */
+export function isReferenceOnlyWithoutOperatorAuthority(
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>
+    & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,
+): boolean {
+  return normalizeAuthorityStatus(document.authority_status ?? null) === 'reference_only';
+}
+
+/**
+ * The single current-governing eligibility predicate (A-03, A-04, OD-1).
+ *
+ * Owner decision OD-1: a superseded or archived document is never selected as
+ * the current governing source merely because no active document exists. It
+ * remains evidence for history and diagnostics (listed, considered, readable),
+ * but every current consumer — precedence winners, truth categories, Project
+ * Truth contract selection, Validator pricing, and the governed rate authority —
+ * goes through this predicate. Draft and unclassified (legacy) documents keep
+ * their existing eligibility.
+ */
+/**
+ * V1 final closure (Codex G-03): the pricing documents an explicit operator
+ * selection set aside. When the rate-sheet family's governor was chosen by the
+ * operator (a source-bound manual rank), its other members are not governing
+ * rate sources, exactly as the Validator's family selection treats them; their
+ * rows stay readable as evidence. An automatic ordering (recency, status)
+ * never settles a rate conflict and sets nothing aside.
+ */
+export function rateDocumentsSetAsideByOperatorSelection(
+  families: readonly Pick<ResolvedDocumentPrecedenceFamily, 'family' | 'governing_document_id' | 'governing_reason' | 'documents'>[],
+): string[] {
+  const setAside: string[] = [];
+  for (const family of families) {
+    if (family.family !== 'rate_sheet' || family.governing_reason !== 'operator_override' || !family.governing_document_id) continue;
+    for (const document of family.documents) {
+      if (document.id !== family.governing_document_id) setAside.push(document.id);
+    }
+  }
+  return setAside.sort((left, right) => left.localeCompare(right));
+}
+
+export function isCurrentGoverningEligibleDocument(
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>
+    & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,
+): boolean {
+  return !isInactiveAuthorityTier(document) && !isReferenceOnlyWithoutOperatorAuthority(document);
+}
+
+/**
+ * A-04: may this document's verified rate rows count toward the governing rate
+ * authority? Only with current governing eligibility. Verified rate rows are
+ * evidence of what a document says, never proof that the document governs; its
+ * rows stay readable as evidence.
+ */
+export function isRateAuthorityEligibleDocument(
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>
+    & Partial<Pick<DocumentPrecedenceRecord, 'operator_override_precedence' | 'precedence_rank'>>,
+): boolean {
+  return isCurrentGoverningEligibleDocument(document);
+}
+
 function isInactiveAuthorityTier(
-  document: Pick<ResolvedDocumentPrecedenceRecord, 'authority_status'>,
+  document: Pick<DocumentPrecedenceRecord, 'authority_status'>,
 ): boolean {
   return normalizeAuthorityStatus(document.authority_status ?? null) === 'superseded'
     || normalizeAuthorityStatus(document.authority_status ?? null) === 'archived';
 }
 
+/**
+ * Current truth-category membership. OD-1: inactive documents are never a
+ * fallback when no active document exists; the family's `documents` and
+ * `considered_document_ids` keep them as historical evidence.
+ */
 function orderedFamilyDocumentIds(
   documents: readonly ResolvedDocumentPrecedenceRecord[],
 ): string[] {
-  const active = documents.filter((document) => !isInactiveAuthorityTier(document));
-  const ordered = active.length > 0 ? active : [...documents];
-  return ordered.map((document) => document.id);
+  return documents
+    .filter((document) => !isInactiveAuthorityTier(document))
+    .map((document) => document.id);
 }
 
 export function resolveDocumentTruthCategoryIds(params: {
@@ -841,14 +995,15 @@ export function resolveDocumentTruthCategoryIds(params: {
   const familyByKey = new Map(families.map((family) => [family.family, family] as const));
   const contractDocs = familyByKey.get('contract')?.documents ?? [];
   const rateDocs = familyByKey.get('rate_sheet')?.documents ?? [];
+  // F-2: a reference-only document is never a contract-identity source (the
+  // validator reads contract_identity[0] as the contract document).
   const contractIdentity = orderedFamilyDocumentIds(
     contractDocs.filter((document) =>
-      document.resolved_subtype === 'base_contract' ||
-      document.resolved_subtype === 'replacement_contract',
+      !isReferenceOnlyWithoutOperatorAuthority(document) && (
+        document.resolved_subtype === 'base_contract' ||
+        document.resolved_subtype === 'replacement_contract'
+      ),
     ),
-  );
-  const amendmentIds = orderedFamilyDocumentIds(
-    contractDocs.filter((document) => document.resolved_subtype === 'amendment'),
   );
   const complianceIds = orderedFamilyDocumentIds(
     contractDocs.filter((document) => document.resolved_subtype === 'compliance_requirements'),
@@ -904,7 +1059,6 @@ export function resolveDocumentTruthCategoryIds(params: {
   };
   const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']);
   const linkedComplianceIds = relationshipLinkedDocumentIds(['supplements']);
-  const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']);
 
   const duplicateDocumentIds = new Set(
     resolveDuplicateDocumentIdsForAuthority(
@@ -914,28 +1068,249 @@ export function resolveDocumentTruthCategoryIds(params: {
   );
   const withoutDuplicateRepresentations = (documentIds: readonly string[]): string[] =>
     documentIds.filter((documentId) => !duplicateDocumentIds.has(documentId));
+  // V1 final closure (re-audit A-04/OD-1): a relationship edge is evidence of
+  // how documents relate, never authority. The linked merges below prepend
+  // relationship endpoints, so current eligibility is re-applied to the merged
+  // pricing categories: a reference-only, superseded or archived
+  // endpoint stays in its family (history) but supplies no current pricing or
+  // amended terms, however it is linked.
+  const ineligibleDocumentIds = new Set(
+    families.flatMap((family) => family.documents)
+      .filter((document) => !isCurrentGoverningEligibleDocument(document))
+      .map((document) => document.id),
+  );
+  const currentlyEligible = (documentIds: readonly string[]): string[] =>
+    documentIds.filter((documentId) => !ineligibleDocumentIds.has(documentId));
 
   return {
     contract_identity: withoutDuplicateRepresentations(contractIdentity),
-    pricing: withoutDuplicateRepresentations(Array.from(new Set([
+    pricing: currentlyEligible(withoutDuplicateRepresentations(Array.from(new Set([
       ...linkedPricingIds,
       ...prioritizeByRelationship(pricingIds, ['attached_to']),
       ...pricingIds,
       ...contractIdentity,
-    ]))),
+    ])))),
     compliance: withoutDuplicateRepresentations(Array.from(new Set([
       ...linkedComplianceIds,
       ...prioritizeByRelationship(complianceIds, ['supplements']),
       ...complianceIds,
       ...contractIdentity,
     ]))),
-    amendments: withoutDuplicateRepresentations(Array.from(new Set([
-      ...linkedAmendmentIds,
-      ...prioritizeByRelationship(amendmentIds, ['amends']),
-      ...amendmentIds,
+    amendments: currentlyEligible(withoutDuplicateRepresentations(Array.from(new Set([
+      ...relationshipLinkedDocumentIds(['amends']),
+      ...prioritizeByRelationship(orderedFamilyDocumentIds(contractDocs.filter((document) =>
+        document.resolved_subtype === 'amendment' && !isReferenceOnlyWithoutOperatorAuthority(document))), ['amends']),
+      ...orderedFamilyDocumentIds(contractDocs.filter((document) =>
+        document.resolved_subtype === 'amendment' && !isReferenceOnlyWithoutOperatorAuthority(document))),
       ...contractIdentity,
-    ]))),
+    ])))),
   };
+}
+
+/**
+ * A source sentence in a document's current A1 publication that describes a
+ * contract ceiling as provisional, estimated or the like
+ * (read_contract_ceiling_qualifications). It changes a ceiling's
+ * applicability only through the precedence below: an applicable governing
+ * amendment, never a detached, supplemental, archived or other document.
+ */
+export type ContractCeilingQualification = {
+  documentId: string;
+  publicationId: string | null;
+  generationId: string | null;
+  pageNumber: number | null;
+  sentence: string;
+  /**
+   * 'unavailable': the document's current read is not serviceable (stale,
+   * failed, unpublished) or its own ceiling evidence is not governing, so its
+   * effect on the ceiling cannot be determined. Absent means 'current'.
+   */
+  availability?: 'current' | 'unavailable';
+  generationStatus?: string | null;
+};
+
+export function isUnavailableCeilingSource(entry: ContractCeilingQualification): boolean {
+  return entry.availability === 'unavailable';
+}
+
+type ContractCeilingPrecedence = Parameters<typeof resolveDocumentTruthCategoryIds>[0] & {
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  /** The qualifications could not be read: an amended ceiling cannot be settled. */
+  ceilingQualificationsUnavailable?: boolean;
+};
+
+function applicableCeilingDocuments({ families, relationships = [] }: ContractCeilingPrecedence) {
+  const family = families.find((entry) => entry.family === 'contract');
+  const governor = family?.documents.find((document) => document.id === family.governing_document_id);
+  if (!family || !governor) return null;
+
+  const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
+    relationships, resolveDuplicateResolutionEligibleIds(families.flatMap((entry) => entry.documents)),
+  ));
+  const amendments = family.documents.filter((document) =>
+    document.id !== governor.id && document.resolved_subtype === 'amendment'
+      && document.project_id === governor.project_id && isCurrentGoverningEligibleDocument(document)
+      && normalizeAuthorityStatus(document.authority_status) !== 'draft' && !duplicateIds.has(document.id),
+  );
+  const amendmentIds = new Set(amendments.map((document) => document.id));
+  const scoped = relationships.filter((edge) => edge.project_id === governor.project_id
+    && edge.source_document_id !== edge.target_document_id && amendmentIds.has(edge.source_document_id)
+    && (amendmentIds.has(edge.target_document_id) || edge.target_document_id === governor.id));
+
+  // Direction matters. An eligible amendment modifies the current base (possibly through
+  // another applicable amendment). No detached, supplemental, or other-project endpoint is inherited.
+  const linked = new Set([governor.id]);
+  let lastCount = 0;
+  while (lastCount !== linked.size) {
+    lastCount = linked.size;
+    for (const edge of scoped) {
+      if (linked.has(edge.target_document_id) && canonicalizeRelationshipType(edge.relationship_type) === 'amends') {
+        linked.add(edge.source_document_id);
+      }
+    }
+  }
+  const applicable = amendments.filter((document) => linked.has(document.id)).map((document): EnrichedDocument => ({
+    ...document,
+    authority_tier: authorityTier(normalizeAuthorityStatus(document.authority_status)),
+    role_priority: rolePriority(document.family, document.resolved_role, document.resolved_subtype),
+    effective_timestamp: parseTimestamp(document.effective_date),
+    created_timestamp: parseTimestamp(document.created_at) ?? 0,
+  }));
+  const relationshipStats = buildRelationshipStats(applicable, scoped);
+  const hasOverride = applicable.some((document) => document.operator_override_precedence);
+  const compare = (left: EnrichedDocument, right: EnrichedDocument) =>
+    compareAuthorityPrecedence(left, right, relationshipStats, hasOverride);
+
+  // Stable inventory order. IDs only keep the evidence set stable; they never settle a conflict.
+  applicable.sort((left, right) => compare(left, right) || compareStrings(left.id, right.id));
+  return { governor, applicable, compare };
+}
+
+/** Every dependency, including contenders without a currently verified ceiling and the base. */
+export function contractCeilingDocumentIds(params: ContractCeilingPrecedence): string[] {
+  const scope = applicableCeilingDocuments(params);
+  return scope ? [...scope.applicable.map((document) => document.id), scope.governor.id] : [];
+}
+
+export type CeilingHoldSource = Readonly<{
+  documentId: string;
+  /** The document's display name, from the precedence record. */
+  documentName: string | null;
+  /** A generation status (stale, failed, uninitialized, pending_evidence_review, …), or why else it holds. */
+  reason: string;
+}>;
+
+/**
+ * V1 operational continuity (C-1/C-2): the documents responsible for an
+ * UNAVAILABLE contract ceiling, from the same scope and qualification markers
+ * the resolver used (no second decision). Governing amendments whose authority
+ * cannot be read come first, in precedence order; when the qualifications
+ * could not be read at all the governing contract is named. Detached,
+ * supplemental or ineligible documents never appear: they do not decide the
+ * ceiling. An empty list means no governing source is unavailable (the ceiling
+ * is simply not stated or not verified).
+ */
+export function unavailableCeilingSources(params: ContractCeilingPrecedence): CeilingHoldSource[] {
+  const scope = applicableCeilingDocuments(params);
+  if (!scope) return [];
+  const name = (document: { title?: string | null; name?: string | null }) => document.title?.trim() || document.name?.trim() || null;
+  if (params.ceilingQualificationsUnavailable) {
+    return [{ documentId: scope.governor.id, documentName: name(scope.governor), reason: 'qualification_read_failed' }];
+  }
+  const markers = new Map((params.ceilingQualifications ?? []).filter(isUnavailableCeilingSource)
+    .map((entry) => [entry.documentId, entry.generationStatus ?? 'unavailable'] as const));
+  return [...scope.applicable, scope.governor]
+    .filter((document) => markers.has(document.id))
+    .map((document) => ({ documentId: document.id, documentName: name(document), reason: markers.get(document.id)! }));
+}
+
+/**
+ * The ceiling authority a reader relied on is still current: the same ceiling
+ * documents, revisions, relationships and applicability statements (including
+ * unavailable sources), and the final statement read itself succeeded. A failed
+ * required recheck is never treated as unchanged.
+ */
+type CeilingAuthoritySnapshot = {
+  documents: readonly { id: string; authority_revision?: string | null }[];
+  relationships: readonly DocumentRelationshipRecord[];
+  families: readonly ResolvedDocumentPrecedenceFamily[];
+  ceilingQualifications?: readonly ContractCeilingQualification[];
+  ceilingQualificationsUnavailable?: boolean;
+};
+
+export function sameContractCeilingAuthority(
+  current: CeilingAuthoritySnapshot,
+  initial: CeilingAuthoritySnapshot,
+  ids: readonly string[],
+  options: { historical?: boolean } = {},
+): boolean {
+  if (current.ceilingQualificationsUnavailable || initial.ceilingQualificationsUnavailable) return false;
+  const currentSources = new Map(current.documents.map((doc) => [doc.id, doc]));
+  const initialSources = new Map(initial.documents.map((doc) => [doc.id, doc]));
+  const requiredDocuments = new Set(ids);
+  const requiredQualifications = (snapshot: CeilingAuthoritySnapshot) =>
+    (snapshot.ceilingQualifications ?? []).filter((entry) => requiredDocuments.has(entry.documentId));
+  return (options.historical || JSON.stringify(contractCeilingDocumentIds(current)) === JSON.stringify(ids))
+    && ids.every((id) => currentSources.has(id)
+      && currentSources.get(id)?.authority_revision === initialSources.get(id)?.authority_revision)
+    && (options.historical || JSON.stringify(current.relationships) === JSON.stringify(initial.relationships))
+    && JSON.stringify(requiredQualifications(current)) === JSON.stringify(requiredQualifications(initial));
+}
+
+/** Select a verified ceiling without settling contradictory terms on upload or relationship row order. */
+export function resolveContractCeilingSource<T>(
+  params: ContractCeilingPrecedence,
+  readValue: (documentId: string, isBase: boolean) => T | null,
+): { status: 'selected'; documentId: string; value: T }
+  | { status: 'conflict'; documentIds: string[] }
+  | { status: 'unresolved'; documentId: string; value: T; qualifications: ContractCeilingQualification[] }
+  | { status: 'unavailable' } {
+  const scope = applicableCeilingDocuments(params);
+  if (!scope) return { status: 'unavailable' };
+  // Fail closed: with unreadable qualifications, an applicable amendment may
+  // qualify the ceiling, so nothing is settled; an unamended base is unaffected.
+  if (params.ceilingQualificationsUnavailable && scope.applicable.length > 0) return { status: 'unavailable' };
+  const qualificationsOf = (documentId: string) => (params.ceilingQualifications ?? [])
+    .filter((entry) => entry.documentId === documentId && !isUnavailableCeilingSource(entry));
+  const unavailableOf = (documentId: string) => (params.ceilingQualifications ?? [])
+    .some((entry) => entry.documentId === documentId && isUnavailableCeilingSource(entry));
+  // An applicable governing amendment either replaces the ceiling (a value) or,
+  // without a value, qualifies the ceiling it amends (a source sentence calling
+  // it provisional or estimated). The highest-precedence one decides. An
+  // applicable amendment whose authority cannot be read (stale, failed,
+  // unpublished, or a non-governing ceiling of its own) is not absent: it
+  // decides too, and nothing is settled.
+  type Candidate = { document: (typeof scope.applicable)[number]; value: T | null;
+    qualifications: ContractCeilingQualification[]; unavailable: boolean };
+  const candidates = scope.applicable.flatMap((document): Candidate[] => {
+    const value = readValue(document.id, false);
+    if (value !== null) return [{ document, value, qualifications: [], unavailable: false }];
+    const qualifications = qualificationsOf(document.id);
+    if (qualifications.length > 0) return [{ document, value: null, qualifications, unavailable: false }];
+    return unavailableOf(document.id) ? [{ document, value: null, qualifications: [], unavailable: true }] : [];
+  });
+  const first = candidates[0];
+  if (first) {
+    const competing = candidates.filter(({ document }) => scope.compare(first.document, document) === 0);
+    if (competing.length > 1) return { status: 'conflict', documentIds: competing.map(({ document }) => document.id) };
+    if (first.value !== null) return { status: 'selected', documentId: first.document.id, value: first.value };
+    if (first.unavailable) return { status: 'unavailable' };
+    // The amendment does not establish a replacement amount; the ceiling it
+    // amends keeps its stated amount but is not unconditionally governing.
+    // That ceiling is the next applicable one below it (a lower amendment's
+    // amount, else the base), resolved the same way.
+    // Unreadable lower amendments still hold it.
+    const amended = resolveContractCeilingSource({ ...params,
+      ceilingQualifications: (params.ceilingQualifications ?? [])
+        .filter((entry) => isUnavailableCeilingSource(entry) && entry.documentId !== first.document.id) },
+      (documentId, isBase) => documentId === first.document.id ? null : readValue(documentId, isBase));
+    if (amended.status === 'selected') {
+      return { status: 'unresolved', documentId: amended.documentId, value: amended.value, qualifications: first.qualifications };
+    }
+    return amended.status === 'conflict' ? amended : { status: 'unavailable' };
+  }
+  const base = readValue(scope.governor.id, true);
+  return base === null ? { status: 'unavailable' } : { status: 'selected', documentId: scope.governor.id, value: base };
 }
 
 export function resolveDocumentPrecedence(params: {
@@ -1011,48 +1386,8 @@ export function resolveDocumentPrecedence(params: {
     const hasOperatorOverride = familyDocuments.some((document) => document.operator_override_precedence);
 
     const sortedDocuments = [...familyDocuments].sort((left, right) => {
-      if (hasOperatorOverride) {
-        const leftOverride = Boolean(left.operator_override_precedence);
-        const rightOverride = Boolean(right.operator_override_precedence);
-        if (leftOverride !== rightOverride) return leftOverride ? -1 : 1;
-        if (leftOverride && rightOverride) {
-          const manualRankCompare = compareNullableNumbers(
-            left.precedence_rank ?? null,
-            right.precedence_rank ?? null,
-          );
-          if (manualRankCompare !== 0) return manualRankCompare;
-        }
-      }
-
-      if (left.authority_tier !== right.authority_tier) {
-        return left.authority_tier - right.authority_tier;
-      }
-
-      const leftRelationshipStats = relationshipStats.get(left.id);
-      const rightRelationshipStats = relationshipStats.get(right.id);
-      const incomingCompare = compareNullableNumbers(
-        leftRelationshipStats?.incoming_weight ?? 0,
-        rightRelationshipStats?.incoming_weight ?? 0,
-      );
-      if (incomingCompare !== 0) return incomingCompare;
-
-      const outgoingCompare = compareNullableNumbers(
-        leftRelationshipStats?.outgoing_weight ?? 0,
-        rightRelationshipStats?.outgoing_weight ?? 0,
-        true,
-      );
-      if (outgoingCompare !== 0) return outgoingCompare;
-
-      if (left.role_priority !== right.role_priority) {
-        return left.role_priority - right.role_priority;
-      }
-
-      const effectiveCompare = compareNullableNumbers(
-        left.effective_timestamp,
-        right.effective_timestamp,
-        true,
-      );
-      if (effectiveCompare !== 0) return effectiveCompare;
+      const authorityCompare = compareAuthorityPrecedence(left, right, relationshipStats, hasOperatorOverride);
+      if (authorityCompare !== 0) return authorityCompare;
 
       if (left.created_timestamp !== right.created_timestamp) {
         return right.created_timestamp - left.created_timestamp;

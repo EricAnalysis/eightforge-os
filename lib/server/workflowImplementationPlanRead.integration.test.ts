@@ -68,7 +68,9 @@ function evidence() {
 }
 
 function client(input = evidence(), override: Partial<Record<number, unknown>> = {}) {
-  const payloads: unknown[] = [input.assessmentRow, input.reviewRow, input.stepReviewRows];
+  // Model the database's nullable ownership column separately from the strict
+  // evidence envelope. The authenticated reader removes it before resolution.
+  const payloads: unknown[] = [{ ...input.assessmentRow, organization_id: null }, input.reviewRow, input.stepReviewRows];
   const queries = payloads.map((payload, index) => {
     const response = { data: index in override ? override[index] : payload, error: null };
     const settled = Promise.resolve(response);
@@ -86,15 +88,12 @@ function client(input = evidence(), override: Partial<Record<number, unknown>> =
 describe('trusted implementation plan consumer with real resolver and builder', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_EMAILS', actor.email);
-    vi.stubEnv('INTERNAL_ORCHESTRATOR_ALLOWED_ROLES', '');
-    mocks.actor.mockResolvedValue({ ok: true, actor });
+    mocks.actor.mockResolvedValue({ ok: true, actor: { ...actor, platformOwner: true } });
     vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Network/provider calls forbidden'); }));
   });
   afterEach(() => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('loads exactly the four-part pin and preserves the real projection, readiness and both digests', async () => {
@@ -191,7 +190,7 @@ describe('trusted implementation plan consumer with real resolver and builder', 
     expect(mocks.admin).not.toHaveBeenCalled();
   });
 
-  it('rejects an authenticated tenant administrator outside the platform allowlist', async () => {
+  it('rejects an authenticated tenant administrator who is not the platform owner', async () => {
     mocks.actor.mockResolvedValue({ ok: true, actor: { ...actor, email: 'other@example.test' } });
     expect(await readWorkflowImplementationPlan(request(), pin)).toEqual({ ok: false, code: 'reviewer_not_eligible' });
     expect(mocks.admin).not.toHaveBeenCalled();

@@ -1,0 +1,92 @@
+=== HEAD 742a6bf1d2fa0deb3d3aaa2dadf9ad63b62c77c9 tree b0e1a149c073bb07004c69461eb56a76ad724209 2026-11-25T16:52:04Z
+=== suites
+=== suites rc 0
+REPLAY PASS 193 migrations (last 20261117290000_v1_semantic_final_closure.sql)
+PASS verify-gate3-a1-pointer-consistency.sql (0 PASS lines)
+PASS verify-gate3-a2-claim-binding.sql (7 PASS lines)
+PASS verify-gate3-a2-p1-p3.sql (13 PASS lines)
+NOTICE:  P1_EXACT_REPLAY_IDEMPOTENT_CHANGED_REPLAY_REFUSED=PASS
+PASS verify-gate3-active-project-lifecycle.sql (8 PASS lines)
+NOTICE:  LC4A_REUSED_REQUEST_KEY_REFUSED_AS_CHANGED_REPLAY=PASS
+NOTICE:  LC5_IDENTICAL_REPLAY_DOES_NOT_ADVANCE=PASS
+PASS verify-gate3-claim-span-proofs.sql (13 PASS lines)
+PASS verify-gate3-contract-fact-semantics.sql (3 PASS lines)
+PASS verify-gate3-contract-rate-rows.sql (13 PASS lines)
+PASS verify-gate3-invoice-claim-proofs.sql (3 PASS lines)
+PASS verify-gate3-legacy-backfill.sql (20 PASS lines)
+PASS verify-gate3-monetary-claim-completeness.sql (4 PASS lines)
+PASS verify-gate3-native-table-rate-rows.sql (7 PASS lines)
+PASS verify-gate3-nte-semantic-role.sql (4 PASS lines)
+PASS verify-gate3-pc-scoped-reader.sql (14 PASS lines)
+PASS verify-gate3-pc-spreadsheet-coverage.sql (7 PASS lines)
+PASS verify-gate3-section-signals.sql (7 PASS lines)
+PASS verify-gate3-semantic-authority-remediation.sql (1 PASS lines)
+PASS verify-gate3-shadow-isolation.sql (15 PASS lines)
+PASS verify-gate3-text-word-coverage.sql (4 PASS lines)
+PASS verify-gate3-semantic-closure.sql (1 PASS lines)
+PASS verify-v1-atomic-authority.sql (14 PASS lines)
+PASS verify-v1-precedence-source-binding.sql (9 PASS lines)
+PASS verify-v1-reviewed-source-authority.sql (8 PASS lines)
+NOTICE:  RS5a_LINK_ATOMIC_DUPLICATE_REQUEST_REPLAYS_CHANGED_INTENT_REFUSED=PASS
+PASS verify-gate3-semantic-final.sql (1 PASS lines)
+EXIT 0 after 115s
+=== upgrade 20261117280000 verify-gate3-semantic-final-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 192 migrations (last 20261117280000_v1_reviewed_source_authority.sql)
+UPGRADE APPLIED 1 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117270000 verify-v1-reviewed-source-race-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 191 migrations (last 20261117270000_v1_precedence_source_binding.sql)
+UPGRADE APPLIED 2 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117260000 verify-v1-precedence-binding-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 190 migrations (last 20261117260000_v1_source_bound_atomic_authority.sql)
+UPGRADE APPLIED 3 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117250000 verify-v1-atomic-authority-upgrade-pre.sql
+=== rc 1
+Binary file /c/Dev/eightforge-os-v1-build/docs/audits/v1-final-independent-defect-closure/qualification/upgrade-20261117250000.log matches
+=== upgrade 20261117240000 verify-gate3-semantic-closure-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 188 migrations (last 20261117240000_gate3_semantic_applicability.sql)
+UPGRADE APPLIED 5 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117230000 verify-gate3-semantic-applicability-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 187 migrations (last 20261117230000_gate3_nte_semantic_role.sql)
+UPGRADE APPLIED 6 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117220000 verify-gate3-nte-role-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 186 migrations (last 20261117220000_gate3_monetary_claim_completeness.sql)
+UPGRADE APPLIED 7 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117210000 verify-gate3-monetary-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 185 migrations (last 20261117210000_gate3_d1_authority_closure.sql)
+UPGRADE APPLIED 8 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== upgrade 20261117200000 verify-gate3-d1-upgrade-pre.sql
+=== rc 0
+PRE-FIX REPLAY PASS 184 migrations (last 20261117200000_gate3_termination_clause_authority.sql)
+UPGRADE APPLIED 9 migration(s) -> 193 total (head 20261117290000_v1_semantic_final_closure.sql)
+UPGRADE CONTROL PASS
+=== correction harness
+=== rc 0
+47
+=== cohort
+=== cohort rc 0
+REPLAY PASS 193 migrations (last 20261117290000_v1_semantic_final_closure.sql)
+EXIT 0 after 90s
+17
+COHORT VERDICTS: PASS (17 documents, 19 copies, 262 fields exact; 29 D1 fields withheld)
+=== neenah
+=== neenah rc 0
+REPLAY PASS 193 migrations (last 20261117290000_v1_semantic_final_closure.sql)
+PASS zz-neenah.sql (0 PASS lines)
+EXIT 0 after 57s
+NOTICE:  QUALIFY copy=1 owner=normalization fields={"nte_amount": ["verified", null], "owner_name": ["pending", "claim_role_unproven"], "vendor_name": ["unsupported", "claim_span_invalid"], "contract_date": ["unsupported", "claim_date_invalid"], "effective_date": ["pending", "claim_role_unproven"], "contractor_name": ["pending", "claim_role_unproven"], "expiration_date": ["pending", "claim_role_unproven"], "termination_clause": ["pending", "claim_evidence_missing"], "contractor_name_source": ["pending", "claim_evidence_missing"], "fema_reference_present": ["verified", null], "insurance_requirements": ["pending", "claim_obligation_unproven"], "time_and_materials_present": ["pending", "claim_negative_coverage_incomplete"], "permit_or_tdec_reference_present": ["verified", null]}
+NOTICE:  QUALIFY PC document=30000000-0000-4000-8000-000000000101 served={"nte_amount": ["verified_scoped", "150000"], "fema_reference_present": ["verified_scoped", "true"], "permit_or_tdec_reference_present": ["verified_scoped", "true"]}
+FINAL_DB_DONE

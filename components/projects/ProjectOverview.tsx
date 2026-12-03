@@ -1,8 +1,10 @@
 'use client';
 
+import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
+import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
 import Link from 'next/link';
 import type { MouseEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { inferGoverningDocumentFamily } from '@/lib/documentPrecedence';
 import {
   PROJECT_TERM_AT_RISK_AMOUNT,
@@ -18,6 +20,7 @@ import { ValidationAuditEventSummary } from '@/components/validator/ValidationAu
 import { ValidatorStatusChip } from '@/components/validator/ValidatorStatusChip';
 import { PROJECT_FORGE_TABS, projectTabFromHash, type ProjectTabKey } from '@/lib/projectForgeNavigation';
 import { supabase } from '@/lib/supabaseClient';
+import { useGovernedProjectAuthority } from '@/lib/useGovernedProjectAuthority';
 import {
   approvalStatusLabelForProjectFacts,
   type CanonicalProjectDocumentRelationshipInput,
@@ -32,7 +35,7 @@ import {
   type CanonicalProjectTruthState,
 } from '@/lib/projectFacts';
 import { resolveProjectIssueObjects } from '@/lib/resolveProjectIssueObjects';
-import { resolveProjectIssueObjectDecisionSummary } from '@/lib/projectOverview';
+import { projectOverviewTruthDocuments, resolveProjectIssueObjectDecisionSummary } from '@/lib/projectOverview';
 import {
   isIssueRequiringReview,
   type IssueObject,
@@ -685,6 +688,7 @@ function TruthSheetRow({ row }: { row: CanonicalProjectTruthRow }) {
         <p className="text-[12px] text-[#C7D2E3]">
           {row.value}
         </p>
+        {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />} {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
       </div>
 
       <div>
@@ -833,6 +837,7 @@ function TruthSnapshotCard({
                 <p className="mt-2 text-[12px] text-[#E5EDF7]">
                   {row.value}
                 </p>
+                {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />} {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
               </div>
               <span className={`shrink-0 rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] ${toneBadgeClass(tone)}`}>
                 {truthStateLabel(row.state)}
@@ -1414,21 +1419,15 @@ export function ProjectOverview({
     }
   }, [bulkReprocessing, processProjectDocument, refreshProject, reprocessingDocumentIds.size, selectedOrderedDocumentIds]);
 
-  const truthDocuments = documents.map((document) => ({
-    id: document.id,
-    title: document.title,
-    name: document.name,
-    created_at: document.created_at,
-    project_id: document.project_id,
-    document_type: document.document_type,
-    document_role: document.document_role ?? null,
-    authority_status: document.authority_status ?? null,
-    effective_date: document.effective_date ?? null,
-    precedence_rank: document.precedence_rank ?? null,
-    operator_override_precedence: document.operator_override_precedence ?? null,
-    intelligence_trace: document.intelligence_trace ?? null,
-  }));
+  const truthDocuments = projectOverviewTruthDocuments(documents);
   const precomputedTransactionSummary = transactionSummary ?? null;
+  // A-02: re-read governed authority when a document is republished, revoked
+  // or re-ranked (its processing timestamp or precedence fields change).
+  const governedRevision = documents.map((document) => [document.id, document.processed_at ?? '', document.processing_status ?? '',
+    document.authority_status ?? '', document.precedence_rank ?? '', document.operator_override_precedence ?? '',
+    document.document_role ?? '', document.authority_revision ?? ''].join(':')).join('|')
+    + JSON.stringify(documentRelationships);
+  const governedAuthority = useGovernedProjectAuthority(model.project.id, governedRevision);
   const truthSections = resolveCanonicalProjectTruthSections({
     validationStatus: model.project.validation_status ?? null,
     validationSummary: model.project.validation_summary_json,
@@ -1438,6 +1437,8 @@ export function ProjectOverview({
     documentRelationships,
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
+    governedAuthority,
+    servingMode: governedAuthority === null ? 'legacy' : 'guarded',
   });
   const overviewBriefing = resolveCanonicalProjectOverviewBriefing({
     validationStatus: model.project.validation_status ?? null,
@@ -1449,6 +1450,7 @@ export function ProjectOverview({
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
     requiredReviewCount,
+    governedAuthority,
   });
 
   function switchWorkMode(tab: ProjectWorkModeKey) {
@@ -1533,6 +1535,18 @@ export function ProjectOverview({
               }
               size="sm"
             />
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-2" aria-label="Project review actions">
+            <a href="#project-documents" className="rounded-sm border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-3 py-2 text-[11px] font-bold text-[#BFDBFE] hover:border-[#3B82F6]">
+              Review documents and facts
+            </a>
+            <a href="#project-validator" className="rounded-sm border border-[#2F3B52] px-3 py-2 text-[11px] font-bold text-[#E5EDF7] hover:border-[#3B82F6]">
+              Review findings and evidence{requiredReviewCount > 0 ? ` (${requiredReviewCount})` : ''}
+            </a>
+            <a href="#project-audit" className="rounded-sm border border-[#2F3B52] px-3 py-2 text-[11px] font-bold text-[#E5EDF7] hover:border-[#3B82F6]">
+              View audit history
+            </a>
           </div>
 
           <div className="pt-2">
@@ -1725,8 +1739,10 @@ export function ProjectOverview({
               </div>
             </section>
 
-            <section className="space-y-4">
-              <ProjectAskBar projectId={model.project.id} />
+            <section id="project-ask" className="space-y-4">
+              <Suspense fallback={null}>
+                <ProjectAskBar projectId={model.project.id} />
+              </Suspense>
               <AskProjectSection
                 projectId={model.project.id}
                 validatorStatus={model.validator_status}

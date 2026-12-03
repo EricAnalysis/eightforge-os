@@ -1,0 +1,26 @@
+▲ Next.js 16.1.6 (webpack)
+
+  Creating an optimized production build ...
+Failed to compile.
+
+./components/document-intelligence/DocumentSourceViewer.tsx
+Module not found: ESM packages (pdfjs-dist/legacy/build/pdf.worker.mjs) need to be imported. Use 'import' to reference the package instead. https://nextjs.org/docs/messages/import-esm-externals
+
+https://nextjs.org/docs/messages/module-not-found
+
+Import trace for requested module:
+./components/document-intelligence/DocumentIntelligenceWorkspace.tsx
+./components/document-intelligence/DocumentDetailExperience.tsx
+./app/platform/documents/[id]/page.tsx
+
+./components/recovery/SourceEvidencePage.tsx
+Module not found: ESM packages (pdfjs-dist/legacy/build/pdf.worker.mjs) need to be imported. Use 'import' to reference the package instead. https://nextjs.org/docs/messages/import-esm-externals
+
+https://nextjs.org/docs/messages/module-not-found
+
+Import trace for requested module:
+./components/evaluation/forgewing/A3LinkagePdfPage.tsx
+./components/evaluation/forgewing/A3LinkageReviewWorkspace.tsx
+
+
+> Build failed because of webpack errors

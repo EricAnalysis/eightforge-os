@@ -45,11 +45,17 @@ import type {
   IntelligenceStatus,
   TaskPriority,
 } from './types/documentIntelligence';
-import type {
-  DocumentPrecedenceReason,
-  GoverningDocumentFamily,
+import {
+  isCurrentGoverningEligibleDocument,
+  type DocumentPrecedenceReason,
+  type GoverningDocumentFamily,
 } from './documentPrecedence';
 import { isContractInvoicePrimaryDocumentType } from './contractInvoicePrimary';
+import {
+  monetaryValue,
+  readMonetaryText,
+  scanFirstMonetaryAmount,
+} from './extraction/money/monetaryExpression';
 import { validateDecisionActionCoverage } from './decisionActions.ts';
 import {
   evaluateDocument as evaluateRulePack,
@@ -289,12 +295,19 @@ const OVERALL_CONTRACT_NTE_PATTERNS = [
 ];
 
 function scanOverallContractNte(text: string): number | null {
-  return scanForAmount(text, ...OVERALL_CONTRACT_NTE_PATTERNS);
+  // F-3: the whole expression is read ("$1.5 million" is 1,500,000; a
+  // truncated, ambiguous, qualified or per-unit amount is withheld).
+  return monetaryValue(scanFirstMonetaryAmount(text, OVERALL_CONTRACT_NTE_PATTERNS, {
+    withholdQualified: true, withholdUnitRate: true, strictCeiling: true,
+  }));
 }
 
 function extractNTE(typed: Record<string, unknown>, text: string): number | null {
-  // Direct field
-  const direct = parseMoney(typed.nte_amount ?? typed.notToExceedAmount);
+  // Direct field. A string is read as one complete monetary expression (F-3).
+  const rawDirect = typed.nte_amount ?? typed.notToExceedAmount;
+  const direct = typeof rawDirect === 'string'
+    ? monetaryValue(readMonetaryText(rawDirect))
+    : parseMoney(rawDirect);
   if (direct !== null) return direct;
 
   // Scan only for explicit overall ceiling language; do not treat unit-rate
@@ -361,6 +374,9 @@ function isPaymentRec(doc: RelatedDocInput): boolean {
 }
 
 function isContract(doc: RelatedDocInput): boolean {
+  // F-2 / A-03 / OD-1: a reference-only, superseded or archived related
+  // document is never the linked (current) contract.
+  if (!isCurrentGoverningEligibleDocument(doc)) return false;
   const dt = (doc.document_type ?? '').toLowerCase();
   return doc.governing_family === 'contract' ||
     dt === 'contract' ||
@@ -5591,7 +5607,8 @@ function buildTicketOutput(params: BuildIntelligenceParams): DocumentIntelligenc
     d.name.toLowerCase().includes('tdec'),
   ) ?? null;
   const contractDoc = relatedDocs.find(d =>
-    (d.document_type ?? '').toLowerCase() === 'contract',
+    (d.document_type ?? '').toLowerCase() === 'contract'
+    && isCurrentGoverningEligibleDocument(d),
   ) ?? null;
   const invoiceDoc = relatedDocs.find(d =>
     (d.document_type ?? '').toLowerCase() === 'invoice',

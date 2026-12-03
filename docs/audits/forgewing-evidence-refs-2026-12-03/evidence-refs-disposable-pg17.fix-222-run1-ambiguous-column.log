@@ -1,0 +1,31 @@
+FRESH REPLAY: PASS (222 migrations, last 20261203234500_engineering_evidence_ref_concurrent_replay.sql)
+FAIL  1 platform owner attaches a manifest reference  42702|column reference "ref_digest_sha256" is ambiguous
+FAIL  2 exact replay is idempotent: same row, inserted=false  42702|column reference "ref_digest_sha256" is ambiguous
+FAIL  3 same digest with different identity refused 23505  42702|column reference "ref_digest_sha256" is ambiguous
+PASS  4 customer owner (not platform owner) refused 42501  42501|platform owner required
+PASS  4 other-org owner (not platform owner) refused 42501  42501|platform owner required
+PASS  5 non-service-role caller refused 42501  42501|service_role required
+PASS  6 invalid identity refused 22023: extra key (prose)  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: path traversal  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: absolute path  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: backslash path  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: file name with slash  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: byteLength as string  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: non-string id  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: uppercase hash  22023|invalid engineering evidence reference
+PASS  6 invalid identity refused 22023: unknown kind (tenant document)  22023|invalid engineering evidence reference
+PASS  7 malformed digest refused 22023  22023|invalid engineering evidence reference
+PASS  8 unknown submission refused P0002  P0002|improvement submission not found
+FAIL  9 valid qualification_case accepted  42702|column reference "ref_digest_sha256" is ambiguous
+FAIL  9 valid verifier_assertion accepted  42702|column reference "ref_digest_sha256" is ambiguous
+FAIL  9 valid run_artifact accepted  42702|column reference "ref_digest_sha256" is ambiguous
+FAIL  9 valid acceptance_report accepted  42702|column reference "ref_digest_sha256" is ambiguous
+Traceback (most recent call last):
+  File "C:\Dev\eightforge-os-forgewing-orchestrator-audit\docs\audits\forgewing-evidence-refs-2026-12-03\run_evidence_refs.py", line 140, in <module>
+    row = psql(f"SELECT organization_id||'|'||signal_kind||'|'||attached_by||'|'||source FROM public.improvement_engineering_evidence_refs WHERE id='{first_id}';")
+  File "C:\Dev\eightforge-os-forgewing-orchestrator-audit\docs\audits\forgewing-evidence-refs-2026-12-03\run_evidence_refs.py", line 28, in psql
+    raise RuntimeError(out[-4000:])
+RuntimeError: ERROR:  invalid input syntax for type uuid: "column reference "ref_digest_sha256" is ambiguous"
+LINE 1: ...ic.improvement_engineering_evidence_refs WHERE id='column re...
+                                                             ^
+exit=1

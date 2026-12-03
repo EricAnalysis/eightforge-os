@@ -1,0 +1,8 @@
+ ✓ lib/evaluation/goldenTransactionFixtureManifest.test.ts > Golden transaction fixture manifest > pins the authoritative original and edited derivative as non-interchangeable sources 4ms
+ ✓ lib/evaluation/goldenTransactionFixtureManifest.test.ts > Golden transaction fixture manifest > classifies authoritative parity and the edited derivative without calling either a pipeline failure 5ms
+ ✓ lib/evaluation/goldenTransactionFixtureManifest.test.ts > Golden transaction fixture manifest > pins exact persisted rollups and the zero-dollar eight-row derivative ledger 1ms
+ ✓ lib/evaluation/goldenTransactionFixtureManifest.test.ts > Golden transaction fixture manifest > is deterministic and contains no personal absolute path 7ms
+ ↓ lib/evaluation/canonicalGoldenFullChainRealFixtureParity.test.ts > Golden canonical full-chain real-source parity (explicit opt-in) > executes both invoice PDFs and the authoritative transaction workbook with exact persisted parity
+ Test Files  1 passed | 1 skipped (2)
+      Tests  4 passed | 1 skipped (5)
+exit=0

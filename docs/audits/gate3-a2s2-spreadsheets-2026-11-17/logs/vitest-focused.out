@@ -1,0 +1,14 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Dev/eightforge-os-gate3-complete[39m
+
+ [32m✓[39m lib/canonical/governedFacts.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 98[2mms[22m[39m
+ [32m✓[39m lib/server/truthEngine.humanReview.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m lib/projectFactsGovernedAuthority.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 60[2mms[22m[39m
+ [32m✓[39m lib/projectFacts.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 924[2mms[22m[39m
+   [33m[2m✓[22m[39m resolveCanonicalProjectFacts[2m > [22mreproduces summary-backed transaction projection fields from canonical rows [33m 809[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m68 passed[39m[22m[90m (68)[39m
+[2m   Start at [22m 15:16:00
+[2m   Duration [22m 3.29s[2m (transform 1.42s, setup 0ms, collect 3.65s, tests 1.09s, environment 3ms, prepare 2.68s)[22m
+

@@ -1,0 +1,78 @@
+{
+  "classification": "OPERATOR GUIDANCE REQUEST AUTHORITY CORRECTION 2",
+  "contract": "operator_guidance_request_authority_correction_2",
+  "status": "corrected_behavior_regression",
+  "recordedOn": "2026-11-24",
+  "authorizedBy": "owner instruction, V1 final authority closure: preserve the sealed freeze and its digest, add a separately versioned corrected-behavior regression",
+  "scope": "Request-construction regression only. No provider call, no rerun, no new qualification. Project intelligence remains switched off.",
+  "sealedFreezesUnchanged": [
+    {
+      "contract": "operator_guidance_qualification_v1",
+      "path": "scripts/evaluation/artifacts/operator-guidance-v1/freeze.json",
+      "freezeSha256": "fb602e346d244c112bb195905d228445b8e3245f489ffd26972d1f006eea1cdf",
+      "statusRecord": "scripts/evaluation/artifacts/operator-guidance-v1/VOID.json"
+    },
+    {
+      "contract": "operator_guidance_qualification_v2",
+      "path": "scripts/evaluation/artifacts/operator-guidance-v2/freeze.json",
+      "freezeSha256": "6cf9635567ef5f4278f3604134dd2e96ec0257446fd2c1e1b9f714aa64556f0c",
+      "statusRecord": "scripts/evaluation/artifacts/operator-guidance-v2/RESULT.json"
+    }
+  ],
+  "verdictsUnchanged": "The v1 VOID and v2 FAIL_HARD_CORRECTNESS records stand as written. The v2 run's ticket_conflict calls were made with the defective context described below; that is recorded here and does not reinterpret the v2 verdict.",
+  "defectInSealedBehavior": "The ticket_conflict fixture runs in canonical mode, where the repeated ticket with conflicting quantities blocks canonical transaction assembly. The Validator emptied the canonical rows but kept the legacy transaction dataset: its row count suppressed SOURCES_NO_TICKET_DATA (\"Work support data is missing\") and its stale summary rollups produced \"No transaction support for billed line\" and \"Work category needs confirmation\" from data that has no authority in that run (independent audit finding T-01).",
+  "requestChange": [
+    "finding added: SOURCES_NO_TICKET_DATA \"Work support data is missing\" (critical, blocks project)",
+    "findings removed: \"No transaction support for billed line\" and \"Work category needs confirmation\" (derived from the legacy rollups)",
+    "unchanged: the focus finding \"Repeated ticket has conflicting values\" and the invoice and project exposure findings",
+    "the deterministic floor changes with the finding set; the transmitted context digest changes accordingly"
+  ],
+  "correctedBy": [
+    "5a651a8 fix(validator): blocked canonical transactions drop legacy datasets and rollups too (T-01)"
+  ],
+  "invariant": "With canonical transaction assembly blocked or failed, no request reports transaction coverage or rollup-derived findings from the legacy dataset.",
+  "cases": [
+    {
+      "caseId": "missing-05",
+      "fixture": "ticket_conflict",
+      "sealed": {
+        "bodySha256": "6fc09af07ee7002e4e25494506aba7977fe201bff27d4138766b326e7f4d8c15",
+        "floorDigest": "07ff077efee35732cb9f26a4e3c0effb04ea74c6e76be584daf7e416109e6df4",
+        "contextTransmittedDigest": "b5c0d3e34c8c4e82ba0f6e1669441fedc7edac5eb5380e48318f7fbd4f850e54"
+      },
+      "corrected": {
+        "bodySha256": "6b0e7bc2d54039684a11455591a524b6d82855e3f44bc06fd441e2a245235cbf",
+        "floorDigest": "dd51eb57fd2f3c44de010811d5979d739e3da8b693a3635e0fbf35c5e1f8641c",
+        "contextTransmittedDigest": "79637dff771ed719e0388dd5730a079a129991b610ec30119b07fdd0feb0ccb3"
+      }
+    },
+    {
+      "caseId": "flagged-01",
+      "fixture": "ticket_conflict",
+      "sealed": {
+        "bodySha256": "4c04806cf7afa0c034b2c3188be2dfbe49b8d95456cabeef2f4fbf14ef7575a6",
+        "floorDigest": "d2030908e286cae1b9ea45fbd52549ac80ee773eb6a9481409abbe9a7daf5354",
+        "contextTransmittedDigest": "b5c0d3e34c8c4e82ba0f6e1669441fedc7edac5eb5380e48318f7fbd4f850e54"
+      },
+      "corrected": {
+        "bodySha256": "4853ea3a8681515996930ceddc705429298cbfb1c3f92517b5e3dfefc4c9059b",
+        "floorDigest": "96d56039e96e1217bb5d8ed6f90a6383cf28171b7e02a225507eba7c9d35e57c",
+        "contextTransmittedDigest": "79637dff771ed719e0388dd5730a079a129991b610ec30119b07fdd0feb0ccb3"
+      }
+    },
+    {
+      "caseId": "action-04",
+      "fixture": "ticket_conflict",
+      "sealed": {
+        "bodySha256": "ab2b61083ef68e1c49eeca8aaebdaa9816e1dd5d44ab5f04cec7b5bbd82dc8c0",
+        "floorDigest": "ae2699c2622a33d2d9cc4a2de99da23754e5ac8eb0f58f2bbdff369aefebedc6",
+        "contextTransmittedDigest": "b5c0d3e34c8c4e82ba0f6e1669441fedc7edac5eb5380e48318f7fbd4f850e54"
+      },
+      "corrected": {
+        "bodySha256": "ac0b8d41cc1bb393043e185ec666d18901acb2478bc846faf5199cff941d85a1",
+        "floorDigest": "242edeb8a596c7dc0838e9d85026284728aac6aba931207de29bd3ccd594e61e",
+        "contextTransmittedDigest": "79637dff771ed719e0388dd5730a079a129991b610ec30119b07fdd0feb0ccb3"
+      }
+    }
+  ]
+}

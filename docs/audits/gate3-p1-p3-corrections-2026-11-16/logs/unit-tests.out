@@ -1,0 +1,6 @@
+ [32m✓[39m lib/server/guardedA2FactRead.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m lib/server/extractionNormalizer.inventory.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 40[2mms[22m[39m
+ [32m✓[39m lib/server/sourceBoundNormalizationPublication.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 95[2mms[22m[39m
+ [32m✓[39m lib/server/blobExtractionPublication.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 127[2mms[22m[39m
+[2m Test Files [22m [1m[32m4 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (5)[39m
+[2m      Tests [22m [1m[32m45 passed[39m[22m[2m | [22m[33m8 skipped[39m[90m (53)[39m

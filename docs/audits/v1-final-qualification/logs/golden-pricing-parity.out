@@ -1,0 +1,21 @@
+ ↓ lib/evaluation/canonicalGoldenFullChainRealFixtureParity.test.ts > Golden canonical full-chain real-source parity (explicit opt-in) > executes both invoice PDFs and the authoritative transaction workbook with exact persisted parity
+[fixture:golden:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":39,"referenceNoPdfTablesAssembled":38}
+[fixture:golden] sha256=922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f
+[fixture:golden] {"fixture":"golden","sourceTables":57,"sourceTableRows":212,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+ × lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Golden Project (Williamson County) > runs every pricing boundary and reconciles the ledger 47634ms
+[fixture:goodlettsville:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":0,"referenceNoPdfTablesAssembled":0}
+[fixture:goodlettsville] sha256=a9a0e6538426d3f34f0521aeb70f511ce0e5941479b29adb05114e21b641c920
+[fixture:goodlettsville] {"fixture":"goodlettsville","sourceTables":6,"sourceTableRows":13,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > Goodlettsville price sheet > runs every pricing boundary and reconciles the ledger 5738ms
+[fixture:tdot:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":0,"referenceNoPdfTablesAssembled":0}
+[fixture:tdot] sha256=7e60675c7c1f6d41f58fd3d9e372f8abb2dd800896d1af266e2312250895e58a
+[fixture:tdot] {"fixture":"tdot","sourceTables":13,"sourceTableRows":115,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > TDOT SWC 820 contract #89633 > runs every pricing boundary and reconciles the ledger 3284ms
+[fixture:mdot:configSensitivity] {"productionPipelineRateRows":0,"referenceNoPdfTablesRateRows":0,"referenceNoPdfTablesAssembled":0}
+[fixture:mdot] sha256=ab8cf60665a42368ee29f0119456daaf7b29862e75df5ccbc4b365a7142a34ca
+[fixture:mdot] {"fixture":"mdot","sourceTables":366,"sourceTableRows":1664,"rateScheduleRows":0,"assemblerOutputs":0,"mergedOrDeduped":0,"silentlyLost":0,"candidates":0,"resolved":0,"needsReview":0,"excluded":0,"approvalEligible":0,"rejectionReasons":{},"suppressionReasons":{}}
+ ✓ lib/evaluation/canonicalPricingRealFixtureParity.test.ts > canonical pricing — real fixture parity > MDOT executed contractor agreement > runs every pricing boundary and reconciles the ledger 30425ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: Golden authored-correction row 6.9 must survive assembly
+ Test Files  1 failed | 1 skipped (2)
+      Tests  1 failed | 3 passed | 1 skipped (5)

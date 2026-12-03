@@ -1,0 +1,25 @@
+
+> eightforge-os@0.1.0 build
+> next build
+
+▲ Next.js 16.1.6 (Turbopack)
+
+  Creating an optimized production build ...
+Turbopack build encountered 2 warnings:
+./components/document-intelligence
+Package pdfjs-dist can't be external
+The request pdfjs-dist/legacy/build/pdf.worker.mjs matches serverExternalPackages (or the default list).
+The package seems invalid. require() resolves to a EcmaScript module, which would result in an error in Node.js.
+
+
+./components/recovery
+Package pdfjs-dist can't be external
+The request pdfjs-dist/legacy/build/pdf.worker.mjs matches serverExternalPackages (or the default list).
+The package seems invalid. require() resolves to a EcmaScript module, which would result in an error in Node.js.
+
+
+✓ Compiled successfully in 29.2s
+  Running TypeScript ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/69) ...
+  Generating static pages using 11 workers (17/69)

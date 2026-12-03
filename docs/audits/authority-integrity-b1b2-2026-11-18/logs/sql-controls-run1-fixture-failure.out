@@ -1,0 +1,5 @@
+REPLAY PASS 184 migrations (last 20261117200000_gate3_termination_clause_authority.sql)
+PASS verify-gate3-claim-span-proofs.sql (13 PASS lines)
+PASS verify-gate3-contract-fact-semantics.sql (2 PASS lines)
+FAIL F-3 control
+ERROR:  incomplete A2 candidate inventory

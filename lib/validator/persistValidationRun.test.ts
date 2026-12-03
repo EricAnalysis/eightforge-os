@@ -4,8 +4,11 @@ import { beforeEach, describe, it, vi } from 'vitest';
 import {
   buildEvidenceInserts,
   extractUuidPrefix,
-  persistValidationRun,
+  persistValidationRun as persistValidationRunImpl,
 } from '@/lib/validator/persistValidationRun';
+import { ValidationOwnershipLostError } from '@/lib/validator/persistValidationRun';
+import { ValidationInputsChangedError } from '@/lib/validator/validationInputsFence';
+import { executeApprovalActions } from '@/lib/server/approvalActionEngine';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
 import { syncValidatorDecisions } from '@/lib/validator/validatorDecisionSync';
@@ -13,6 +16,7 @@ import { persistApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 import { finalizeDecision } from '@/lib/server/decisionClosure';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import type { ValidationEvidence, ValidatorResult } from '@/types/validator';
+import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 
 vi.mock('@/lib/server/supabaseAdmin', () => ({
   getSupabaseAdmin: vi.fn(),
@@ -64,6 +68,19 @@ vi.mock('@/lib/server/approvalActionEngine', () => ({
     tasks_updated: 0,
   }),
 }));
+
+/**
+ * V1 R-3: a run completes only bound to the revision its inputs were read at
+ * (a missing revision fails closed; see the R-3 describe block below). These
+ * persistence tests are about findings and effects, so this wrapper supplies
+ * the revision the mock project is at (0) when a call does not pass one.
+ */
+const persistValidationRun = (...args: Parameters<typeof persistValidationRunImpl>) => {
+  const filled = [...args] as unknown[];
+  while (filled.length < 10) filled.push(undefined);
+  if (filled[9] === undefined) filled[9] = 0;
+  return persistValidationRunImpl(...(filled as Parameters<typeof persistValidationRunImpl>));
+};
 
 const DOCUMENT_ID = '18550bfc-c057-4aae-bfa3-db896e36edb0';
 const FINDING_ID = '074f8b55-cdb2-4829-9dab-e0e99e938336';
@@ -184,11 +201,56 @@ class MockDatabase {
     code: 'GOLDEN',
     validation_status: null,
     validation_summary_json: null,
+    authority_input_revision: 0,
   }];
+
+  /** V1 R-3: completion calls, and an optional fault on the next one. */
+  completionCalls: Record<string, unknown>[] = [];
+  /** 'lost_response': commit, then report a transport error (the client never saw the result). */
+  nextCompletionFault: 'lost_response' | null = null;
+
+  /**
+   * Mirrors public.complete_validation_run_bound (migration 20261129020000):
+   * under the project lock it refuses unless the inputs revision is current,
+   * then publishes project state, binds the revision and completes the run.
+   */
+  async rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { code?: string; message: string } | null }> {
+    if (name !== 'complete_validation_run_bound') {
+      return { data: null, error: { message: `unexpected rpc ${name}` } };
+    }
+    this.completionCalls.push(args);
+    const refuse = (message: string) => ({ data: null, error: { code: '55000', message } });
+    if (args.p_inputs_authority_revision == null) return refuse('validation_inputs_unfenced');
+    const project = this.projects.find((row) => row.id === args.p_project_id);
+    if (!project) return refuse('validation_project_not_found');
+    // This mock reuses one id for every inserted run; the run being completed
+    // is the one of them still running (a real id is unique).
+    const candidates = this.runs.filter((row) => row.id === args.p_run_id && row.project_id === args.p_project_id);
+    const run = candidates.find((row) => row.status === 'running') ?? candidates[candidates.length - 1];
+    if (!run) return refuse('validation_run_not_found');
+    if (run.status === 'complete') {
+      return run.inputs_authority_revision === args.p_inputs_authority_revision
+        ? { data: 'already_complete', error: null }
+        : refuse('validation_run_completed_at_other_revision');
+    }
+    if (run.status !== 'running') return refuse('validation_run_not_running');
+    if (project.authority_input_revision !== args.p_inputs_authority_revision) return refuse('validation_inputs_changed');
+    Object.assign(project, { validation_status: args.p_validation_status, validation_summary_json: args.p_validation_summary });
+    Object.assign(run, { status: 'complete', ...(args.p_counts as Row), completed_at: '2026-11-29T00:00:00.000Z',
+      inputs_authority_revision: args.p_inputs_authority_revision });
+    if (this.nextCompletionFault === 'lost_response') {
+      this.nextCompletionFault = null;
+      return { data: null, error: { code: '08006', message: 'connection terminated' } };
+    }
+    return { data: 'completed', error: null };
+  }
 
   runs: Row[] = [];
   evidenceRows: Row[] = [];
   decisions: Row[] = [];
+  decisionFeedback: Row[] = [];
+  executionItems: Row[] = [];
+  rateLinks: Row[] = [];
   findings: Row[] = [
     {
       id: 'stale-finding',
@@ -233,6 +295,9 @@ class MockDatabase {
     if (table === 'project_validation_findings') return this.findings;
     if (table === 'project_validation_evidence') return this.evidenceRows;
     if (table === 'decisions') return this.decisions;
+    if (table === 'decision_feedback') return this.decisionFeedback;
+    if (table === 'execution_items') return this.executionItems;
+    if (table === 'invoice_line_rate_links') return this.rateLinks;
     return [];
   }
 
@@ -429,6 +494,37 @@ describe('persistValidationRun evidence persistence', () => {
 });
 
 describe('persistValidationRun core persistence', () => {
+  it('stamps the run once with its producer: deployment revision, environment and catalogue fingerprint (B8.4b)', async () => {
+    vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'A'.repeat(40));
+    vi.stubEnv('VERCEL_ENV', 'production');
+    try {
+      const db = new MockDatabase();
+      vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+      await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+      const run = db.runs[0];
+      assert.equal(run.deployment_revision, 'a'.repeat(40));
+      assert.equal(run.deployment_environment, 'production');
+      assert.equal(run.rule_catalogue_fingerprint, validatorRuleCatalogueFingerprint());
+      assert.match(String(run.rule_catalogue_fingerprint), /^rule-catalogue-v1:sha256:[a-f0-9]{64}$/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('records no producer when the platform reports none, rather than guessing', async () => {
+    vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '');
+    vi.stubEnv('VERCEL_ENV', '');
+    try {
+      const db = new MockDatabase();
+      vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+      await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+      assert.equal(db.runs[0].deployment_revision, null);
+      assert.equal(db.runs[0].deployment_environment, null);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('completes the run, updates project summary, and resolves stale findings before side effects', async () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
@@ -969,9 +1065,13 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(db.runs[0].findings_count, 2);
   });
 
-  it('does not reopen a resolved finding when check key and evidence are unchanged', async () => {
+  it('does not reopen an operator-cleared finding when check key and evidence are unchanged', async () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    // The operator closed the linked decision through the decision status route.
+    db.decisions.push({ id: 'decision-resolved', status: 'resolved' });
+    db.decisionFeedback.push({ id: 'feedback-1', decision_id: 'decision-resolved', created_by: 'operator-1',
+      decision_status_at_feedback: 'resolved', disposition: 'resolved', is_correct: null, feedback_type: 'resolution' });
     const checkKey = 'FINANCIAL_RATE_CODE_MISSING:fact:53d74340-0000-4000-8000-000000000000:line:1';
     db.findings.push({
       id: 'resolved-rate-code',
@@ -1214,5 +1314,398 @@ describe('persistValidationRun core persistence', () => {
 
     assert.equal(db.runs[0].status, 'complete');
     assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 0);
+  });
+});
+
+describe('finding recurrence integrity', () => {
+  const CHECK_KEY = 'FINANCIAL_INVOICE_UNIT_PRICE_MATCHES_CONTRACT_RATE:line-1';
+  const recurring = (overrides: Partial<TestFinding> = {}) => validationFinding({
+    id: 'candidate-unit-price',
+    rule_id: 'FINANCIAL_INVOICE_UNIT_PRICE_MATCHES_CONTRACT_RATE',
+    check_key: CHECK_KEY,
+    subject_type: 'invoice_line',
+    subject_id: 'line-1',
+    field: 'unit_price',
+    expected: '12.80',
+    actual: '13',
+    severity: 'critical',
+    ...overrides,
+  });
+  const openRows = (db: MockDatabase) => db.findings.filter((row) => row.check_key === CHECK_KEY && row.status === 'open');
+  const freshDb = () => {
+    const db = new MockDatabase();
+    db.findings = [];
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    return db;
+  };
+
+  it('open -> not observed -> identical recurrence: the recurrence is open again', async () => {
+    const db = freshDb();
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual', 'user-1');
+    await persistValidationRun(PROJECT_ID, validatorResult([]), 'manual', 'user-1');
+    assert.equal(openRows(db).length, 0);
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual', 'user-1');
+    assert.equal(openRows(db).length, 1);
+    // Blocking state is computed from the corrected open state.
+    assert.equal(db.projects[0].validation_status, 'BLOCKED');
+    assert.equal(db.runs.at(-1)?.findings_count, 1);
+  });
+
+  it('open -> not observed for many runs -> recurrence: open again', async () => {
+    const db = freshDb();
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+    for (let run = 0; run < 5; run += 1) await persistValidationRun(PROJECT_ID, validatorResult([]), 'document_processed');
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'document_processed');
+    assert.equal(openRows(db).length, 1);
+    assert.equal(db.projects[0].validation_status, 'BLOCKED');
+  });
+
+  it('records an automatic closure as not observed, never as a person', async () => {
+    const db = freshDb();
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual', 'user-1');
+    vi.mocked(logActivityEvent).mockClear();
+    await persistValidationRun(PROJECT_ID, validatorResult([]), 'manual', 'user-1');
+    const closed = db.findings.find((row) => row.check_key === CHECK_KEY);
+    assert.equal(closed?.status, 'resolved');
+    assert.equal(closed?.resolved_by_user_id, null);
+    const event = vi.mocked(logActivityEvent).mock.calls.map(([entry]) => entry)
+      .find((entry) => entry.event_type === 'validation_finding_resolved');
+    assert.equal(event?.changed_by, null);
+    assert.equal(event?.new_value?.closure_kind, 'not_observed');
+    assert.equal(event?.new_value?.run_id, RUN_ID);
+  });
+
+  const clearedThrough = {
+    'a decision closed with operator feedback': (db: MockDatabase, row: Row) => {
+      row.linked_decision_id = 'decision-1';
+      db.decisions.push({ id: 'decision-1', status: 'dismissed' });
+      db.decisionFeedback.push({ id: 'feedback-1', decision_id: 'decision-1', created_by: 'operator-1',
+        decision_status_at_feedback: null, disposition: 'suppress', is_correct: false, feedback_type: 'override' });
+    },
+    'an execution outcome': (db: MockDatabase, row: Row) => {
+      row.linked_action_id = 'item-1';
+      db.executionItems.push({ id: 'item-1', project_id: PROJECT_ID, outcome: 'overridden', status: 'resolved' });
+    },
+  } as const;
+
+  for (const [path, clear] of Object.entries(clearedThrough)) {
+    it(`open -> operator clearance (${path}) -> identical recurrence: stays cleared, history intact`, async () => {
+      const db = freshDb();
+      await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+      const row = openRows(db)[0]!;
+      // The operator path closes the finding and leaves its own record.
+      Object.assign(row, { status: path.startsWith('a decision') ? 'dismissed' : 'resolved', resolved_by_user_id: 'operator-1',
+        resolved_at: '2026-10-04T00:00:00.000Z' });
+      clear(db, row);
+      const before = JSON.stringify({ decisions: db.decisions, feedback: db.decisionFeedback, items: db.executionItems, row });
+      await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+      assert.equal(openRows(db).length, 0);
+      assert.equal(db.projects[0].validation_status, 'VALIDATED');
+      // Operator decision and audit history untouched.
+      assert.equal(JSON.stringify({ decisions: db.decisions, feedback: db.decisionFeedback, items: db.executionItems,
+        row: db.findings.find((entry) => entry.id === row.id) }), before);
+    });
+  }
+
+  it('open -> manual rate link by an operator -> identical recurrence: stays cleared', async () => {
+    const db = freshDb();
+    const rateCode = (overrides: Partial<TestFinding> = {}) => recurring({ rule_id: 'FINANCIAL_RATE_CODE_MISSING',
+      check_key: 'FINANCIAL_RATE_CODE_MISSING:line-1', ...overrides });
+    await persistValidationRun(PROJECT_ID, validatorResult([rateCode()]), 'manual');
+    const row = db.findings.find((entry) => entry.check_key === 'FINANCIAL_RATE_CODE_MISSING:line-1' && entry.status === 'open')!;
+    db.rateLinks.push({ id: 'link-1', project_id: PROJECT_ID, invoice_line_subject_id: 'line-1', actor_id: 'operator-1',
+      created_at: '2026-10-03T23:59:00.000Z', is_active: true });
+    Object.assign(row, { status: 'resolved', resolved_by_user_id: 'operator-1', resolved_at: '2026-10-04T00:00:00.000Z' });
+    await persistValidationRun(PROJECT_ID, validatorResult([rateCode()]), 'manual');
+    assert.equal(db.findings.filter((entry) => entry.check_key === 'FINANCIAL_RATE_CODE_MISSING:line-1' && entry.status === 'open').length, 0);
+  });
+
+  it('a decision an operator later reopened clears nothing', async () => {
+    const db = freshDb();
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+    const row = openRows(db)[0]!;
+    Object.assign(row, { status: 'resolved', linked_decision_id: 'decision-1', resolved_at: '2026-10-04T00:00:00.000Z' });
+    db.decisions.push({ id: 'decision-1', status: 'open' });
+    db.decisionFeedback.push({ id: 'feedback-1', decision_id: 'decision-1', created_by: 'operator-1',
+      decision_status_at_feedback: 'resolved', disposition: 'resolved', is_correct: null, feedback_type: 'resolution' });
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+    assert.equal(openRows(db).length, 1);
+  });
+
+  it('an automatically dismissed decision with no operator record clears nothing', async () => {
+    const db = freshDb();
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+    const row = openRows(db)[0]!;
+    // Validator decision sync dismisses stale decisions on its own; that is not an operator decision.
+    Object.assign(row, { status: 'resolved', linked_decision_id: 'decision-1', resolved_by_user_id: 'user-1' });
+    db.decisions.push({ id: 'decision-1', status: 'dismissed', details: { active: false } });
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+    assert.equal(openRows(db).length, 1);
+  });
+
+  it('a modified recurrence after operator clearance opens', async () => {
+    const db = freshDb();
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual');
+    const row = openRows(db)[0]!;
+    Object.assign(row, { status: 'resolved', linked_action_id: 'item-1' });
+    db.executionItems.push({ id: 'item-1', project_id: PROJECT_ID, outcome: 'overridden' });
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring({ actual: '14' })]), 'manual');
+    assert.equal(openRows(db).length, 1);
+  });
+
+  it('the shared projection the impact preview uses predicts exactly what persistence keeps open', async () => {
+    const { loadHistoricalResolvedFindings, persistedOpenFindingsForResult } = await import('@/lib/validator/persistedFindingProjection');
+    const db = freshDb();
+    const other = validationFinding({ check_key: 'OTHER:line-2', rule_id: 'OTHER', subject_id: 'line-2' });
+    const cleared = validationFinding({ check_key: 'CLEARED:line-3', rule_id: 'CLEARED', subject_id: 'line-3' });
+    await persistValidationRun(PROJECT_ID, validatorResult([recurring(), other, cleared]), 'manual');
+    const clearedRow = db.findings.find((entry) => entry.check_key === 'CLEARED:line-3')!;
+    Object.assign(clearedRow, { status: 'resolved', linked_action_id: 'item-9' });
+    db.executionItems.push({ id: 'item-9', project_id: PROJECT_ID, outcome: 'resolved' });
+    await persistValidationRun(PROJECT_ID, validatorResult([other]), 'manual');
+
+    const next = validatorResult([recurring(), other, cleared]);
+    const history = await loadHistoricalResolvedFindings(PROJECT_ID, next.findings.map((finding) => finding.check_key));
+    const predicted = persistedOpenFindingsForResult({ projectId: PROJECT_ID, result: next, clearedHistoryByCheckKey: history })
+      .map((finding) => finding.check_key).sort();
+    await persistValidationRun(PROJECT_ID, next, 'manual');
+    const actual = db.findings.filter((entry) => entry.status === 'open').map((entry) => String(entry.check_key)).sort();
+    assert.deepEqual(predicted, [CHECK_KEY, 'OTHER:line-2']);
+    assert.deepEqual(actual, predicted);
+  });
+});
+
+// V1 operational blocker closure V1-R1: an admitted precedence run publishes
+// only while its worker owns the run (20261117320500). The fake database models
+// the lease the way the RPCs enforce it: renew and complete succeed only for
+// the current token of a running run whose lease is valid.
+const ADMITTED_HASH = 'a'.repeat(40);
+class OwnedRunDatabase extends MockDatabase {
+  leaseValid = true;
+  /** Lose ownership (admission retired the run) after this many successful renewals. */
+  loseAfterRenewals = Number.POSITIVE_INFINITY;
+  renewals: string[] = [];
+  completions: boolean[] = [];
+
+  constructor(readonly leaseToken = 'lease-token-1') {
+    super();
+    this.runs.push({ id: RUN_ID, project_id: PROJECT_ID, precedence_admitted: true, triggered_by: 'relationship_change',
+      inputs_snapshot_hash: ADMITTED_HASH, status: 'running', lease_token: leaseToken, run_at: '2026-11-26T00:00:00.000Z' });
+  }
+
+  private owned(args: Record<string, unknown>) {
+    const run = this.runs.find((row) => row.id === args.p_run_id && row.project_id === args.p_project_id);
+    return this.leaseValid && run?.status === 'running' && run.lease_token === args.p_lease_token;
+  }
+
+  async rpc(name: string, args: Record<string, unknown>) {
+    if (name === 'renew_precedence_validation_lease') {
+      if (this.renewals.length >= this.loseAfterRenewals) this.leaseValid = false;
+      const owned = this.owned(args);
+      if (owned) this.renewals.push(String(args.p_run_id));
+      return { data: owned, error: null };
+    }
+    if (name === 'complete_precedence_validation_run') {
+      if (this.renewals.length >= this.loseAfterRenewals) this.leaseValid = false;
+      // V1 R-3: the admitted completion is bound to the inputs revision too.
+      if (args.p_inputs_authority_revision == null) {
+        return { data: null, error: { code: '55000', message: 'validation_inputs_unfenced' } };
+      }
+      const owned = this.owned(args);
+      if (owned && this.projects[0].authority_input_revision !== args.p_inputs_authority_revision) {
+        this.completions.push(false);
+        return { data: null, error: { code: '55000', message: 'validation_inputs_changed' } };
+      }
+      this.completions.push(owned);
+      if (owned) {
+        Object.assign(this.projects[0], { validation_status: args.p_validation_status, validation_summary_json: args.p_validation_summary });
+        Object.assign(this.runs.find((row) => row.id === args.p_run_id)!, { status: 'complete',
+          ...(args.p_counts as Row), completed_at: '2026-11-26T00:01:00.000Z',
+          inputs_authority_revision: args.p_inputs_authority_revision });
+      }
+      return { data: owned, error: null };
+    }
+    return super.rpc(name, args);
+  }
+}
+
+describe('admitted precedence run ownership (V1-R1)', () => {
+  const persistAdmitted = (db: OwnedRunDatabase, token: string | undefined = db.leaseToken) =>
+    persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID, token);
+
+  it('publishes the summary and completion through the fenced RPC, then runs the effects', async () => {
+    const db = new OwnedRunDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const persisted = await persistAdmitted(db);
+    assert.equal(persisted.runId, RUN_ID);
+    assert.deepEqual(db.completions, [true]);
+    assert.equal(db.renewals.length, 2);
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].inputs_authority_revision, 0);
+    assert.equal(db.runs[0].findings_count, 1);
+    assert.equal(db.projects[0].validation_status, 'BLOCKED');
+    assert.ok(db.projects[0].validation_summary_json);
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 1);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 1);
+  });
+
+  it('stops before resolving findings once ownership moves, publishing nothing', async () => {
+    const db = new OwnedRunDatabase();
+    db.loseAfterRenewals = 1;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistAdmitted(db), ValidationOwnershipLostError);
+    assert.equal(db.findings.find((finding) => finding.id === 'stale-finding')?.status, 'open');
+    assert.deepEqual(db.completions, []);
+    assert.equal(db.projects[0].validation_summary_json, null);
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
+  });
+
+  it('a stale worker that reaches completion after the transfer publishes no summary and no effects', async () => {
+    const db = new OwnedRunDatabase();
+    db.loseAfterRenewals = 2;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistAdmitted(db), ValidationOwnershipLostError);
+    assert.deepEqual(db.completions, [false]);
+    assert.equal(db.projects[0].validation_status, null);
+    assert.equal(db.projects[0].validation_summary_json, null);
+    assert.equal(db.runs[0].status, 'running');
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
+    const completedEvents = vi.mocked(logActivityEvent).mock.calls
+      .filter(([event]) => event.event_type === 'validation_run_completed');
+    assert.equal(completedEvents.length, 0);
+  });
+
+  it('refuses an admitted run without its lease token before any write', async () => {
+    const db = new OwnedRunDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const findingsBefore = db.findings.length;
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID), ValidationOwnershipLostError);
+    await assert.rejects(persistAdmitted(db, 'someone-elses-token'), ValidationOwnershipLostError);
+    assert.equal(db.findings.length, findingsBefore);
+    assert.deepEqual(db.completions, []);
+    assert.equal(db.projects[0].validation_summary_json, null);
+  });
+});
+
+// V1 R-3 (independent audit remediation): completion, the bound inputs
+// revision and the project validation state are one database transaction.
+describe('V1 R-3: validation completion is bound to the inputs revision', () => {
+  it('missing input revision: refused before any write (no run, no published state)', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual'),
+      (error) => error instanceof ValidationInputsChangedError && error.reason === 'inputs_unfenced');
+    assert.deepEqual(db.runs, []);
+    assert.equal(db.projects[0].validation_status, null);
+    assert.deepEqual(db.completionCalls, []);
+    assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 0);
+  });
+
+  it('successful completion binds the revision with the run and the project state', async () => {
+    const db = new MockDatabase();
+    db.projects[0].authority_input_revision = 7;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual', undefined, 'h', undefined, null,
+      undefined, undefined, 7);
+    assert.equal(db.completionCalls.length, 1);
+    assert.equal(db.completionCalls[0]?.p_inputs_authority_revision, 7);
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].inputs_authority_revision, 7);
+    assert.equal(db.projects[0].validation_status, 'BLOCKED');
+    // No separate write ever made the run complete or stamped its revision.
+    assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 1);
+  });
+
+  it('inputs changed after loading: refused, nothing published, run failed, no approval execution', async () => {
+    const db = new MockDatabase();
+    db.projects[0].authority_input_revision = 8; // an input write committed after the inputs were read at 7
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual', undefined, 'h', undefined, null,
+      undefined, undefined, 7), (error) => error instanceof ValidationInputsChangedError && error.reason === 'inputs_changed');
+    assert.equal(db.runs[0].status, 'failed');
+    assert.equal(db.runs[0].inputs_authority_revision, undefined);
+    assert.equal(db.projects[0].validation_status, null);
+    assert.equal(db.projects[0].validation_summary_json, null);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
+    assert.equal(vi.mocked(executeApprovalActions).mock.calls.length, 0);
+  });
+
+  // Founder decision 2026-12-01: the latest attempt drives the Validator, so a
+  // refused or failed run records its reason on its own audit trail.
+  function attemptFailureEvents() {
+    return vi.mocked(logActivityEvent).mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.entity_type === 'project_validation_run' && event.event_type === 'status_changed');
+  }
+
+  it('a refused run records its refusal reason on the run (status_changed, inputs_changed)', async () => {
+    const db = new MockDatabase();
+    db.projects[0].authority_input_revision = 8;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await assert.rejects(persistValidationRunImpl(PROJECT_ID, validatorResult(), 'manual', 'user-1', 'h', undefined, null,
+      undefined, undefined, 7), (error) => error instanceof ValidationInputsChangedError);
+    const events = attemptFailureEvents();
+    assert.equal(events.length, 1);
+    assert.equal(events[0]!.entity_id, db.runs[0].id);
+    assert.equal(events[0]!.changed_by, 'user-1');
+    assert.deepEqual(events[0]!.old_value, { status: 'running' });
+    assert.deepEqual(events[0]!.new_value, { status: 'failed', reason_code: 'inputs_changed', reason: null });
+    assert.equal(db.runs[0].status, 'failed');
+  });
+
+  it('a run that fails on a processing error records the error message', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(logActivityEvent).mockImplementation(async (event) => {
+      if (event.event_type === 'validation_finding_generated') throw new Error('finding audit write exploded');
+      return { ok: true, id: 'activity-1' };
+    });
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult(), 'manual'));
+    const events = attemptFailureEvents();
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0]!.new_value, { status: 'failed', reason_code: 'processing_error', reason: 'finding audit write exploded' });
+    assert.equal(db.runs[0].status, 'failed');
+  });
+
+  it('a completed run records no failure event', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(attemptFailureEvents().length, 0);
+  });
+
+  it('a lost completion response is retried idempotently and the completed run is never marked failed', async () => {
+    const db = new MockDatabase();
+    db.nextCompletionFault = 'lost_response';
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    assert.equal(db.completionCalls.length, 2);
+    assert.equal(db.runs[0].status, 'complete');
+    assert.equal(db.runs[0].inputs_authority_revision, 0);
+  });
+
+  it('an admitted run completes bound to its revision and is refused when the inputs changed', async () => {
+    const bound = new OwnedRunDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(bound as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID, bound.leaseToken, 0);
+    assert.equal(bound.runs[0].inputs_authority_revision, 0);
+
+    vi.clearAllMocks();
+    const stale = new OwnedRunDatabase();
+    stale.projects[0].authority_input_revision = 1;
+    vi.mocked(getSupabaseAdmin).mockReturnValue(stale as unknown as AdminClient);
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult(), 'relationship_change', undefined, ADMITTED_HASH,
+      undefined, null, RUN_ID, stale.leaseToken, 0), (error) => error instanceof ValidationInputsChangedError);
+    assert.equal(stale.runs[0].status, 'running');
+    assert.equal(stale.projects[0].validation_summary_json, null);
+    assert.equal(vi.mocked(persistApprovalSnapshot).mock.calls.length, 0);
   });
 });

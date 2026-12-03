@@ -1,9 +1,23 @@
+import {
+  ValidationInputsChangedError,
+  completionRefusal,
+} from '@/lib/validator/validationInputsFence';
 import type { ProjectTruthAuthorityMetadata } from '@/lib/canonical/authority/canonicalExecutionContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
+import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
+import { validationAttemptFailureRecord } from '@/lib/validator/latestValidationAttempt';
 import { finalizeDecision } from '@/lib/server/decisionClosure';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
-import { evaluateFindingRouting } from '@/lib/validator/validatorRouting';
+import {
+  asRecord,
+  asString,
+  buildEvidenceInserts,
+  clearedRecurrenceOf,
+  loadHistoricalResolvedFindings,
+  persistableFindingsForResult,
+} from '@/lib/validator/persistedFindingProjection';
 import { persistApprovalSnapshot } from '@/lib/server/approvalSnapshots';
 import { executeApprovalActions } from '@/lib/server/approvalActionEngine';
 import { emitValidationFindingLifecycleActivity } from '@/lib/validator/validationFindingActivity';
@@ -28,10 +42,7 @@ import type {
   ValidatorResult,
 } from '@/types/validator';
 
-const RULE_VERSION = '1.0.0';
-const UUID_PREFIX_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const FINANCIAL_MISSING_CONTRACT_RATE_RULE_ID = 'FINANCIAL_INVOICE_LINE_CODE_EXISTS_IN_CONTRACT';
-const CROSS_DOCUMENT_MISSING_CONTRACT_RATE_RULE_ID = 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS';
+export const RULE_VERSION = '1.0.0';
 const EXISTING_FINDING_CHECK_KEY_BATCH_SIZE = 25;
 const CONTRACT_INTELLIGENCE_DECISION_PREFIX = 'contract_intelligence:';
 const ACTIVE_CONTRACT_DECISION_STATUSES = ['open', 'in_review'] as const;
@@ -43,6 +54,14 @@ const CONTRACT_ISSUE_TYPE_BY_SUPPRESSED_ISSUE_ID: Record<string, string> = {
   'missing_required_clause:term_trigger': 'missing_required_clause',
   'missing_required_clause:activation_trigger': 'missing_required_clause',
 };
+
+export {
+  buildEvidenceInserts,
+  extractUuidPrefix,
+  loadHistoricalResolvedFindings,
+  persistedOpenFindingsForResult,
+  type HistoricalResolvedFindingRow,
+} from '@/lib/validator/persistedFindingProjection';
 
 export type PersistedValidationFinding = ValidationFinding & {
   evidence?: ValidationEvidence[];
@@ -58,35 +77,7 @@ export type PersistValidationRunResult = {
 
 type ExistingOpenFindingRow = ValidationFinding & { id: string };
 
-type HistoricalResolvedFindingRow = Pick<
-  ValidationFinding,
-  | 'id'
-  | 'check_key'
-  | 'rule_id'
-  | 'subject_type'
-  | 'subject_id'
-  | 'field'
-  | 'expected'
-  | 'actual'
-  | 'variance'
-  | 'variance_unit'
-  | 'status'
-  | 'linked_decision_id'
-> & {
-  evidenceSignature: string;
-};
 
-type PersistedEvidenceRow = Pick<
-  ValidationEvidence,
-  | 'evidence_type'
-  | 'source_document_id'
-  | 'source_page'
-  | 'fact_id'
-  | 'record_id'
-  | 'field_name'
-  | 'field_value'
-  | 'note'
->;
 
 type ProjectValidationActivityContext = {
   id: string;
@@ -134,52 +125,10 @@ function requireAdminClient() {
   return admin;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value != null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
 
-function asString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0
-    ? value.trim()
-    : null;
-}
 
-export function extractUuidPrefix(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const firstSegment = value.split(':')[0]?.trim() ?? '';
-  return UUID_PREFIX_PATTERN.test(firstSegment) ? firstSegment : null;
-}
 
-function firstSemanticAnchor(row: ValidationEvidence): string | null {
-  for (const value of [row.fact_id, row.source_document_id, row.record_id]) {
-    if (typeof value === 'string' && value.includes(':')) return value;
-  }
 
-  return null;
-}
-
-export function buildEvidenceInserts(
-  findingId: string,
-  evidence: readonly ValidationEvidence[],
-) {
-  return evidence.map((row) => {
-    const semanticAnchor = firstSemanticAnchor(row);
-
-    return {
-      finding_id: findingId,
-      evidence_type: row.evidence_type,
-      source_document_id: extractUuidPrefix(row.source_document_id),
-      source_page: row.source_page,
-      fact_id: extractUuidPrefix(row.fact_id),
-      record_id: row.record_id ?? semanticAnchor,
-      field_name: row.field_name,
-      field_value: row.field_value,
-      note: row.note,
-    };
-  });
-}
 
 function summarizeFindings(findings: readonly ValidationFinding[]) {
   return {
@@ -211,32 +160,7 @@ function deriveOperationalValidationStatus(params: {
   return 'VALIDATED';
 }
 
-function applyFindingRouting(
-  finding: PersistableValidationFinding,
-): PersistableValidationFinding {
-  const routing = evaluateFindingRouting(finding);
 
-  return {
-    ...finding,
-    decision_eligible: routing.decision_eligible,
-    action_eligible: routing.action_eligible,
-  };
-}
-
-function suppressOverlappingMissingContractRateFindings(
-  findings: readonly PersistableValidationFinding[],
-): PersistableValidationFinding[] {
-  const subjectsWithCrossDocumentRate = new Set(
-    findings
-      .filter((finding) => finding.rule_id === CROSS_DOCUMENT_MISSING_CONTRACT_RATE_RULE_ID)
-      .map((finding) => finding.subject_id),
-  );
-
-  return findings.filter((finding) => !(
-    finding.rule_id === FINANCIAL_MISSING_CONTRACT_RATE_RULE_ID
-    && subjectsWithCrossDocumentRate.has(finding.subject_id)
-  ));
-}
 
 function findingIdentity(
   finding: Pick<ValidationFinding, 'check_key' | 'rule_id' | 'subject_id'>,
@@ -245,79 +169,13 @@ function findingIdentity(
   return checkKey.length > 0 ? checkKey : `${finding.rule_id}:${finding.subject_id}`;
 }
 
-function normalizeSignatureText(value: unknown): string | null {
-  if (value == null) return null;
-  const text = String(value).trim();
-  return text.length > 0 ? text : null;
-}
 
-function evidenceSignature(rows: readonly PersistedEvidenceRow[]): string {
-  return JSON.stringify(
-    rows
-      .map((row) => ({
-        evidence_type: normalizeSignatureText(row.evidence_type),
-        source_document_id: normalizeSignatureText(row.source_document_id),
-        source_page: row.source_page ?? null,
-        fact_id: normalizeSignatureText(row.fact_id),
-        record_id: normalizeSignatureText(row.record_id),
-        field_name: normalizeSignatureText(row.field_name),
-        field_value: normalizeSignatureText(row.field_value),
-        note: normalizeSignatureText(row.note),
-      }))
-      .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right), 'en-US')),
-  );
-}
 
-function findingClearanceSignature(params: {
-  projectId: string;
-  finding: Pick<
-    ValidationFinding,
-    | 'check_key'
-    | 'rule_id'
-    | 'subject_type'
-    | 'subject_id'
-    | 'field'
-    | 'expected'
-    | 'actual'
-    | 'variance'
-    | 'variance_unit'
-  >;
-  evidenceSignature: string;
-}): string {
-  return JSON.stringify({
-    project_id: params.projectId,
-    check_key: normalizeSignatureText(params.finding.check_key),
-    rule_id: normalizeSignatureText(params.finding.rule_id),
-    subject_type: normalizeSignatureText(params.finding.subject_type),
-    subject_id: normalizeSignatureText(params.finding.subject_id),
-    field: normalizeSignatureText(params.finding.field),
-    expected: normalizeSignatureText(params.finding.expected),
-    actual: normalizeSignatureText(params.finding.actual),
-    variance: params.finding.variance ?? null,
-    variance_unit: normalizeSignatureText(params.finding.variance_unit),
-    evidence: params.evidenceSignature,
-  });
-}
 
-function currentFindingEvidenceSignature(finding: PersistableValidationFinding): string {
-  return evidenceSignature(buildEvidenceInserts('00000000-0000-4000-8000-000000000000', finding.evidence ?? []));
-}
 
-function isSameClearedFinding(params: {
-  projectId: string;
-  finding: PersistableValidationFinding;
-  historical: HistoricalResolvedFindingRow;
-}): boolean {
-  return findingClearanceSignature({
-    projectId: params.projectId,
-    finding: params.finding,
-    evidenceSignature: currentFindingEvidenceSignature(params.finding),
-  }) === findingClearanceSignature({
-    projectId: params.projectId,
-    finding: params.historical,
-    evidenceSignature: params.historical.evidenceSignature,
-  });
-}
+
+
+
 
 function openFindingIdentitySet(
   findings: readonly Pick<ValidationFinding, 'check_key' | 'rule_id' | 'subject_id' | 'status'>[],
@@ -364,23 +222,35 @@ async function insertRunRow(params: {
   inputsSnapshotHash?: string | null;
 }): Promise<string> {
   const admin = requireAdminClient();
-  const { data, error } = await admin
-    .from('project_validation_runs')
-    .insert({
-      project_id: params.projectId,
-      triggered_by: params.triggerSource,
-      triggered_by_user_id: params.triggeredByUserId ?? null,
-      rules_applied: params.rulesApplied,
-      rule_version: RULE_VERSION,
-      status: 'running',
-      findings_count: 0,
-      critical_count: 0,
-      warning_count: 0,
-      info_count: 0,
-      inputs_snapshot_hash: params.inputsSnapshotHash ?? null,
-    })
-    .select('id')
-    .single();
+  const row = {
+    project_id: params.projectId,
+    triggered_by: params.triggerSource,
+    triggered_by_user_id: params.triggeredByUserId ?? null,
+    rules_applied: params.rulesApplied,
+    rule_version: RULE_VERSION,
+    status: 'running',
+    findings_count: 0,
+    critical_count: 0,
+    warning_count: 0,
+    info_count: 0,
+    inputs_snapshot_hash: params.inputsSnapshotHash ?? null,
+  };
+  // B8.4b: the producer of this run, written once. Unreported values stay
+  // null ("producer not recorded"); nothing is inferred.
+  const deployment = observeDeploymentIdentity();
+  const stamped = {
+    ...row,
+    deployment_revision: deployment.deployment_revision,
+    deployment_environment: deployment.deployment_environment,
+    rule_catalogue_fingerprint: validatorRuleCatalogueFingerprint(),
+  };
+  let { data, error } = await admin.from('project_validation_runs').insert(stamped).select('id').single();
+  if (error && (error as { code?: unknown }).code === 'PGRST204') {
+    // The identity columns are not in this database yet (migration ordering):
+    // keep validating, unstamped, which reads as "producer not recorded".
+    console.warn('[persistValidationRun] run identity columns unavailable; run left unstamped');
+    ({ data, error } = await admin.from('project_validation_runs').insert(row).select('id').single());
+  }
 
   if (error || !data?.id) {
     throw new Error(`Failed to create validation run: ${error?.message ?? 'unknown error'}`);
@@ -479,65 +349,6 @@ async function loadExistingOpenFindings(
   return findingsByCheckKey;
 }
 
-async function loadHistoricalResolvedFindings(
-  projectId: string,
-  checkKeys: readonly string[],
-): Promise<Map<string, HistoricalResolvedFindingRow[]>> {
-  if (checkKeys.length === 0) {
-    return new Map<string, HistoricalResolvedFindingRow[]>();
-  }
-
-  const admin = requireAdminClient();
-  const findingsByCheckKey = new Map<string, HistoricalResolvedFindingRow[]>();
-  const uniqueCheckKeys = Array.from(new Set(checkKeys));
-
-  for (let index = 0; index < uniqueCheckKeys.length; index += EXISTING_FINDING_CHECK_KEY_BATCH_SIZE) {
-    const batch = uniqueCheckKeys.slice(index, index + EXISTING_FINDING_CHECK_KEY_BATCH_SIZE);
-    const { data, error } = await admin
-      .from('project_validation_findings')
-      .select('id, check_key, rule_id, subject_type, subject_id, field, expected, actual, variance, variance_unit, status, linked_decision_id, resolved_at')
-      .eq('project_id', projectId)
-      .in('status', ['resolved', 'dismissed'])
-      .in('check_key', batch)
-      .order('resolved_at', { ascending: false, nullsFirst: false })
-      .order('updated_at', { ascending: false });
-
-    if (error) {
-      throw new Error(`Failed to load resolved validation findings: ${error.message}`);
-    }
-
-    const rows = (data ?? []) as Array<Omit<HistoricalResolvedFindingRow, 'evidenceSignature'>>;
-    if (rows.length === 0) continue;
-
-    const { data: evidenceRows, error: evidenceError } = await admin
-      .from('project_validation_evidence')
-      .select('finding_id, evidence_type, source_document_id, source_page, fact_id, record_id, field_name, field_value, note')
-      .in('finding_id', rows.map((row) => row.id));
-
-    if (evidenceError) {
-      throw new Error(`Failed to load resolved validation evidence: ${evidenceError.message}`);
-    }
-
-    const evidenceByFindingId = new Map<string, PersistedEvidenceRow[]>();
-    for (const row of (evidenceRows ?? []) as Array<PersistedEvidenceRow & { finding_id: string }>) {
-      const rowsForFinding = evidenceByFindingId.get(row.finding_id) ?? [];
-      rowsForFinding.push(row);
-      evidenceByFindingId.set(row.finding_id, rowsForFinding);
-    }
-
-    for (const row of rows) {
-      const historicalRow: HistoricalResolvedFindingRow = {
-        ...row,
-        evidenceSignature: evidenceSignature(evidenceByFindingId.get(row.id) ?? []),
-      };
-      const rowsForCheckKey = findingsByCheckKey.get(row.check_key) ?? [];
-      rowsForCheckKey.push(historicalRow);
-      findingsByCheckKey.set(row.check_key, rowsForCheckKey);
-    }
-  }
-
-  return findingsByCheckKey;
-}
 
 async function loadAllExistingOpenFindings(
   projectId: string,
@@ -690,7 +501,10 @@ async function markStaleOpenFindingsResolved(params: {
     .from('project_validation_findings')
     .update({
       status: 'resolved',
-      resolved_by_user_id: params.actorId ?? null,
+      // Not observed in this run. No person resolved it, so no person is
+      // recorded: absence is not operator clearance, and the finding reopens
+      // if it is detected again.
+      resolved_by_user_id: null,
       resolved_at: now,
       updated_at: now,
     })
@@ -710,17 +524,17 @@ async function markStaleOpenFindingsResolved(params: {
       organizationId: params.project.organization_id,
       projectId: params.projectId,
       findingId: finding.id,
-      changedBy: params.actorId,
       previousFinding: finding,
       currentFinding: {
         ...finding,
         status: 'resolved',
-        resolved_by_user_id: params.actorId ?? null,
+        resolved_by_user_id: null,
         resolved_at: now,
         updated_at: now,
       },
       runId: params.runId,
       triggerSource: params.triggerSource,
+      closureKind: 'not_observed',
     });
     if (!activityResult.ok) {
       console.error('[persistValidationRun] failed to log validation finding lifecycle event', {
@@ -860,29 +674,6 @@ async function closeSuppressedContractDecisions(params: {
   return closed;
 }
 
-async function markRunComplete(
-  runId: string,
-  findings: readonly ValidationFinding[],
-): Promise<void> {
-  const admin = requireAdminClient();
-  const summary = summarizeFindings(findings);
-  const { error } = await admin
-    .from('project_validation_runs')
-    .update({
-      status: 'complete',
-      findings_count: summary.findings_count,
-      critical_count: summary.critical_count,
-      warning_count: summary.warning_count,
-      info_count: summary.info_count,
-      completed_at: new Date().toISOString(),
-    })
-    .eq('id', runId);
-
-  if (error) {
-    throw new Error(`Failed to finalize validation run ${runId}: ${error.message}`);
-  }
-}
-
 async function createValidationRunActivityEvent(params: {
   project: ProjectValidationActivityContext;
   runId: string;
@@ -973,28 +764,6 @@ export function buildPersistedValidationSummary(
     : summary;
 }
 
-async function updateProjectValidationState(
-  projectId: string,
-  result: ValidatorResult,
-  authorityMetadata?: ProjectTruthAuthorityMetadata | null,
-): Promise<void> {
-  const admin = requireAdminClient();
-  // It identifies which authority produced this result, which exact registry
-  // and frozen sources backed it, and which truth domains it actually governed.
-  const summary = buildPersistedValidationSummary(result.summary, authorityMetadata);
-  const { error } = await admin
-    .from('projects')
-    .update({
-      validation_status: result.status,
-      validation_summary_json: summary,
-    })
-    .eq('id', projectId);
-
-  if (error) {
-    throw new Error(`Failed to update project validation state for ${projectId}: ${error.message}`);
-  }
-}
-
 function applyExecutionItemLinksToFindings(params: {
   findings: readonly PersistableValidationFinding[];
   executionItemIdsBySourceKey: ReadonlyMap<string, string>;
@@ -1058,6 +827,8 @@ function buildEffectiveValidatorResult(params: {
     contractValidationContext:
       (params.result.summary.contract_validation_context as never) ?? null,
     validationPhase: params.result.summary.validation_phase ?? null,
+    sourceIdentity: params.result.summary.source_identity ?? null,
+    evidenceSet: params.result.summary.evidence_set ?? null,
   });
 
   return {
@@ -1079,22 +850,129 @@ function buildEffectiveValidatorResult(params: {
   };
 }
 
-async function markRunFailed(runId: string): Promise<void> {
+/**
+ * V1-R1: the worker of an admitted precedence run lost ownership (its lease
+ * expired and admission retired the run, or another owner holds it). It must
+ * stop without writing further results.
+ */
+export class ValidationOwnershipLostError extends Error {
+  constructor(runId: string, phase: string) {
+    super(`Validation run ${runId} is no longer owned by this worker (${phase})`);
+    this.name = 'ValidationOwnershipLostError';
+  }
+}
+
+/** The ownership of an admitted precedence run, as claimed by its worker. */
+export type AdmittedValidationOwnership = { runId: string; leaseToken: string };
+
+/** Renew the lease before a write phase; throws when ownership is gone. */
+export async function renewAdmittedValidationLease(
+  projectId: string,
+  ownership: AdmittedValidationOwnership,
+  phase: string,
+): Promise<void> {
+  const { data, error } = await requireAdminClient().rpc('renew_precedence_validation_lease', {
+    p_project_id: projectId, p_run_id: ownership.runId, p_lease_token: ownership.leaseToken,
+  });
+  if (error) throw new Error(`Failed to renew validation ownership: ${error.message}`);
+  if (data !== true) throw new ValidationOwnershipLostError(ownership.runId, phase);
+}
+
+/**
+ * End the worker's own admitted attempt. With no token (the reservation was
+ * never claimed) only a pending reservation is ended. A retired attempt and
+ * another owner's run are left as recorded.
+ */
+export async function failAdmittedValidationRun(
+  projectId: string,
+  runId: string,
+  leaseToken: string | null,
+): Promise<void> {
+  const { error } = await requireAdminClient().rpc('fail_precedence_validation_run', {
+    p_project_id: projectId, p_run_id: runId, p_lease_token: leaseToken,
+  });
+  if (error) {
+    console.error('[persistValidationRun] failed to end the admitted validation attempt', { runId, error: error.message });
+  }
+}
+
+/** Returns true when this call moved the run to failed. */
+export async function markValidationRunFailed(runId: string, admitted = false): Promise<boolean> {
   const admin = requireAdminClient();
-  const { error } = await admin
-    .from('project_validation_runs')
+  // Only an unfinished run is failed: a run the database already completed
+  // (e.g. a completion whose response was lost) stays complete.
+  const update = admin.from('project_validation_runs')
     .update({
       status: 'failed',
       completed_at: new Date().toISOString(),
     })
-    .eq('id', runId);
+    .eq('id', runId)
+    .in('status', ['pending', 'running']);
+  const { data, error } = await (admitted
+    ? update.eq('precedence_admitted', true)
+    : update).select('id');
 
   if (error) {
     console.error('[persistValidationRun] failed to mark run as failed', {
       runId,
       error: error.message,
     });
+    return false;
   }
+  return Array.isArray(data) && data.length > 0;
+}
+
+/**
+ * Record why a run stopped without completing, on the run's own audit trail:
+ * an existing `status_changed` event with a deterministic reason code
+ * (lib/validator/latestValidationAttempt). Never throws.
+ */
+async function recordValidationAttemptFailure(
+  project: ProjectValidationActivityContext,
+  runId: string,
+  error: unknown,
+  changedBy: string | undefined,
+): Promise<void> {
+  try {
+    const result = await logActivityEvent({
+      organization_id: project.organization_id,
+      project_id: project.id,
+      entity_type: 'project_validation_run',
+      entity_id: runId,
+      event_type: 'status_changed',
+      changed_by: changedBy ?? null,
+      old_value: { status: 'running' },
+      new_value: { status: 'failed', ...validationAttemptFailureRecord(error) },
+    });
+    if (!result.ok) {
+      console.error('[persistValidationRun] failed to record the validation attempt failure', { runId, error: result.error });
+    }
+  } catch (recordError) {
+    console.error('[persistValidationRun] failed to record the validation attempt failure', { runId, error: recordError });
+  }
+}
+
+/**
+ * V1 R-3: call a completion function. A 55000 refusal of stale or unfenced
+ * inputs becomes ValidationInputsChangedError. Any other failure is retried
+ * once: completion is idempotent at the same revision, so a retry after a lost
+ * response returns the committed result instead of completing twice.
+ */
+async function completeRunBound<T>(
+  projectId: string,
+  runId: string,
+  call: () => PromiseLike<{ data: T; error: { code?: unknown; message?: unknown; details?: unknown } | null }>,
+): Promise<T> {
+  let lastError = 'unknown error';
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const { data, error } = await call();
+    if (!error) return data;
+    const refusal = completionRefusal(error, projectId);
+    if (refusal) throw refusal;
+    lastError = typeof error.message === 'string' ? error.message : String(error.message);
+    if (error.code === '55000') break;
+  }
+  throw new Error(`Failed to complete validation run ${runId}: ${lastError}`);
 }
 
 function logValidationSideEffectFailure(
@@ -1139,27 +1017,65 @@ export async function persistValidationRun(
    * unaffected; when present it is persisted alongside the summary.
    */
   authorityMetadata?: ProjectTruthAuthorityMetadata | null,
+  admittedRunId?: string,
+  /** V1-R1: the lease token the worker received when it claimed the admitted run. */
+  admittedLeaseToken?: string,
+  /**
+   * V1 R-3: the authority-input revision the run's inputs were read at. Recorded
+   * on the completed run before any approval action executes; absent means the
+   * run is unfenced and its approval is not current.
+   */
+  inputsAuthorityRevision?: number | null,
 ): Promise<PersistValidationRunResult> {
-  const findings = suppressOverlappingMissingContractRateFindings(
-    (result.findings as PersistableValidationFinding[]).map(applyFindingRouting),
-  );
+  // V1 R-3: a run completes only bound to the revision its inputs were read
+  // at. Without one it cannot complete, so nothing is written for it.
+  if (typeof inputsAuthorityRevision !== 'number') {
+    throw new ValidationInputsChangedError('inputs_unfenced', projectId);
+  }
+  const boundRevision = inputsAuthorityRevision;
+  const findings = persistableFindingsForResult(result);
   const persistedFindings: PersistableValidationFinding[] = [];
   let runId: string | null = null;
+  let activityProject: ProjectValidationActivityContext | null = null;
 
   try {
     const project = await loadProjectValidationActivityContext(projectId);
+    activityProject = project;
     const previousCompletedRun = await loadPreviousCompletedRun(projectId);
     const previousFindings = previousCompletedRun
       ? await loadRunFindingIdentities(previousCompletedRun.id)
       : [];
 
-    runId = await insertRunRow({
-      projectId,
-      triggerSource,
-      triggeredByUserId,
-      rulesApplied: result.rulesApplied,
-      inputsSnapshotHash: inputsSnapshotHash ?? null,
-    });
+    if (admittedRunId && !admittedLeaseToken) {
+      throw new ValidationOwnershipLostError(admittedRunId, 'no lease token');
+    }
+    const ownership: AdmittedValidationOwnership | null = admittedRunId && admittedLeaseToken
+      ? { runId: admittedRunId, leaseToken: admittedLeaseToken }
+      : null;
+    if (admittedRunId && ownership) {
+      await renewAdmittedValidationLease(projectId, ownership, 'attach');
+      const { data, error } = await requireAdminClient().from('project_validation_runs')
+        .update({ rules_applied: result.rulesApplied })
+        .eq('id', admittedRunId)
+        .eq('project_id', projectId)
+        .eq('precedence_admitted', true)
+        .eq('triggered_by', 'relationship_change')
+        .eq('inputs_snapshot_hash', inputsSnapshotHash)
+        .eq('status', 'running')
+        .eq('lease_token', ownership.leaseToken)
+        .select('id')
+        .maybeSingle();
+      if (error || !data) throw new Error('Failed to attach the admitted validation run');
+      runId = admittedRunId;
+    } else {
+      runId = await insertRunRow({
+        projectId,
+        triggerSource,
+        triggeredByUserId,
+        rulesApplied: result.rulesApplied,
+        inputsSnapshotHash: inputsSnapshotHash ?? null,
+      });
+    }
 
     const existingOpenFindings = await loadExistingOpenFindings(
       projectId,
@@ -1171,15 +1087,11 @@ export async function persistValidationRun(
     );
 
     for (const finding of findings) {
-      const matchingResolvedFinding = finding.status === 'open'
-        ? historicalResolvedFindings
-          .get(finding.check_key)
-          ?.find((historical) => isSameClearedFinding({
-            projectId,
-            finding,
-            historical,
-          }))
-        : null;
+      const matchingResolvedFinding = clearedRecurrenceOf({
+        projectId,
+        finding,
+        history: historicalResolvedFindings,
+      });
       if (matchingResolvedFinding) {
         continue;
       }
@@ -1260,6 +1172,7 @@ export async function persistValidationRun(
       previousFindings,
     });
 
+    if (ownership) await renewAdmittedValidationLease(projectId, ownership, 'resolve stale findings');
     await markStaleOpenFindingsResolved({
       project,
       projectId,
@@ -1275,8 +1188,36 @@ export async function persistValidationRun(
       actorId: triggeredByUserId,
     });
 
-    await markRunComplete(runId, effectivePersistedFindings);
-    await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
+    // V1 R-3: completion, the bound inputs revision and the project validation
+    // state are one database transaction, under the project row lock the input
+    // writers bump through. It refuses (55000) if the revision moved since the
+    // inputs were read, and then nothing is published. V1-R1: for an admitted
+    // run it is also fenced on ownership; a worker that lost ownership
+    // publishes nothing, and nothing below (Decisions, Execution, approvals,
+    // events) runs for it.
+    const validationSummary = buildPersistedValidationSummary(effectiveResult.summary, authorityMetadata);
+    if (ownership) {
+      const data = await completeRunBound(projectId, runId, () => requireAdminClient().rpc('complete_precedence_validation_run', {
+        p_project_id: projectId,
+        p_run_id: ownership.runId,
+        p_lease_token: ownership.leaseToken,
+        p_validation_status: effectiveResult.status,
+        p_validation_summary: validationSummary,
+        p_counts: findingSummary,
+        p_inputs_authority_revision: boundRevision,
+      }));
+      if (data !== true) throw new ValidationOwnershipLostError(ownership.runId, 'completion');
+    } else {
+      const completedRun = runId;
+      await completeRunBound(projectId, completedRun, () => requireAdminClient().rpc('complete_validation_run_bound', {
+        p_project_id: projectId,
+        p_run_id: completedRun,
+        p_inputs_authority_revision: boundRevision,
+        p_validation_status: effectiveResult.status,
+        p_validation_summary: validationSummary,
+        p_counts: findingSummary,
+      }));
+    }
 
     const completedRunId = runId;
     const sideEffectContext = { projectId, runId: completedRunId };
@@ -1399,8 +1340,16 @@ export async function persistValidationRun(
       persistedFindings: effectivePersistedFindings,
     };
   } catch (error) {
-    if (runId) {
-      await markRunFailed(runId);
+    // Founder decision 2026-12-01: the latest attempt drives the Validator, so
+    // the reason a run stopped is recorded on the run's audit trail. An
+    // ordinary run is recorded only when this call actually failed it (a run
+    // the database already completed stays complete and gets no event). An
+    // admitted run fails through its owner; only a database refusal, which is
+    // definitive, is recorded for it here.
+    const failedHere = runId && !admittedRunId ? await markValidationRunFailed(runId) : false;
+    const refusedAdmitted = Boolean(runId && admittedRunId && error instanceof ValidationInputsChangedError);
+    if (runId && activityProject && (failedHere || refusedAdmitted)) {
+      await recordValidationAttemptFailure(activityProject, runId, error, triggeredByUserId);
     }
 
     console.error('[persistValidationRun] persistence failed', {

@@ -32,6 +32,8 @@ import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { useOrgMembers } from '@/lib/useOrgMembers';
 import { buildValidatorFindingAction } from '@/lib/validator/queueFindingActions';
 import type { ValidationEvidence, ValidationFinding } from '@/types/validator';
+import { canonicalSummaryEvidence } from '@/lib/projectFacts';
+import { useGovernedProjectAuthority } from '@/lib/useGovernedProjectAuthority';
 
 type DecisionDetail = {
   id: string;
@@ -60,6 +62,9 @@ type DecisionProjectValidationRow = {
   id: string;
   validation_status: string | null;
   validation_summary_json: unknown;
+  /** The project's documents and relationships as read (null: the read failed, so stored values hold). */
+  current_documents?: unknown[] | null;
+  current_relationships?: unknown[] | null;
 } | null;
 
 type WorkflowOutcomesResponse = {
@@ -104,6 +109,10 @@ export default function DecisionDetailPage({
 
   const [decision, setDecision] = useState<DecisionDetail | null>(null);
   const [projectValidation, setProjectValidation] = useState<DecisionProjectValidationRow>(null);
+  // V1 acceptance: the governed read states the serving mode (null = the
+  // server's explicit legacy answer) and the current generations; pending or
+  // failed reads are guarded without generations, so stored values hold.
+  const governedAuthority = useGovernedProjectAuthority(projectValidation?.id ?? null);
   const [queueFindingAction, setQueueFindingAction] = useState<DecisionQueueFindingActionContext | null>(null);
   const [validatorEvidence, setValidatorEvidence] = useState<ValidationEvidence[]>([]);
   const [relatedTasks, setRelatedTasks] = useState<DecisionDetailTask[]>([]);
@@ -219,14 +228,36 @@ export default function DecisionDetailPage({
             : [];
 
       if (decisionProjectId) {
-        const { data: projectData } = await supabase
-          .from('projects')
-          .select('id, validation_status, validation_summary_json')
-          .eq('organization_id', organizationId)
-          .eq('id', decisionProjectId)
-          .maybeSingle();
+        const [{ data: projectData }, { data: sourceRows, error: sourceError },
+          { data: relationshipRows, error: relationshipError }] = await Promise.all([
+          supabase
+            .from('projects')
+            .select('id, validation_status, validation_summary_json')
+            .eq('organization_id', organizationId)
+            .eq('id', decisionProjectId)
+            .maybeSingle(),
+          // V1 final closure (Codex G-01) and acceptance (V1-A1/A3): the stored
+          // ceiling is shown only while the evidence its run recorded is current
+          // (same governor, contributors, relationships and sources).
+          supabase
+            .from('documents')
+            .select('id, project_id, title, name, document_type, created_at, document_role, document_subtype, authority_status, effective_date, precedence_rank, operator_override_precedence, current_source_sha256, authority_revision')
+            .eq('organization_id', organizationId)
+            .eq('project_id', decisionProjectId)
+            .is('deleted_at', null)
+            .limit(1000),
+          supabase
+            .from('document_relationships')
+            .select('id, project_id, source_document_id, target_document_id, relationship_type, created_by, created_at')
+            .eq('organization_id', organizationId)
+            .eq('project_id', decisionProjectId),
+        ]);
 
-        setProjectValidation((projectData ?? null) as DecisionProjectValidationRow);
+        setProjectValidation(projectData
+          ? { ...(projectData as Exclude<DecisionProjectValidationRow, null>),
+            current_documents: sourceError || relationshipError ? null : (sourceRows ?? []) as unknown[],
+            current_relationships: sourceError || relationshipError ? null : (relationshipRows ?? []) as unknown[] }
+          : null);
       }
 
       if (linkedValidatorFindingIds.length > 0) {
@@ -590,6 +621,14 @@ export default function DecisionDetailPage({
           ? {
               validationStatus: projectValidation.validation_status,
               validationSummary: projectValidation.validation_summary_json,
+              currentEvidence: projectValidation.current_documents && projectValidation.current_relationships
+                ? canonicalSummaryEvidence({
+                  documents: projectValidation.current_documents as never,
+                  documentRelationships: projectValidation.current_relationships as never,
+                  governedAuthority,
+                  servingMode: governedAuthority === null ? 'legacy' : 'guarded',
+                })
+                : null,
             }
           : null
       }

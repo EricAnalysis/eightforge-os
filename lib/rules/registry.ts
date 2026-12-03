@@ -10,10 +10,20 @@ import type {
   RelatedDocFacts,
   ExtractedFacts,
 } from './types.ts';
+import {
+  monetaryValue,
+  readMonetaryText,
+  scanFirstMonetaryAmount,
+} from '../extraction/money/monetaryExpression.ts';
 
 export const RULE_PACK_VERSION = 'v1.0.0';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/** An NTE fact: a string is read as one complete monetary expression (F-3). */
+function nteNum(v: unknown): number | null {
+  return typeof v === 'string' ? monetaryValue(readMonetaryText(v)) : num(v);
+}
 
 function num(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -88,7 +98,10 @@ const OVERALL_CONTRACT_NTE_PATTERNS = [
 ];
 
 function scanOverallContractNte(text: string): number | null {
-  return scanAmount(text, ...OVERALL_CONTRACT_NTE_PATTERNS);
+  // F-3: shared whole-expression reader (same policy as documentIntelligence).
+  return monetaryValue(scanFirstMonetaryAmount(text, OVERALL_CONTRACT_NTE_PATTERNS, {
+    withholdQualified: true, withholdUnitRate: true, strictCeiling: true,
+  }));
 }
 
 function hasRateBasedNotToExceedLanguage(text: string): boolean {
@@ -599,7 +612,7 @@ defineRule({
         reference: 'Invoice G702 contract sum must be checked against contract NTE.',
       };
     }
-    const nte = num(fact(contract.facts, 'nte_amount', 'notToExceedAmount'))
+    const nte = nteNum(fact(contract.facts, 'nte_amount', 'notToExceedAmount'))
       ?? scanOverallContractNte(contract.textPreview);
     if (nte === null && hasRateBasedNotToExceedLanguage(contract.textPreview)) {
       return null;
@@ -755,7 +768,7 @@ defineRule({
   scope: 'single_document',
   appliesTo: ['contract'],
   evaluate(ctx): RuleOutput | null {
-    const nte = num(fact(ctx.facts, 'nte_amount', 'notToExceedAmount'));
+    const nte = nteNum(fact(ctx.facts, 'nte_amount', 'notToExceedAmount'));
     const scanned = nte ?? scanOverallContractNte(ctx.textPreview);
     if (scanned === null) {
       if (hasRateBasedNotToExceedLanguage(ctx.textPreview)) {

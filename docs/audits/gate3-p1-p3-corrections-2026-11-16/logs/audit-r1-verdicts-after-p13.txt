@@ -1,0 +1,43 @@
+PASS | B1 text fact smuggles field_value_number | 55000 A2 fact has conflicting typed value columns
+PASS | B2 type switched to number with forged value (nonserving, dN2) | retained as pending_evidence_review; reader pending_evidence_review; served 0
+PASS | B3 data smuggled | 55000 A2 fact identity or metadata differs from source path
+PASS | B4 confidence inflated to 1.0 | 55000 A2 fact identity or metadata differs from source path
+PASS | B4b confidence as a string | 22023 invalid A2 confidence shape
+PASS | B5 source relabelled manual | 55000 A2 fact identity or metadata differs from source path
+PASS | B6 created_by injected | 55000 A2 fact identity or metadata differs from source path
+PASS | B7 status key injected | 22023 invalid A2 candidate fact
+PASS | B8 forged value citing real evidence (nonserving, dN8) | retained as pending_evidence_review; reader pending_evidence_review; served 0
+PASS | B9 whitespace-variant value (nonserving, dN9) | retained as pending_evidence_review; reader pending_evidence_review; served 0
+PASS | B10 key differs from path (dR invoice_total -> contract_number) | 55000 A2 fact identity or metadata differs from source path
+FINDING | B11 duplicate field_key across families (dS typed + evidence_v1) | accepted
+FINDING | B12 verified claim on an evidence_v1 path (dT) | accepted
+PASS | B13 snapshot evidence row belongs to another document (nonserving, dN13) | retained as pending_evidence_review; reader pending_evidence_review; served 0
+PASS | B14 number 250.0 against source "250" (nonserving, dN14) | retained as pending_evidence_review; reader pending_evidence_review; served 0
+PASS | B15 numeric-looking source claimed as text | 55000 A2 field type differs from source normalization
+FINDING | B* refusals left state behind | 
+PASS | CTL-1 valid text claim completes; unknown keys are not served | C-100/heuristic_extraction/true/-
+PASS | CTL-2 numeric claim from string source "250" completes (normalizer shape) | 
+PASS | T1 service_role UPDATE of a served fact value | 42501 fact mutation requires source-bound publication
+PASS | T2 service_role INSERT of an active fact on the complete generation | 42501 fact mutation requires source-bound publication
+PASS | T3 service_role DELETE of a served fact | 42501 fact mutation requires source-bound publication
+PASS | T4 service_role UPDATE of a candidate verdict | 42501 permission denied for table source_output_generation_candidates
+PASS | T5 service_role writes the private fact-mutation token | 42501 permission denied for schema extraction_authority_private
+PASS | T6 service_role writes the private retry token | 42501 permission denied for schema extraction_authority_private
+PASS | R0 failing promotion raises (nothing persisted) | 55000 A2 fact identity or metadata differs from source path
+PASS | R1 failed attempt recorded; reader reports failed (not pending), 0 served | 
+PASS | R2 exact failed replay returns the same attempt | 
+PASS | R3 changed failed replay refused | 23505 changed failed A2 replay
+PASS | R4 unlinked second attempt via the original promotion RPC | 55000 A2 retry requires a non-complete prior generation
+PASS | R5 unlinked second failed attempt (no previous id) | 55000 A2 retry requires a non-complete prior generation
+PASS | R6 retry citing another document's generation | 55000 A2 retry requires a non-complete prior generation
+PASS | R7 cross-tenant failed record | 42501 document outside organization
+PASS | R8 explicit retry after failure completes; exactly one complete generation | 
+PASS | R9 second retry after complete | 55000 A2 publication already has a complete generation
+PASS | R10 failed record after complete | 55000 A2 publication already has a complete generation
+PASS | H1 held + unadmitted failed record | 55000 protected processing write refused: held_unadmitted
+PASS | H2 held + unadmitted promotion | 55000 protected processing write refused: held_unadmitted
+PASS | P1-P4 owner-context pointer attacks left authority, publication and served facts unchanged | version=1
+PASS | CTL-1r valid text claim completes; unknown keys are not served (re-evaluated numerically) | 
+PASS | H1 held + unadmitted failed record | 55000 protected processing write refused: held_unadmitted
+PASS | H2 held + unadmitted promotion | 55000 protected processing write refused: held_unadmitted
+PASS | P1-P4 owner-context pointer attacks left authority, publication and served facts unchanged | version=1

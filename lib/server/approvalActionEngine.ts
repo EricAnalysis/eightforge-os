@@ -21,8 +21,8 @@
  */
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { currentApprovalEligibility } from '@/lib/server/approvalEligibility';
 import {
-  getLatestApprovalSnapshot,
   type ProjectApprovalSnapshot,
   type InvoiceApprovalSnapshot,
 } from '@/lib/server/approvalSnapshots';
@@ -63,14 +63,20 @@ export type ApprovalActionResult = {
   tasks_updated: number;
   errors: string[];
   executed_at: string;
+  /**
+   * V1 operator authority integrity (S4): whether the snapshot acted on is a
+   * current approval. False means nothing was planned or written.
+   */
+  approval_current?: boolean | null;
+  approval_not_current_reason?: string;
 };
 
 export type ExecuteApprovalActionsParams = {
   projectId: string;
   organizationId: string;
   /**
-   * Pass snapshot directly to avoid an extra query.
-   * Useful when calling right after persistApprovalSnapshot().
+   * Expected persisted snapshot from the just-completed run. Its identity is
+   * checked against the latest snapshot; it never bypasses freshness checks.
    */
   snapshot?: ProjectApprovalSnapshot | null;
   /**
@@ -82,7 +88,27 @@ export type ExecuteApprovalActionsParams = {
 // Internal task upsert result
 type TaskUpsertOutcome =
   | { ok: true; task_id: string; action: 'created' | 'updated' }
-  | { ok: false; error: string };
+  | { ok: false; error: string; notCurrentReason?: string };
+
+/** A caller-supplied snapshot is an identity expectation, never an eligibility grant. */
+async function currentActionSnapshot(projectId: string, expected?: ProjectApprovalSnapshot): Promise<
+  | { current: true; snapshot: ProjectApprovalSnapshot; inputsAuthorityRevision: number; reason?: never }
+  | { current: false; snapshot: ProjectApprovalSnapshot | null; reason: string }
+> {
+  try {
+    const eligibility = await currentApprovalEligibility(projectId);
+    const snapshot = eligibility.snapshot;
+    if (!snapshot) return { current: false, snapshot: null, reason: 'snapshot_missing' };
+    if (snapshot.project_id !== projectId || (expected && (
+      !expected.id || expected.id !== snapshot.id || expected.project_id !== projectId
+      || expected.run_id !== snapshot.run_id || expected.approval_status !== snapshot.approval_status
+    ))) return { current: false, snapshot, reason: 'snapshot_mismatch' };
+    if (eligibility.current !== true) return { current: false, snapshot, reason: eligibility.reason };
+    return { current: true, snapshot, inputsAuthorityRevision: eligibility.inputsAuthorityRevision };
+  } catch {
+    return { current: false, snapshot: null, reason: 'read_failed' };
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Action planning — pure, deterministic, no DB calls
@@ -319,75 +345,46 @@ async function upsertApprovalTask(
     description: string;
     priority: string;
     source_metadata: Record<string, unknown>;
+    expectedSnapshot: ProjectApprovalSnapshot;
   },
 ): Promise<TaskUpsertOutcome> {
-  const now = new Date().toISOString();
-  const ACTIVE = ['open', 'in_progress', 'blocked'];
-
-  // Find existing active task for this project + task_type
-  const { data: existing, error: findError } = await admin
-    .from('workflow_tasks')
-    .select('id')
-    .eq('organization_id', params.organization_id)
-    .eq('project_id', params.project_id)
-    .eq('task_type', params.task_type)
-    .in('status', ACTIVE)
-    .limit(1)
-    .maybeSingle();
-
-  if (findError) {
-    return { ok: false, error: findError.message };
+  // Recheck before the write: every caller (including the post-validation
+  // automatic path) crosses this gate. A changed input or a newer approval
+  // stops this execution.
+  const eligibility = await currentActionSnapshot(params.project_id, params.expectedSnapshot);
+  if (!eligibility.current) {
+    return { ok: false, error: 'Approval is no longer current', notCurrentReason: eligibility.reason };
   }
 
-  if (existing) {
-    const { error: updateError } = await admin
-      .from('workflow_tasks')
-      .update({
-        title: params.title,
-        description: params.description,
-        priority: params.priority,
-        source_metadata: params.source_metadata,
-        updated_at: now,
-      })
-      .eq('id', (existing as { id: string }).id);
-
-    if (updateError) {
-      return { ok: false, error: updateError.message };
+  // V1 R-3: the write itself is fenced. write_approval_task_fenced locks the
+  // project row and refuses (55000) unless the project's authority-input
+  // revision still equals the revision the approval's run read its inputs at;
+  // every input writer bumps that revision under the same row lock. It finds
+  // the active task for (project, task_type) and updates it, or inserts one,
+  // in the same transaction.
+  const { data, error } = await admin.rpc('write_approval_task_fenced', {
+    p_organization_id: params.organization_id,
+    p_project_id: params.project_id,
+    p_expected_authority_revision: eligibility.inputsAuthorityRevision,
+    p_task_type: params.task_type,
+    p_title: params.title,
+    p_description: params.description,
+    p_priority: params.priority,
+    p_source_metadata: params.source_metadata,
+  });
+  if (error) {
+    const refusal = (error as { code?: string; message?: string });
+    if (refusal.code === '55000' && /^approval_inputs_(changed|unfenced)$|^approval_project_not_found$/.test(refusal.message ?? '')) {
+      return { ok: false, error: 'Approval is no longer current',
+        notCurrentReason: refusal.message === 'approval_inputs_unfenced' ? 'inputs_unfenced' : 'inputs_changed' };
     }
-
-    return { ok: true, task_id: (existing as { id: string }).id, action: 'updated' };
+    return { ok: false, error: refusal.message ?? 'Approval task write failed' };
   }
-
-  const { data: inserted, error: insertError } = await admin
-    .from('workflow_tasks')
-    .insert({
-      organization_id: params.organization_id,
-      project_id: params.project_id,
-      decision_id: null,
-      document_id: null,
-      task_type: params.task_type,
-      title: params.title,
-      description: params.description,
-      status: 'open',
-      priority: params.priority,
-      source: 'approval_engine',
-      source_metadata: params.source_metadata,
-      details: {},
-      created_at: now,
-      updated_at: now,
-    })
-    .select('id')
-    .single();
-
-  if (insertError) {
-    return { ok: false, error: insertError.message };
+  const row = (Array.isArray(data) ? data[0] : data) as { task_id?: string; task_action?: string } | null;
+  if (!row?.task_id || (row.task_action !== 'created' && row.task_action !== 'updated')) {
+    return { ok: false, error: 'Approval task write returned no task' };
   }
-
-  return {
-    ok: true,
-    task_id: (inserted as { id: string }).id,
-    action: 'created',
-  };
+  return { ok: true, task_id: row.task_id, action: row.task_action };
 }
 
 // ---------------------------------------------------------------------------
@@ -498,17 +495,29 @@ export async function executeApprovalActions(
   }
 
   try {
-    // Resolve snapshot
-    const snapshot = params.snapshot ?? await getLatestApprovalSnapshot(projectId);
-
-    if (!snapshot) {
+    // Resolve the current persisted snapshot for both automatic and manual
+    // calls. A supplied snapshot is checked against it, not trusted as current.
+    const initial = await currentActionSnapshot(projectId, params.snapshot ?? undefined);
+    if (!initial.snapshot) {
       result.approval_status = 'not_evaluated';
+      const reason = initial.reason ?? 'snapshot_missing';
+      if (params.snapshot || reason !== 'snapshot_missing') {
+        result.approval_current = false;
+        result.approval_not_current_reason = reason;
+      }
       return result;
     }
+    const snapshot = initial.snapshot;
 
     result.approval_status = snapshot.approval_status;
 
     if (snapshot.approval_status === 'not_evaluated') {
+      return result;
+    }
+
+    result.approval_current = initial.current;
+    if (!initial.current) {
+      result.approval_not_current_reason = initial.reason;
       return result;
     }
 
@@ -547,7 +556,14 @@ export async function executeApprovalActions(
             amount: action.amount,
             snapshot_created_at: snapshot.created_at,
           },
+          expectedSnapshot: snapshot,
         });
+
+        if (!outcome.ok && outcome.notCurrentReason) {
+          result.approval_current = false;
+          result.approval_not_current_reason = outcome.notCurrentReason;
+          break;
+        }
 
         if (outcome.ok) {
           if (outcome.action === 'created') {

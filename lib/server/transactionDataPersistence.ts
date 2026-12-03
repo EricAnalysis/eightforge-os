@@ -1,5 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { createHash } from 'node:crypto';
 
+import type {
+  ProjectTransactionSummaries,
+  TransactionDatasetSummary,
+  TransactionReviewBucketSummary,
+} from '@/lib/projectIntelligence/transactionContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { withStageTimeout } from '@/lib/server/stageTimeout';
 
@@ -87,6 +93,34 @@ export type ProjectTransactionData = {
 
 const TRANSACTION_DATASET_SELECT =
   'id, document_id, project_id, row_count, total_extended_cost, total_transaction_quantity, total_cyd_ticket_grain, total_cyd_ticket_grain_full, total_mileage_ticket_grain, total_mileage_ticket_grain_full, total_diameter, total_diameter_full, total_net_tonnage, total_net_tonnage_full, date_range_start, date_range_end, summary_json, created_at';
+// Named paths into summary_json, so a context read never carries its grouped rollups.
+const TRANSACTION_REVIEW_BUCKET_KEYS = [
+  'boundary_location_review',
+  'distance_from_feature_review',
+  'debris_class_at_disposal_site_review',
+  'mileage_review',
+  'load_call_review',
+  'linked_mobile_load_consistency_review',
+  'truck_trip_time_review',
+] as const;
+const TRANSACTION_SUMMARY_SCALAR_KEYS = [
+  'total_tickets',
+  'distinct_invoice_count',
+  'uninvoiced_line_count',
+  'rows_with_missing_rate_code',
+  'rows_with_missing_invoice_number',
+  'rows_with_missing_quantity',
+  'rows_with_missing_extended_cost',
+  'rows_with_zero_cost',
+  'rows_with_extreme_unit_rate',
+] as const;
+const TRANSACTION_SUMMARY_SELECT = [
+  'id, document_id, project_id, row_count, total_extended_cost, total_cyd_ticket_grain, total_cyd_ticket_grain_full, total_mileage_ticket_grain, total_mileage_ticket_grain_full, total_diameter, total_diameter_full, total_net_tonnage, total_net_tonnage_full, date_range_start, date_range_end, created_at',
+  'overview_total_tickets:summary_json->project_operations_overview->total_tickets',
+  ...TRANSACTION_SUMMARY_SCALAR_KEYS.map((key) => `${key}:summary_json->${key}`),
+  ...TRANSACTION_REVIEW_BUCKET_KEYS.map((key) => `${key}:summary_json->${key}`),
+].join(', ');
+
 const TRANSACTION_DATA_ROW_SELECT =
   'id, document_id, project_id, invoice_number, transaction_number, rate_code, billing_rate_key, description_match_key, site_material_key, invoice_rate_key, transaction_quantity, extended_cost, invoice_date, source_sheet_name, source_row_number, record_json, raw_row_json, created_at';
 
@@ -501,6 +535,103 @@ export async function persistTransactionDataForDocument(params: {
   };
 }
 
+/**
+ * Source-bound publication entry point for the existing transaction normalizer.
+ * Deliberately not called by the legacy persistence path: its current readers
+ * still consume the replace-by-document tables until a separate serving cutover.
+ */
+export async function publishTransactionGenerationForDocument(params: {
+  admin: SupabaseClient;
+  organizationId: string;
+  projectId: string;
+  documentId: string;
+  sourceArtifactId: string;
+  sourceAuthorityVersion: number | string;
+  requestKey: string;
+  extracted: Record<string, unknown>;
+}): Promise<{ generationId: string; rowCount: number }> {
+  const normalized = coercePersistableTransactionData(params.extracted);
+  if (!normalized || normalized.rowCount !== normalized.records.length) {
+    throw new Error('Complete normalized transaction records required for generation publication');
+  }
+  const seen = new Set<string>();
+  for (const record of normalized.records) {
+    const id = asString(record.id);
+    if (!id || seen.has(id) || !asString(record.evidence_ref)
+      || !asString(record.source_sheet_name) || asInteger(record.source_row_number) == null
+      || !asRecord(record.raw_row)) {
+      throw new Error('Unique source-row identity and evidence required for generation publication');
+    }
+    seen.add(id);
+  }
+  const batches = chunk(normalized.records, TRANSACTION_DATA_ROW_INSERT_BATCH_SIZE)
+    .map((records) => {
+      const payload = JSON.stringify(records);
+      const digest = createHash('sha256').update(payload, 'utf8').digest('hex');
+      return { payload, digest };
+    });
+  const manifest = createHash('sha256')
+    .update(batches.map((batch) => batch.digest).join('\n'), 'utf8').digest('hex');
+  const { data: begun, error: beginError } = await withStageTimeout(
+    params.admin.rpc('begin_spreadsheet_transaction_generation', {
+      p_organization_id: params.organizationId,
+      p_project_id: params.projectId,
+      p_document_id: params.documentId,
+      p_source_artifact_id: params.sourceArtifactId,
+      p_source_authority_version: params.sourceAuthorityVersion,
+      p_expected_row_count: normalized.records.length,
+      p_expected_batch_count: batches.length,
+      p_expected_manifest_sha256: manifest,
+      p_request_key: params.requestKey,
+    }), 'spreadsheet generation begin', TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+  );
+  const generationId = asString(asRecord(Array.isArray(begun) ? begun[0] : begun)?.generation_id);
+  if (beginError || !generationId) {
+    throw new Error(`Failed to begin transaction generation: ${beginError?.message ?? 'missing generation ID'}`);
+  }
+  let failureReason = 'batch_staging_failed';
+  try {
+    for (const [index, batch] of batches.entries()) {
+      const { error } = await withStageTimeout(
+        params.admin.rpc('stage_spreadsheet_transaction_batch', {
+          p_generation_id: generationId,
+          p_batch_index: index,
+          p_rows_text: batch.payload,
+          p_payload_sha256: batch.digest,
+        }), `spreadsheet generation batch ${index}`, TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+      );
+      if (error) throw new Error(`Failed to stage transaction batch ${index}: ${error.message}`);
+    }
+    failureReason = 'finalization_failed';
+    const { error: completionError } = await withStageTimeout(
+      params.admin.rpc('complete_spreadsheet_transaction_generation', {
+        p_generation_id: generationId,
+        p_expected_manifest_sha256: manifest,
+      }), 'spreadsheet generation completion', TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+    );
+    if (completionError) {
+      throw new Error(`Failed to complete transaction generation: ${completionError.message}`);
+    }
+  } catch (error) {
+    // If completion succeeded but its response was lost, the database refuses
+    // this failure transition and retains the completed generation. Never
+    // rewrite an uncertain outcome or silently leave a known staging failure.
+    try {
+      const failed = await withStageTimeout(
+        params.admin.rpc('fail_spreadsheet_transaction_generation', {
+          p_generation_id: generationId,
+          p_reason: failureReason,
+        }), 'spreadsheet generation failure evidence', TRANSACTION_DATA_ROW_BATCH_TIMEOUT_MS,
+      );
+      if (failed.error) throw new Error(failed.error.message);
+    } catch (failureError) {
+      throw new Error(`Transaction publication outcome requires inspection: ${failureError instanceof Error ? failureError.message : String(failureError)}`, { cause: error });
+    }
+    throw error;
+  }
+  return { generationId, rowCount: normalized.records.length };
+}
+
 function mapPersistedDataset(row: Record<string, unknown>): PersistedTransactionDataDataset {
   const baseSummaryJson = asRecord(row.summary_json) ?? {};
   const summaryJson = {
@@ -719,6 +850,76 @@ export async function getCanonicalTransactionDataForProject(params: {
     datasets: asRecordArray(datasetsResult.data).map(mapPersistedDataset),
     rows: rowsResult.data.map(mapPersistedRow),
   };
+}
+
+function transactionReviewBucket(value: unknown, fallbackKey: string): TransactionReviewBucketSummary | null {
+  const bucket = asRecord(value);
+  const flaggedRowCount = asInteger(bucket?.flagged_row_count) ?? 0;
+  if (!bucket || bucket.available !== true || flaggedRowCount <= 0) return null;
+  return {
+    reviewKey: asString(bucket.review_key) ?? fallbackKey,
+    label: asString(bucket.label) ?? fallbackKey,
+    status: asString(bucket.status),
+    reviewedRowCount: asInteger(bucket.reviewed_row_count),
+    flaggedRowCount,
+    summary: asString(bucket.summary),
+    flaggedRecordIds: Array.isArray(bucket.flagged_record_ids)
+      ? bucket.flagged_record_ids.flatMap((entry) => asString(entry) ?? [])
+      : [],
+  };
+}
+
+function mapTransactionSummary(row: Record<string, unknown>): TransactionDatasetSummary {
+  return {
+    id: String(row.id),
+    documentId: String(row.document_id),
+    projectId: String(row.project_id),
+    rowCount: asInteger(row.row_count),
+    totalExtendedCost: asNumber(row.total_extended_cost),
+    tickets: {
+      count: firstInteger(row.overview_total_tickets, row.total_tickets),
+      cyd: { invoiced: asNumber(row.total_cyd_ticket_grain), all: asNumber(row.total_cyd_ticket_grain_full) },
+      mileage: { invoiced: asNumber(row.total_mileage_ticket_grain), all: asNumber(row.total_mileage_ticket_grain_full) },
+      netTonnage: { invoiced: asNumber(row.total_net_tonnage), all: asNumber(row.total_net_tonnage_full) },
+      diameter: { invoiced: asNumber(row.total_diameter), all: asNumber(row.total_diameter_full) },
+    },
+    dateRangeStart: asDateString(row.date_range_start),
+    dateRangeEnd: asDateString(row.date_range_end),
+    distinctInvoiceCount: asInteger(row.distinct_invoice_count),
+    uninvoicedLineCount: asInteger(row.uninvoiced_line_count),
+    missingFields: {
+      rateCode: asInteger(row.rows_with_missing_rate_code),
+      invoiceNumber: asInteger(row.rows_with_missing_invoice_number),
+      quantity: asInteger(row.rows_with_missing_quantity),
+      extendedCost: asInteger(row.rows_with_missing_extended_cost),
+    },
+    zeroCostRowCount: asInteger(row.rows_with_zero_cost),
+    extremeUnitRateRowCount: asInteger(row.rows_with_extreme_unit_rate),
+    flaggedReviews: TRANSACTION_REVIEW_BUCKET_KEYS.flatMap((key) => transactionReviewBucket(row[key], key) ?? []),
+    createdAt: asString(row.created_at),
+  };
+}
+
+/**
+ * The newest uploads' persisted aggregates, without a single transaction row or
+ * grouped rollup. Any error throws, including a missing table: "could not read"
+ * must never look like "this project has no tickets".
+ */
+export async function readTransactionSummariesForProject(params: {
+  admin: SupabaseClient;
+  projectId: string;
+  limit: number;
+}): Promise<ProjectTransactionSummaries> {
+  const { data, error, count } = await params.admin
+    .from('transaction_data_datasets')
+    .select(TRANSACTION_SUMMARY_SELECT, { count: 'exact' })
+    .eq('project_id', params.projectId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(params.limit);
+  if (error) throw new Error('Failed to load transaction summaries.');
+  const datasets = asRecordArray(data).map(mapTransactionSummary);
+  return { totalDatasetCount: count ?? datasets.length, datasets };
 }
 
 export async function getTransactionDataForProject(

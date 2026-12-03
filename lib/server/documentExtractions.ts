@@ -10,6 +10,8 @@
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import type { Facts } from '@/lib/types/rules';
+import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
+import { guardedA2ServingEnabled, readGuardedA2DocumentFacts } from '@/lib/server/guardedA2FactRead';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -27,7 +29,7 @@ export type ExtractionFactInput = {
   created_by?: string;
 };
 
-type ExtractionRow = {
+export type ExtractionRow = {
   document_id: string;
   organization_id: string | null;
   field_key: string;
@@ -45,6 +47,10 @@ type ExtractionRow = {
 
 /** Row shape returned from DB for rule/derived-fact use (active, field_key not null). */
 export type ExtractionRowForFacts = {
+  id?: string;
+  document_id?: string;
+  source?: string | null;
+  status?: string;
   field_key: string;
   field_value_text: string | null;
   field_value_number: number | null;
@@ -57,7 +63,8 @@ export type ExtractionRowForFacts = {
 // Value Normalization
 // ---------------------------------------------------------------------------
 
-function normalizeToRow(input: ExtractionFactInput, orgId: string | null): ExtractionRow {
+/** Existing fact serialization shared by legacy and source-bound publication. */
+export function normalizeToRow(input: ExtractionFactInput, orgId: string | null): ExtractionRow {
   const row: ExtractionRow = {
     document_id: input.document_id,
     organization_id: input.organization_id ?? orgId,
@@ -98,95 +105,11 @@ function normalizeToRow(input: ExtractionFactInput, orgId: string | null): Extra
 }
 
 // ---------------------------------------------------------------------------
-// Org Lookup (backfill from document if not supplied)
+// Fact writes
 // ---------------------------------------------------------------------------
-
-async function resolveOrgId(documentId: string): Promise<string | null> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return null;
-
-  const { data } = await admin
-    .from('documents')
-    .select('organization_id')
-    .eq('id', documentId)
-    .single();
-
-  return (data as { organization_id?: string } | null)?.organization_id ?? null;
-}
-
-// ---------------------------------------------------------------------------
-// Upsert Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Upsert a single extraction fact row.
- * If a row with the same document_id + field_key already exists and is active,
- * it will be soft-deactivated and a new row inserted.
- */
-export async function upsertExtractionFact(input: ExtractionFactInput): Promise<boolean> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return false;
-
-  const orgId = input.organization_id ?? (await resolveOrgId(input.document_id));
-  const row = normalizeToRow(input, orgId);
-
-  // Soft-deactivate existing active fact for this field
-  await admin
-    .from('document_extractions')
-    .update({ status: 'superseded' })
-    .eq('document_id', input.document_id)
-    .eq('field_key', input.field_key)
-    .eq('status', 'active');
-
-  const { error } = await admin
-    .from('document_extractions')
-    .insert(row);
-
-  if (error) {
-    console.error('[documentExtractions] upsert error:', error);
-    return false;
-  }
-
-  return true;
-}
-
-/**
- * Upsert many extraction fact rows for a single document.
- * Deactivates all existing active fact-rows for this document first,
- * then inserts the new set. Does NOT touch legacy blob rows (field_key IS NULL).
- */
-export async function upsertManyExtractionFacts(
-  documentId: string,
-  facts: ExtractionFactInput[],
-): Promise<{ inserted: number; errors: number }> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return { inserted: 0, errors: 0 };
-
-  if (facts.length === 0) return { inserted: 0, errors: 0 };
-
-  const orgId = facts[0].organization_id ?? (await resolveOrgId(documentId));
-
-  // Soft-deactivate all existing active fact rows (not legacy blob rows)
-  await admin
-    .from('document_extractions')
-    .update({ status: 'superseded' })
-    .eq('document_id', documentId)
-    .eq('status', 'active')
-    .not('field_key', 'is', null);
-
-  const rows = facts.map((f) => normalizeToRow({ ...f, document_id: documentId }, orgId));
-
-  const { error } = await admin
-    .from('document_extractions')
-    .insert(rows);
-
-  if (error) {
-    console.error('[documentExtractions] upsertMany error:', error);
-    return { inserted: 0, errors: rows.length };
-  }
-
-  return { inserted: rows.length, errors: 0 };
-}
+// There is deliberately no direct fact writer here. Normalized fact rows are
+// published only through promote_source_bound_normalized_facts, bound to the
+// A1-preferred blob (see lib/server/sourceBoundNormalizationPublication.ts).
 
 // ---------------------------------------------------------------------------
 // Facts Conversion (single source of truth for rule engine)
@@ -205,41 +128,16 @@ export async function upsertManyExtractionFacts(
  * always read back as a number even if field_type metadata is wrong.
  */
 export async function loadFactsFromExtractions(documentId: string): Promise<Facts> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return {};
+  return (await loadExtractionFactResolution(documentId)).facts;
+}
 
-  const { data, error } = await admin
-    .from('document_extractions')
-    .select(
-      'field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, field_type',
-    )
-    .eq('document_id', documentId)
-    .eq('status', 'active')
-    .not('field_key', 'is', null);
-
-  if (error || !data) return {};
-
-  const facts: Facts = {};
-
-  for (const row of data) {
-    const key = row.field_key as string;
-    if (!key) continue;
-
-    // Prefer typed columns in priority order, fall back to text
-    if (row.field_value_number != null) {
-      facts[key] = Number(row.field_value_number);
-    } else if (row.field_value_boolean != null) {
-      facts[key] = Boolean(row.field_value_boolean);
-    } else if (row.field_value_date != null) {
-      facts[key] = new Date(row.field_value_date as string);
-    } else if (row.field_value_text != null) {
-      facts[key] = row.field_value_text as string;
-    } else {
-      facts[key] = null;
-    }
-  }
-
-  return facts;
+export async function loadExtractionFactResolution(documentId: string): Promise<{
+  facts: Facts;
+  conflicts: ActiveExtractionFactConflict[];
+  rows: ExtractionRowForFacts[];
+}> {
+  const rows = await loadExtractionRows(documentId);
+  return { ...resolveActiveExtractionFacts(rows), rows };
 }
 
 /**
@@ -249,19 +147,24 @@ export async function loadFactsFromExtractions(documentId: string): Promise<Fact
 export async function loadExtractionRows(
   documentId: string,
 ): Promise<ExtractionRowForFacts[]> {
+  if (guardedA2ServingEnabled()) {
+    return await readGuardedA2DocumentFacts(documentId);
+  }
   const admin = getSupabaseAdmin();
   if (!admin) return [];
 
   const { data, error } = await admin
     .from('document_extractions')
     .select(
-      'field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, field_type',
+      'id, document_id, source, status, field_key, field_value_text, field_value_number, field_value_date, field_value_boolean, field_type',
     )
     .eq('document_id', documentId)
     .eq('status', 'active')
     .not('field_key', 'is', null);
 
-  if (error || !data) return [];
+  if (error) throw new Error(`Failed to load active extraction observations: ${error.message}`);
+  if (!data) return [];
+  if (data.length >= 1000) throw new Error('Active extraction observation read reached the row bound; complete conflict verification requires review.');
   return data as ExtractionRowForFacts[];
 }
 

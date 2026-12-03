@@ -10,6 +10,8 @@ import type {
 } from '@/lib/executionItems';
 import { executionItemSuppressionSignatureForRow } from '@/lib/executionItems';
 import type { FindingStatus, ValidationTriggerSource } from '@/types/validator';
+import { loadCurrentSourceShaByDocumentId } from '@/lib/server/currentSourceIdentity';
+import { correctionSourceBinding } from '@/lib/documentFactOverrides';
 
 type OutcomeAction = 'approve' | 'correct' | 'override';
 type MutationEvidenceResult = {
@@ -116,16 +118,29 @@ async function verifyCanonicalTruthMutation(params: {
     return documentMatches && fieldMatches;
   };
 
+  // V1 final closure (Codex G-04): only a correction or review bound to the
+  // document's current source is evidence that the current truth changed; one
+  // reviewed against a replaced source is history.
+  const currentSourceShaByDocumentId = await loadCurrentSourceShaByDocumentId(
+    params.admin as never, params.organizationId, targets.documentIds);
+  const boundToCurrentSource = (row: Record<string, unknown>): boolean => {
+    const documentId = typeof row.document_id === 'string' ? row.document_id : null;
+    return documentId != null && correctionSourceBinding(
+      typeof row.reviewed_source_sha256 === 'string' ? row.reviewed_source_sha256 : null,
+      currentSourceShaByDocumentId.get(documentId)) === 'current';
+  };
+
   try {
     const overrideResult = await params.admin
       .from('document_fact_overrides')
-      .select('id, document_id, field_key, created_at')
+      .select('id, document_id, field_key, created_at, reviewed_source_sha256')
       .eq('organization_id', params.organizationId)
       .in('document_id', targets.documentIds)
       .eq('is_active', true)
       .gte('created_at', createdAt)
       .limit(10);
-    if (!overrideResult.error && ((overrideResult.data ?? []) as Record<string, unknown>[]).some(matchesTarget)) {
+    if (!overrideResult.error && ((overrideResult.data ?? []) as Record<string, unknown>[])
+      .some((row) => matchesTarget(row) && boundToCurrentSource(row))) {
       return { verified: true, checked: true, warning: null };
     }
   } catch {
@@ -136,25 +151,8 @@ async function verifyCanonicalTruthMutation(params: {
     };
   }
 
-  try {
-    const reviewResult = await params.admin
-      .from('document_fact_reviews')
-      .select('id, document_id, field_key, review_status, reviewed_at')
-      .eq('organization_id', params.organizationId)
-      .in('document_id', targets.documentIds)
-      .in('review_status', ['corrected', 'confirmed'])
-      .gte('reviewed_at', createdAt)
-      .limit(10);
-    if (!reviewResult.error && ((reviewResult.data ?? []) as Record<string, unknown>[]).some(matchesTarget)) {
-      return { verified: true, checked: true, warning: null };
-    }
-  } catch {
-    return {
-      verified: false,
-      checked: false,
-      warning: 'canonical_mutation_review_check_unavailable',
-    };
-  }
+  // V1 R-10: a fact review is not a canonical mutation. Only a source-bound
+  // correction (checked above) verifies a "Correct" outcome.
 
   return {
     verified: false,

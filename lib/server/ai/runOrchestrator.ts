@@ -7,6 +7,7 @@ import {
 } from '@/lib/server/ai/claudeClient';
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
+import { assertClaudeReturnedModel } from '@/lib/server/ai/claudeReturnedModelIdentity';
 import {
   getOrchestratorRootCauseCategory,
   type OrchestratorRootCauseCategoryKey,
@@ -91,6 +92,8 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<RunO
       },
     ],
   }, { ...CLAUDE_REQUEST_OPTIONS.internal });
+
+  assertClaudeReturnedModel(model, message);
 
   const answer = extractTextContent(message.content);
   return {

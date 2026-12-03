@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
+import { assertClaudeReturnedModel } from '@/lib/server/ai/claudeReturnedModelIdentity';
 import { FORGEWING_GENERAL_POLICY } from '@/lib/server/ai/forgewingGeneralPolicy';
 import { executeForgewingReadTool, FORGEWING_READ_TOOLS,
   type ForgewingReadToolName } from '@/lib/server/ai/forgewingGeneralTools';
@@ -90,8 +91,10 @@ export async function runForgewingGeneralConversation(params: Readonly<{
         ? response._request_id : null,
       stopReason: response.stop_reason, inputTokens: response.usage?.input_tokens,
       outputTokens: response.usage?.output_tokens, latencyMs: performance.now() - startedAt,
-      outcome: response.stop_reason === 'max_tokens' ? 'output_truncated' : 'succeeded',
+      outcome: response.model !== params.model ? 'provider_failed'
+        : response.stop_reason === 'max_tokens' ? 'output_truncated' : 'succeeded',
     });
+    assertClaudeReturnedModel(params.model, response);
     if (response.stop_reason === 'max_tokens' || response.stop_reason === 'refusal') {
       throw new ForgewingGeneralUnavailable('incomplete');
     }

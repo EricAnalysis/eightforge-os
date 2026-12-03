@@ -25,7 +25,7 @@ afterEach(() => {
 describe('runOrchestrator', () => {
   it('sends the orchestrator governing prompt as the system parameter', async () => {
     createMock.mockResolvedValue({
-      content: [{ type: 'text', text: 'Doctrine-grounded answer' }],
+      model: 'claude-sonnet-4-6', content: [{ type: 'text', text: 'Doctrine-grounded answer' }],
     });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
     getClaudeModelMock.mockReturnValue('claude-sonnet-4-6');
@@ -54,7 +54,7 @@ describe('runOrchestrator', () => {
   });
 
   it('omits unsupported sampling parameters for Sonnet 5.5', async () => {
-    createMock.mockResolvedValue({ content: [{ type: 'text', text: 'Advisory answer' }] });
+    createMock.mockResolvedValue({ model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Advisory answer' }] });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
     getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
 
@@ -62,6 +62,16 @@ describe('runOrchestrator', () => {
 
     expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5-5' }), { timeout: 90_000, maxRetries: 1 });
     expect(createMock.mock.calls[0][0]).not.toHaveProperty('temperature');
+  });
+
+  it('rejects a substituted model before passing generated guidance onward', async () => {
+    createMock.mockResolvedValue({ model: 'claude-opus-5-5',
+      content: [{ type: 'text', text: 'Substituted guidance' }] });
+    getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
+    getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
+    await expect(runOrchestrator({ question: 'Explain this failure.' }))
+      .rejects.toMatchObject({ code: 'provider_model_mismatch' });
+    expect(createMock).toHaveBeenCalledTimes(1);
   });
 
   it('labels structured context and freeform questions', () => {

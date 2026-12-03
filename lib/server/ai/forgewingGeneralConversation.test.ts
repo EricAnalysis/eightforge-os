@@ -56,4 +56,17 @@ describe('general investigation tool loop', () => {
     expect(mock.tool).not.toHaveBeenCalled();
     expect(JSON.stringify(mock.create.mock.calls[1]![0].messages)).toContain('unsupported_tool');
   });
+
+  it('records and rejects a returned-model substitution before any tool execution', async () => {
+    mock.create.mockResolvedValueOnce({ model: 'claude-opus-5-5', stop_reason: 'tool_use',
+      usage: { input_tokens: 30, output_tokens: 10 },
+      content: [{ type: 'tool_use', id: 'call-a', name: 'list_projects', input: {} }],
+    });
+    await expect(runForgewingGeneralConversation(args))
+      .rejects.toMatchObject({ code: 'provider_model_mismatch' });
+    expect(mock.tool).not.toHaveBeenCalled();
+    expect(mock.create).toHaveBeenCalledTimes(1);
+    expect(mock.telemetry).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ outcome: 'provider_failed', returnedModel: 'claude-opus-5-5' }));
+  });
 });

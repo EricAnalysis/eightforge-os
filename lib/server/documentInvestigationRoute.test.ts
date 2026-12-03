@@ -131,6 +131,23 @@ describe('document investigation route', () => {
     vi.unstubAllEnvs();
   });
 
+  it('v3 repair: sends contract v3 with existingValue derived from the same record the verifier checks', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    const create = vi.fn(async (_body: { system: string; messages: Array<{ content: string }> }) => ({
+      content: [{ type: 'text', text: '{}' }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+    }));
+    provider.mockReturnValue({ messages: { create } });
+    await POST(request(), params);
+    const body = create.mock.calls[0][0];
+    const context = JSON.parse(body.messages[0].content);
+    expect(context.contractVersion).toBe('document_extraction_investigation_v3');
+    expect(context).toHaveProperty('existingValue', null);
+    expect(body.system).toContain('If existingValue is null, CONFIRMED_EXISTING is never valid');
+    vi.unstubAllEnvs();
+  });
+
   it('v2 repair: a Markdown-fenced reply is not silently accepted (no fence stripper exists)', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
     activation.mockReturnValue('enabled');

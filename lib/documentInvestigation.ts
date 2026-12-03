@@ -95,13 +95,16 @@ export const DOCUMENT_INVESTIGATION_OUTPUT_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['classification', 'fieldKey', 'explanation', 'recommendedAction'],
+  // Property order is deliberate: the provider emits properties in schema
+  // order (observed on every 2026-12-03 paid-run record), so explanation is
+  // written before classification and the enum follows the stated reasoning.
   properties: {
+    fieldKey: { type: 'string', minLength: 1, maxLength: 200 },
+    explanation: { type: 'string', minLength: 1, maxLength: 2_000 },
     classification: { type: 'string', enum: [
       'FOUND_CANDIDATE', 'CONFIRMED_EXISTING', 'CONFLICTING_EVIDENCE',
       'NOT_FOUND_IN_REVIEWED_EVIDENCE', 'UNAVAILABLE_OR_INCOMPLETE',
     ] },
-    fieldKey: { type: 'string', minLength: 1, maxLength: 200 },
-    explanation: { type: 'string', minLength: 1, maxLength: 2_000 },
     recommendedAction: { type: 'string', enum: [
       'review_source', 'open_correction_editor', 'review_conflict',
       'review_reapproval', 'reprocess_document', 'upload_document',
@@ -162,6 +165,13 @@ export type InvestigationScope = Readonly<{
   effectiveCorrection: string | number | boolean | null;
   pages: readonly InvestigationPage[];
 }>;
+
+/** The value already on record that CONFIRMED_EXISTING / FOUND_CANDIDATE are judged against. */
+export function investigationExistingValue(
+  scope: Pick<InvestigationScope, 'machineValue' | 'effectiveCorrection'>,
+): string | number | boolean | null {
+  return scope.effectiveCorrection ?? scope.machineValue;
+}
 
 export type VerifiedDocumentInvestigation = Readonly<{
   result: DocumentInvestigationResult;
@@ -297,7 +307,7 @@ export function verifyDocumentInvestigation(
       && new Set(result.candidates.map((candidate) => JSON.stringify(candidate.value))).size < 2) {
       return { ok: false, reason: 'conflict_values_not_distinct' };
     }
-    const effective = scope.effectiveCorrection ?? scope.machineValue;
+    const effective = investigationExistingValue(scope);
     if (result.classification === 'CONFIRMED_EXISTING'
       && (effective === null || !sameValue(result.candidates[0].value, effective))) {
       return { ok: false, reason: 'confirmed_value_mismatch' };

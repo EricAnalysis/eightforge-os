@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   DOCUMENT_INVESTIGATION_OUTPUT_JSON_SCHEMA,
+  investigationExistingValue,
   isSupportedInvestigationFieldKey,
   valueAppearsInInvestigationExcerpt,
   verifyDocumentInvestigation,
@@ -309,5 +310,37 @@ describe('v2 output contract repair — paid-run regression fixtures', () => {
     // claude-sonnet-4-6 structured-output grammar compatibility (2026-11-06 probes): no oneOf/anyOf,
     // no uniqueItems, no array maxItems, no numeric minimum/maximum anywhere in this schema.
     expect(JSON.stringify(schema)).not.toMatch(/"oneOf"|"anyOf"|"uniqueItems"|"maxItems"|"minimum"|"maximum"/);
+  });
+
+  // Paid run 2 (2026-12-03), record 0001, verbatim apart from the explanation text.
+  const run2Inv02 = {
+    classification: 'CONFIRMED_EXISTING', fieldKey: 'contractor_name',
+    explanation: 'Both pages identify Phillips Heavy, Inc. as the Contractor.', recommendedAction: 'review_source',
+    candidates: [{ value: 'Phillips Heavy, Inc.', explanation: 'Named on page 1 and in the page 2 signature block.',
+      citations: [
+        { documentId: goodlettsvilleContractScope.documentId, pageNumber: 1, excerpt: 'Phillips Heavy, Inc. (hereinafter referenced as ' },
+        { documentId: goodlettsvilleContractScope.documentId, pageNumber: 2, excerpt: 'PHILLIPS HEAVY, INC.' },
+      ] }],
+  };
+
+  it('v3: inv-02 run-2 reply — CONFIRMED_EXISTING against an empty record still fails closed', () => {
+    expect(verifyDocumentInvestigation(run2Inv02, inv02Scope)).toEqual({ ok: false, reason: 'confirmed_value_mismatch' });
+  });
+
+  it('v3: the same run-2 citations pass once classified FOUND_CANDIDATE (only the enum was wrong)', () => {
+    const verified = verifyDocumentInvestigation({ ...run2Inv02, classification: 'FOUND_CANDIDATE' }, inv02Scope);
+    expect(verified.ok).toBe(true);
+    if (verified.ok) expect(verified.investigation.result.status).toBe('FOUND_CANDIDATE');
+  });
+
+  it('v3: existingValue prefers the effective correction, then the machine value, else null', () => {
+    expect(investigationExistingValue({ machineValue: null, effectiveCorrection: null })).toBeNull();
+    expect(investigationExistingValue({ machineValue: 'A', effectiveCorrection: null })).toBe('A');
+    expect(investigationExistingValue({ machineValue: 'A', effectiveCorrection: 'B' })).toBe('B');
+  });
+
+  it('v3: schema orders explanation before classification so the enum follows the stated reasoning', () => {
+    const keys = Object.keys(DOCUMENT_INVESTIGATION_OUTPUT_JSON_SCHEMA.properties);
+    expect(keys.indexOf('explanation')).toBeLessThan(keys.indexOf('classification'));
   });
 });

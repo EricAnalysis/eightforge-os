@@ -1,13 +1,15 @@
 """Phase B engineering evidence reference acceptance on a disposable PG17: replay every migration,
 seed synthetic tenants and a platform-owner grant, then check the sole writer, shape enforcement,
 immutability, idempotency, organization binding and grants. Always torn down. Not for any shared database.
-Usage: python -I run_evidence_refs.py <repo root> <acceptance-setup.sql>"""
+Usage: python -I run_evidence_refs.py <repo root> <acceptance-setup.sql> [--without <migration file name>]
+--without replays every migration except the named one (used once to show a defect before its fix)."""
 from pathlib import Path
 import json, re, secrets, subprocess, sys, time, uuid
 
 ROOT = Path(sys.argv[1]).resolve()
 SETUP = Path(sys.argv[2]).resolve()
 DB = f"ef_evref_db_{uuid.uuid4().hex[:8]}"
+WITHOUT = sys.argv[4] if len(sys.argv) > 4 and sys.argv[3] == "--without" else None
 
 
 def docker(*args, data=None, check=True):
@@ -69,7 +71,9 @@ try:
         time.sleep(1)
     time.sleep(2)
     psql(bootstrap_sql(secrets.token_hex(16)))
-    migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
+    migrations = [m for m in sorted((ROOT / "supabase" / "migrations").glob("*.sql")) if m.name != WITHOUT]
+    if WITHOUT:
+        print(f"WITHOUT: {WITHOUT}", flush=True)
     for m in migrations:
         psql(m.read_bytes().replace(b"\r\n", b"\n"))
     print(f"FRESH REPLAY: PASS ({len(migrations)} migrations, last {migrations[-1].name})", flush=True)
@@ -157,11 +161,45 @@ INSERT INTO public.platform_owner_grant_events(subject_user_id, granted, recorde
       ||'|'||has_function_privilege('authenticated','public.attach_improvement_engineering_evidence_ref(uuid,uuid,uuid,text,jsonb,text,timestamptz)','EXECUTE')
       ||'|'||has_function_privilege('service_role','public.attach_improvement_engineering_evidence_ref(uuid,uuid,uuid,text,jsonb,text,timestamptz)','EXECUTE');""")
     check("14 browsers cannot read; service_role reads but writes only through the RPC", grants == "false|false|false|true|false|true", grants)
+    def hold_started():
+        """Wait until session A sits in pg_sleep inside its open transaction (its insert done, uncommitted)."""
+        for _ in range(120):
+            n = psql("SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE 'SELECT pg_sleep(%' AND pid <> pg_backend_pid();")
+            if n == "1":
+                return True
+            time.sleep(0.25)
+        return False
+
+    def held_attach(identity, digest, ref_id, hold=8):
+        """Session A: attach inside an open transaction and hold it, so session B races the same unique key."""
+        sql = (f"SELECT set_config('request.jwt.claims', $c${SVC}$c$, false);\nBEGIN;\n"
+               f"SELECT ref_id FROM public.attach_improvement_engineering_evidence_ref('{PLATFORM}','{SUB}','{ref_id}',"
+               f"'qualification_manifest',$j${json.dumps(identity)}$j$::jsonb,'{digest}',now());\n"
+               f"SELECT pg_sleep({hold});\nCOMMIT;\n")
+        return subprocess.Popen(["docker", "exec", "-i", DB, "psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-U", "postgres",
+                                 "-d", "postgres"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT), sql
+
+    ida = str(uuid.uuid4())
+    proc, sql = held_attach({"manifestSha256": "7" * 64}, "7" * 64, ida)
+    proc.stdin.write(sql.encode()); proc.stdin.close()
+    held = hold_started()
+    r = attach(PLATFORM, SUB, "qualification_manifest", {"manifestSha256": "7" * 64}, "7" * 64)
+    a_out = proc.communicate(timeout=60)[0].decode(errors="replace").strip()
+    check("17a session A held its uncommitted insert while B ran", held and proc.returncode == 0 and ida in a_out, a_out[-80:])
+    check("17a concurrent exact replay waits for the first writer and returns its row, inserted=false", r == f"ok|{ida}|false", r[:80])
+    idb = str(uuid.uuid4())
+    proc, sql = held_attach({"manifestSha256": "0" * 64}, "0" * 64, idb)  # digest 0 is unused (check 9 uses 3-6)
+    proc.stdin.write(sql.encode()); proc.stdin.close()
+    held = hold_started()
+    r = attach(PLATFORM, SUB, "qualification_manifest", {"manifestSha256": "5" * 64}, "0" * 64)
+    a_out = proc.communicate(timeout=60)[0].decode(errors="replace").strip()
+    check("17b session A held its uncommitted insert while B ran", held and proc.returncode == 0 and idb in a_out, a_out[-80:])
+    check("17b concurrent same digest with a different identity is still refused 23505", r.startswith("23505"), r[:80])
     psql(f"INSERT INTO public.platform_owner_grant_events(subject_user_id, granted, recorded_by, reason) VALUES ('{PLATFORM}', false, '{OWNER_A}', 'revoke');")
     r = attach(PLATFORM, SUB, "qualification_manifest", {"manifestSha256": "c" * 64}, "8" * 64)
     check("15 a revoked platform owner is refused 42501", r.startswith("42501"), r[:80])
     count = psql("SELECT count(*) FROM public.improvement_engineering_evidence_refs;")
-    check("16 exactly the five accepted references exist", count == "5", count)
+    check("16 exactly the seven accepted references exist (five + one per concurrent pair)", count == "7", count)
 finally:
     docker("rm", "-f", DB, check=False)
 

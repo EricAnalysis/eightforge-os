@@ -34,6 +34,7 @@ const hex64 = (value: string): boolean => /^[a-f0-9]{64}$/u.test(value);
 export const PINNED_BASE_PRICES: Readonly<Record<string, Price>> = Object.freeze({
   'claude-sonnet-4-6': { inputUsdPerMtok: 3, outputUsdPerMtok: 15 },
   'claude-sonnet-5-5': { inputUsdPerMtok: 2, outputUsdPerMtok: 10 },
+  'claude-opus-5-5': { inputUsdPerMtok: 4, outputUsdPerMtok: 20 },
 });
 
 /** Preflight binds real source bytes and exact request bytes. No provider or credential access. */
@@ -61,9 +62,21 @@ export function preflight(manifest: FrozenManifest, manifestPath: string): Reado
     if (!hex64(item.requestSha256) || sha256(body) !== item.requestSha256
       || item.body.model !== item.model || item.body.max_tokens !== item.maxOutputTokens)
       throw new Error(`request_identity_mismatch:${item.id}`);
-    if (item.model === 'claude-sonnet-5-5'
+    if ((item.model === 'claude-sonnet-5-5' || item.model === 'claude-opus-5-5')
       && ['temperature', 'top_p', 'top_k'].some((key) => Object.hasOwn(item.body, key)))
       throw new Error(`unsupported_sampling_parameter:${item.id}`);
+    if (item.model === 'claude-opus-5-5') {
+      const thinking = item.body.thinking;
+      if (thinking !== undefined && (thinking === null || typeof thinking !== 'object'
+        || Array.isArray(thinking) || (thinking as { type?: unknown }).type !== 'adaptive')) {
+        throw new Error(`unsupported_thinking_configuration:${item.id}`);
+      }
+      const toolChoice = item.body.tool_choice;
+      if (toolChoice !== undefined && (toolChoice === null || typeof toolChoice !== 'object'
+        || Array.isArray(toolChoice) || !['auto', 'none'].includes(String((toolChoice as { type?: unknown }).type)))) {
+        throw new Error(`unsupported_tool_choice:${item.id}`);
+      }
+    }
     // UTF-8 body bytes are an intentionally conservative local upper bound for text requests.
     // Image token accounting requires a separate pinned preflight; no silent image substitution.
     if (body.includes('"type":"image"') || item.maxInputTokens > 1_000_000

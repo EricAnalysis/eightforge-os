@@ -7,7 +7,11 @@ that harness, every migration is replayed), then loads each founder-approved
 and runs capture.postgrest.test.ts against it. The test drives the real Ask and
 investigation routes with the Claude client stubbed to record-and-throw.
 
-  python scripts/evaluation/ai-provider-campaign/freeze/freeze-v1-cohort.py <absolute-new-output-dir>
+  python scripts/evaluation/ai-provider-campaign/freeze/freeze-v1-cohort.py <absolute-new-output-dir> [--guarded-ask]
+
+--guarded-ask enables the exact guarded A2 serving flag only for the Golden
+contract replay, so Ask can read its published facts. The captured context
+must be independently re-adjudicated before freezing a qualification case.
 
 Writes <out>/captures.json. Disposable only: containers and the network are
 always removed; nothing else is touched (no prune, no shared database).
@@ -86,7 +90,7 @@ def plan_items():
         yield replay, items
 
 
-def main(out: Path):
+def main(out: Path, guarded_ask: bool = False):
     if not out.is_absolute() or out.exists():
         raise SystemExit("usage: freeze-v1-cohort.py <absolute-new-output-dir>")
     out.mkdir(parents=True)
@@ -109,6 +113,7 @@ def main(out: Path):
 
     captures, provenance = [], []
     for index, (replay, items) in enumerate(plan_items()):
+        guarded_serving = guarded_ask and replay == "golden-contract.sql"
         database = f"q{index}"
         psql(f"CREATE DATABASE {database} TEMPLATE postgres;".encode())
         sql = (QUAL / replay).read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
@@ -144,6 +149,8 @@ def main(out: Path):
             "ANTHROPIC_API_KEY": "freeze-capture-not-a-key", "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
             "ANTHROPIC_MODEL": "claude-sonnet-4-6", "NODE_OPTIONS": "--max-old-space-size=4096",
         })
+        if guarded_serving:
+            env["EIGHTFORGE_A2_GUARDED_SERVING_ENABLED"] = "true"
         result = subprocess.run(["node", str(ROOT / "node_modules" / "vitest" / "vitest.mjs"), "run", "--config", CONFIG,
                                  "--reporter", "verbose"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         log = result.stdout.decode(errors="replace")
@@ -152,13 +159,16 @@ def main(out: Path):
             raise RuntimeError(f"capture failed for {replay}:\n{log[-6000:]}")
         captures.extend(json.loads(capture_path.read_text(encoding="utf-8"))["captures"])
         provenance.append({"replay": f"docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/{replay}",
-                           "database": database, "cases": [i["caseId"] for i in items]})
+                           "database": database, "cases": [i["caseId"] for i in items],
+                           "guardedA2Serving": guarded_serving})
         docker("rm", "-f", rest, check=False)
         print(f"CAPTURED: {[i['caseId'] for i in items]}", flush=True)
     (out / "captures.json").write_text(json.dumps({
         "schema": "eightforge_ai_freeze_capture_v1", "providerCalls": 0,
         "migrations": len(migrations), "lastMigration": migrations[-1].name,
-        "env": {"ANTHROPIC_MODEL": "claude-sonnet-4-6", "other ANTHROPIC_/FORGEWING_/EIGHTFORGE_ flags": "unset"},
+        "env": {"ANTHROPIC_MODEL": "claude-sonnet-4-6",
+                "EIGHTFORGE_A2_GUARDED_SERVING_ENABLED": "true for Golden replay only" if guarded_ask else "unset",
+                "other ANTHROPIC_/FORGEWING_/EIGHTFORGE_ flags": "unset"},
         "stubbed": ["getClaudeClient (record-and-throw)", "getActorContext", "getSupabaseAdmin (disposable PostgREST, service_role)",
                     "forgewingGates activation/eligibility/reservation", "forgewingProviderTelemetry"],
         "groups": provenance, "captures": captures}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -167,7 +177,9 @@ def main(out: Path):
 
 if __name__ == "__main__":
     try:
-        main(Path(sys.argv[1]) if len(sys.argv) == 2 else Path())
+        if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--guarded-ask"):
+            raise SystemExit("usage: freeze-v1-cohort.py <absolute-new-output-dir> [--guarded-ask]")
+        main(Path(sys.argv[1]), guarded_ask=len(sys.argv) == 3)
     finally:
         for name in RESTS:
             docker("rm", "-f", name, check=False)

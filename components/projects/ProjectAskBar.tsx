@@ -3,7 +3,7 @@
 import { startTransition, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { OperatorGuidanceCard } from '@/components/projects/OperatorGuidanceCard';
-import { ForgewingImprovementPanel } from '@/components/projects/ForgewingImprovementPanel';
+import { ImprovementRequestPanel } from '@/components/projects/ImprovementRequestPanel';
 import { classifyOperatorIntent } from '@/lib/projectIntelligence/contextPlan';
 import type { OperatorRecommendation } from '@/lib/projectIntelligence/operatorRecommendation';
 import { SUGGESTED_OPERATOR_QUESTIONS } from '@/lib/projectIntelligence/presentation';
@@ -217,7 +217,7 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
           </div>
         ) : null}
 
-        <ForgewingImprovementPanel projectId={projectId} />
+        <ImprovementRequestPanel projectId={projectId} />
       </div>
     </div>
   );

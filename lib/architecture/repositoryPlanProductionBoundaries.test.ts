@@ -60,7 +60,9 @@ const expected = new Map<string, string[]>([
     'lib/server/workflowPlatformReviewAccess', 'lib/server/workflowRepositoryPlanRuns']],
   [READ_ROUTE, ['lib/repositoryPlanRunWire', 'lib/server/getActorContext',
     'lib/server/workflowPlatformReviewAccess', 'lib/server/workflowRepositoryPlanRuns']],
-  [SERVICE, ['lib/repositoryPlanRunWire', 'lib/server/improvementSignalSubmissions',
+  // G-6: forgewingGates supplies the organization data-policy check (B4) for
+  // operator-reported improvements; no provider, repository or worker module.
+  [SERVICE, ['lib/repositoryPlanRunWire', 'lib/server/forgewingGates', 'lib/server/improvementSignalSubmissions',
     'lib/server/improvementSignalTriage', 'lib/server/repositoryPlanGenerationJobs', 'lib/server/supabaseAdmin',
     'lib/triagedSignalImplementationPlan', 'lib/triagedSignalPlanSchema',
     'lib/workflowEffectiveReviewedSpecification', 'lib/workflowImplementationPlan']],

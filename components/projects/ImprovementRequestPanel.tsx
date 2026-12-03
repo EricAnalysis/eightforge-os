@@ -181,7 +181,7 @@ export function NovelImprovementPreview({ preview, busy, onConfirm, onEdit }: {
   );
 }
 
-export function ForgewingImprovementPanel({ projectId }: { projectId: string }) {
+export function ImprovementRequestPanel({ projectId }: { projectId: string }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

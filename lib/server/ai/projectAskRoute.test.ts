@@ -330,6 +330,20 @@ describe('POST /api/projects/[id]/ask', () => {
     expect(askProjectWithClaudeMock).not.toHaveBeenCalled();
   });
 
+  it('refuses an explicitly selected candidate before context, reservation or provider execution', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    mockActor();
+    mockAdmin();
+    const response = await POST(new Request('http://localhost/api/projects/project-1/ask', {
+      method: 'POST', body: JSON.stringify({ question: 'Explain the blockers', requestedModel: 'claude-opus-5-5' }),
+    }), { params: Promise.resolve({ id: 'project-1' }) });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'ai_model_unqualified');
+    expect(buildAskProjectContextMock).not.toHaveBeenCalled();
+    expect(reserveMock).not.toHaveBeenCalled();
+    expect(askProjectWithClaudeMock).not.toHaveBeenCalled();
+  });
+
   it('an Ask-specific pin runs Ask on its qualified model without changing the shared model', async () => {
     process.env.ANTHROPIC_API_KEY = 'sk-test';
     process.env.ANTHROPIC_MODEL = 'claude-unqualified-9';

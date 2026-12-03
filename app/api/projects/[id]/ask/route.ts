@@ -88,8 +88,14 @@ async function handleOperatorGuidance(params: {
   project: ProjectRow;
   question: string;
   focusFindingId: string | null;
+  requestedModel?: string;
 }): Promise<Response> {
-  const { admin, actor, project, question, focusFindingId } = params;
+  const { admin, actor, project, question, focusFindingId, requestedModel } = params;
+  const selectedModel = resolveProjectAskModel(process.env, requestedModel);
+  if (requestedModel && !selectedModel.qualified) {
+    return NextResponse.json({ error: `The selected model is not approved for Operator Guidance: ${selectedModel.model}.`,
+      code: AI_MODEL_UNQUALIFIED_CODE }, { status: 503 });
+  }
   const classified = classifyOperatorIntent(question, { hasFocusFinding: focusFindingId != null });
   if (!classified) {
     return NextResponse.json({ error: 'This question is not one guidance can answer.', code: 'intent_not_supported' }, { status: 422 });
@@ -113,7 +119,7 @@ async function handleOperatorGuidance(params: {
   let observation: Awaited<ReturnType<typeof askOperatorGuidanceWithClaude>>['observation'] | null = null;
   let requestDigest: string | null = null;
   let reservationId: string | null = null;
-  const askModel = resolveProjectAskModel();
+  const askModel = selectedModel;
 
   const switchOn = isProjectAskGuidanceProviderEnabled();
   const eligibility = switchOn ? await resolveForgewingWorkflowEligibility(admin, {
@@ -214,6 +220,11 @@ export async function POST(
   }
 
   const body = await request.json().catch(() => ({}));
+  const requestedModel = body?.requestedModel;
+  if (requestedModel !== undefined && (typeof requestedModel !== 'string'
+    || !/^claude-[a-z0-9-]{1,80}$/u.test(requestedModel))) {
+    return NextResponse.json({ error: 'The selected model is invalid.', code: 'invalid_model_selection' }, { status: 400 });
+  }
   const question = normalizeQuestion(body?.question);
   if (!question) {
     return NextResponse.json({ error: 'question is required' }, { status: 400 });
@@ -263,7 +274,7 @@ export async function POST(
     const focusFindingId = typeof body?.findingId === 'string' && body.findingId.length > 0 && body.findingId.length <= 200
       ? body.findingId : null;
     try {
-      return await handleOperatorGuidance({ admin, actor: actor.actor, project, question, focusFindingId });
+      return await handleOperatorGuidance({ admin, actor: actor.actor, project, question, focusFindingId, requestedModel });
     } catch (err) {
       console.error('[projectAsk] guidance_failed', { errorClass: err instanceof Error ? err.name : typeof err });
       return NextResponse.json({ error: 'Guidance could not be prepared right now.' }, { status: 500 });
@@ -296,11 +307,12 @@ export async function POST(
   // Ask calls only a model qualified for its own request contract (D3): an
   // unqualified model is refused before any context, budget or provider call,
   // with no fallback to another model.
-  const askModel = resolveProjectAskModel();
+  const askModel = resolveProjectAskModel(process.env, requestedModel);
   if (!askModel.qualified) {
     console.error('[projectAsk] model_unqualified', { source: askModel.source });
     return NextResponse.json(
-      { error: 'AI assistance is not available with the configured model.', code: AI_MODEL_UNQUALIFIED_CODE },
+      { error: requestedModel ? `The selected model is not approved for Project Ask: ${askModel.model}.`
+        : 'AI assistance is not available with the configured model.', code: AI_MODEL_UNQUALIFIED_CODE },
       { status: 503 },
     );
   }

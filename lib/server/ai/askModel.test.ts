@@ -12,6 +12,8 @@ describe('Project Ask model qualification (D3)', () => {
       .toEqual({ model: 'claude-sonnet-5-5', source: 'ANTHROPIC_MODEL', qualified: false });
     expect(resolveProjectAskModel({ ANTHROPIC_MODEL: 'claude-sonnet-5-5', FORGEWING_PROJECT_ASK_MODEL: 'claude-sonnet-4-6' }))
       .toEqual({ model: 'claude-sonnet-4-6', source: 'FORGEWING_PROJECT_ASK_MODEL', qualified: true });
+    expect(resolveProjectAskModel({ FORGEWING_PROJECT_ASK_MODEL: 'claude-sonnet-4-6' }, 'claude-opus-5-5'))
+      .toEqual({ model: 'claude-opus-5-5', source: 'requested', qualified: false });
   });
 
   it('is independent of the Forgewing model allowlist and FORGEWING_MODEL', () => {
@@ -24,7 +26,7 @@ describe('Project Ask model qualification (D3)', () => {
     const client = readFileSync('lib/server/ai/askProject.ts', 'utf8');
     expect(route).not.toMatch(/getClaudeModel|FORGEWING_QUALIFIED_MODELS|resolveForgewingModel/);
     expect(client).not.toMatch(/getClaudeModel/);
-    expect(route).toContain('const askModel = resolveProjectAskModel();');
+    expect(route).toContain('const askModel = resolveProjectAskModel(process.env, requestedModel);');
     expect(route.indexOf('if (!askModel.qualified)')).toBeLessThan(route.indexOf('buildAskProjectContext({'));
     expect(route.indexOf('if (!askModel.qualified)')).toBeLessThan(route.indexOf('reserveForgewingProviderCall(admin'));
   });

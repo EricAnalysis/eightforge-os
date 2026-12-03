@@ -69,16 +69,18 @@ export function dispatchFor(
   question: string,
   focusFindingId: string | null,
   history: readonly InvestigationTurn[],
+  requestedModel?: string,
 ): Readonly<{ url: string; body: Record<string, unknown>; kind: 'guidance' | 'ask' | 'investigation' }> | null {
   if (decision.action !== 'invoke') return null;
+  const selection = requestedModel ? { requestedModel } : {};
   switch (decision.capabilityId) {
     case 'operator_guidance':
-      return { url: `/api/projects/${projectId}/ask`, body: projectAskRequestBody(question, focusFindingId), kind: 'guidance' };
+      return { url: `/api/projects/${projectId}/ask`, body: { ...projectAskRequestBody(question, focusFindingId), ...selection }, kind: 'guidance' };
     case 'project_ask':
     case 'contract_ceiling_answer':
-      return { url: `/api/projects/${projectId}/ask`, body: { question }, kind: 'ask' };
+      return { url: `/api/projects/${projectId}/ask`, body: { question, ...selection }, kind: 'ask' };
     case 'general_investigation':
-      return { url: `/api/projects/${projectId}/forgewing`, body: { question, history: history.slice(-8) }, kind: 'investigation' };
+      return { url: `/api/projects/${projectId}/forgewing`, body: { question, history: history.slice(-8), ...selection }, kind: 'investigation' };
     default:
       return null;
   }
@@ -118,6 +120,7 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [generalMode, setGeneralMode] = useState(false);
+  const [requestedModel, setRequestedModel] = useState('');
   const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
   const [decision, setDecision] = useState<CoordinationDecision | null>(null);
   const [improvementDraft, setImprovementDraft] = useState<ImprovementDraft | null>(null);
@@ -169,7 +172,7 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
         draftImprovement(trimmed, first.improvement);
         return;
       }
-      const dispatch = dispatchFor(first, projectId, trimmed, focusFindingId, investigationTurns);
+      const dispatch = dispatchFor(first, projectId, trimmed, focusFindingId, investigationTurns, requestedModel);
       if (!dispatch) return;
 
       const payload = await post(dispatch.url, dispatch.body);
@@ -229,6 +232,18 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
       </div>
 
       <div className="space-y-3 px-4 py-4">
+        {process.env.NODE_ENV !== 'production' ? (
+          <div className="space-y-1">
+            <label htmlFor="forgewing-model" className="text-[11px] text-[#CBD5E1]">Model (local qualification preview)</label>
+            <select id="forgewing-model" value={requestedModel} onChange={(event) => setRequestedModel(event.target.value)}
+              disabled={pending} className="block rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-2 py-1 text-xs text-[#E5EDF7]">
+              <option value="">Current configured model</option>
+              <option value="claude-sonnet-5-5">Sonnet 5.5 — intended default candidate</option>
+              <option value="claude-opus-5-5">Opus 5.5 — advanced reasoning candidate</option>
+            </select>
+            {requestedModel ? <p className="text-[11px] text-[#94A3B8]">Qualification preview only. The capability will refuse this model until it is approved.</p> : null}
+          </div>
+        ) : null}
         <div className="flex gap-2" role="group" aria-label="ForgeWing Ask mode">
           <button type="button" onClick={() => { setGeneralMode(false); setError(null); }}
             aria-pressed={!generalMode}

@@ -33,6 +33,13 @@ describe('ProjectAskBar dispatch: every call goes to an existing entry point', (
     expect(dispatchFor(decision({ capabilityId: 'general_investigation', action: 'blocked' }), 'p1', 'q', null, [])).toBeNull();
   });
 
+  it('carries an explicit model through the selected capability without changing coordination', () => {
+    expect(dispatchFor(decision({ capabilityId: 'project_ask' }), 'p1', 'q', null, [], 'claude-opus-5-5')?.body)
+      .toEqual({ question: 'q', requestedModel: 'claude-opus-5-5' });
+    expect(dispatchFor(decision({ capabilityId: 'general_investigation' }), 'p1', 'q', null, [], 'claude-sonnet-5-5')?.body)
+      .toEqual({ question: 'q', history: [], requestedModel: 'claude-sonnet-5-5' });
+  });
+
   it('calls nothing for blocked or clarify decisions, workflow guidance, improvement drafts or unknown capabilities', () => {
     expect(dispatchFor(decision({ action: 'blocked' }), 'p1', 'q', null, [])).toBeNull();
     expect(dispatchFor(decision({ action: 'clarify' }), 'p1', 'q', null, [])).toBeNull();

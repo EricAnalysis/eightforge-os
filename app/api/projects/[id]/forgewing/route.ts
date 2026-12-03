@@ -28,6 +28,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const actor = await getActorContext(request);
   if (!actor.ok) return NextResponse.json({ error: actor.error }, { status: actor.status });
   const body = await request.json().catch(() => null);
+  const requestedModel = body?.requestedModel;
+  if (requestedModel !== undefined && (typeof requestedModel !== 'string'
+    || !/^claude-[a-z0-9-]{1,80}$/u.test(requestedModel))) {
+    return NextResponse.json({ error: 'The selected model is invalid.', code: 'invalid_model_selection' }, { status: 400 });
+  }
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   const history = validHistory(body?.history);
   if (!question || question.length > 1200 || !history) {
@@ -47,9 +52,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'General investigation is awaiting qualification.',
       code: 'general_investigation_unqualified' }, { status: 503 });
   }
-  const model = resolveProjectAskModel();
+  const model = resolveProjectAskModel(process.env, requestedModel);
   if (!FORGEWING_GENERAL_QUALIFIED_MODELS.includes(model.model)) {
-    return NextResponse.json({ error: 'No model is qualified for general investigation.',
+    return NextResponse.json({ error: requestedModel
+      ? `The selected model is not approved for general investigation: ${model.model}.`
+      : 'No model is qualified for general investigation.',
       code: 'general_model_unqualified' }, { status: 503 });
   }
   const eligibility = await resolveForgewingWorkflowEligibility(admin, {

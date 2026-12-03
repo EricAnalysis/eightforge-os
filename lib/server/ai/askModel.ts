@@ -46,17 +46,19 @@ export function isProjectAskGuidanceProviderEnabled(env: Readonly<Record<string,
 
 export type ProjectAskModelResolution = Readonly<{
   model: string;
-  source: 'FORGEWING_PROJECT_ASK_MODEL' | 'ANTHROPIC_MODEL' | 'default';
+  source: 'requested' | 'FORGEWING_PROJECT_ASK_MODEL' | 'ANTHROPIC_MODEL' | 'default';
   qualified: boolean;
 }>;
 
-export function resolveProjectAskModel(env: Readonly<Record<string, string | undefined>> = process.env): ProjectAskModelResolution {
+export function resolveProjectAskModel(env: Readonly<Record<string, string | undefined>> = process.env,
+  requestedModel?: string): ProjectAskModelResolution {
   const pinned = env.FORGEWING_PROJECT_ASK_MODEL?.trim();
   const shared = env.ANTHROPIC_MODEL?.trim();
-  const model = pinned || shared || DEFAULT_CLAUDE_MODEL;
+  const requested = requestedModel?.trim();
+  const model = requested || pinned || shared || DEFAULT_CLAUDE_MODEL;
   return {
     model,
-    source: pinned ? 'FORGEWING_PROJECT_ASK_MODEL' : shared ? 'ANTHROPIC_MODEL' : 'default',
+    source: requested ? 'requested' : pinned ? 'FORGEWING_PROJECT_ASK_MODEL' : shared ? 'ANTHROPIC_MODEL' : 'default',
     qualified: PROJECT_ASK_QUALIFIED_MODELS.includes(model),
   };
 }

@@ -32,7 +32,7 @@ vi.mock('@/lib/server/supabaseAdmin', () => ({
   }),
 }));
 
-import { POST } from './route';
+import { POST } from '@/app/api/projects/[id]/coordinate/route';
 
 const call = async (body: Record<string, unknown>, projectId = 'project-1') => {
   const response = await POST(new Request('http://localhost/api/projects/x/coordinate', {

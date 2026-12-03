@@ -49,7 +49,7 @@ const SITUATION_LABELS: Readonly<Record<string, string>> = {
 
 /** The heading for a decision worth showing; null when the answer speaks for itself. */
 export function coordinationNoticeLabel(decision: CoordinationDecision): string | null {
-  return SITUATION_LABELS[decision.situation] ?? null;
+  return Object.hasOwn(SITUATION_LABELS, decision.situation) ? SITUATION_LABELS[decision.situation] : null;
 }
 
 /** An improvement offered beside an answer (never the answer itself). */

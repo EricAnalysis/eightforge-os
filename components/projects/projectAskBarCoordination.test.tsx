@@ -67,6 +67,7 @@ describe('ProjectAskBar improvement offer', () => {
     expect(coordinationNoticeLabel(decision({}))).toBeNull();
     expect(coordinationNoticeLabel(decision({ situation: 'missing_permission' }))).toBe('Needs an owner or admin');
     expect(coordinationNoticeLabel(decision({ situation: 'existing_workflow_limitation' }))).toBe('Not available in the current workflow');
+    for (const situation of ['toString', '__proto__', 'constructor', 'answerable']) expect(coordinationNoticeLabel(decision({ situation }))).toBeNull();
   });
 });
 

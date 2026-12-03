@@ -250,6 +250,38 @@ describe('customer-approved proposal binding (G-5)', () => {
   });
 });
 
+describe('proposal revisions and recurrence (G-4)', () => {
+  const SUMMARY = 'Investigator excerpts are retyped instead of quoted; recover them from the cited source span.';
+  const REVISED_DIGEST = 'e'.repeat(64);
+  const REVISION_1 = { ...PROPOSAL, id: 'rev-1', revision: 1, supersedes_disclosure_id: null };
+  const REVISION_2 = { ...PROPOSAL, id: 'rev-2', revision: 2, supersedes_disclosure_id: 'rev-1',
+    approved_text: 'Investigator excerpts are retyped, not quoted.', approved_text_digest_sha256: REVISED_DIGEST };
+
+  it('routes only on the current revision and refuses the superseded digest', async () => {
+    const stale = fakeClient({ submissions: [OPERATOR], disclosures: [REVISION_1, REVISION_2] });
+    expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY, reviewedDisclosureDigestSha256: PROPOSAL_DIGEST }),
+      REVIEWER, { admin: stale.client })).toEqual({ status: 'input_invalid', reason: 'approved_disclosure_changed' });
+    expect(stale.inserted).toEqual([]);
+    const current = fakeClient({ submissions: [OPERATOR], disclosures: [REVISION_2, REVISION_1] });
+    expect((await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY, reviewedDisclosureDigestSha256: REVISED_DIGEST }),
+      REVIEWER, { admin: current.client })).status).toBe('triage_recorded');
+  });
+
+  it('shows reviewers the current revision and the recurrence link, ids only', async () => {
+    const EARLIER = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const fake = fakeClient({ submissions: [{ id: SUBMISSION, organization_id: ORG, signal_kind: 'operator_reported_improvement',
+      signal_code: 'operator_reported_improvement', payload: { requestKind: 'defect', evidenceRefs: [] }, read_bounds: {},
+      submitted_at: 't3', operator_request_id: REQUEST, recurrence_of_submission_id: EARLIER }], disclosures: [REVISION_2, REVISION_1] });
+    const result = await readImprovementSignalTriageQueue({ admin: fake.client });
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    expect(result.rows[0]).toMatchObject({ recurrenceOfSubmissionId: EARLIER,
+      approvedProposal: { approvedText: REVISION_2.approved_text, revision: 2, supersedesDisclosureId: 'rev-1' } });
+    expect(JSON.stringify(result.rows)).not.toContain(REVISION_1.approved_text);
+    expect(fake.tablesRead).not.toContain('improvement_conversation_requests');
+  });
+});
+
 describe('original-statement isolation (G-5)', () => {
   it('only the tenant intake service names the private statement table', () => {
     const offenders: string[] = [];

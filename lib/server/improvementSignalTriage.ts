@@ -148,8 +148,10 @@ export async function recordImprovementSignalTriage(
   if (disclosureError) return { status: 'input_invalid', reason: disclosureError };
   if (triage.reviewedDisclosureDigestSha256 != null) {
     if (typeof submission.operator_request_id !== 'string') return { status: 'input_invalid', reason: 'approved_disclosure_required' };
+    // G-4: routing binds only to the CURRENT (highest-revision) approved proposal.
     const disclosureRead = await admin.from(IMPROVEMENT_REQUEST_DISCLOSURES_TABLE).select('approved_text_digest_sha256')
-      .eq('request_id', submission.operator_request_id).eq('organization_id', submission.organization_id).limit(1);
+      .eq('request_id', submission.operator_request_id).eq('organization_id', submission.organization_id)
+      .order('revision', { ascending: false }).limit(1);
     if (disclosureRead.error) return { status: 'read_failed', reason: 'disclosure_read_failed' };
     const approved = Array.isArray(disclosureRead.data)
       ? (disclosureRead.data[0] as { approved_text_digest_sha256?: unknown } | undefined)?.approved_text_digest_sha256
@@ -223,7 +225,16 @@ export type TriageQueueRow = Readonly<{
     approvedAt: string;
     purpose: string;
     recipientScope: string;
+    /** G-4: the current revision; earlier revisions stay immutable and are not shown. */
+    revision: number;
+    /** The revision this one replaced, when it is a replacement. */
+    supersedesDisclosureId: string | null;
   }> | null;
+  /**
+   * G-4: the earlier, already terminal equivalent request this one recurs after
+   * (a possible regression or incomplete repair). Ids only, never text.
+   */
+  recurrenceOfSubmissionId: string | null;
   /** Untriaged or deferred. */
   awaitingTriage: boolean;
 }>;
@@ -240,7 +251,7 @@ export async function readImprovementSignalTriageQueue(
   const admin = client(dependencies.admin);
   if (!admin) return { status: 'not_configured' };
   const submissions = await admin.from(IMPROVEMENT_SIGNAL_SUBMISSIONS_TABLE)
-    .select('id, organization_id, signal_kind, signal_code, payload, read_bounds, submitted_at, operator_request_id')
+    .select('id, organization_id, signal_kind, signal_code, payload, read_bounds, submitted_at, operator_request_id, recurrence_of_submission_id')
     .order('submitted_at', { ascending: false }).limit(TRIAGE_QUEUE_LIMIT);
   if (submissions.error) return { status: 'read_failed', reason: 'submissions_read_failed' };
   const submissionRows = (Array.isArray(submissions.data) ? submissions.data : []) as Array<Record<string, unknown>>;
@@ -264,11 +275,14 @@ export async function readImprovementSignalTriageQueue(
   const requestIds = submissionRows.flatMap((row) => typeof row.operator_request_id === 'string' ? [row.operator_request_id] : []);
   if (requestIds.length > 0) {
     const proposals = await admin.from(IMPROVEMENT_REQUEST_DISCLOSURES_TABLE)
-      .select('request_id, organization_id, approved_text, approved_text_digest_sha256, approved_at, purpose, recipient_scope')
+      .select('id, request_id, organization_id, approved_text, approved_text_digest_sha256, approved_at, purpose, recipient_scope, revision, supersedes_disclosure_id')
       .in('request_id', requestIds);
     if (proposals.error) return { status: 'read_failed', reason: 'disclosure_read_failed' };
     for (const row of (Array.isArray(proposals.data) ? proposals.data : []) as Array<Record<string, unknown>>) {
-      proposalByRequest.set(`${row.request_id as string}:${row.organization_id as string}`, row);
+      const key = `${row.request_id as string}:${row.organization_id as string}`;
+      const existing = proposalByRequest.get(key);
+      // G-4: only the current (highest) revision is the proposal under review.
+      if (!existing || (row.revision as number) > (existing.revision as number)) proposalByRequest.set(key, row);
     }
   }
 
@@ -297,6 +311,8 @@ export async function readImprovementSignalTriageQueue(
         approvedAt: proposal.approved_at as string,
         purpose: proposal.purpose as string,
         recipientScope: proposal.recipient_scope as string,
+        revision: proposal.revision as number,
+        supersedesDisclosureId: (proposal.supersedes_disclosure_id as string | null) ?? null,
       } : null;
       return [{
         submissionId: row.id,
@@ -308,6 +324,7 @@ export async function readImprovementSignalTriageQueue(
         submittedAt: row.submitted_at as string,
         latestTriage,
         approvedProposal,
+        recurrenceOfSubmissionId: (row.recurrence_of_submission_id as string | null) ?? null,
         awaitingTriage: latestTriage == null || latestTriage.disposition === 'defer',
       }];
     }),

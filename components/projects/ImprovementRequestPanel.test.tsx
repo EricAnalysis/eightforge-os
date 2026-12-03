@@ -5,8 +5,10 @@ import { sha256Hex } from '@/lib/extraction/domain/hash';
 import {
   NovelImprovementPreview,
   PLATFORM_DISCLOSURE_NOTICE,
+  ProposalRevision,
   disclosureDigest,
   novelImprovementBody,
+  proposalRevisionBody,
 } from '@/components/projects/ImprovementRequestPanel';
 
 const preview = { statement: 'Invoice 2026-007 rate reads one dollar high; contact Pat at 555-0100.', kind: 'defect' as const,
@@ -55,5 +57,33 @@ describe('novelSubmissionSharingNotice', () => {
     expect(novelSubmissionSharingNotice({ alreadySubmitted: false, proposalShared: false })).toMatch(/No proposal was shared/);
     expect(novelSubmissionSharingNotice({ alreadySubmitted: false, proposalShared: true })).toMatch(/Approved proposal shared/);
     expect(novelSubmissionSharingNotice({ alreadySubmitted: true, proposalShared: true })).toMatch(/Approved proposal shared/);
+  });
+});
+
+describe('G-4 duplicate, recurrence and revision copy', () => {
+  it('tells an operator an equivalent open report exists without claiming anything was shared', async () => {
+    const { novelSubmissionSharingNotice } = await import('@/components/projects/ImprovementRequestPanel');
+    const text = novelSubmissionSharingNotice({ alreadyReported: true, proposalShared: false });
+    expect(text).toMatch(/equivalent report is already open/);
+    expect(text).toMatch(/nothing new was shared/);
+    expect(novelSubmissionSharingNotice({ recurrence: true, proposalShared: true }))
+      .toMatch(/^An equivalent earlier report was already closed or deployed.*Approved proposal shared/);
+  });
+
+  it('renders a revision with its own unchecked approval, disabled until the text changes', () => {
+    const html = renderToStaticMarkup(<ProposalRevision sharedText="Proposal one" revision={1} busy={false} onApprove={() => {}} />);
+    expect(html).toContain('Revise the shared proposal (current revision 1)');
+    expect(html).toContain('Revision 1 stays on record unchanged');
+    expect(html).toMatch(/<input type="checkbox" disabled=""/);
+    expect(html).not.toMatch(/checked=""/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Approve revised proposal/);
+  });
+
+  it('sends the superseded revision, the exact text, its digest and the explicit flag', async () => {
+    const digest = await disclosureDigest('Proposal two');
+    expect(digest).toBe(sha256Hex('Proposal two'));
+    expect(proposalRevisionBody({ requestId: 'r', supersedesDisclosureId: 'd1', approvedText: 'Proposal two', approvedTextDigestSha256: digest }))
+      .toEqual({ requestId: 'r', supersedesDisclosureId: 'd1', approvedText: 'Proposal two', approvedTextDigestSha256: digest,
+        approvedForPlatformStaff: true });
   });
 });

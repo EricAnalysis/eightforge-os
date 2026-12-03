@@ -52,6 +52,8 @@ type ApprovedProposal = {
   approvedAt: string;
   purpose: string;
   recipientScope: string;
+  revision: number;
+  supersedesDisclosureId: string | null;
 };
 const OPERATOR_KIND = 'operator_reported_improvement';
 type QueueRow = {
@@ -74,6 +76,7 @@ type QueueRow = {
     reviewedSummary: string | null;
   } | null;
   approvedProposal: ApprovedProposal | null;
+  recurrenceOfSubmissionId: string | null;
   awaitingTriage: boolean;
 };
 
@@ -227,12 +230,19 @@ function OperatorProposal({ row }: { row: QueueRow }) {
         Operator-reported {row.payload.requestKind ?? 'request'} · {evidence} supporting document reference{evidence === 1 ? '' : 's'} (digests only;
         document content stays in the customer workspace and is not shown here)
       </p>
+      {row.recurrenceOfSubmissionId ? (
+        <p className="text-[11px] text-[var(--ef-warning-soft)]">
+          Reported again after an earlier equivalent request was closed or deployed
+          (<span className="font-mono">{row.recurrenceOfSubmissionId.slice(0, 8)}…</span>): possible regression or incomplete repair.
+        </p>
+      ) : null}
       {row.approvedProposal ? (
         <>
           <p className="text-[11px] font-semibold text-[var(--ef-text-secondary)]">Customer-approved proposal</p>
           <p className="whitespace-pre-wrap text-sm text-[var(--ef-text-primary)]">{row.approvedProposal.approvedText}</p>
           <p className="text-[11px] text-[var(--ef-text-faint)]">
             Approved {new Date(row.approvedProposal.approvedAt).toLocaleString()} for EightForge platform staff ·
+            {row.approvedProposal.revision > 1 ? ` revision ${row.approvedProposal.revision} (replaces an earlier approved proposal; routing binds to this one) ·` : ''}
             <span className="font-mono"> sha256 {row.approvedProposal.approvedTextDigestSha256.slice(0, 12)}…</span>
           </p>
         </>

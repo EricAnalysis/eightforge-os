@@ -73,6 +73,9 @@ export async function POST(
     case 'submitted':
       return NextResponse.json(result, { status: 201 });
     case 'already_submitted':
+    case 'already_reported':
+      // G-4: a same-key replay, or an equivalent request already active in this
+      // project. Either way nothing new was written; the body says which.
       return NextResponse.json(result, { status: 200 });
     case 'invalid_input':
       return NextResponse.json({ error: 'Improvement request was not valid', code: result.status }, { status: 400 });

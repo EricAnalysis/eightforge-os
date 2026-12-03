@@ -70,20 +70,85 @@ type ReadBounds = {
 
 type SignalReport = { signals: Signal[]; readBounds: ReadBounds };
 
-type Submission = { id: string; source: 'existing' | 'novel'; requestId?: string; proposalShared?: boolean; alreadySubmitted?: boolean };
+type Submission = {
+  id: string;
+  source: 'existing' | 'novel';
+  requestId?: string;
+  proposalShared?: boolean;
+  alreadySubmitted?: boolean;
+  /** G-4: an equivalent report was already open in this project; nothing new was written. */
+  alreadyReported?: boolean;
+  /** G-4: this report reopens an equivalent one that was closed or deployed. */
+  recurrence?: boolean;
+  /** The current approved proposal this operator saw, for an explicit revision. */
+  disclosureId?: string;
+  disclosureRevision?: number;
+  sharedText?: string;
+};
 
 /**
  * What the operator is told about sharing after confirming. A repeat of a
  * report already on file changes nothing about the earlier report's sharing,
  * so it must not claim that nothing was shared.
  */
-export function novelSubmissionSharingNotice(submission: Readonly<{ proposalShared?: boolean; alreadySubmitted?: boolean }>): string {
+export function novelSubmissionSharingNotice(submission: Readonly<{ proposalShared?: boolean; alreadySubmitted?: boolean;
+  alreadyReported?: boolean; recurrence?: boolean }>): string {
+  if (submission.alreadyReported) {
+    return 'An equivalent report is already open for this project, so this one was not added again and nothing new was shared. '
+      + 'Its review continues on the open report identified below.';
+  }
   if (submission.alreadySubmitted && !submission.proposalShared) {
     return 'This report was already on file with the same text, so nothing new was submitted or shared. Whatever you chose for it when it was first sent still applies.';
   }
-  return submission.proposalShared
+  const recurrence = submission.recurrence
+    ? 'An equivalent earlier report was already closed or deployed, so this was filed as a new report linked to it. '
+    : '';
+  return recurrence + (submission.proposalShared
     ? 'Approved proposal shared with authorized EightForge platform staff. Your original statement stayed within your organization.'
-    : 'No proposal was shared. Platform staff can see only that a report exists; it cannot be routed to engineering.';
+    : 'No proposal was shared. Platform staff can see only that a report exists; it cannot be routed to engineering.');
+}
+
+/** G-4 (D-G4-2): the request body for an explicitly approved replacement proposal. */
+export function proposalRevisionBody(params: Readonly<{ requestId: string; supersedesDisclosureId: string;
+  approvedText: string; approvedTextDigestSha256: string }>): Record<string, unknown> {
+  return { requestId: params.requestId, supersedesDisclosureId: params.supersedesDisclosureId,
+    approvedText: params.approvedText, approvedTextDigestSha256: params.approvedTextDigestSha256,
+    approvedForPlatformStaff: true };
+}
+
+/**
+ * Revising a shared proposal needs its own explicit approval; editing resets
+ * it, and the earlier approval is kept unchanged as history.
+ */
+export function ProposalRevision({ sharedText, revision, busy, onApprove }: {
+  sharedText: string;
+  revision: number;
+  busy: boolean;
+  onApprove: (text: string) => void;
+}) {
+  const [text, setText] = useState(sharedText);
+  const [approved, setApproved] = useState(false);
+  const unchanged = text === sharedText;
+  const blank = !text.trim();
+  return (
+    <div className="space-y-1 border-t border-[#2F3B52]/70 pt-2">
+      <label className="block text-[11px] font-semibold text-[#CBD5E1]" htmlFor="forgewing-improvement-revise">
+        Revise the shared proposal (current revision {revision})
+      </label>
+      <textarea id="forgewing-improvement-revise" value={text} maxLength={2000} rows={3}
+        onChange={(event) => { setText(event.target.value); setApproved(false); }}
+        className="w-full rounded-sm border border-[#2F3B52] bg-[#0B1020] px-3 py-2 text-sm text-[#E5EDF7]" />
+      <p className="text-[11px] text-[#94A3B8]">Revision {revision} stays on record unchanged. A revision is shared only after you approve it, and platform review then uses the new revision.</p>
+      <label className="flex items-start gap-2 text-[11px] text-[#E5EDF7]">
+        <input type="checkbox" checked={approved} disabled={blank || unchanged} onChange={(event) => setApproved(event.target.checked)} />
+        <span>I approve sharing exactly this revised proposal with authorized EightForge platform staff for improvement triage.</span>
+      </label>
+      <button type="button" disabled={busy || !approved || blank || unchanged} onClick={() => onApprove(text)}
+        className="rounded-sm border border-[#A78BFA]/50 bg-[#7C3AED]/15 px-3 py-2 text-[11px] font-bold text-[#DDD6FE] disabled:opacity-50">
+        {busy ? 'Saving…' : 'Approve revised proposal'}
+      </button>
+    </div>
+  );
 }
 
 type SubmissionStatus = {
@@ -267,13 +332,33 @@ export function ImprovementRequestPanel({ projectId, draft = null }: { projectId
         : { approvedText: shareText, approvedTextDigestSha256: await disclosureDigest(shareText) };
       const result = await apiJson(`/api/projects/${encodeURIComponent(projectId)}/improvements`, {
         method: 'POST', body: JSON.stringify(novelImprovementBody(preview, disclosure)),
-      }) as { status: string; submissionId: string; requestId: string; disclosure: { status: string } | null };
+      }) as { status: string; outcome?: string; submissionId: string; requestId: string;
+        disclosure: { status: string; disclosureId: string; revision: number } | null };
       if (!result.submissionId) throw new Error('Submission status is unavailable.');
       setSubmission({ id: result.submissionId, source: 'novel', requestId: result.requestId,
-        proposalShared: result.disclosure != null, alreadySubmitted: result.status === 'already_submitted' });
+        proposalShared: result.disclosure != null, alreadySubmitted: result.status === 'already_submitted',
+        alreadyReported: result.status === 'already_reported', recurrence: result.outcome === 'recurrence',
+        ...(result.disclosure && shareText !== null ? { disclosureId: result.disclosure.disclosureId,
+          disclosureRevision: result.disclosure.revision, sharedText: shareText } : {}) });
       setStatus(null);
       setPreview(null);
       setStatement('');
+    });
+  }
+
+  function reviseProposal(text: string) {
+    const current = submission;
+    if (!current?.requestId || !current.disclosureId) return;
+    const requestId = current.requestId;
+    const supersedesDisclosureId = current.disclosureId;
+    void run(async () => {
+      const result = await apiJson(`/api/projects/${encodeURIComponent(projectId)}/improvements/proposal`, {
+        method: 'POST', body: JSON.stringify(proposalRevisionBody({ requestId, supersedesDisclosureId,
+          approvedText: text, approvedTextDigestSha256: await disclosureDigest(text) })),
+      }) as { status: string; disclosure?: { disclosureId: string; revision: number } };
+      if (!result.disclosure) throw new Error('The revised proposal could not be confirmed.');
+      setSubmission({ ...current, proposalShared: true, disclosureId: result.disclosure.disclosureId,
+        disclosureRevision: result.disclosure.revision, sharedText: text });
     });
   }
 
@@ -341,6 +426,10 @@ export function ImprovementRequestPanel({ projectId, draft = null }: { projectId
           <p>Submitted for human triage. No project fact, approval, engineering change, or external ticket was created by this confirmation.</p>
           {submission.source === 'novel' ? <p>{novelSubmissionSharingNotice(submission)}</p> : null}
           <p>Submission <span className="font-mono">{submission.id}</span>{submission.requestId ? <> · Request <span className="font-mono">{submission.requestId}</span></> : null}</p>
+          {submission.source === 'novel' && submission.disclosureId && submission.sharedText !== undefined ? (
+            <ProposalRevision key={submission.disclosureId} sharedText={submission.sharedText}
+              revision={submission.disclosureRevision ?? 1} busy={busy} onApprove={reviseProposal} />
+          ) : null}
           <button type="button" disabled={busy} onClick={refreshStatus} className="rounded-sm border border-[#2F3B52] px-2 py-1 text-[#DDD6FE] disabled:opacity-50">Refresh status</button>
           {status ? <div aria-live="polite" className="space-y-1">
             <p>Submitted {status.submission.submittedAt} · {status.submission.signalKind}</p>

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FORGEWING_QUALIFIED_MODELS,
   evaluateForgewingModelPolicyCandidate,
+  FORGEWING_INTENDED_MODEL_POLICY,
   getForgewingRuntimeConfig,
   getForgewingRepositoryPlanRuntimeConfig,
   getForgewingWorkflowAssessmentRuntimeConfig,
@@ -89,6 +90,12 @@ describe('Forgewing runtime configuration', () => {
   });
 
   it('can evaluate primary and secondary candidates without activating or implicitly qualifying either', () => {
+    expect(FORGEWING_INTENDED_MODEL_POLICY).toEqual({
+      primaryModel: 'claude-sonnet-5-5', secondaryModel: 'claude-opus-5-5',
+      operationalBaseline: 'claude-sonnet-4-6',
+    });
+    expect(evaluateForgewingModelPolicyCandidate(FORGEWING_INTENDED_MODEL_POLICY))
+      .toMatchObject({ primaryQualified: false, secondaryQualified: false });
     const selection = { primaryModel: ' claude-opus-5-5 ', secondaryModel: 'claude-sonnet-5-5' };
     expect(evaluateForgewingModelPolicyCandidate(selection)).toEqual({
       primaryModel: 'claude-opus-5-5', secondaryModel: 'claude-sonnet-5-5',

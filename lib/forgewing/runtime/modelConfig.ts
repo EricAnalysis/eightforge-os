@@ -23,6 +23,13 @@ function boundedInteger(
  */
 export const FORGEWING_QUALIFIED_MODELS: readonly string[] = Object.freeze(['claude-sonnet-4-6']);
 
+/** Review candidate only. Capability allowlists and activation gates remain authoritative. */
+export const FORGEWING_INTENDED_MODEL_POLICY = Object.freeze({
+  primaryModel: 'claude-sonnet-5-5',
+  secondaryModel: 'claude-opus-5-5',
+  operationalBaseline: 'claude-sonnet-4-6',
+});
+
 export type ForgewingModelResolution = Readonly<{
   model: string;
   /** Where the model came from: the dedicated pin or the shared server default. */

@@ -25,6 +25,7 @@ import {
   triageRequiresDefectClass,
   triageRequiresPlanClassification,
   triageRequiresScope,
+  triageReviewedSummaryError,
   triageShapeError,
   type TriageDisposition,
   type TriagePlanClassification,
@@ -102,6 +103,10 @@ function TriageForm({ row, onRecorded }: { row: QueueRow; onRecorded: () => void
     const shape = triageShapeError({ signalKind: row.signalKind, disposition, capabilityScope, semanticsDefectClass,
       planClassification: plan });
     if (shape) { setError(shape.replaceAll('_', ' ')); return; }
+    // D-1: this page has no reviewed-summary input yet, so routing an
+    // operator-reported improvement to engineering is blocked here, not sent.
+    const summary = triageReviewedSummaryError({ signalKind: row.signalKind, disposition, reviewedSummary: null });
+    if (summary) { setError(summary.replaceAll('_', ' ')); return; }
     if (!rationale.trim()) { setError('rationale required'); return; }
     setSaving(true);
     setError(null);

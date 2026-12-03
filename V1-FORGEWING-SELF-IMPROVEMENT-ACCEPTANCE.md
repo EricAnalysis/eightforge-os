@@ -141,3 +141,26 @@ The harness's first run reused a placeholder payload digest and errored at 7c; t
 6. The EI defect itself stays open: paid Run 4 on the v4 manifest `8010838c…` is not authorised.
 
 **The full self-improvement workflow is not operational.** Intake is implemented and tested on a disposable database. It is not qualified, not activated and not deployed. `V1_RELEASE_HOLD` stands.
+
+## Addendum — D-1 repair (2026-12-03)
+
+D-1 is closed in this branch, both in the application and in the database:
+
+- **Database.** Forward-only migration `20261203190000_improvement_triage_reviewed_summary_enforced.sql` replaces the CHECK in one `ALTER TABLE`. The new CHECK is `(CASE … END) IS TRUE`, so NULL can no longer pass. A routed operator request now needs a non-null summary of at most 500 code points with at least one non-whitespace character (ECMAScript `\s` set, independent of locale). Every other row keeps `reviewed_summary` NULL. A pre-check makes the migration fail loudly if any existing row violates the rule; nothing is backfilled.
+- **Application.**
+  - The triage service accepts a reviewer-authored `reviewedSummary` and writes it in the same insert as the routing decision. That row already binds the submission, the organization (from the submission) and the platform-owner reviewer (from the session).
+  - Without a summary the routing is refused (`reviewed_summary_required`) and nothing is written. Nothing generates a summary.
+  - The triage page has no summary input, so it explains the block instead of sending the request.
+- **Disposable PG17 (216 migrations):**
+  - Refused: NULL, empty, ASCII whitespace, Unicode whitespace, 501 characters, and a summary on `defer` (all 23514); a cross-org row (23503). None left a partial row.
+  - Accepted: a valid summary, and 500 code points.
+  - The routed summary cannot be updated (append-only).
+  - `authenticated` cannot write triage.
+  - Linear correlations: 0.
+  - With the old CHECK restored, a NULL-summary routed row was accepted (D-1 reproduced). Running the repair migration over that row then failed loudly.
+
+Still open after D-1:
+- **G-5:** the platform owner still cannot read the operator statement, so in practice operator requests cannot be routed until a reviewer read path and a summary input exist.
+- **G-1/G-2/G-4/G-6/G-8** are unchanged.
+
+The end-to-end workflow is still **not qualified and not activated**. `V1_RELEASE_HOLD` stands.

@@ -54,6 +54,21 @@ describe('improvement signal triage routes (B8.3c)', () => {
     expect((await POST(request(body))).status).toBe(409);
   });
 
+  it('passes the reviewer summary through and refuses routing without one (D-1)', async () => {
+    actorContext.mockResolvedValue(actor(PLATFORM, 'admin', true));
+    const routed = { ...body, disposition: 'route_to_engineering', capabilityScope: 'reusable_platform_capability', planClassification: 'VERIFY' };
+    record.mockResolvedValue({ status: 'input_invalid', reason: 'reviewed_summary_required' });
+    const refused = await POST(request({ ...routed, reviewedSummary: '   ' }));
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ ok: false, error: 'invalid triage request', reason: 'reviewed_summary_required' });
+    expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ reviewedSummary: '   ' }), expect.anything());
+    record.mockResolvedValue({ status: 'triage_recorded', triageId: 't1', triageVersion: 1, disposition: 'route_to_engineering' });
+    expect((await POST(request({ ...routed, reviewedSummary: 'Tighten the investigator output contract.' }))).status).toBe(201);
+    record.mockClear();
+    expect((await POST(request({ ...routed, reviewedSummary: 7 }))).status).toBe(400);
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it('serves the queue to platform reviewers', async () => {
     actorContext.mockResolvedValue(actor(PLATFORM, 'admin', true));
     queue.mockResolvedValue({ status: 'ok', rows: [] });

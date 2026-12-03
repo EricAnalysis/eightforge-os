@@ -7,6 +7,7 @@ import {
   TRIAGE_DISPOSITIONS,
   TRIAGE_PLAN_CLASSIFICATIONS,
   TRIAGE_SEMANTICS_DEFECT_CLASSES,
+  triageReviewedSummaryError,
   triageShapeError,
   type TriageDisposition,
 } from '@/lib/improvementSignalTriageContract';
@@ -36,6 +37,12 @@ import { resolveWorkflowPlatformReviewAccess } from '@/lib/server/workflowPlatfo
  * B8.3d: routing to engineering also records the Plan V2 classification the
  * reviewer chose (`planClassification`); nothing derives it. That triage row
  * is then the planning pin for the existing repository-plan path.
+ *
+ * D-1: routing an operator-reported improvement to engineering also requires
+ * the reviewer's own `reviewedSummary` (non-blank, at most 500 characters),
+ * written in the same insert as the routing decision. Nothing generates or
+ * backfills it; without it the routing is refused and no row is written. Every
+ * other triage must omit it. The database CHECK enforces the same rule.
  */
 
 export const IMPROVEMENT_SIGNAL_TRIAGE_TABLE = 'improvement_signal_triage_reviews' as const;
@@ -51,6 +58,8 @@ export const improvementSignalTriageInputSchema = z.object({
   semanticsDefectClass: z.enum(TRIAGE_SEMANTICS_DEFECT_CLASSES).nullable().default(null),
   planClassification: z.enum(TRIAGE_PLAN_CLASSIFICATIONS).nullable().default(null),
   rationale: z.string().trim().min(1).max(4_000),
+  /** Reviewer-authored; required only to route an operator-reported improvement to engineering. */
+  reviewedSummary: z.string().max(2_000).nullable().default(null),
 }).strict();
 export type ImprovementSignalTriageInput = z.input<typeof improvementSignalTriageInputSchema>;
 
@@ -120,6 +129,9 @@ export async function recordImprovementSignalTriage(
     capabilityScope: triage.capabilityScope, semanticsDefectClass: triage.semanticsDefectClass,
     planClassification: triage.planClassification });
   if (shapeError) return { status: 'input_invalid', reason: shapeError };
+  const summaryError = triageReviewedSummaryError({ signalKind: submission.signal_kind, disposition: triage.disposition,
+    reviewedSummary: triage.reviewedSummary });
+  if (summaryError) return { status: 'input_invalid', reason: summaryError };
 
   const current = await latestTriageVersion(admin, triage.submissionId);
   if (current == null) return { status: 'read_failed', reason: 'triage_read_failed' };
@@ -139,6 +151,7 @@ export async function recordImprovementSignalTriage(
     plan_classification: triage.planClassification,
     rationale: triage.rationale,
     reviewer_actor_id: reviewer.actorId,
+    reviewed_summary: triage.reviewedSummary,
   });
   if (error) {
     if (error.code === '23505') {

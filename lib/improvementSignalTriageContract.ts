@@ -56,3 +56,33 @@ export function triageShapeError(params: Readonly<{
   if (!planRequired && params.planClassification != null) return 'plan_classification_not_allowed';
   return null;
 }
+
+/** The signal kind of an operator-reported improvement (the novel intake path). */
+export const OPERATOR_REPORTED_IMPROVEMENT_SIGNAL_KIND = 'operator_reported_improvement' as const;
+export const TRIAGE_REVIEWED_SUMMARY_MAX_CHARS = 500;
+
+/**
+ * A reviewer-authored summary is required exactly when an operator-reported
+ * improvement is routed to engineering, and forbidden otherwise. It is the
+ * platform owner's own text, never generated: a null, empty or whitespace-only
+ * summary blocks the routing. Length counts code points, like Postgres
+ * `char_length`. The database enforces the same rule
+ * (`improvement_signal_triage_reviewed_summary_check`).
+ */
+export function triageRequiresReviewedSummary(signalKind: string, disposition: TriageDisposition): boolean {
+  return signalKind === OPERATOR_REPORTED_IMPROVEMENT_SIGNAL_KIND && disposition === 'route_to_engineering';
+}
+
+/** The reviewed-summary violation, or null. */
+export function triageReviewedSummaryError(params: Readonly<{
+  signalKind: string;
+  disposition: TriageDisposition;
+  reviewedSummary: string | null;
+}>): string | null {
+  if (!triageRequiresReviewedSummary(params.signalKind, params.disposition)) {
+    return params.reviewedSummary == null ? null : 'reviewed_summary_not_allowed';
+  }
+  if (params.reviewedSummary == null || !/\S/u.test(params.reviewedSummary)) return 'reviewed_summary_required';
+  if (Array.from(params.reviewedSummary).length > TRIAGE_REVIEWED_SUMMARY_MAX_CHARS) return 'reviewed_summary_too_long';
+  return null;
+}

@@ -8,6 +8,7 @@ import {
   TRIAGE_CAPABILITY_SCOPES,
   TRIAGE_DISPOSITIONS,
   TRIAGE_SEMANTICS_DEFECT_CLASSES,
+  triageReviewedSummaryError,
   triageShapeError,
 } from '@/lib/improvementSignalTriageContract';
 import {
@@ -65,6 +66,7 @@ describe('recordImprovementSignalTriage (B8.3c)', () => {
       disposition: 'route_to_engineering', capability_scope: 'reusable_platform_capability', semantics_defect_class: 'wording_defect',
       plan_classification: 'RULE',
       rationale: 'Explanation reads as if the rule fires on approved overages.', reviewer_actor_id: REVIEWER.actorId,
+      reviewed_summary: null,
     }]);
   });
 
@@ -111,6 +113,80 @@ describe('recordImprovementSignalTriage (B8.3c)', () => {
     expect((await recordImprovementSignalTriage(triage(), REVIEWER, { admin: racing.client })).status).toBe('version_conflict');
     expect(await recordImprovementSignalTriage(triage(), REVIEWER, { admin: fakeClient({}).client }))
       .toEqual({ status: 'submission_not_found' });
+  });
+});
+
+describe('reviewed summary for routed operator requests (D-1)', () => {
+  const OPERATOR = { id: SUBMISSION, organization_id: ORG, signal_kind: 'operator_reported_improvement' };
+  const route = (overrides: Record<string, unknown> = {}) => triage({ semanticsDefectClass: null, planClassification: 'VERIFY',
+    rationale: 'Investigator replies fail its own verifier across three qualification runs.', ...overrides });
+  const SUMMARY = 'Extraction Investigator replies repeatedly fail the strict result schema; tighten the output contract.';
+
+  it.each([
+    ['null', null], ['omitted', undefined], ['empty', ''], ['whitespace-only', ' \t\n '], ['unicode whitespace-only', '  　'],
+  ])('refuses route_to_engineering with a %s summary and writes nothing', async (_label, reviewedSummary) => {
+    const fake = fakeClient({ submissions: [OPERATOR] });
+    const input = reviewedSummary === undefined ? route() : route({ reviewedSummary });
+    expect(await recordImprovementSignalTriage(input, REVIEWER, { admin: fake.client }))
+      .toEqual({ status: 'input_invalid', reason: 'reviewed_summary_required' });
+    expect(fake.inserted).toEqual([]);
+  });
+
+  it('records the reviewer summary in the same row as the routing, bound to the submission organization and reviewer', async () => {
+    const fake = fakeClient({ submissions: [OPERATOR] });
+    expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: fake.client, newId: () => 'triage-op' }))
+      .toEqual({ status: 'triage_recorded', triageId: 'triage-op', triageVersion: 1, disposition: 'route_to_engineering' });
+    expect(fake.inserted).toEqual([expect.objectContaining({ id: 'triage-op', submission_id: SUBMISSION, organization_id: ORG,
+      signal_kind: 'operator_reported_improvement', disposition: 'route_to_engineering', plan_classification: 'VERIFY',
+      reviewer_actor_id: REVIEWER.actorId, reviewed_summary: SUMMARY })]);
+  });
+
+  it('refuses an over-long summary, and a summary on any other triage', async () => {
+    const run = async (input: Record<string, unknown>, submission: Record<string, unknown> = OPERATOR) => {
+      const fake = fakeClient({ submissions: [submission] });
+      const result = await recordImprovementSignalTriage(input as never, REVIEWER, { admin: fake.client });
+      return { result, inserted: fake.inserted.length };
+    };
+    expect(await run(route({ reviewedSummary: 'x'.repeat(501) })))
+      .toEqual({ result: { status: 'input_invalid', reason: 'reviewed_summary_too_long' }, inserted: 0 });
+    // 500 code points (1000 UTF-16 units) is within the limit, matching Postgres char_length.
+    expect(await run(route({ reviewedSummary: '\u{1F600}'.repeat(500) })))
+      .toEqual({ result: expect.objectContaining({ status: 'triage_recorded' }), inserted: 1 });
+    expect(await run(route({ disposition: 'defer', capabilityScope: null, planClassification: null, reviewedSummary: SUMMARY })))
+      .toEqual({ result: { status: 'input_invalid', reason: 'reviewed_summary_not_allowed' }, inserted: 0 });
+    expect(await run(triage({ reviewedSummary: SUMMARY }), SEMANTICS))
+      .toEqual({ result: { status: 'input_invalid', reason: 'reviewed_summary_not_allowed' }, inserted: 0 });
+    expect(await run(route({ disposition: 'defer', capabilityScope: null, planClassification: null })))
+      .toEqual({ result: expect.objectContaining({ status: 'triage_recorded' }), inserted: 1 });
+  });
+
+  it('keeps authorization and versioning ahead of the summary, and surfaces a database refusal', async () => {
+    const fake = fakeClient({ submissions: [OPERATOR], triages: [{ submission_id: SUBMISSION, triage_version: 1 }] });
+    expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), { ...REVIEWER, platformOwner: false }, { admin: fake.client }))
+      .toEqual({ status: 'reviewer_not_eligible', reason: 'not_platform_owner' });
+    expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: fake.client }))
+      .toEqual({ status: 'version_conflict', currentTriageVersion: 1 });
+    expect(fake.inserted).toEqual([]);
+    const refused = fakeClient({ submissions: [OPERATOR] }, { code: '23514', message: 'check violation' });
+    expect(await recordImprovementSignalTriage(route({ reviewedSummary: SUMMARY }), REVIEWER, { admin: refused.client }))
+      .toEqual({ status: 'persist_failed', reason: 'check violation' });
+  });
+
+  it('matches the contract helper', () => {
+    expect(triageReviewedSummaryError({ signalKind: 'operator_reported_improvement', disposition: 'route_to_engineering', reviewedSummary: null }))
+      .toBe('reviewed_summary_required');
+    expect(triageReviewedSummaryError({ signalKind: 'operator_reported_improvement', disposition: 'reject', reviewedSummary: null })).toBeNull();
+  });
+});
+
+describe('improvement triage reviewed-summary migration (D-1)', () => {
+  const sql = readFileSync('supabase/migrations/20261203190000_improvement_triage_reviewed_summary_enforced.sql', 'utf8');
+
+  it('replaces the NULL-permissive CHECK with one that cannot pass on NULL, and never backfills', () => {
+    expect(sql).toContain('DROP CONSTRAINT improvement_signal_triage_reviewed_summary_check');
+    expect(sql).toMatch(/ADD CONSTRAINT improvement_signal_triage_reviewed_summary_check CHECK \(\(CASE[\s\S]*END\) IS TRUE\)/u);
+    expect(sql).toContain('reviewed_summary IS NOT NULL');
+    expect(sql).not.toMatch(/\b(UPDATE|DELETE FROM|INSERT INTO)\b/u);
   });
 });
 

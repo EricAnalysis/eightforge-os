@@ -17,6 +17,8 @@ export type RepositoryPlanRunDisplayState =
   | Readonly<{ kind: 'analyzing'; jobId: string }>
   | Readonly<{ kind: 'complete'; jobId: string; planV2RunId: string; planV2DigestSha256: string }>
   | Readonly<{ kind: 'failed'; jobId: string | null }>
+  /** Refused before any job: the organization has not approved its data policy for this provider and content. */
+  | Readonly<{ kind: 'disclosure_not_authorized' }>
   | Readonly<{ kind: 'unavailable'; jobId: string }>;
 
 async function json(response: Response): Promise<unknown> {
@@ -28,7 +30,8 @@ export async function requestRepositoryPlanRun(
   token: string,
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
-): Promise<Readonly<{ ok: true; jobId: string }> | Readonly<{ ok: false }>> {
+): Promise<Readonly<{ ok: true; jobId: string }> | Readonly<{ ok: false }>
+  | Readonly<{ ok: false; refusal: 'provider_disclosure_not_authorized' }>> {
   try {
     const response = await fetcher('/api/internal/repository-plan-runs', {
       method: 'POST',
@@ -37,7 +40,11 @@ export async function requestRepositoryPlanRun(
       cache: 'no-store',
       signal,
     });
-    const parsed = RepositoryPlanRunCreatedResponseSchema.safeParse(await json(response));
+    const body = await json(response);
+    if (response.status === 409 && (body as { error?: unknown } | null)?.error === 'provider_disclosure_not_authorized') {
+      return { ok: false, refusal: 'provider_disclosure_not_authorized' };
+    }
+    const parsed = RepositoryPlanRunCreatedResponseSchema.safeParse(body);
     return response.status === 201 && parsed.success
       && parsed.data.job.classification === request.classification
       ? { ok: true, jobId: parsed.data.job.jobId }
@@ -119,6 +126,7 @@ const labels: Record<RepositoryPlanRunDisplayState['kind'], string> = {
   ready: 'Ready', queueing: 'Queuing…', queued: 'Queued', analyzing: 'Analyzing',
   unclaimed: 'Queued — no Forgewing worker has picked this up yet. The job stays queued; check back later.',
   complete: 'Analysis complete', failed: 'Analysis failed', unavailable: 'Forgewing unavailable',
+  disclosure_not_authorized: 'Not run: this organization has not approved sending text excerpts to the AI provider. No job was created. Record its ForgeWing data-policy approval, then run again.',
 };
 
 export default function RepositoryPlanRunControl({ request, accessToken }: {
@@ -145,7 +153,10 @@ export default function RepositoryPlanRunControl({ request, accessToken }: {
     setState({ kind: 'queueing' });
     const created = await requestRepositoryPlanRun(request, accessToken, controller.signal);
     if (current !== generation.current || controller.signal.aborted) return;
-    if (!created.ok) { setState({ kind: 'failed', jobId: null }); return; }
+    if (!created.ok) {
+      setState('refusal' in created ? { kind: 'disclosure_not_authorized' } : { kind: 'failed', jobId: null });
+      return;
+    }
     setState({ kind: 'queued', jobId: created.jobId });
     await pollRepositoryPlanRun(created.jobId, accessToken, controller.signal, request.classification,
       setState, { shouldContinue: () => current === generation.current });
@@ -156,7 +167,7 @@ export default function RepositoryPlanRunControl({ request, accessToken }: {
       <p className="mt-1 text-sm text-[var(--ef-text-secondary)]">Forgewing suggests. Human decides. Analysis is non-authoritative and never approves, executes, or projects to Linear.</p></div>
     <p className="text-sm">Classification: <span className="font-mono">{request.classification}</span></p>
     <p role="status">{labels[state.kind]}</p>
-    {(state.kind === 'ready' || state.kind === 'failed' || state.kind === 'unavailable')
+    {(state.kind === 'ready' || state.kind === 'failed' || state.kind === 'unavailable' || state.kind === 'disclosure_not_authorized')
       && <button type="button" onClick={() => void run()} className="rounded border border-[var(--ef-border-subtle)] px-3 py-2 text-sm">Run Forgewing analysis</button>}
     {state.kind === 'complete' && <div className="text-sm"><p>Exact persisted Plan V2 selected.</p>
       <p className="font-mono text-xs">Run {state.planV2RunId}</p>

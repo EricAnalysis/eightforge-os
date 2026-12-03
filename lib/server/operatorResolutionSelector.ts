@@ -135,7 +135,7 @@ const NEXT_ACTION: Readonly<Record<string, string>> = Object.freeze({
   report: 'Review the draft report, edit what will be shared, and confirm it before anything is sent.',
   unsupported: 'Changes are made through the review workflow on this project, not in the conversation. Open the review queue to act.',
   clarify: "Ask what is missing, what document is needed, why something is flagged, or what to do next.",
-  disabled: 'That assistance is not turned on for this workspace. The guidance below uses the project records instead.',
+  disabled: 'That assistance is not turned on for this workspace. Use Project Ask for guidance from the project records.',
   missing_input: 'Choose the document or case this is about, then ask again.',
   request_document: 'Upload the document, or ask the party who holds it to provide it.',
   validate: 'Run validation on this project so there are findings to explain.',

@@ -27,6 +27,18 @@ describe('repository Plan run operator control', () => {
     }));
   });
 
+  it('names a data-policy refusal and nothing else', async () => {
+    const refusal = { ok: false, error: 'provider_disclosure_not_authorized',
+      blocked: { provider: 'anthropic', contentClass: 'text_excerpts', reason: 'not_approved' } };
+    await expect(requestRepositoryPlanRun(request, 'token', new AbortController().signal,
+      vi.fn<typeof fetch>().mockResolvedValue(response(refusal, 409))))
+      .resolves.toEqual({ ok: false, refusal: 'provider_disclosure_not_authorized' });
+    for (const [body, status] of [[refusal, 403], [{ ok: false, error: 'other' }, 409], [null, 409]] as const) {
+      await expect(requestRepositoryPlanRun(request, 'token', new AbortController().signal,
+        vi.fn<typeof fetch>().mockResolvedValue(response(body, status)))).resolves.toEqual({ ok: false });
+    }
+  });
+
   it('fails closed on HTTP/envelope disagreement, malformed data, or classification mismatch', async () => {
     for (const [body, status] of [
       [{ ok: true, job: { jobId, status: 'pending', classification: 'VERIFY' } }, 201],

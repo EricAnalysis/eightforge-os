@@ -46,3 +46,14 @@ describe('customer-approved improvement proposal (G-5)', () => {
     expect(await disclosureDigest('x ')).not.toBe(await disclosureDigest('x'));
   });
 });
+
+describe('novelSubmissionSharingNotice', () => {
+  it('never tells an operator a repeated report shared nothing when the first one may have', async () => {
+    const { novelSubmissionSharingNotice } = await import('./ImprovementRequestPanel');
+    expect(novelSubmissionSharingNotice({ alreadySubmitted: true, proposalShared: false })).toMatch(/already on file/);
+    expect(novelSubmissionSharingNotice({ alreadySubmitted: true, proposalShared: false })).not.toMatch(/No proposal was shared/);
+    expect(novelSubmissionSharingNotice({ alreadySubmitted: false, proposalShared: false })).toMatch(/No proposal was shared/);
+    expect(novelSubmissionSharingNotice({ alreadySubmitted: false, proposalShared: true })).toMatch(/Approved proposal shared/);
+    expect(novelSubmissionSharingNotice({ alreadySubmitted: true, proposalShared: true })).toMatch(/Approved proposal shared/);
+  });
+});

@@ -70,7 +70,21 @@ type ReadBounds = {
 
 type SignalReport = { signals: Signal[]; readBounds: ReadBounds };
 
-type Submission = { id: string; source: 'existing' | 'novel'; requestId?: string; proposalShared?: boolean };
+type Submission = { id: string; source: 'existing' | 'novel'; requestId?: string; proposalShared?: boolean; alreadySubmitted?: boolean };
+
+/**
+ * What the operator is told about sharing after confirming. A repeat of a
+ * report already on file changes nothing about the earlier report's sharing,
+ * so it must not claim that nothing was shared.
+ */
+export function novelSubmissionSharingNotice(submission: Readonly<{ proposalShared?: boolean; alreadySubmitted?: boolean }>): string {
+  if (submission.alreadySubmitted && !submission.proposalShared) {
+    return 'This report was already on file with the same text, so nothing new was submitted or shared. Whatever you chose for it when it was first sent still applies.';
+  }
+  return submission.proposalShared
+    ? 'Approved proposal shared with authorized EightForge platform staff. Your original statement stayed within your organization.'
+    : 'No proposal was shared. Platform staff can see only that a report exists; it cannot be routed to engineering.';
+}
 
 type SubmissionStatus = {
   ok: true;
@@ -256,7 +270,7 @@ export function ImprovementRequestPanel({ projectId, draft = null }: { projectId
       }) as { status: string; submissionId: string; requestId: string; disclosure: { status: string } | null };
       if (!result.submissionId) throw new Error('Submission status is unavailable.');
       setSubmission({ id: result.submissionId, source: 'novel', requestId: result.requestId,
-        proposalShared: result.disclosure != null });
+        proposalShared: result.disclosure != null, alreadySubmitted: result.status === 'already_submitted' });
       setStatus(null);
       setPreview(null);
       setStatement('');
@@ -325,9 +339,7 @@ export function ImprovementRequestPanel({ projectId, draft = null }: { projectId
         {error ? <p role="alert" className="rounded-sm border border-[#EF4444]/40 bg-[#7F1D1D]/20 px-3 py-2 text-[11px] text-[#FCA5A5]">{error}</p> : null}
         {submission ? <div className="space-y-2 rounded-sm border border-[#2F3B52] px-3 py-3 text-[11px] text-[#CBD5E1]">
           <p>Submitted for human triage. No project fact, approval, engineering change, or external ticket was created by this confirmation.</p>
-          {submission.source === 'novel' ? <p>{submission.proposalShared
-            ? 'Approved proposal shared with authorized EightForge platform staff. Your original statement stayed within your organization.'
-            : 'No proposal was shared. Platform staff can see only that a report exists; it cannot be routed to engineering.'}</p> : null}
+          {submission.source === 'novel' ? <p>{novelSubmissionSharingNotice(submission)}</p> : null}
           <p>Submission <span className="font-mono">{submission.id}</span>{submission.requestId ? <> · Request <span className="font-mono">{submission.requestId}</span></> : null}</p>
           <button type="button" disabled={busy} onClick={refreshStatus} className="rounded-sm border border-[#2F3B52] px-2 py-1 text-[#DDD6FE] disabled:opacity-50">Refresh status</button>
           {status ? <div aria-live="polite" className="space-y-1">

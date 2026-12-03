@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { getActorContextMock, submitMock, requireAdminMock } = vi.hoisted(() => ({
+const { getActorContextMock, submitMock } = vi.hoisted(() => ({
   getActorContextMock: vi.fn(),
   submitMock: vi.fn(),
-  requireAdminMock: vi.fn(),
 }));
 vi.mock('@/lib/server/getActorContext', () => ({ getActorContext: getActorContextMock }));
 vi.mock('@/lib/server/operatorImprovementRequests', () => ({ submitOperatorImprovementRequest: submitMock }));
-vi.mock('@/lib/server/projectAdmin', () => ({ requireProjectAdminRole: requireAdminMock }));
 
 import { NextRequest } from 'next/server';
 
@@ -33,12 +31,10 @@ const okBody = { statement: 'Page 10 rate looks wrong.', requestKind: 'defect', 
 afterEach(() => {
   getActorContextMock.mockReset();
   submitMock.mockReset();
-  requireAdminMock.mockReset();
 });
 
 function asOwner() {
   getActorContextMock.mockResolvedValue({ ok: true, actor: { organizationId: ORG, actorId: ACTOR, role: 'owner' } });
-  requireAdminMock.mockReturnValue({ ok: true });
 }
 
 describe('POST /api/projects/[id]/improvements', () => {
@@ -49,12 +45,19 @@ describe('POST /api/projects/[id]/improvements', () => {
     expect(submitMock).not.toHaveBeenCalled();
   });
 
-  it('requires an owner or admin role', async () => {
-    getActorContextMock.mockResolvedValue({ ok: true, actor: { organizationId: ORG, actorId: ACTOR, role: 'member' } });
-    requireAdminMock.mockReturnValue({ ok: false, status: 403, error: 'Forbidden' });
+  it('refuses an actor with no organization (getActorContext 403)', async () => {
+    getActorContextMock.mockResolvedValue({ ok: false, status: 403, error: 'No organization associated with user' });
     const response = await POST(post(okBody), { params });
     expect(response.status).toBe(403);
     expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['member', 'viewer', null, 'admin'])('lets any organization member (role %s) submit, with the session identity (V1 user access policy)', async (role) => {
+    getActorContextMock.mockResolvedValue({ ok: true, actor: { organizationId: ORG, actorId: ACTOR, role } });
+    submitMock.mockResolvedValue({ status: 'submitted', requestId: REQUEST, submissionId: SUBMISSION, statementDigestSha256: 'd' });
+    const response = await POST(post(okBody), { params });
+    expect(response.status).toBe(201);
+    expect(submitMock).toHaveBeenCalledWith(expect.objectContaining({ organizationId: ORG, actorId: ACTOR, projectId: PROJECT }));
   });
 
   it('requires explicit confirmation', async () => {

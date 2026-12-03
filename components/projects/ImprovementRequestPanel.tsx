@@ -4,7 +4,7 @@
 // Origin: the uncommitted panel in the forgewing-general worktree (feb1f42),
 // brought onto this branch for G-5 with the customer-approved disclosure step.
 // G-5: the original statement stays in the organization. Platform staff see a
-// report's text only if an owner/admin explicitly approves a shareable proposal,
+// report's text only if the operator explicitly approves a shareable proposal,
 // which may be edited or redacted first. Without one, the report can be triaged
 // but never routed to engineering.
 
@@ -167,7 +167,7 @@ type ApiError = { error?: string; code?: string; status?: string; submissionId?:
 
 export function improvementErrorMessage(status: number, payload: ApiError, fallback: string): string {
   if (status === 401) return 'Sign in again to continue.';
-  if (status === 403) return 'Your account cannot submit this request. Ask an owner or administrator to review it.';
+  if (status === 403) return 'Your account is not a member of this project\'s organization, so this request cannot be submitted.';
   if (status === 409) return 'The evidence or request changed. Refresh and review it before submitting again.';
   return typeof payload.error === 'string' && payload.error.length > 0 ? payload.error : fallback;
 }

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getActorContext } from '@/lib/server/getActorContext';
 import { submitImprovementSignal } from '@/lib/server/improvementSignalSubmissions';
-import { requireProjectAdminRole } from '@/lib/server/projectAdmin';
 
 /**
  * Submits one of the caller's organization's friction signals for platform
@@ -15,8 +14,6 @@ import { requireProjectAdminRole } from '@/lib/server/projectAdmin';
 export async function POST(req: NextRequest) {
   const ctx = await getActorContext(req);
   if (!ctx.ok) return NextResponse.json({ error: ctx.error }, { status: ctx.status });
-  const permission = requireProjectAdminRole(ctx.actor.role);
-  if (!permission.ok) return NextResponse.json({ error: permission.error }, { status: permission.status });
 
   const body = await req.json().catch(() => null) as unknown;
   const keys = body != null && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;

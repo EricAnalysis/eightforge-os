@@ -39,7 +39,7 @@ const SITUATION_LABELS: Readonly<Record<string, string>> = {
   evidence_incomplete: 'The evidence is incomplete',
   evidence_conflicting: 'The records do not line up',
   unsupported_request: 'Not something the assistant does',
-  missing_permission: 'Needs an owner or admin',
+  missing_permission: 'Not available from this account',
   capability_disabled: 'Not turned on here',
   human_resolvable: 'Needs a decision from your team',
   existing_workflow_limitation: 'Not available in the current workflow',
@@ -53,10 +53,9 @@ export function coordinationNoticeLabel(decision: CoordinationDecision): string 
 }
 
 /** An improvement offered beside an answer (never the answer itself). */
-export function improvementOffer(decision: CoordinationDecision | null): 'offer' | 'ask_admin' | null {
+export function improvementOffer(decision: CoordinationDecision | null): 'offer' | null {
   if (!decision?.improvement || decision.pathway === 'propose_improvement') return null;
-  if (decision.improvement.availability === 'available') return 'offer';
-  return decision.improvement.reason === 'missing_permission' ? 'ask_admin' : null;
+  return decision.improvement.availability === 'available' ? 'offer' : null;
 }
 
 export function improvementDraftKind(kind: 'suspected_system_defect' | 'potential_capability_request'): ImprovementDraft['kind'] {
@@ -311,8 +310,6 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
             className="rounded-sm border border-[#2F3B52] px-2 py-1 text-[11px] text-[#C4B5FD]">
             Report this as a product issue
           </button>
-        ) : improvementOffer(decision) === 'ask_admin' ? (
-          <p className="text-[11px] text-[#94A3B8]">An owner or admin of your organization can report this as a product issue.</p>
         ) : null}
 
         {!generalMode && answer ? (

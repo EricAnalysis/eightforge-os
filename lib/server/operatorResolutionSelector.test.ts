@@ -97,7 +97,7 @@ describe('pathway order', () => {
 });
 
 describe('improvement pathway', () => {
-  it('offers the report to an owner or admin who explicitly reports a defect', () => {
+  it('offers the report to any member who explicitly reports a defect', () => {
     const s = selectResolutionPathway({ statement: 'This is a bug: the unit price is read as the total', actor: admin, env: OFF });
     expect(s).toMatchObject({ action: 'invoke', pathway: 'propose_improvement', capabilityId: 'improvement_request',
       situation: 'suspected_system_defect', intent: 'improvement_report' });
@@ -109,10 +109,13 @@ describe('improvement pathway', () => {
     expect(s).toMatchObject({ situation: 'potential_capability_request', pathway: 'propose_improvement' });
   });
 
-  it('tells a member to ask an owner or admin, and sends nothing', () => {
-    const s = selectResolutionPathway({ statement: 'This is a bug in the rate table', actor: member, env: EVERYTHING });
-    expect(s).toMatchObject({ action: 'blocked', situation: 'missing_permission', blockedReason: 'missing_permission', pathway: null });
-    expect(s.nextAction).toMatch(/owner or admin/);
+  it('offers a member exactly what it offers an admin (V1 user access policy), and still sends nothing unconfirmed', () => {
+    const asMember = selectResolutionPathway({ statement: 'This is a bug in the rate table', actor: member, env: EVERYTHING });
+    const asAdmin = selectResolutionPathway({ statement: 'This is a bug in the rate table', actor: admin, env: EVERYTHING });
+    expect(asMember).toEqual(asAdmin);
+    expect(asMember).toMatchObject({ action: 'invoke', pathway: 'propose_improvement', capabilityId: 'improvement_request' });
+    expect(asMember.nextAction).toMatch(/confirm it before anything is sent/);
+    expect(JSON.stringify(asMember)).not.toMatch(/owner or admin/);
   });
 
   it('answers from evidence first when a report also asks a guidance question', () => {
@@ -144,7 +147,7 @@ describe('stage 2: the evidence decides the situation', () => {
     expect(s).toMatchObject({ situation: 'suspected_system_defect', pathway: 'human_judgment', capabilityId: 'operator_guidance' });
     expect(s.improvement).toMatchObject({ kind: 'suspected_system_defect', availability: 'available' });
     const asMember = at(evidence({ primaryState: 'likely_system_issue' }));
-    expect(asMember.improvement).toMatchObject({ availability: 'blocked', reason: 'missing_permission' });
+    expect(asMember.improvement).toEqual(s.improvement);
   });
 
   it('names a workflow limitation when the investigator for the named document is off', () => {
@@ -176,8 +179,9 @@ describe('a requested or model-suggested capability cannot bypass the registry',
     expect(req('linear_projection', admin)).toMatchObject({ action: 'blocked', blockedReason: 'platform_only' });
   });
 
-  it('refuses the improvement report to a member', () => {
-    expect(req('improvement_request', member)).toMatchObject({ action: 'blocked', situation: 'missing_permission' });
+  it('routes a member to the improvement report like any other member', () => {
+    expect(req('improvement_request', member)).toEqual(req('improvement_request', admin));
+    expect(req('improvement_request', member)).not.toMatchObject({ situation: 'missing_permission' });
   });
 
   it('routes a requested capability whose required inputs are present', () => {

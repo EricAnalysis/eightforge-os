@@ -5,7 +5,6 @@ import { PRICED_SCHEDULE_ASSEMBLY_ROLES } from '@/lib/extraction/pdf/pricedSched
 import { CustomerHeaderEvidenceBindingSchema, verifyCustomerHeaderEvidence } from '@/lib/customerAdaptation/headerEvidence';
 import { buildReviewedCustomerHeaderMappingRevision, ReviewedCustomerHeaderMappingRevisionSchema,
   type CustomerHeaderMappingContext } from '@/lib/customerAdaptation/headerMapping';
-import { hasProjectAdminRole } from '@/lib/projectAdmin';
 import type { ActorContext } from '@/lib/server/getActorContext';
 import { loadCustomerHeaderEvidenceContext } from '@/lib/server/customerHeaderEvidenceRead';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
@@ -29,7 +28,6 @@ function rpcFailure(error: { code?: string } | null): Failure {
 /** One exact label per persisted reviewed revision. Approval creates immutable
  * history but never an active mapping. All identities and time are server-owned. */
 export async function approveCustomerHeaderMapping(actor: ActorContext, body: unknown, admin = getSupabaseAdmin()) {
-  if (!hasProjectAdminRole(actor.role)) return failure(403, 'mapping_authority_denied');
   const parsed = ApprovalRequestSchema.safeParse(body);
   if (!parsed.success) return failure(400, 'invalid_mapping_approval');
   if (!admin) return failure(503, 'mapping_storage_unavailable');
@@ -60,7 +58,6 @@ export async function approveCustomerHeaderMapping(actor: ActorContext, body: un
 
 export async function transitionCustomerHeaderMapping(actor: ActorContext, revisionId: string,
   action: 'activate' | 'withdraw', body: unknown, admin = getSupabaseAdmin()) {
-  if (!hasProjectAdminRole(actor.role)) return failure(403, 'mapping_authority_denied');
   const parsed = TransitionRequestSchema.safeParse(body);
   if (!z.string().uuid().safeParse(revisionId).success || !parsed.success) return failure(400, 'invalid_mapping_transition');
   if (!admin) return failure(503, 'mapping_storage_unavailable');
@@ -118,7 +115,6 @@ export async function loadActiveCustomerHeaderMappings(query: { organizationId: 
 }
 
 export async function readCustomerHeaderMappingHistory(actor: ActorContext, admin = getSupabaseAdmin()) {
-  if (!hasProjectAdminRole(actor.role)) return failure(403, 'mapping_authority_denied');
   if (!admin) return failure(503, 'mapping_storage_unavailable');
   const reads = await Promise.all(['customer_header_mapping_revisions', 'customer_header_mapping_events', 'customer_header_mapping_active']
     .map(table => admin.from(table).select('*', { count: 'exact' }).eq('organization_id', actor.organizationId).limit(1001)));

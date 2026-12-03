@@ -131,7 +131,7 @@ function suppliedInputs(context: SelectionContext): CapabilityInput[] {
 
 const NEXT_ACTION: Readonly<Record<string, string>> = Object.freeze({
   answer: 'Read the answer and the records it cites.',
-  ask_admin: 'Ask an owner or admin of your organization to send this report.',
+  not_permitted: 'This is not available from a customer conversation.',
   report: 'Review the draft report, edit what will be shared, and confirm it before anything is sent.',
   unsupported: 'Changes are made through the review workflow on this project, not in the conversation. Open the review queue to act.',
   clarify: "Ask what is missing, what document is needed, why something is flagged, or what to do next.",
@@ -201,7 +201,7 @@ export function selectResolutionPathway(input: SelectionInput): ResolutionSelect
       intent: null, situation, action: reason === 'missing_input' ? 'clarify' : 'blocked', pathway: null,
       capabilityId: requested?.capabilityId ?? null, blockedReason: reason,
       missingInputs: availability.status === 'blocked' ? availability.missingInputs ?? [] : [],
-      nextAction: reason === 'missing_permission' ? NEXT_ACTION.ask_admin
+      nextAction: reason === 'missing_permission' ? NEXT_ACTION.not_permitted
         : reason === 'disabled' ? NEXT_ACTION.disabled
           : reason === 'missing_input' ? NEXT_ACTION.missing_input : NEXT_ACTION.clarify,
       improvement: null,
@@ -255,7 +255,7 @@ export function selectResolutionPathway(input: SelectionInput): ResolutionSelect
     return done({
       intent: 'improvement_report', situation: offer.reason === 'missing_permission' ? 'missing_permission' : improvementKind,
       action: 'blocked', pathway: null, capabilityId: 'improvement_request', blockedReason: offer.reason,
-      missingInputs: [], nextAction: offer.reason === 'missing_permission' ? NEXT_ACTION.ask_admin : NEXT_ACTION.clarify,
+      missingInputs: [], nextAction: offer.reason === 'missing_permission' ? NEXT_ACTION.not_permitted : NEXT_ACTION.clarify,
       improvement: offer,
     });
   }

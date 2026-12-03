@@ -23,11 +23,19 @@ function actor(role: string) {
 describe('POST /api/internal/forgewing-friction/submissions (B8.3b)', () => {
   beforeEach(() => { actorContext.mockReset(); submit.mockReset(); });
 
-  it('refuses members who are not organization owners or admins', async () => {
-    actorContext.mockResolvedValue(actor('member'));
-    const response = await POST(request({ signalId: 'rule_semantics_review:FINANCIAL_NTE_EXCEEDED' }));
-    expect(response.status).toBe(403);
+  it('refuses unauthenticated and organization-less callers before any submission', async () => {
+    for (const refusal of [{ ok: false, status: 401, error: 'Unauthorized' }, { ok: false, status: 403, error: 'No organization associated with user' }]) {
+      actorContext.mockResolvedValue(refusal);
+      expect((await POST(request({ signalId: 'rule_semantics_review:FINANCIAL_NTE_EXCEEDED' }))).status).toBe(refusal.status);
+    }
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('lets any organization member submit, with the session identity (V1 user access policy)', async () => {
+    actorContext.mockResolvedValue(actor('member'));
+    submit.mockResolvedValue({ status: 'submitted', submissionId: 's1', signalId: 'x', payloadDigestSha256: 'a'.repeat(64) });
+    expect((await POST(request({ signalId: 'rule_semantics_review:FINANCIAL_NTE_EXCEEDED' }))).status).toBe(201);
+    expect(submit).toHaveBeenCalledWith({ organizationId: 'org-1', actorId: 'actor-1', signalId: 'rule_semantics_review:FINANCIAL_NTE_EXCEEDED' });
   });
 
   it('accepts exactly { signalId } and submits for the session organization and actor', async () => {

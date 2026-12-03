@@ -75,7 +75,7 @@ describe('operator capability registry: discovery', () => {
     expect(improvementPathway.map((c) => c.capabilityId)).toEqual(['improvement_request']);
     const improvement = getOperatorCapability('improvement_request')!;
     expect(improvement.confirmation).toBe('explicit_operator_confirmation');
-    expect(improvement.authorization).toBe('organization_owner_or_admin');
+    expect(improvement.authorization).toBe('organization_member');
     expect(improvement.pathways).toEqual(['propose_improvement']);
   });
 
@@ -134,21 +134,24 @@ describe('operator capability registry: activation comes from the existing gates
 });
 
 describe('operator capability registry: authorization', () => {
-  it('lets only owners and admins reach the improvement request', () => {
+  it('gives every organization member the same access, whatever their stored role (V1 user access policy)', () => {
     const at = (actor: CoordinationActor) =>
       resolveCapabilityAvailability('improvement_request', { actor, inputs: ['project', 'operator_statement'], env: NOTHING_REQUESTED });
-    expect(at(owner)).toMatchObject({ status: 'available' });
-    expect(at(admin)).toMatchObject({ status: 'available' });
-    expect(at(member)).toMatchObject({ status: 'blocked', reason: 'missing_permission' });
-    expect(at({ role: null, platformOwner: false })).toMatchObject({ status: 'blocked', reason: 'missing_permission' });
-    expect(at({ role: 'viewer', platformOwner: false })).toMatchObject({ status: 'blocked', reason: 'missing_permission' });
-    // Platform ownership is not an organization role.
-    expect(at(platformOwnerMember)).toMatchObject({ status: 'blocked', reason: 'missing_permission' });
+    for (const actor of [owner, admin, member, platformOwnerMember, { role: null, platformOwner: false }, { role: 'viewer', platformOwner: false }]) {
+      expect(at(actor)).toMatchObject({ capabilityId: 'improvement_request', status: 'available' });
+    }
+    // No capability is authorized by an organization role.
+    for (const c of OPERATOR_CAPABILITIES) expect(['organization_member', 'platform_owner']).toContain(c.authorization);
   });
 
-  it('checks permission before activation, so a disabled capability never hides a permission gap', () => {
-    expect(resolveCapabilityAvailability('improvement_request', { actor: member, inputs: allInputs, env: EVERYTHING_REQUESTED }))
-      .toMatchObject({ reason: 'missing_permission' });
+  it('keeps every capability availability identical across stored roles', () => {
+    for (const c of OPERATOR_CAPABILITIES) {
+      for (const env of [NOTHING_REQUESTED, EVERYTHING_REQUESTED]) {
+        const results = [owner, admin, member, { role: null, platformOwner: false }].map((actor) =>
+          resolveCapabilityAvailability(c.capabilityId, { actor, inputs: allInputs, env }));
+        for (const r of results) expect(r).toEqual(results[0]);
+      }
+    }
   });
 
   it('reports the missing inputs a capability needs', () => {

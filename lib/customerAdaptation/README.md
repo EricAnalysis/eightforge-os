@@ -1,7 +1,7 @@
 # B8 customer header mappings: evidence, lifecycle and interpretation provenance
 
 This module contains the exact mapping contract, authenticated evidence retrieval,
-immutable reviewed revision persistence, separate owner/admin lifecycle actions,
+immutable reviewed revision persistence, separate organization-member lifecycle actions,
 explicit production interpretation and historical tenant-local friction evidence.
 
 ## B8.5 reviewed operational context
@@ -27,7 +27,7 @@ The legacy `sourceDocument` persisted key remains unchanged for compatibility.
 
 This seam performs no persistence, provider call, mapping proposal generation,
 activation, rule/configuration change or canonical mutation. B8.2 source evidence,
-tenant scope, owner/admin approval and separate activation remain authoritative.
+tenant scope, explicit member approval and separate activation remain authoritative.
 The assessment and signal Plan V2 paths and B8.4 source measurability are unchanged.
 
 `ReviewedCustomerHeaderMappingRevision` binds organization/revision UUIDs,
@@ -113,11 +113,12 @@ Revisions store the canonical envelope bytes and SHA-256 digest. Revisions and
 events reject update, delete and truncate. The active pointer is a mutable
 projection maintained only by the lifecycle RPC. Browser roles cannot read or
 write the tables or call the RPCs; authenticated server routes enforce the
-organization authority, and SQL rechecks same-org owner/admin authority.
+organization authority, and SQL rechecks same-organization membership (V1 user
+access policy: every member of the organization has equal access; no owner/admin tier).
 
 Minimal review/activation surface:
 
-- `GET /api/customer-header-mappings`: owner/admin history and active pointers.
+- `GET /api/customer-header-mappings`: organization history and active pointers.
 - `POST /api/customer-header-mappings/approve`: one `targetRole`, typed
   `supportingEvidence`, and nullable `supersedesRevisionId`. The actor, revision
   ID and approval timestamp are server-owned. Fresh verification is required;

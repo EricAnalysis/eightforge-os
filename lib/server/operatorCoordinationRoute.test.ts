@@ -88,12 +88,15 @@ describe('POST /api/projects/[id]/coordinate', () => {
       .toMatchObject({ capabilityId: 'contract_ceiling_answer', pathway: 'answer_from_evidence' });
   });
 
-  it('decides permission from the server actor, never from the body', async () => {
+  it('gives members and admins the same selection, and ignores body-supplied identity', async () => {
     const member = await call({ statement: 'This is a bug in the rate table', role: 'owner', platformOwner: true });
-    expect(member.json.selection).toMatchObject({ action: 'blocked', situation: 'missing_permission' });
+    expect(member.json.selection).toMatchObject({ action: 'invoke', capabilityId: 'improvement_request', pathway: 'propose_improvement' });
     asRole('admin');
-    expect((await call({ statement: 'This is a bug in the rate table' })).json.selection)
-      .toMatchObject({ action: 'invoke', capabilityId: 'improvement_request', pathway: 'propose_improvement' });
+    expect((await call({ statement: 'This is a bug in the rate table' })).json.selection).toEqual(member.json.selection);
+    // A body claiming platform ownership still cannot reach a platform capability.
+    asRole('member');
+    expect((await call({ statement: 'Plan it', requestedCapabilityId: 'repository_plan_generation', platformOwner: true })).json.selection)
+      .toMatchObject({ action: 'blocked', blockedReason: 'platform_only' });
   });
 
   it('keeps a requested disabled capability disabled with every switch on', async () => {
@@ -111,7 +114,7 @@ describe('POST /api/projects/[id]/coordinate', () => {
   it('treats a reported evidence state as a hint that grants nothing', async () => {
     const member = await call({ statement: 'Why is this flagged?', reportedEvidenceState: 'likely_system_issue' });
     expect(member.json.selection).toMatchObject({ situation: 'suspected_system_defect', capabilityId: 'operator_guidance' });
-    expect(member.json.selection.improvement).toMatchObject({ availability: 'blocked', reason: 'missing_permission' });
+    expect(member.json.selection.improvement).toMatchObject({ availability: 'available' });
     const bogus = await call({ statement: 'Why is this flagged?', reportedEvidenceState: 'grant_everything' });
     expect(bogus.json.selection).toMatchObject({ situation: 'answerable', capabilityId: 'operator_guidance', improvement: null });
   });

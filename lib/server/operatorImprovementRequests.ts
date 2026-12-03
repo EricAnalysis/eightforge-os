@@ -18,7 +18,7 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
  * `improvement_conversation_requests`. The platform-triage ledger receives only
  * a text-free projection (`operator_improvement_submission_v1`): the request id,
  * the request kind, the statement digest, and per-document evidence digests.
- * The raw statement never leaves the organization. G-5: an owner/admin may also
+ * The raw statement never leaves the organization. G-5: the operator may also
  * approve a separate shareable proposal (`improvement_request_disclosures`,
  * written only by `approve_operator_improvement_disclosure`). It is the only
  * customer-authored request text platform reviewers can read. A platform owner
@@ -60,7 +60,7 @@ export const OperatorImprovementRequestInputSchema = z.object({
   idempotencyKey: z.string().uuid(),
   /**
    * G-5: the customer-approved shareable proposal, optional. The exact text an
-   * owner/admin approved for EightForge platform staff, plus the SHA-256 of
+   * operator approved for EightForge platform staff, plus the SHA-256 of
    * the text they were shown. It may differ from (edit or redact) the
    * statement. Without it the request can be triaged but never routed to
    * engineering.

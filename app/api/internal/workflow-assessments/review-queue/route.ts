@@ -1,7 +1,7 @@
 // app/api/internal/workflow-assessments/review-queue/route.ts
 // Pending review queue for the operator surface.
 //
-// Read-only, and gated by the same owner/admin predicate that protects the
+// Read-only, and gated by the same platform review predicate that protects the
 // write path: an operator who could not submit a review has no business
 // enumerating the business processes awaiting one.
 //

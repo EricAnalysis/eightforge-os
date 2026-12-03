@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { hasProjectAdminRole } from '@/lib/projectAdmin';
 import type { ProjectRecord } from '@/lib/projectOverview';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
@@ -36,7 +35,9 @@ export function ProjectAdminControls({
   variant = 'panel',
 }: ProjectAdminControlsProps) {
   const router = useRouter();
-  const { role, loading } = useCurrentOrg();
+  // V1 user access policy: every signed-in member of the organization has these controls.
+  const { organization, loading } = useCurrentOrg();
+  const isMember = organization?.id != null;
   const [busyAction, setBusyAction] = useState<'archive' | 'delete' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function ProjectAdminControls({
     { current: null, reason: null });
 
   useEffect(() => {
-    if (loading || !hasProjectAdminRole(role)) {
+    if (loading || !isMember) {
       return;
     }
 
@@ -79,9 +80,9 @@ export function ProjectAdminControls({
     };
 
     loadApprovalStatus();
-  }, [loading, project.id, role]);
+  }, [loading, project.id, isMember]);
 
-  if (loading || !hasProjectAdminRole(role)) {
+  if (loading || !isMember) {
     return null;
   }
 

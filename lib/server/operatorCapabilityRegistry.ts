@@ -1,4 +1,3 @@
-import { hasProjectAdminRole } from '@/lib/projectAdmin';
 import { OPERATOR_INTENTS } from '@/lib/projectIntelligence/contextPlan';
 import { forgewingGeneralActivation } from '@/lib/server/ai/forgewingGeneralPolicy';
 import {
@@ -46,7 +45,12 @@ export type ResolutionPathway = typeof RESOLUTION_PATHWAYS[number];
 export const COORDINATION_INTENTS = [...OPERATOR_INTENTS, 'project_question', 'contract_ceiling', 'improvement_report'] as const;
 export type CoordinationIntent = typeof COORDINATION_INTENTS[number];
 
-export type CapabilityAuthorization = 'organization_member' | 'organization_owner_or_admin' | 'platform_owner';
+/**
+ * V1 user access policy: every authenticated member of the organization has the
+ * same customer-facing access; there is no owner/admin tier. platform_owner is an
+ * internal platform boundary and is never reachable from a customer conversation.
+ */
+export type CapabilityAuthorization = 'organization_member' | 'platform_owner';
 export type CapabilityInput = 'project' | 'question' | 'document' | 'resolution_case' | 'operator_statement';
 export type CapabilityExecution =
   /** Deterministic, read-only, no provider. */
@@ -226,7 +230,7 @@ export const OPERATOR_CAPABILITIES: readonly OperatorCapability[] = Object.freez
     intents: ['improvement_report'],
     requiredInputs: ['project', 'operator_statement'],
     requiredEvidence: [],
-    authorization: 'organization_owner_or_admin',
+    authorization: 'organization_member',
     gate: { kind: 'none' },
     providerContentClasses: [],
     execution: 'confirmed_durable_write',
@@ -281,6 +285,7 @@ export function operatorCapabilityRegistryDigest(): string {
   return hashCanonical({ version: OPERATOR_CAPABILITY_REGISTRY_VERSION, capabilities: OPERATOR_CAPABILITIES });
 }
 
+/** role is carried as identity context only; it never decides customer-facing access. */
 export type CoordinationActor = Readonly<{ role: string | null; platformOwner: boolean }>;
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -302,7 +307,6 @@ export function capabilityActivation(capability: OperatorCapability, env: Env = 
 
 export function actorMeetsAuthorization(authorization: CapabilityAuthorization, actor: CoordinationActor): boolean {
   if (authorization === 'platform_owner') return false; // never from a customer conversation
-  if (authorization === 'organization_owner_or_admin') return hasProjectAdminRole(actor.role);
   return true;
 }
 

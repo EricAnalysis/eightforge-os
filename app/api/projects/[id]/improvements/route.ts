@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getActorContext } from '@/lib/server/getActorContext';
 import { submitOperatorImprovementRequest } from '@/lib/server/operatorImprovementRequests';
-import { requireProjectAdminRole } from '@/lib/server/projectAdmin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,8 +19,6 @@ export async function POST(
 ): Promise<NextResponse> {
   const ctx = await getActorContext(req);
   if (!ctx.ok) return NextResponse.json({ error: ctx.error }, { status: ctx.status });
-  const permission = requireProjectAdminRole(ctx.actor.role);
-  if (!permission.ok) return NextResponse.json({ error: permission.error }, { status: permission.status });
 
   const { id: projectId } = await params;
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;

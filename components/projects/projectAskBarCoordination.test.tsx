@@ -50,7 +50,7 @@ describe('ProjectAskBar improvement offer', () => {
     expect(improvementOffer(null)).toBeNull();
     expect(improvementOffer(decision({}))).toBeNull();
     expect(improvementOffer(decision({ improvement: improvement('available') }))).toBe('offer');
-    expect(improvementOffer(decision({ improvement: improvement('blocked', 'missing_permission') }))).toBe('ask_admin');
+    expect(improvementOffer(decision({ improvement: improvement('blocked', 'missing_permission') }))).toBeNull();
     expect(improvementOffer(decision({ improvement: improvement('blocked', 'disabled') }))).toBeNull();
   });
 
@@ -65,7 +65,7 @@ describe('ProjectAskBar improvement offer', () => {
 
   it('labels situations worth showing and stays quiet for a plain answer', () => {
     expect(coordinationNoticeLabel(decision({}))).toBeNull();
-    expect(coordinationNoticeLabel(decision({ situation: 'missing_permission' }))).toBe('Needs an owner or admin');
+    expect(coordinationNoticeLabel(decision({ situation: 'missing_permission' }))).toBe('Not available from this account');
     expect(coordinationNoticeLabel(decision({ situation: 'existing_workflow_limitation' }))).toBe('Not available in the current workflow');
     for (const situation of ['toString', '__proto__', 'constructor', 'answerable']) expect(coordinationNoticeLabel(decision({ situation }))).toBeNull();
   });

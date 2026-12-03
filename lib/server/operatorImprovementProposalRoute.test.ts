@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { getActorContextMock, replaceMock, requireAdminMock } = vi.hoisted(() => ({
+const { getActorContextMock, replaceMock } = vi.hoisted(() => ({
   getActorContextMock: vi.fn(),
   replaceMock: vi.fn(),
-  requireAdminMock: vi.fn(),
 }));
 vi.mock('@/lib/server/getActorContext', () => ({ getActorContext: getActorContextMock }));
 vi.mock('@/lib/server/operatorImprovementRequests', () => ({ replaceOperatorImprovementProposal: replaceMock }));
-vi.mock('@/lib/server/projectAdmin', () => ({ requireProjectAdminRole: requireAdminMock }));
 
 import { NextRequest } from 'next/server';
 
@@ -29,16 +27,22 @@ function post(value: unknown) {
 }
 function signedIn(role = 'owner') {
   getActorContextMock.mockResolvedValue({ ok: true, actor: { organizationId: ORG, actorId: ACTOR, role } });
-  requireAdminMock.mockReturnValue({ ok: true });
 }
 
-afterEach(() => { getActorContextMock.mockReset(); replaceMock.mockReset(); requireAdminMock.mockReset(); });
+afterEach(() => { getActorContextMock.mockReset(); replaceMock.mockReset(); });
 
 describe('POST /api/projects/[id]/improvements/proposal (G-4 replacement)', () => {
   it('requires authentication', async () => {
     getActorContextMock.mockResolvedValue({ ok: false, status: 401, error: 'Unauthorized' });
     expect((await POST(post(body), { params })).status).toBe(401);
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['member', 'viewer', null])('lets a member with role %s revise their request (V1 user access policy)', async (role) => {
+    signedIn(role as string);
+    replaceMock.mockResolvedValue({ status: 'replaced', disclosure: { status: 'approved', disclosureId: 'd2', approvedTextDigestSha256: 'a'.repeat(64), revision: 2 } });
+    expect((await POST(post(body), { params })).status).toBe(201);
+    expect(replaceMock).toHaveBeenCalledWith(expect.objectContaining({ organizationId: ORG, actorId: ACTOR }));
   });
 
   it('requires the explicit approval flag for the revised text', async () => {

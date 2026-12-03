@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { hasProjectAdminRole } from '@/lib/projectAdmin';
 import { isMissingProjectIdColumnError } from '@/lib/isMissingProjectIdColumnError';
 import { isMissingRelationshipTable } from '@/lib/server/documentPrecedence';
 
@@ -39,19 +38,6 @@ type CountResult = {
   count: number;
   error: { message?: string; code?: string } | null;
 };
-
-export function requireProjectAdminRole(role: string | null | undefined):
-  | { ok: true }
-  | { ok: false; error: string; status: number } {
-  if (hasProjectAdminRole(role)) {
-    return { ok: true };
-  }
-  return {
-    ok: false,
-    error: 'Only organization owners or admins can manage project assignments.',
-    status: 403,
-  };
-}
 
 export async function loadScopedProject(
   admin: SupabaseClient,

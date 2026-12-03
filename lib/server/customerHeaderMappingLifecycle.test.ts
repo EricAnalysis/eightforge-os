@@ -46,13 +46,11 @@ function setup() {
     admin: { from, rpc } as unknown as NonNullable<Parameters<typeof approveCustomerHeaderMapping>[2]> };
 }
 describe('customer header mapping lifecycle authenticated adapter', () => {
-  it.each(['member', 'viewer', null])('denies approval and transitions for role %s before evidence/storage reads', async role => {
-    const s = setup(); const denied = { ...actor, role };
-    expect(await approveCustomerHeaderMapping(denied, s.request, s.admin)).toMatchObject({ httpStatus: 403 });
-    expect(await transitionCustomerHeaderMapping(denied, id(20), 'activate', { digest: 'a'.repeat(64) }, s.admin)).toMatchObject({ httpStatus: 403 });
-    expect(s.from).not.toHaveBeenCalled(); expect(s.rpc).not.toHaveBeenCalled();
+  it('maps a database membership refusal (42501) to 403 mapping_authority_denied', async () => {
+    const s = setup(); s.setRpcError('42501');
+    expect(await approveCustomerHeaderMapping(actor, s.request, s.admin)).toMatchObject({ httpStatus: 403 });
   });
-  it.each(['owner', 'admin'])('approves verified evidence for %s with server identity, separate from activation', async role => {
+  it.each(['owner', 'admin', 'member', 'viewer', null])('approves verified evidence for role %s with server identity, separate from activation (V1 user access policy)', async role => {
     const s = setup();
     const result = await approveCustomerHeaderMapping({ ...actor, role }, s.request, s.admin);
     expect(result.status).toBe('approved');

@@ -1,0 +1,39 @@
+FRESH REPLAY: PASS (220 migrations, last 20261203230000_v1_equal_customer_access.sql)
+PASS  1.0 member submits an improvement request  ok|b052cb05-ba92-41f2-815d-6fcd21676abc|inserted
+PASS  2.0 member explicitly approves the proposal (revision 1)  ok|619fa358-a947-4ac8-a9ad-2079aca5adcb|1
+PASS  3.0 member revises the proposal (revision 2, separate approval)  ok|ff11d7ff-0ee3-409a-af3c-44700199151f|2
+PASS  1.1 viewer submits an improvement request  ok|d4949a42-4c4d-42e7-82ac-20dea8575ce4|inserted
+PASS  2.1 viewer explicitly approves the proposal (revision 1)  ok|ee3e7d29-0c83-47b8-8f26-100b15f22b09|1
+PASS  3.1 viewer revises the proposal (revision 2, separate approval)  ok|d26fa90d-de7b-4f1b-bbab-d6d145eb7a90|2
+PASS  1.2 null role submits an improvement request  ok|79a474d4-6eb3-43d8-9107-74f7c5710e66|inserted
+PASS  2.2 null role explicitly approves the proposal (revision 1)  ok|d0c8f68b-7c22-460d-8979-c66a4d10e1e0|1
+PASS  3.2 null role revises the proposal (revision 2, separate approval)  ok|a9fe3dab-f74a-472d-ab11-b3faa5d6dadf|2
+PASS  1.3 owner submits an improvement request  ok|982a910a-9d26-4d5c-b932-7c70da5c422a|inserted
+PASS  2.3 owner explicitly approves the proposal (revision 1)  ok|4079e09c-d821-4753-bf90-b559558a8c82|1
+PASS  3.3 owner revises the proposal (revision 2, separate approval)  ok|108dbe7e-352e-4dde-85bb-9fd339fd7bb8|2
+PASS  4 org B owner cannot submit into org A  
+PASS  5 org B owner cannot approve org A's request  
+PASS  6 org B owner using its own org id cannot reach org A's request  42501|improvement disclosure scope unavailable
+PASS  7 actor with no profile is refused  
+PASS  8 profile without an organization is refused  
+PASS  9 header approval passes the actor check for member (fails later, not 42501)  23514|invalid reviewed mapping envelope
+PASS  10 header transition passes the actor check for member (P0002 no revision)  P0002|exact revision not found
+PASS  9 header approval passes the actor check for viewer (fails later, not 42501)  23514|invalid reviewed mapping envelope
+PASS  10 header transition passes the actor check for viewer (P0002 no revision)  P0002|exact revision not found
+PASS  9 header approval passes the actor check for null role (fails later, not 42501)  23514|invalid reviewed mapping envelope
+PASS  10 header transition passes the actor check for null role (P0002 no revision)  P0002|exact revision not found
+PASS  11 header approval refuses org B owner with 42501  42501|same-organization member required
+PASS  11 header approval refuses no profile with 42501  42501|same-organization member required
+PASS  12 header approval still requires service_role  
+PASS  13 spreadsheet operator_actor accepts member  ok|a0000000-0000-4000-8000-0000000000a3
+PASS  13 spreadsheet operator_actor accepts viewer  ok|a0000000-0000-4000-8000-0000000000a4
+PASS  13 spreadsheet operator_actor accepts null role  ok|a0000000-0000-4000-8000-0000000000a5
+PASS  13 spreadsheet operator_actor accepts owner  ok|a0000000-0000-4000-8000-0000000000a1
+PASS  14 spreadsheet operator_actor refuses anon with 42501  42501|authenticated operator required
+PASS  14 spreadsheet operator_actor refuses no profile with 42501  42501|organization member required
+PASS  14 spreadsheet operator_actor refuses no organization with 42501  42501|organization member required
+PASS  15 anon/authenticated still cannot execute the five writers  approve_customer_header_mapping(uuid,uuid,text,jsonb)=false,approve_customer_header_mapping(uuid,uuid,text,jsonb)=false,transition_customer_header_mapping(uuid,
+PASS  16 all six remain SECURITY DEFINER with a pinned search_path  t
+PASS  17 every approval records its own actor identity  4
+
+36/36 PASS

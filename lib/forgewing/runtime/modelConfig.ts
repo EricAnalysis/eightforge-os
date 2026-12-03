@@ -34,6 +34,30 @@ export function isForgewingModelQualified(model: string): boolean {
   return FORGEWING_QUALIFIED_MODELS.includes(model.trim());
 }
 
+/** Candidate policy validation for a single capability. It does not select a
+ * production model or authorize fallback. The default is today's qualified
+ * ForgeWing list; another capability must supply its own approved IDs.
+ */
+export function evaluateForgewingModelPolicyCandidate(
+  selection: Readonly<{ primaryModel: string; secondaryModel: string | null }>,
+  capabilityQualifiedModels: readonly string[] = FORGEWING_QUALIFIED_MODELS,
+): Readonly<{
+  primaryModel: string;
+  secondaryModel: string | null;
+  primaryQualified: boolean;
+  secondaryQualified: boolean;
+}> {
+  const primaryModel = selection.primaryModel.trim();
+  const secondaryModel = selection.secondaryModel?.trim() || null;
+  return {
+    primaryModel,
+    secondaryModel,
+    primaryQualified: primaryModel.length > 0 && capabilityQualifiedModels.includes(primaryModel),
+    secondaryQualified: secondaryModel !== null && secondaryModel !== primaryModel
+      && capabilityQualifiedModels.includes(secondaryModel),
+  };
+}
+
 /**
  * FORGEWING_MODEL, else the shared server model, then checked against the
  * qualified list. A shared-model migration (for example to a Claude 5 model)

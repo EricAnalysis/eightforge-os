@@ -1,6 +1,8 @@
 # V1 extraction correction and reprocessing integrity audit
 
-**Updated disposition (2026-12-01, end-to-end qualification, §E2E below): `EXTRACTION_CORRECTION_DEFECTS_FOUND`.** The correction contract itself is verified end to end on persisted data: no correction loss, no silent machine promotion, no silent re-application after a source change. The one product defect is in audit provenance: the correction journal's `original_machine_value` is always null for an authoritatively published document. Two items remain unverified: the rendered browser UI, and a Validator *execution* with the corrected value (the fixture cannot be fully admitted without inventing a value). `V1_RELEASE_HOLD` remains.
+**Current disposition (2026-12-01, after the F-1 fix, §F1 below): `EXTRACTION_CORRECTION_INCOMPLETE`.** F-1, the one product defect, is fixed and verified end to end at `cb7b6b4`, so no product defect is open. Qualification is incomplete only on F-3 (a Validator execution with the corrected value, which needs a fully admissible fixture) and F-5 (browser render).
+
+*End-to-end qualification disposition (before the fix, §E2E below):* **`EXTRACTION_CORRECTION_DEFECTS_FOUND`.** The correction contract itself is verified end to end on persisted data: no correction loss, no silent machine promotion, no silent re-application after a source change. The one product defect is in audit provenance: the correction journal's `original_machine_value` is always null for an authoritatively published document. Two items remain unverified: the rendered browser UI, and a Validator *execution* with the corrected value (the fixture cannot be fully admitted without inventing a value). `V1_RELEASE_HOLD` remains.
 
 *Original disposition (Codex, at `702a96b`), kept for the record:* **`EXTRACTION_CORRECTION_INCOMPLETE`. `V1_RELEASE_HOLD` remains.** The reviewed architecture preserves operator corrections separately from machine extraction and binds their serving authority to the reviewed source SHA-256. Focused tests and disposable SQL prove important parts of that contract. This audit did not execute a complete Nodes reprocessing workflow through rendered Document Review, Project Truth, and Validator, so it cannot certify all seven scenarios end to end. No silent same-source correction overwrite was demonstrated.
 
@@ -123,7 +125,7 @@ Identifiers below are from the final run. Each run makes fresh random IDs; the s
 
 | ID | Finding | Class |
 |---|---|---|
-| **F-1** | In authoritative mode the correction journal's `original_machine_value` is always null. The route derives it from active `document_extractions` fact rows (`app/api/documents/[id]/facts/override/route.ts`), but authoritative A2 publication keeps facts in `source_output_generation_candidates`, not there. The persisted event recorded null while the machine had published "February 28, 2027". The machine value is still recoverable through the journal's `reviewed_publication_id` and `reviewed_source_artifact_id`, but the audit record does not state it directly. | **Product defect (audit provenance, minor).** Correction authority is unaffected. Minimum fix: read the original value from the current A2 generation candidate (or the preferred extraction) for the field, inside the existing route; no schema change. |
+| **F-1** | In authoritative mode the correction journal's `original_machine_value` is always null. The route derives it from active `document_extractions` fact rows (`app/api/documents/[id]/facts/override/route.ts`), but authoritative A2 publication keeps facts in `source_output_generation_candidates`, not there. The persisted event recorded null while the machine had published "February 28, 2027". The machine value is still recoverable through the journal's `reviewed_publication_id` and `reviewed_source_artifact_id`, but the audit record does not state it directly. | **Product defect (audit provenance, minor). FIXED in `cb7b6b4`** (§F1). Correction authority is unaffected. |
 | **F-2** | Document Review folds a contract's `effective_date` into its `executed_date` fact (deliberate view-model alias, `lib/documentIntelligenceViewModel.ts:2022`). The correction is therefore shown under "Executed date", with the pipeline's executed date (`2026-03-01`) as the machine value. The wrong typed `effective_date` ("February 28, 2027") never appears in Document Review. Project Truth (Contract Period) and the Validator keep `effective_date`. | **Presentation / field-identity question**, not correction loss. The values agree; the field name differs between surfaces. Owner decision whether the alias should stay. |
 | **F-3** | The Validator never executes with the corrected value on this fixture. D-4 admission requires a current correction for **every** withheld field, and this MSA does not state an executed date (the signature page is undated). An honest operator therefore cannot admit it by corrections alone. The run's admission evidence (the current correction counted; the held correction not counted) is persisted. Execution-time use of `human_override` facts is covered only by unit tests (`lib/validator/projectValidator.ts` fact assembly; `lib/governingAuthorityFinalClosure.test.ts`). | **Fixture contract mismatch / missing test infrastructure**: a fully admissible persisted contract fixture is needed. It also raises a **policy question** for the owner: how should a genuinely absent required field be resolved under D-4? The paused panel's alternative is retiring the document in Document precedence. |
 | F-4 | Document Review picks the newest usable blob by `created_at` (`pickPreferredExtractionBlob`), not A1's `preferred_extraction_id`. In this run they coincided after each publication. | Observation; not demonstrated as a divergence. |
@@ -140,3 +142,30 @@ Identifiers below are from the final run. Each run makes fresh random IDs; the s
 Every step from 1 to 10 and step 12 is verified with persisted data through the production write and read paths. Step 11 is verified at admission, not execution (F-3). The changed-source path is verified, including refusal of a stale re-approval. **No silent correction loss, no machine promotion over a valid correction, no silent re-application after a source change.** One minor provenance defect (F-1).
 
 **`EXTRACTION_CORRECTION_DEFECTS_FOUND`.** The only product defect is F-1. Open qualification items: F-3 (Validator execution with a fully admissible fixture) and F-5 (browser render). `V1_RELEASE_HOLD` remains.
+
+## F1. F-1 fix (Claude, 2026-12-01; owner: "Yes, fix F-1")
+
+**Commit.** `cb7b6b4289e3f43ed47d4f1e4c170616c412270b`, tree `9752d5db618f0fa794490ea4e111aa74ee2ba0c4`, on `claude/v1-extraction-human-resolution`. Local and unpushed.
+
+**Change** (no schema, RPC, policy or authority change):
+- **`lib/server/publishedMachineFactValue.ts` (new, read-only).** It returns the field's candidate from the normalization generation of the document's **current publication** (`document_extraction_authority.current_publication_id`; one generation per publication). It reports:
+  - the value and confidence;
+  - its `evidence_verdict` and `withholding_reason`, so an unproven reading is never journaled as a served one;
+  - the publication id.
+
+  It returns null when there is no publication, generation or candidate, when candidates disagree, or when a read fails.
+- **`app/api/documents/[id]/facts/override/route.ts`.** When no legacy `document_extractions` fact row exists for the field, the route journals that snapshot instead of null. The legacy fact-row path and its conflict handling are unchanged.
+- **`lib/documentFactActivity.ts`.** A published reading adds `original_machine_evidence_verdict`, `original_machine_withholding_reason` and `original_machine_publication_id` to the `override_applied` journal. The legacy shape is unchanged.
+
+**Evidence** (all under `evidence/` unless stated):
+
+| Gate | Result |
+|---|---|
+| Failing-before: the end-to-end test with the route and journal builder reverted to `5b95c14` (`f1-failing-before.log`) | FAIL: journal `original_machine_value: null` against the published "February 28, 2027" |
+| End-to-end at `cb7b6b4` (`e2e-final-cb7b6b4.log`, `e2e-evidence-final-cb7b6b4.jsonl`) | **4/4 PASS**. Journal: `original_machine_value` "February 28, 2027", confidence 0.7, verdict `pending`, reason `claim_role_unproven`, `original_machine_publication_id` = `reviewed_publication_id`. The changed-source re-approval journals the new publication's reading |
+| Full PostgREST harness at `cb7b6b4` (authoritative, hold and shadow phases; includes `factCorrectionRoute` and `authorityMutations`) | **GATE3 POSTGREST (WSL): PASS**; the authoritative mutation stage 17/17 (`C:\Dev\eightforge-opres-evidence\fwx\f1-postgrest.log`) |
+| Unit tests (`publishedMachineFactValue.test.ts`: current publication only, aliases, disagreement gives null, weakest verdict, failure gives null, journal shape) + override route + activity + document review suites | 141/141 |
+| `tsc` / eslint on the changed files | 0 / 0 |
+| `npm run build` at `cb7b6b4` (`C:\Dev\eightforge-opres-evidencewx1-build-cb7b6b4.log`) | exit 0, 69/69 pages |
+
+`V1_RELEASE_HOLD` remains.

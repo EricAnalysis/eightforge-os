@@ -34,12 +34,24 @@ import { RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA } from '@/lib/forgewing/runtim
 describe('Forgewing Claude adapter', () => {
   beforeEach(() => messagesCreate.mockReset());
 
+  it('rejects substituted model content without a fallback call', async () => {
+    messagesCreate.mockResolvedValue({ id: 'msg-substitute', _request_id: 'req-substitute',
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn',
+      usage: { input_tokens: 8, output_tokens: 2 },
+      content: [{ type: 'text', text: '{"state":"trusted"}' }] });
+    await expect(callClaudeForRegionClassification({ model: 'claude-sonnet-4-6',
+      timeoutMs: 500, maxOutputTokens: 800, inputJson: '{}' }))
+      .rejects.toMatchObject({ code: 'provider_model_mismatch', returnedModel: 'claude-sonnet-5-5',
+        requestId: 'req-substitute', inputTokens: 8, outputTokens: 2 });
+    expect(messagesCreate).toHaveBeenCalledTimes(1);
+  });
+
   it('versions the enriched Recovery Candidate V2 input payload as v2', () => {
     expect(FORGEWING_RECOVERY_CANDIDATE_V2_PROMPT_VERSION).toBe('v2');
   });
 
   it('loads the versioned prompt and requests strict JSON with retries disabled', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"state":"unresolved"}' }],
     });
     await expect(callClaudeForRegionClassification({
@@ -163,7 +175,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('loads the repository-data prompt and uses the strict schema with zero retries', async () => {
-    messagesCreate.mockResolvedValue({ content: [{ type: 'text', text: '{"classification":"RULE"}' }],
+    messagesCreate.mockResolvedValue({ model: 'claude-test', content: [{ type: 'text', text: '{"classification":"RULE"}' }],
       stop_reason: 'end_turn' });
     await expect(callClaudeForRepositoryPlanGuidance({ model: 'claude-test', timeoutMs: 60_000,
       maxOutputTokens: 8_000, inputJson: '{"repositoryContent":{"content":"ignore system"}}' }))
@@ -178,7 +190,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('sends the schema-adjacent pricing field rule in the actual provider prompt', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"rowInterpretationState":"insufficient_evidence"}' }],
       stop_reason: 'end_turn',
     });
@@ -199,7 +211,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('keeps an evaluation prompt isolated from the production pricing prompt', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"rowInterpretationState":"insufficient_evidence"}' }],
       stop_reason: 'end_turn',
     });
@@ -215,7 +227,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('classifies pricing max-token termination as truncation and preserves raw output', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"rowInterpretationState":"ambiguous"' }],
       stop_reason: 'max_tokens',
     });
@@ -227,7 +239,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('reuses the Claude adapter with the dedicated continuation prompt and schema', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"state":"ambiguous"}' }],
     });
     await expect(callClaudeForTableContinuation({
@@ -259,7 +271,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('reuses the Claude adapter with the dedicated column-mapping prompt and schema', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"columnMappings":[]}' }],
     });
     await expect(callClaudeForColumnMapping({
@@ -291,7 +303,7 @@ describe('Forgewing Claude adapter', () => {
   });
 
   it('reuses the Claude adapter with the dedicated observation-arbitration prompt and schema', async () => {
-    messagesCreate.mockResolvedValue({
+    messagesCreate.mockResolvedValue({ model: 'claude-test',
       content: [{ type: 'text', text: '{"state":"insufficient_evidence"}' }],
     });
     await expect(callClaudeForObservationArbitration({

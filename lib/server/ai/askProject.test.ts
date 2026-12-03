@@ -140,11 +140,18 @@ describe('askProjectWithClaude', () => {
   });
 
   it('omits unsupported sampling parameters for Sonnet 5.5', async () => {
-    createMock.mockResolvedValue({ content: [{ type: 'text', text: 'Read-only answer.' }] });
+    createMock.mockResolvedValue({
+      content: [
+        { type: 'thinking', thinking: 'internal reasoning' },
+        { type: 'text', text: 'Read-only answer.' },
+      ],
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn',
+      usage: { input_tokens: 42, output_tokens: 19 }, _request_id: 'req-55',
+    });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
     getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
 
-    await askProjectWithClaude({
+    const result = await askProjectWithClaude({
       question: 'What is known?',
       context: { contextSource: 'canonical_project_truth_retrieval' } as AskProjectClaudeContext,
       model: 'claude-sonnet-5-5',
@@ -152,5 +159,10 @@ describe('askProjectWithClaude', () => {
 
     expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5-5' }), { timeout: 45_000, maxRetries: 0 });
     expect(createMock.mock.calls[0][0]).not.toHaveProperty('temperature');
+    expect(result.answer).toBe('Read-only answer.');
+    expect(result.observation).toMatchObject({
+      returnedModel: 'claude-sonnet-5-5', providerRequestId: 'req-55',
+      stopReason: 'end_turn', inputTokens: 42, outputTokens: 19,
+    });
   });
 });

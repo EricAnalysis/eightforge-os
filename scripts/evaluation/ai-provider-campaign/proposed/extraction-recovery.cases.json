@@ -1,0 +1,23 @@
+{
+  "kind": "source_bound_successor_supply_record_not_runnable",
+  "status": "EVIDENCE_UNAVAILABLE",
+  "controlledProductionModel": "claude-sonnet-4-6",
+  "controlledWorkflow": "continuation attribution and header role selection remain corpus_qualified/controlled with mandatory human review",
+  "closedSuccessor": "Phase 17 Sonnet 5.5 source-bound successor, owner closed 2026-10-22",
+  "source": "docs/audits/forgewing-hardening-engineering-log.md entries 43, 44, 48",
+  "frozenShape": {"requiredUnits": 13, "minimumDocuments": 3, "maximumUnitsPerDocument": 5},
+  "availableApprovedSourcePool": [
+    {"document": "Golden", "eligibleUnits": 5, "representation": "OCR", "status": "SOURCE_VERIFIED"},
+    {"document": "Hillsdale", "eligibleUnits": 1, "representation": "OCR", "status": "SOURCE_VERIFIED"},
+    {"document": "Looks Great STL", "eligibleUnits": 3, "representation": "native", "status": "SOURCE_VERIFIED"},
+    {"document": "Spirtas", "eligibleUnits": 1, "representation": "native", "status": "SOURCE_VERIFIED"}
+  ],
+  "missingUnits": [
+    {"id": "RECOVERY-MISSING-11", "status": "EVIDENCE_UNAVAILABLE", "sourceSha256": null, "physicalPage": null, "expectedOutcome": null},
+    {"id": "RECOVERY-MISSING-12", "status": "EVIDENCE_UNAVAILABLE", "sourceSha256": null, "physicalPage": null, "expectedOutcome": null},
+    {"id": "RECOVERY-MISSING-13", "status": "EVIDENCE_UNAVAILABLE", "sourceSha256": null, "physicalPage": null, "expectedOutcome": null}
+  ],
+  "requiredForEachMissingUnit": ["real source PDF SHA-256", "physical page", "production row_start_anchors", "two distinct row and candidate identities", "source evidence envelope", "independent human outcome label"],
+  "priorSearch": "28 public procurement PDFs censused with production anchors yielded zero eligible two-candidate units; unapproved Z&L would bring pool only to 12",
+  "nextDecision": "No search or provider run under the closed successor; a new owner decision must authorize legitimate source supply or a different frozen cohort shape"
+}

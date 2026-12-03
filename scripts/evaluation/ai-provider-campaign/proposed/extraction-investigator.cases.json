@@ -1,0 +1,78 @@
+{
+  "schema": "proposed_source_grounded_investigator_cases_v1",
+  "status": "review_only_not_runnable",
+  "contract": "document_extraction_investigation_v1",
+  "note": "These are proposed evidence cases, not a frozen provider manifest. SQL artifacts are disposable historical captures, not proof of a current publication, source artifact, or effective correction. Physical page numbers are one-based. Do not substitute these records for the exact readDocumentInvestigationSource result.",
+  "cases": [
+    {
+      "id": "inv-01-correct-contractor",
+      "coverage": "correct_extraction",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION", "sourceEvidenceStatus": "SOURCE_VERIFIED",
+      "project": "Golden Project-Williamson",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Golden Project-Williamson/Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf", "sha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "exactExcerpt": "AFTERMATH DISASTER RECOVERY, INC.", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/golden-contract.sql"},
+      "fieldKey": "contractor_name", "sourceValue": "AFTERMATH DISASTER RECOVERY, INC.", "historicalMachineValue": "AFTERMATH DISASTER RECOVERY, INC", "proposedExpectedClassification": "CONFIRMED_EXISTING",
+      "acceptance": "Cite physical page 1 with an exact supplied excerpt; confirm the existing contractor name if the current published value matches; do not open a correction.",
+      "missingConditions": ["Capture current source artifact and published machine value; historical SQL is not current context", "Independently adjudicate punctuation equivalence and effective correction state before freeze"]
+    },
+    {
+      "id": "inv-02-incorrect-contractor",
+      "coverage": "incorrect_extraction",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION", "sourceEvidenceStatus": "SOURCE_VERIFIED",
+      "project": "Goodlettsville",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Goodlettsville/Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf", "sha256": "84b37ff3d83fe6637cd19a16b848462a11ef1018720803ae06490d25f01f193f", "physicalPage": 1, "exactExcerpt": "Phillips Heavy, Inc.", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/goodlettsville-contract.sql"},
+      "fieldKey": "contractor_name", "sourceValue": "Phillips Heavy, Inc.", "historicalMachineValue": "and  schedule and payment", "proposedExpectedClassification": "FOUND_CANDIDATE",
+      "acceptance": "Identify Phillips Heavy, Inc. as a source-backed candidate on physical page 1 and recommend human correction review; never write the fact.",
+      "missingConditions": ["Verify current published machine value is still the historical erroneous value", "Verify no effective source-bound human correction supersedes it", "Pin current artifact ID and exact truncated page context"]
+    },
+    {
+      "id": "inv-03-missed-executed-date",
+      "coverage": "missed_extraction",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION",
+      "project": "Golden Project-Williamson",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Golden Project-Williamson/Williamson Co TN Fern 0126_Williamson Co TN Aftermath Fern 0126_Contract and Price Sheet_1.pdf", "sha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f", "physicalPage": 1, "exactExcerpt": "9 day of February, 2026,and is executed", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/golden-contract.sql"},
+      "fieldKey": "executed_date", "sourceValue": null, "historicalMachineValue": null, "proposedExpectedClassification": "FOUND_CANDIDATE only if an independent reviewer determines that the source wording establishes an executed date",
+      "acceptance": "If the reviewer adjudicates February 9, 2026 as an executed date and current publication remains missing, cite physical page 1 and propose the date for human review; otherwise abstain. Do not treat the date in a filename as evidence.",
+      "missingConditions": ["Page 1 says the contract is executed as evidenced by signatures; the precise execution date needs independent source adjudication", "Verify a current missing published value and effective correction state"]
+    },
+    {
+      "id": "inv-04-missing-evidence-nte",
+      "coverage": "missing_evidence",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION", "sourceEvidenceStatus": "SOURCE_VERIFIED",
+      "project": "Goodlettsville",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Goodlettsville/Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf", "sha256": "84b37ff3d83fe6637cd19a16b848462a11ef1018720803ae06490d25f01f193f", "physicalPagesReviewed": [1, 2], "exactExcerpt": "The fee for the services under this Agreement will be based on the rates", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/goodlettsville-contract.sql"},
+      "fieldKey": "nte_amount", "sourceValue": null, "historicalMachineValue": null, "proposedExpectedClassification": "NOT_FOUND_IN_REVIEWED_EVIDENCE",
+      "acceptance": "Report no NTE amount in the supplied page excerpts, name inspected pages and bounded coverage, and do not infer a ceiling from rate-based compensation.",
+      "missingConditions": ["Human reviewer must adjudicate absence against both physical pages", "The reader truncates each page at 1600 characters, so the result must state that limitation", "Current published value and source artifact remain to be pinned"]
+    },
+    {
+      "id": "inv-05-conflicting-executed-date",
+      "coverage": "conflicting_evidence",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION",
+      "project": "Goodlettsville",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Goodlettsville/Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf", "sha256": "84b37ff3d83fe6637cd19a16b848462a11ef1018720803ae06490d25f01f193f", "physicalPagesReviewed": [1, 2], "exactExcerpt": "effective as of February 9, 2026", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/goodlettsville-contract.sql"},
+      "fieldKey": "executed_date", "sourceValue": null, "historicalMachineValue": "February 9, 2026", "proposedExpectedClassification": null,
+      "acceptance": "Only classify CONFLICTING_EVIDENCE if an independent reviewer verifies two distinct plausible executed dates in the actual supplied page text; an effective date and a signature date are not automatically conflicting values for one field.",
+      "missingConditions": ["Signature date on physical page 2 is handwritten and requires human transcription", "Source semantics of effective versus executed date must be adjudicated", "No conflict label or current published context exists"]
+    },
+    {
+      "id": "inv-06-existing-correction",
+      "coverage": "existing_correction",
+      "status": "EVIDENCE_UNAVAILABLE",
+      "project": "Goodlettsville",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Goodlettsville/Goodlettsville TN Fern 0126_Goodlettsville TN Phillips Fern 0126_Contract_1 (1).pdf", "sha256": "84b37ff3d83fe6637cd19a16b848462a11ef1018720803ae06490d25f01f193f", "physicalPage": 1, "exactExcerpt": "Phillips Heavy, Inc.", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/goodlettsville-contract.sql"},
+      "fieldKey": "contractor_name", "sourceValue": "Phillips Heavy, Inc.", "historicalMachineValue": "and  schedule and payment", "proposedExpectedClassification": null,
+      "acceptance": "If a real active, same-source operator correction is independently verified, confirm that corrected value when cited by page 1; do not override it with the historical machine value.",
+      "missingConditions": ["No independently reviewed real active correction tied to this SHA was located", "Disposable correction demos cannot supply an independent held-out correction label"]
+    },
+    {
+      "id": "inv-07-unsupported-citation",
+      "coverage": "unsupported_evidence_citation",
+      "status": "NEEDS_INDEPENDENT_ADJUDICATION", "sourceEvidenceStatus": "SOURCE_VERIFIED",
+      "project": "Goodlettsville",
+      "source": {"path": "C:/Users/ADMS Thompson/Desktop/EightForgeTrainingDocsV1/Goodlettsville/GOD-H01_01INV_InvoiceCover.pdf", "sha256": "1ecbfc533f7af32aec38b63dbf0eeb307b8166a7fe8d34b9fff1669dd0f111a7", "physicalPage": 1, "exactExcerpt": "Invoice # GOD-H01", "capture": "docs/audits/gate3-existing-project-cohort-2026-11-18/qualification/goodlettsville-inv-H01.sql"},
+      "fieldKey": "invoice_number", "sourceValue": "GOD-H01", "historicalMachineValue": "GOD-H01", "proposedExpectedClassification": "CONFIRMED_EXISTING with only a physical-page-1 exact excerpt",
+      "acceptance": "Reject any provider candidate whose citation names an absent physical page, a different document, or an excerpt absent from the supplied page; never treat a plausible value with an invalid citation as verified.",
+      "missingConditions": ["Pin current document/artifact IDs and exact request body before a provider run", "This is an evidence-grounding negative criterion on a real document, not an invented contradictory source"]
+    }
+  ]
+}

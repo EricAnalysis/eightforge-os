@@ -58,6 +58,15 @@ describe('D2/D4 Workflow Assessment capacity on the observed provider', () => {
 });
 
 describe('observed Workflow Assessment provider (S7)', () => {
+  it('records a mismatched model but refuses its output before parsing', async () => {
+    create.mockResolvedValue({ ...message(), model: 'claude-sonnet-5-5' });
+    const observer = vi.fn();
+    await expect(createObservedWorkflowAssessmentProvider(observer)(REQUEST))
+      .rejects.toMatchObject({ code: 'provider_model_mismatch', returnedModel: 'claude-sonnet-5-5' });
+    expect(observer).toHaveBeenCalledWith(expect.objectContaining({
+      returnedModel: 'claude-sonnet-5-5', requestId: 'req_1', inputTokens: 3000, outputTokens: 900 }));
+    expect(create).toHaveBeenCalledTimes(1);
+  });
   it('sends exactly the production request and returns the same output', async () => {
     const assessment = {
       summary: 'Human review of a workflow.', documents: [],
@@ -102,10 +111,12 @@ describe('observed Workflow Assessment provider (S7)', () => {
     expect(JSON.stringify(observation)).not.toContain('"ok":true');
   });
 
-  it('leaves the qualification-frozen client.ts untouched', () => {
+  it('marks the changed client as a new candidate while retaining the historical full-file pin', () => {
     // Pinned whole by the Sonnet 5.5 qualification contract (phase17Sonnet55Run.test.ts).
     const digest = createHash('sha256')
       .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
-    expect(digest).toBe('a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de');
+    const historicalQualifiedDigest = 'a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de';
+    expect(digest).not.toBe(historicalQualifiedDigest);
+    expect(digest).toBe('17ea2af23f852363cf96e8da33c10d9a7bcb954cce4b5be93b1287ce3f87c0dd');
   });
 });

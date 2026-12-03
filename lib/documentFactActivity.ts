@@ -22,6 +22,10 @@ type OverrideActivityMachineSnapshot = {
   page?: number | null;
   field_key?: string | null;
   extraction_conflict?: import('@/lib/extraction/activeFactConflicts').ActiveExtractionFactConflict;
+  /** F-1: an A2 published reading carries its proof state and publication. */
+  evidence_verdict?: 'verified' | 'unsupported' | 'pending' | null;
+  withholding_reason?: string | null;
+  publication_id?: string | null;
 } | null;
 
 function documentLabel(document: OverrideActivityDocument): string {
@@ -76,6 +80,13 @@ export function buildDocumentOverrideActivityInput(params: {
       ...(originalMachineValue?.extraction_conflict
         ? { original_machine_conflict: originalMachineValue.extraction_conflict } : {}),
       original_machine_confidence: originalMachineValue?.confidence ?? null,
+      ...(originalMachineValue?.evidence_verdict
+        ? {
+            original_machine_evidence_verdict: originalMachineValue.evidence_verdict,
+            original_machine_withholding_reason: originalMachineValue.withholding_reason ?? null,
+            original_machine_publication_id: originalMachineValue.publication_id ?? null,
+          }
+        : {}),
       evidence: originalMachineValue
         ? {
             document_id: document.id,

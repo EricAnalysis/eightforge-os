@@ -1,0 +1,61 @@
+// Scratch survey (not committed to any branch): runs feb1f42's ForgeWing read tools
+// against a disposable replay. No provider client is constructed.
+import { createHmac } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+import { describe, it } from 'vitest';
+
+import { executeForgewingReadTool, type ForgewingReadToolName } from '@/lib/server/ai/forgewingGeneralTools';
+import { withDocumentProcessingAdmissionHeader } from '@/lib/server/documentProcessingAdmissionContext';
+
+const env = process.env;
+const enabled = Boolean(env.SURVEY_URL && env.SURVEY_JWT_SECRET && env.SURVEY_OUT);
+const ORG = '30000000-0000-4000-8000-000000000001';
+const P = '30000000-0000-4000-8000-000000000301';
+const D = '30000000-0000-4000-8000-000000000101';
+const FOREIGN_P = '40000000-0000-4000-8000-000000000301';
+const FOREIGN_D = '40000000-0000-4000-8000-000000000101';
+
+function jwt(secret: string): string {
+  const b = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const head = `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ role: 'service_role', exp: Math.floor(Date.now() / 1000) + 3600 })}`;
+  return `${head}.${createHmac('sha256', secret).update(head).digest('base64url')}`;
+}
+
+describe.skipIf(!enabled)('forgewing tool survey', () => {
+  it('records every read tool output', async () => {
+    const admin = createClient('http://disposable.invalid', jwt(env.SURVEY_JWT_SECRET!), {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: withDocumentProcessingAdmissionHeader((input, init) => fetch(
+        String(input instanceof Request ? input.url : input)
+          .replace('http://disposable.invalid/rest/v1', env.SURVEY_URL!.replace(/\/$/, '')), init)) },
+    });
+    const scope = { admin, organizationId: ORG };
+    const calls: Array<[string, ForgewingReadToolName, unknown]> = [
+      ['list_projects', 'list_projects', {}],
+      ['list_documents', 'list_documents', { project_id: P }],
+      ['read_project_truth', 'read_project_truth', { project_id: P }],
+      ['read_validation', 'read_validation', { project_id: P }],
+      ['read_document_diagnostics', 'read_document_diagnostics', { project_id: P, document_id: D }],
+      ...(env.SURVEY_FIELDS ?? '').split(',').filter(Boolean).map((field) =>
+        [`read_document_field_evidence:${field}`, 'read_document_field_evidence' as const,
+          { project_id: P, document_id: D, field_key: field }] as [string, ForgewingReadToolName, unknown]),
+      ['read_resolution_cases', 'read_resolution_cases', { project_id: P }],
+      ['read_project_audit', 'read_project_audit', { project_id: P }],
+      ['isolation:foreign_project_truth', 'read_project_truth', { project_id: FOREIGN_P }],
+      ['isolation:foreign_project_documents', 'list_documents', { project_id: FOREIGN_P }],
+      ['isolation:foreign_document_diagnostics', 'read_document_diagnostics', { project_id: P, document_id: FOREIGN_D }],
+      ['isolation:foreign_document_evidence', 'read_document_field_evidence', { project_id: FOREIGN_P, document_id: FOREIGN_D, field_key: 'contractor_name' }],
+      ['invalid:unknown_project', 'read_validation', { project_id: '99999999-0000-4000-8000-000000000301' }],
+    ];
+    const out: Record<string, unknown> = {};
+    for (const [label, name, input] of calls) {
+      try {
+        out[label] = await executeForgewingReadTool(scope, name, input);
+      } catch (error) {
+        out[label] = { thrown: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
+      }
+    }
+    writeFileSync(env.SURVEY_OUT!, `${JSON.stringify(out, null, 2)}\n`, { flag: 'wx' });
+  }, 120_000);
+});

@@ -96,7 +96,7 @@ describe('additive Phase 17 Sonnet 5.5 qualification path', () => {
     expect(computePhase17Sonnet55ContractPins(process.cwd())).toEqual(PHASE17_SONNET_55_ACCEPTED_CONTRACT_PINS);
   });
 
-  it('preserves every frozen Phase 17 v1 canonical source identity', () => {
+  it('preserves frozen Phase 17 sources and records the changed client as a distinct candidate', () => {
     const expected: Record<string, string> = {
       'lib/evaluation/forgewing/phase17/phase17Contract.ts': 'b49a71118bbfbe3fa3841d26e255e98d0d8ef54b64be7b30124c67d60030c154',
       // Re-recorded 2026-11-07 (owner-approved): outputSchemaSha256 re-accepted after the
@@ -106,8 +106,15 @@ describe('additive Phase 17 Sonnet 5.5 qualification path', () => {
       'lib/evaluation/forgewing/phase17/phase17Artifacts.ts': '2876aeb1424387bd9fde7dbe464ff5995e8c6b425b51aa4abef633a035d27524',
       'lib/forgewing/runtime/client.ts': 'a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de',
     };
+    const historicalClientDigest = expected['lib/forgewing/runtime/client.ts'];
+    expect(historicalClientDigest).toBe('a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de');
+    delete expected['lib/forgewing/runtime/client.ts'];
     for (const [file, digest] of Object.entries(expected)) {
       expect(createHash('sha256').update(readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex'), file).toBe(digest);
     }
+    const candidateClientDigest = createHash('sha256')
+      .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
+    expect(candidateClientDigest).not.toBe(historicalClientDigest);
+    expect(candidateClientDigest).toBe('17ea2af23f852363cf96e8da33c10d9a7bcb954cce4b5be93b1287ce3f87c0dd');
   });
 });

@@ -1,0 +1,48 @@
+{
+  "version": "v1",
+  "status": "blocked",
+  "candidateCommit": "95996450b5ef706c8085ee098249f6c192076fc1",
+  "purpose": "Source inventory only. This is not a runnable or accepted held-out manifest.",
+  "capabilities": [
+    {
+      "id": "project_ask",
+      "status": "missing_independent_held_out_manifest",
+      "requestContract": "project_ask_v1",
+      "proposedMaxCalls": 24,
+      "knownRegression": "operator_guidance_v2 is a separate request contract; its 24 seen cases cannot qualify plain Ask",
+      "missing": ["source-identified real project snapshots", "independent expected answers and citations", "pinned request bodies and input bounds", "frozen grading criteria"]
+    },
+    {
+      "id": "extraction_investigation",
+      "status": "missing_independent_held_out_manifest",
+      "requestContract": "document_extraction_investigation_v1",
+      "proposedMaxCalls": 12,
+      "missing": ["current real document SHA and artifact identities", "page/excerpt ground truth for incorrect, missing and conflicting values", "independent expected outcomes", "pinned request bodies and input bounds"]
+    },
+    {
+      "id": "value_reading",
+      "status": "remaining_classes_unfrozen",
+      "existingEvidence": "B4.6.1 v4 Sonnet 5.5 DN p107 class qualified 20/20; reuse without another call",
+      "sourceCandidates": ["Golden p8 and Hillsdale p3 OCR price sheets: 50 bound of 51 in earlier preparation", "Golden p10: 19 earlier targets, zero priced-row bindings in earlier preparation"],
+      "missing": ["reconcile later Golden p10/p11 source labels with priced-row targets", "resolve Golden p8 multirow binding", "pin exact source bytes, crop runtime and image-token upper bounds", "freeze every remaining class and its labels"]
+    },
+    {
+      "id": "case_investigation",
+      "status": "new_contract_decision_required",
+      "regressionManifest": "scripts/evaluation/artifacts/case-investigation-v4/corpus-manifest.json",
+      "regressionLabels": "scripts/evaluation/artifacts/case-investigation-v4/labels.json",
+      "regressionCases": 111,
+      "knownFailure": "v4 Sonnet 5.5 invented-number and top-1 hard-bar failure",
+      "missing": ["owner-approved new model or v5 contract", "independent held-out acceptance cases or explicitly separated regression set", "new request freeze and cost preflight"]
+    },
+    {
+      "id": "extraction_recovery",
+      "status": "held_out_supply_shortfall_owner_closed",
+      "knownSourcePool": ["Golden: 5 OCR units", "Hillsdale: 1 OCR unit", "Looks Great STL: 3 units", "Spirtas: 1 unit"],
+      "requiredUnits": 13,
+      "availableUnits": 10,
+      "knownFailure": "Phase 17 v12 Sonnet 5.5: 27 correct, 7 incorrect, 14 timeouts in 48 calls",
+      "missing": ["3 additional valid independent held-out units or explicit new contract decision", "new source-bound freeze and model-aware request identity"]
+    }
+  ]
+}

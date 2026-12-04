@@ -1,0 +1,63 @@
+{
+  "manifestSha256": "db81f46c2c350408da721d61dd4d8f4a34a4986d101f9ff998d2948c7ec5a036",
+  "executedAt": "2026-12-04T11:54:19.922Z",
+  "attempts": 4,
+  "costUsd": 0.023364,
+  "passed": true,
+  "outcomes": [
+    {
+      "id": "structured-region-classification-1",
+      "capability": "structured_tasks",
+      "requestedModel": "claude-sonnet-5-5",
+      "returnedModel": "claude-sonnet-5-5",
+      "stopReason": "end_turn",
+      "inputTokens": 1657,
+      "outputTokens": 119,
+      "latencyMs": 3098,
+      "taskStatus": "applied",
+      "taskReason": null,
+      "passed": true,
+      "costUsd": 0.004504
+    },
+    {
+      "id": "structured-region-classification-2",
+      "capability": "structured_tasks",
+      "requestedModel": "claude-sonnet-5-5",
+      "returnedModel": "claude-sonnet-5-5",
+      "stopReason": "end_turn",
+      "inputTokens": 1657,
+      "outputTokens": 121,
+      "latencyMs": 2170,
+      "taskStatus": "applied",
+      "taskReason": null,
+      "passed": true,
+      "costUsd": 0.004524
+    },
+    {
+      "id": "project-ask-1",
+      "capability": "project_ask",
+      "requestedModel": "claude-sonnet-5-5",
+      "returnedModel": "claude-sonnet-5-5",
+      "stopReason": "end_turn",
+      "inputTokens": 744,
+      "outputTokens": 548,
+      "latencyMs": 4719,
+      "answerChars": 1554,
+      "passed": true,
+      "costUsd": 0.006968
+    },
+    {
+      "id": "project-ask-2",
+      "capability": "project_ask",
+      "requestedModel": "claude-sonnet-5-5",
+      "returnedModel": "claude-sonnet-5-5",
+      "stopReason": "end_turn",
+      "inputTokens": 744,
+      "outputTokens": 588,
+      "latencyMs": 5105,
+      "answerChars": 1695,
+      "passed": true,
+      "costUsd": 0.007368
+    }
+  ]
+}

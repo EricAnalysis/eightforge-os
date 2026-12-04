@@ -31,6 +31,12 @@ const RATIONALE_PATTERN_COMPAT_RUN = `${PHASE17_LIB}/phase17Sonnet55RationalePat
 const RATIONALE_PATTERN_LINEAR_RUN = `${PHASE17_LIB}/phase17Sonnet55RationalePatternLinearRun.ts`;
 const PROMPT_BETWEEN_TOOLS_RUN = `${PHASE17_LIB}/phase17Sonnet55PromptBetweenToolsRun.ts`;
 const BEHAVIORAL_PROMPT_RUN = `${PHASE17_LIB}/phase17Sonnet55BehavioralPromptRun.ts`;
+/**
+ * v13 (2026-12-04, owner-approved) qualifies exactly what production sends, so its runner takes the
+ * production observed provider by name instead of an evaluation-only client. It is registered here,
+ * not routed through the executor, because the paid run is pinned to this runner's bytes.
+ */
+const PRODUCTION_V13_RUN = `${PHASE17_LIB}/phase17Sonnet55ProductionV13Run.ts`;
 
 function walk(directory: string): string[] {
   const absolute = path.join(ROOT, directory);
@@ -90,6 +96,7 @@ describe('Phase 17 evaluation boundaries', () => {
       RATIONALE_PATTERN_LINEAR_RUN,
       PROMPT_BETWEEN_TOOLS_RUN,
       BEHAVIORAL_PROMPT_RUN,
+      PRODUCTION_V13_RUN,
     ].sort());
     expect(code(RUN)).toContain("await import('@/lib/evaluation/phase17LiveSeams')");
     expect(code(SONNET_55_RUN)).toContain("await import('@/lib/evaluation/phase17LiveSeams')");
@@ -127,6 +134,7 @@ describe('Phase 17 evaluation boundaries', () => {
       `${PHASE17_LIB}/phase17Sonnet55BehavioralPromptArtifacts.ts`,
       `${PHASE17_LIB}/phase17Sonnet55BoundedRationaleArtifacts.ts`,
       `${PHASE17_LIB}/phase17Sonnet55NoUpfrontThinkingArtifacts.ts`,
+      `${PHASE17_LIB}/phase17Sonnet55ProductionV13Artifacts.ts`,
       `${PHASE17_LIB}/phase17Sonnet55PromptBetweenToolsArtifacts.ts`,
       `${PHASE17_LIB}/phase17Sonnet55PromptClarificationArtifacts.ts`,
       `${PHASE17_LIB}/phase17Sonnet55RationaleCompatArtifacts.ts`,
@@ -155,6 +163,7 @@ describe('Phase 17 evaluation boundaries', () => {
       .filter((relative) => read(relative).includes('createObservedRecoveryCandidateV2EvaluationProvider'));
     expect(users.sort()).toEqual([
       `${PHASE17_LIB}/phase17Execution.ts`,
+      PRODUCTION_V13_RUN,
       'lib/forgewing/runtime/client.ts',
     ]);
   }, 30_000);
@@ -234,6 +243,7 @@ describe('Phase 17 evaluation boundaries', () => {
       RATIONALE_PATTERN_LINEAR_RUN,
       PROMPT_BETWEEN_TOOLS_RUN,
       BEHAVIORAL_PROMPT_RUN,
+      PRODUCTION_V13_RUN,
     ].sort());
     expect([...code(`${PHASE17_LIB}/phase17Execution.ts`).matchAll(/\? 'anthropic_live'/g)]).toHaveLength(1);
     expect(code(`${PHASE17_LIB}/phase17Qualification.ts`))

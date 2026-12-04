@@ -2,12 +2,17 @@
 
 Owner directive: "EightForge — Complete ForgeWing Model Migration". Branch `claude/forgewing-sonnet-55-production`, local and unpushed. No paid call, qualification run, push, merge or deploy was made.
 
+> **Corrected 2026-12-04** after Codex's audit of `4b7d46d` (`CODEX-AUDIT-4b7d46d.md`). The corrective implementation and its finding-by-finding record are in `CORRECTIVE-IMPLEMENTATION.md`. Statements below that the audit showed wrong are marked *(corrected)*; the rest of this record describes `4b7d46d` as committed.
+
 Result: Sonnet 5.5 is the default model for every ForgeWing capability, Opus 5.5 the explicitly selectable alternative, and Sonnet 4.6 is retired (refused on every path, even when pinned). Operating detail: `docs/runbooks/forgewing-sonnet-55-cutover.md`.
+
+*(corrected)* "Default model" here means compatibility only: the model a capability uses when it runs. It is not behavioral qualification (no capability gained a passing qualification from this migration) and not activation (no switch, ceiling, entitlement or cap moved).
 
 ## Design
 
 - **One registry** (`lib/server/ai/forgewingModelRegistry.ts`, pure, no imports) holds everything model-specific: role, sampling, reasoning per request type (structured, investigation, image reading), output allowances, default timeouts and pricing. Adding a model is one entry there.
-- **Compatibility is separate from availability.** Every capability's compatible list is the registry's active models. Availability gates are untouched: activation switches, code ceilings (`disabled` for General conversation, Case Investigation, Extraction Investigator; Recovery V2 activation types `disabled`), entitlement, data policy, daily caps, the guidance switch, the engineering workflow gate and the platform-owner check.
+- **Compatibility is separate from availability.** Every capability's compatible list is the registry's active models. Availability gates are untouched: activation switches, code ceilings (`disabled` for General conversation, Case Investigation, Extraction Investigator), entitlement, data policy, daily caps, the guidance switch, the engineering workflow gate and the platform-owner check.
+- *(corrected)* Recovery V2 is not `disabled`: header-role selection and continuation run at their `controlled` ceilings whenever the master and Recovery V2 switches are on, with human review. At `4b7d46d` it ran on the structured-task shape and limits, and the registry allowance overrode a lower operator cap (Codex F1/F2); it now has its own request shape and limits.
 - **Per-capability pins stay.** `FORGEWING_RECOVERY_V2_MODEL` and `FORGEWING_CASE_INVESTIGATION_MODEL` still isolate their capability from `FORGEWING_MODEL`; Ask and Operator Guidance keep their own resolvers.
 
 ## Incompatibilities fixed
@@ -28,7 +33,8 @@ Result: Sonnet 5.5 is the default model for every ForgeWing capability, Opus 5.5
 ## Preserved
 
 - Every freeze, manifest, result and artifact under `docs/audits/**` and `scripts/evaluation/artifacts/**` is unchanged. The 2026-12-04 model-upgrade audit README gets only a "superseded" banner.
-- Frozen sources stay byte-identical: `valueReadingClient.ts` (B4.6.1 contract), Phase 17 pins, the v3 scoped-config candidate, every Phase 17 / Value Reading / Case Investigation qualification client.
+- Frozen sources stay byte-identical: `valueReadingClient.ts` (B4.6.1 contract), the v3 scoped-config candidate, every Phase 17 / Value Reading / Case Investigation qualification client.
+- *(corrected)* `phase17Pins.ts` was not byte-identical: `f921343` added two candidate blocks and a non-null assertion to it. The blocks moved out to `phase17ClientCandidateHistory.ts`; one character (`body.temperature!`) remains and needs an owner decision (see `CORRECTIVE-IMPLEMENTATION.md`).
 - The migrated client is recorded as a new **unqualified** Phase 17 identity (`phase17ModelMigrationClientCandidate.ts`, `phase17-continuation-model-migration-v4`). The v13 tests now prove the frozen v13 contract is preserved and that its runner refuses the migrated source.
 - Historical failures stand and are named in the policy basis: Phase 17 v12/v13, Case Investigation v4, Value Reading B4.6/B4.6.1, Operator Guidance v1/v2.
 - The 2026-12-03 self-improvement preflight record is kept. The current preflight is `self-improvement-preflight.json` here. It differs only by the removed `no_qualified_model_selected_for_scenario` blocker; `paid_run_not_authorized`, the rubric and the disabled engineering gate still block it.

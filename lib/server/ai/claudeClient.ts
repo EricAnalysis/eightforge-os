@@ -3,8 +3,10 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Agent } from 'undici';
 
-/** Shared default for non-ForgeWing callers (extractor diagnostics, internal orchestrator). 2026-12-04: Sonnet 5.5. */
-export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
+import { FORGEWING_DEFAULT_MODEL_ID } from '@/lib/server/ai/forgewingModelRegistry';
+
+/** Shared default for non-ForgeWing callers (extractor diagnostics, internal orchestrator): the registry default. */
+export const DEFAULT_CLAUDE_MODEL = FORGEWING_DEFAULT_MODEL_ID;
 
 /**
  * Transport ceiling for Claude requests, above every per-call timeout.
@@ -26,6 +28,12 @@ const claudeTransport = new Agent({
 
 let cachedClient: Anthropic | null = null;
 
+/**
+ * The model the internal callers request. These read the environment only;
+ * every executing caller then requires an active, unsuspended registry model
+ * (runOrchestrator, extractorDiagnosticAgent), so the registry stays the sole
+ * source of executable models.
+ */
 export function getClaudeModel(): string {
   return process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_CLAUDE_MODEL;
 }

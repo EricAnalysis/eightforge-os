@@ -17,7 +17,9 @@ export const FORGEWING_GENERAL_POLICY = Object.freeze({
  * directive). Availability is separate and unchanged: the code ceiling above
  * stays 'disabled', so no general conversation runs until it is raised.
  */
-export const FORGEWING_GENERAL_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+export const FORGEWING_GENERAL_COMPATIBLE_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+/** @deprecated Historical name: lists compatible models, not behaviorally qualified ones. */
+export const FORGEWING_GENERAL_QUALIFIED_MODELS: readonly string[] = FORGEWING_GENERAL_COMPATIBLE_MODELS;
 
 export function forgewingGeneralActivation(
   env: Readonly<Record<string, string | undefined>> = process.env,

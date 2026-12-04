@@ -26,6 +26,7 @@ describe('runOrchestrator', () => {
   it('sends the orchestrator governing prompt as the system parameter', async () => {
     createMock.mockResolvedValue({
       model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Doctrine-grounded answer' }],
+      stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 },
     });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
     getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
@@ -53,7 +54,8 @@ describe('runOrchestrator', () => {
   });
 
   it('omits unsupported sampling parameters for Sonnet 5.5', async () => {
-    createMock.mockResolvedValue({ model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Advisory answer' }] });
+    createMock.mockResolvedValue({ model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Advisory answer' }],
+      stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 }, });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
     getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
 
@@ -69,12 +71,33 @@ describe('runOrchestrator', () => {
     try {
       getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
       await expect(runOrchestrator({ question: 'Explain this failure.' }))
-        .rejects.toThrow('orchestrator_model_suspended_or_retired');
+        .rejects.toThrow('orchestrator_model_unavailable');
       expect(getClaudeClientMock).not.toHaveBeenCalled();
     } finally {
       if (prior === undefined) delete process.env.FORGEWING_SUSPENDED_MODELS;
       else process.env.FORGEWING_SUSPENDED_MODELS = prior;
     }
+  });
+
+  it('refuses a model outside the registry and the retired model before constructing the provider client (Codex F4)', async () => {
+    for (const model of ['claude-custom-orchestrator', 'claude-sonnet-4-6']) {
+      getClaudeModelMock.mockReturnValue(model);
+      await expect(runOrchestrator({ question: 'Explain this failure.' }))
+        .rejects.toThrow('orchestrator_model_unavailable');
+    }
+    expect(getClaudeClientMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: 6000 } }, 'orchestrator_response_truncated'],
+    [{ stop_reason: 'refusal', usage: { input_tokens: 10, output_tokens: 0 } }, 'orchestrator_response_refused'],
+    [{ stop_reason: 'pause_turn', usage: { input_tokens: 10, output_tokens: 5 } }, 'orchestrator_response_not_final'],
+    [{ stop_reason: 'end_turn' }, 'orchestrator_response_unmetered'],
+  ])('never returns an incomplete answer as guidance (%o)', async (shape, code) => {
+    createMock.mockResolvedValue({ model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Partial guid' }], ...shape });
+    getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
+    getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
+    await expect(runOrchestrator({ question: 'Explain this failure.' })).rejects.toThrow(code);
   });
 
   it('rejects a substituted model before passing generated guidance onward', async () => {

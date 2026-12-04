@@ -1,4 +1,5 @@
-import { PHASE17_CLAUDE_55_CLIENT_CANDIDATE, type Phase17ContractPins } from './phase17Pins';
+import { PHASE17_CLAUDE_55_CLIENT_CANDIDATE } from './phase17ClientCandidateHistory';
+import { type Phase17ContractPins } from './phase17Pins';
 
 /**
  * The client as of 9b67e05 (2026-12-04): recoveryCandidateV2.ts resolves its runtime config with

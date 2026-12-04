@@ -1,11 +1,11 @@
-import { ForgewingProviderOutputError, normalizeClaudeProviderError } from '@/lib/forgewing/runtime/client';
+import { assertCompleteForgewingAnswer, normalizeClaudeProviderError } from '@/lib/forgewing/runtime/client';
 import { resolveForgewingModel } from '@/lib/forgewing/runtime/modelConfig';
 import {
   buildValueReadingMessagesRequest as buildFrozenValueReadingMessagesRequest,
   loadValueReadingPrompt,
 } from '@/lib/forgewing/runtime/valueReadingClient';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
-import { forgewingSamplingParameters, forgewingThinkingParameter } from '@/lib/server/ai/forgewingModelRegistry';
+import { forgewingEffort, forgewingSamplingParameters, forgewingThinkingParameter } from '@/lib/server/ai/forgewingModelRegistry';
 import type { ValueReadingProvider, ValueReadingProviderRequest } from '@/lib/valueReadingContract';
 
 /**
@@ -15,8 +15,11 @@ import type { ValueReadingProvider, ValueReadingProviderRequest } from '@/lib/va
  * (source digest), so it is not edited. This adapter reuses its request
  * builder whole (render digest, contract version and image checks, exact
  * prompt, schema and user content) and changes only the model-specific
- * request shape, from the model registry: Claude 5 rejects `temperature: 0`,
- * and the active models read the image with between_tools reasoning.
+ * request shape, from the model registry: Claude 5 rejects `temperature: 0`;
+ * Sonnet 5.5 reads the image with thinking off (between_tools) and Opus 5.5,
+ * which rejects between_tools, with adaptive thinking at low effort. Every
+ * response must come from the requested model and be complete under the
+ * shared rule (assertCompleteForgewingAnswer).
  *
  * Injected only by the authenticated workspace Ask route. The engine still
  * decides whether it may be called: activation, entitlement, data policy and
@@ -44,6 +47,8 @@ export function buildValueReadingProviderRequest(request: ValueReadingProviderRe
       ...body,
       ...forgewingSamplingParameters(model),
       ...forgewingThinkingParameter(model, 'imageReading'),
+      // Effort joins the frozen output_config (format unchanged); Sonnet 5.5 sends none.
+      output_config: { ...body.output_config, ...forgewingEffort(model, 'imageReading') },
     },
     options: frozen.options,
   };
@@ -55,6 +60,9 @@ type MessagesClient = Readonly<{
       options: ReturnType<typeof buildValueReadingProviderRequest>['options'] & { signal: AbortSignal }): Promise<{
       content: ReadonlyArray<{ type: string; text?: string }>;
       stop_reason?: string | null;
+      model?: unknown;
+      id?: unknown;
+      usage?: { input_tokens?: unknown; output_tokens?: unknown } | null;
     }>;
   }>;
 }>;
@@ -74,9 +82,8 @@ export function createValueReadingProvider(config: Readonly<{
       try {
         const message = await client().messages.create(built.body, { ...built.options, signal });
         const raw = message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
-        if (message.stop_reason === 'max_tokens') throw new ForgewingProviderOutputError('provider_truncated_output', raw);
         // A declined request is a provider failure, never an unreadable reading.
-        if (message.stop_reason === 'refusal') throw new Error('provider_refusal');
+        assertCompleteForgewingAnswer(config.model, message, raw);
         return raw;
       } catch (error) {
         throw normalizeClaudeProviderError(error, signal.aborted);

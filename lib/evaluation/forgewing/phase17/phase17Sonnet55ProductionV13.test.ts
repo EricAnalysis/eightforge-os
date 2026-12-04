@@ -11,6 +11,7 @@ import { RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA } from '@/lib/forgewing/runtim
 import { buildPhase17Sonnet55AdaptiveLowStructuredOutputRequest as adaptiveLow } from '@/lib/forgewing/runtime/phase17Sonnet55AdaptiveLowQualificationClient';
 import { PHASE17_SONNET_55_ADAPTIVE_LOW_ACCEPTED_CONTRACT_PINS as prior } from './phase17Sonnet55AdaptiveLowPins';
 import { lfSha256 } from './phase17Pins';
+import { phase17RecoveryV2TaskSourceAt } from './phase17ModelMigrationClientCandidate';
 import {
   computePhase17Sonnet55ProductionV13ContractPins,
   PHASE17_SONNET_55_PRODUCTION_V13_ACCEPTED_CONTRACT_PINS as accepted,
@@ -39,6 +40,13 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
     expect({ ...production.body, output_config: { ...production.body.output_config, format: null } })
       .toEqual({ ...v5.body, output_config: { ...v5.body.output_config, format: null } });
     expect(production.body.output_config.format.schema).toBe(RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA);
+    // Since the 2026-12-04 corrective directive Recovery V2 sends its own registry
+    // shape (thinking off on Sonnet 5.5); the v13 request above is the shared
+    // structured shape it used when v13 ran, and v13's FAILED result covers only that.
+    const recoveryV2 = buildForgewingStructuredOutputRequest(probe, prompt, RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
+      'recoveryCandidateV2');
+    expect(recoveryV2.body.thinking).toEqual({ type: 'between_tools' });
+    expect(recoveryV2.body.output_config).not.toHaveProperty('effort');
   });
 
   it('keeps every prompt, label, task, qualification and authority pin of v5', () => {
@@ -63,10 +71,8 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
 
   it('differs from v5 in the task file only by the capability-scoped default config lookup', () => {
     // Undo the 2026-12-04 registry clamp to recover the v13 task source.
-    const task = readFileSync('lib/forgewing/tasks/recoveryCandidateV2.ts', 'utf8').replace(/\r\n/g, '\n')
-      .replace('Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 400))',
-        'Math.min(config.maxOutputTokens, 400)')
-      .replace('  forgewingStructuredTaskOutputCeiling,\n', '');
+    // (and the 2026-12-04 corrective Recovery V2 clamp before it).
+    const task = phase17RecoveryV2TaskSourceAt(readFileSync('lib/forgewing/tasks/recoveryCandidateV2.ts', 'utf8'), 'v3');
     const scoped = "getForgewingRuntimeConfig('recovery_candidate_v2')";
     expect(task.split(scoped).length - 1).toBe(1);
     expect(lfSha256(task.replace(scoped, 'getForgewingRuntimeConfig()'))).toBe(prior.taskContractSha256);

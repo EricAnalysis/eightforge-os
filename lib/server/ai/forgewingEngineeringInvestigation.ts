@@ -49,7 +49,9 @@ export const FORGEWING_ENGINEERING_INVESTIGATION_POLICY = Object.freeze({
 });
 
 /** The registry's active models; the workflow gate decides whether it runs. */
-export const FORGEWING_ENGINEERING_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+export const FORGEWING_ENGINEERING_COMPATIBLE_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+/** @deprecated Historical name: lists compatible models, not behaviorally qualified ones. */
+export const FORGEWING_ENGINEERING_QUALIFIED_MODELS: readonly string[] = FORGEWING_ENGINEERING_COMPATIBLE_MODELS;
 
 export const FORGEWING_ENGINEERING_SYSTEM_PROMPT = [
   'You are ForgeWing, EightForge\'s operator, in the controlled engineering investigation context. Only the EightForge platform owner reaches this context.',

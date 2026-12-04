@@ -27,7 +27,8 @@ const request = (model: string): ValueReadingProviderRequest => ({
 });
 
 describe('production value-reading adapter (2026-12-04 model migration)', () => {
-  it.each(['claude-sonnet-5-5', 'claude-opus-5-5'])('sends %s no temperature and between_tools reasoning', (model) => {
+  it('sends Sonnet 5.5 no temperature and thinking off (between_tools), otherwise the frozen request', () => {
+    const model = 'claude-sonnet-5-5';
     const built = buildValueReadingProviderRequest(request(model), 'PROMPT');
     const frozen = buildValueReadingMessagesRequest(request(model), 'PROMPT');
     expect(built.body).not.toHaveProperty('temperature');
@@ -35,6 +36,20 @@ describe('production value-reading adapter (2026-12-04 model migration)', () => 
     // Everything else is the frozen B4.5 request, unchanged.
     const { temperature: _t, ...frozenRest } = frozen.body;
     const { thinking: _thinking, ...rest } = built.body;
+    expect(rest).toEqual(frozenRest);
+    expect(built.options).toEqual(frozen.options);
+  });
+
+  it('sends Opus 5.5 adaptive thinking at low effort, never between_tools (a 400 on Opus 5.5)', () => {
+    const model = 'claude-opus-5-5';
+    const built = buildValueReadingProviderRequest(request(model), 'PROMPT');
+    const frozen = buildValueReadingMessagesRequest(request(model), 'PROMPT');
+    expect(built.body).not.toHaveProperty('temperature');
+    expect(built.body).toMatchObject({ model, thinking: { type: 'adaptive' } });
+    // Effort joins the frozen output_config; the frozen format is unchanged.
+    expect(built.body.output_config).toEqual({ ...frozen.body.output_config, effort: 'low' });
+    const { temperature: _t, output_config: _fo, ...frozenRest } = frozen.body;
+    const { thinking: _thinking, output_config: _bo, ...rest } = built.body;
     expect(rest).toEqual(frozenRest);
     expect(built.options).toEqual(frozen.options);
   });
@@ -49,15 +64,22 @@ describe('production value-reading adapter (2026-12-04 model migration)', () => 
     expect(valueReadingProviderModel({ FORGEWING_MODEL: 'claude-opus-5-5', ANTHROPIC_MODEL: 'claude-x' })).toBe('claude-opus-5-5');
   });
 
-  it('reports truncation and refusal as provider failures', async () => {
+  it('returns only a complete answer from the requested model (Codex F3)', async () => {
     const create = vi.fn();
-    const provider = createValueReadingProvider({ model: 'claude-sonnet-5-5', prompt: 'PROMPT', client: () => ({ messages: { create } }) });
-    create.mockResolvedValueOnce({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"kind":"unreadable"}' }] });
-    await expect(provider.read(request('claude-sonnet-5-5'), new AbortController().signal)).resolves.toBe('{"kind":"unreadable"}');
+    const model = 'claude-sonnet-5-5';
+    const usage = { input_tokens: 900, output_tokens: 20 };
+    const provider = createValueReadingProvider({ model, prompt: 'PROMPT', client: () => ({ messages: { create } }) });
+    const read = () => provider.read(request(model), new AbortController().signal);
+    create.mockResolvedValueOnce({ model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: '{"kind":"unreadable"}' }] });
+    await expect(read()).resolves.toBe('{"kind":"unreadable"}');
     expect(create.mock.calls[0]![0]).not.toHaveProperty('temperature');
-    create.mockResolvedValueOnce({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{' }] });
-    await expect(provider.read(request('claude-sonnet-5-5'), new AbortController().signal)).rejects.toThrow('provider_truncated_output');
-    create.mockResolvedValueOnce({ stop_reason: 'refusal', content: [] });
-    await expect(provider.read(request('claude-sonnet-5-5'), new AbortController().signal)).rejects.toThrow('provider_refusal');
+    create.mockResolvedValueOnce({ model, usage, stop_reason: 'max_tokens', content: [{ type: 'text', text: '{' }] });
+    await expect(read()).rejects.toThrow('provider_truncated_output');
+    create.mockResolvedValueOnce({ model, usage, stop_reason: 'refusal', content: [] });
+    await expect(read()).rejects.toThrow('provider_refusal');
+    create.mockResolvedValueOnce({ model, stop_reason: 'end_turn', content: [{ type: 'text', text: '{"kind":"unreadable"}' }] });
+    await expect(read()).rejects.toThrow('provider_incomplete');
+    create.mockResolvedValueOnce({ model: 'claude-opus-5-5', usage, stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }] });
+    await expect(read()).rejects.toMatchObject({ code: 'provider_model_mismatch' });
   });
 });

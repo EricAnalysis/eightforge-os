@@ -120,6 +120,8 @@ describe('observed Workflow Assessment provider (S7)', () => {
     // The Claude 5 compatible client (f921343) the v13 and structured-allowance freezes pin.
     expect(digest).not.toBe('ec173e1322df73cc6ecd42f02e2566d82a5c026d2c7306e46a5f361815c10911');
     // The 2026-12-04 model-migration client (registry request shape, completeness on every model).
-    expect(digest).toBe('57bb51dede0eb531d23cadda1b96f6a172cb30f1202f8f3e01c1ca7e02635227');
+    expect(digest).not.toBe('57bb51dede0eb531d23cadda1b96f6a172cb30f1202f8f3e01c1ca7e02635227');
+    // The 2026-12-04 corrective client (Recovery V2's own registry shape, shared completeness rule).
+    expect(digest).toBe('60015b5ddce8fb2beaa45cf8910288097466b5834b6ce821672d61d0aa51baa1');
   });
 });

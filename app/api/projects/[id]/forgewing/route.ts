@@ -3,7 +3,7 @@ import { resolveProjectAskModel } from '@/lib/server/ai/askModel';
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 import { runForgewingGeneralConversation, ForgewingGeneralUnavailable,
   type ForgewingTurn } from '@/lib/server/ai/forgewingGeneralConversation';
-import { forgewingGeneralActivation, FORGEWING_GENERAL_QUALIFIED_MODELS }
+import { forgewingGeneralActivation, FORGEWING_GENERAL_COMPATIBLE_MODELS }
   from '@/lib/server/ai/forgewingGeneralPolicy';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { resolveForgewingWorkflowEligibility } from '@/lib/server/forgewingGates';
@@ -54,7 +54,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       code: 'general_investigation_unqualified' }, { status: 503 });
   }
   const model = resolveProjectAskModel(process.env, requestedModel);
-  if (!isForgewingModelAvailable(model.model, FORGEWING_GENERAL_QUALIFIED_MODELS)) {
+  if (!isForgewingModelAvailable(model.model, FORGEWING_GENERAL_COMPATIBLE_MODELS)) {
     return NextResponse.json({ error: requestedModel
       ? `The selected model is not approved for general investigation: ${model.model}.`
       : 'No model is qualified for general investigation.',

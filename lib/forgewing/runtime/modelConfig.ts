@@ -1,8 +1,9 @@
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 import {
   FORGEWING_ACTIVE_MODELS, FORGEWING_ALTERNATIVE_MODEL_ID, FORGEWING_DEFAULT_MODEL_ID, forgewingModelProfile,
+  type RegisteredModelProfile,
 } from '@/lib/server/ai/forgewingModelRegistry';
-import { readRecoveryOperationalConfig }
+import { readRecoveryOperationalConfig, type RecoveryConfigWarning }
   from '@/lib/extraction/recovery/recoveryOperationalPolicy';
 
 function boundedInteger(
@@ -33,8 +34,10 @@ export const FORGEWING_DEFAULT_MODEL = FORGEWING_SONNET_55;
  * Model policy per ForgeWing structured capability. Each capability keeps its
  * own default and its own pin variable, so a pin on one path never moves
  * another. The compatible list is the registry's active models (Sonnet 5.5
- * default, Opus 5.5 alternative) for every capability: compatibility is a
- * property of the model and the shared request infrastructure.
+ * default, Opus 5.5 alternative) for every capability: compatibility means
+ * the shared request infrastructure can address the model for that
+ * capability. It is not behavioral qualification, which each capability
+ * records in its own evidence, and it is not availability.
  *
  * Availability is separate and unchanged: each capability still runs only
  * when its own activation switches, code ceilings, entitlement, data policy
@@ -59,6 +62,7 @@ export type ForgewingModelCapability =
 
 export type ForgewingCapabilityModelPolicy = Readonly<{
   defaultModel: string;
+  /** Compatible models: the shared request infrastructure supports them for this capability. */
   approvedModels: readonly string[];
   /** The only variable that may pin this capability's model. */
   pinEnv: string;
@@ -79,10 +83,15 @@ export const FORGEWING_CAPABILITY_MODEL_POLICIES: Readonly<Record<ForgewingModel
     workflow_assessment: migratedPolicy('FORGEWING_MODEL', 'output stays a reviewable proposal'),
     repository_plan: migratedPolicy('FORGEWING_MODEL', 'platform review and disclosure gates unchanged'),
     extraction_investigation: migratedPolicy('FORGEWING_MODEL', 'route code ceiling stays disabled'),
-    // Historical: Phase 17 v12 and v13 did not qualify on Sonnet 5.5. Those
-    // results stand; the activation type stays disabled until it is requalified.
+    // Recovery V2 is executable: header-role selection and continuation have
+    // controlled code ceilings and run when FORGEWING_SHADOW_ENABLED=1 and
+    // FORGEWING_EXTRACTION_RECOVERY_V2_ENABLED=1 (the two pricing types stay
+    // disabled). Every recommendation requires human review. Phase 17 v12 and
+    // v13 did not qualify it on Sonnet 5.5; those results stand, and it has its
+    // own request shape and limits (registry recoveryCandidateV2).
     recovery_candidate_v2: migratedPolicy('FORGEWING_RECOVERY_V2_MODEL',
-      'activation type disabled; v12/v13 failures on Sonnet 5.5 stand'),
+      'executable when both Recovery V2 switches are on (header-role selection and continuation, controlled ceilings); '
+      + 'human review required; own output and timeout limits; v12/v13 failures on Sonnet 5.5 stand'),
     // Historical: Case Investigation v4 FAILED on Sonnet 5.5. The capability stays parked.
     case_investigation: migratedPolicy('FORGEWING_CASE_INVESTIGATION_MODEL',
       'capability disabled and parked; v4 failure stands'),
@@ -90,8 +99,15 @@ export const FORGEWING_CAPABILITY_MODEL_POLICIES: Readonly<Record<ForgewingModel
     value_reading: migratedPolicy('FORGEWING_MODEL', 'priced value reading disabled; B4.6.1 result stands'),
   });
 
-/** The structured-task approved list, kept under its historical name. */
-export const FORGEWING_QUALIFIED_MODELS: readonly string[] = FORGEWING_CAPABILITY_MODEL_POLICIES.structured_tasks.approvedModels;
+/** The structured-task compatible list (not a behavioral qualification). */
+export const FORGEWING_COMPATIBLE_MODELS: readonly string[] = FORGEWING_CAPABILITY_MODEL_POLICIES.structured_tasks.approvedModels;
+
+/**
+ * @deprecated Historical name, kept so frozen evaluation scripts still
+ * compile. It lists compatible models, not behaviorally qualified ones; use
+ * FORGEWING_COMPATIBLE_MODELS.
+ */
+export const FORGEWING_QUALIFIED_MODELS: readonly string[] = FORGEWING_COMPATIBLE_MODELS;
 
 /** Kept for callers that read the policy shape; now the implemented policy. */
 export const FORGEWING_INTENDED_MODEL_POLICY = Object.freeze({
@@ -103,10 +119,16 @@ export type ForgewingModelResolution = Readonly<{
   model: string;
   /** Where the model came from: the capability's pin variable, or its code default. */
   source: 'pinned' | 'default';
+  /**
+   * Historical field name: true when the model is compatible with the
+   * capability and neither retired nor suspended. It is not a behavioral
+   * qualification and does not make the capability available.
+   */
   qualified: boolean;
   capability: ForgewingModelCapability;
 }>;
 
+/** Compatible with the capability, and neither retired nor suspended. Historical name. */
 export function isForgewingModelQualified(model: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
   capability: ForgewingModelCapability = 'structured_tasks'): boolean {
@@ -116,7 +138,7 @@ export function isForgewingModelQualified(model: string,
 /** Policy validation for a single capability. It does not select a model or authorize fallback. */
 export function evaluateForgewingModelPolicyCandidate(
   selection: Readonly<{ primaryModel: string; secondaryModel: string | null }>,
-  capabilityQualifiedModels: readonly string[] = FORGEWING_QUALIFIED_MODELS,
+  capabilityQualifiedModels: readonly string[] = FORGEWING_COMPATIBLE_MODELS,
 ): Readonly<{
   primaryModel: string;
   secondaryModel: string | null;
@@ -320,34 +342,72 @@ export function getForgewingWorkflowAssessmentRuntimeConfig(): ForgewingRuntimeC
 }
 
 /**
+ * Effective limit precedence for the shadow structured tasks and Recovery V2
+ * (2026-12-04 corrective directive; Codex audit F2). One rule, for output
+ * tokens and timeouts alike:
+ *   1. Hard safety bound. The operational policy accepts an operator value
+ *      only inside its bounds (timeout 100-8000 ms, output 128-2000 tokens);
+ *      every registry default sits inside them (modelConfig.test.ts asserts it).
+ *   2. A valid operator value (FORGEWING_TIMEOUT_MS, FORGEWING_MAX_OUTPUT_TOKENS)
+ *      is a cap. It can lower the limit below the model default; a model
+ *      default never overrides it. It does not raise the limit above the model
+ *      default either, because the default is what the request shape needs.
+ *   3. Otherwise the model x capability default from the registry.
+ *   4. A model with no registry default (unregistered or retired; refused
+ *      before any call anyway) keeps the operational value.
+ * An invalid operator value is rejected by the policy and does not count as set.
+ */
+export function forgewingEffectiveLimit(modelDefault: number | null, operationalValue: number,
+  operatorSet: boolean): number {
+  if (modelDefault === null) return operationalValue;
+  return operatorSet ? Math.min(modelDefault, operationalValue) : modelDefault;
+}
+
+/** True when the operator set the variable and the operational policy accepted it. */
+function operatorConfigured(raw: string | undefined, setting: RecoveryConfigWarning['setting'],
+  warnings: readonly RecoveryConfigWarning[]): boolean {
+  return raw != null && raw !== '' && !warnings.some((warning) => warning.setting === setting);
+}
+
+/** The registry default for an active model, else null. */
+function registryLimit(model: string, pick: (profile: RegisteredModelProfile) => number): number | null {
+  const profile = forgewingModelProfile(model);
+  return profile && profile.role !== 'retired' ? pick(profile) : null;
+}
+
+/**
  * Output allowance for the shadow structured tasks, per model, from the model
  * registry. Adaptive thinking spends output tokens before the answer: the
  * 2026-12-04 measurement on real inputs found 800 tokens truncated 3 of 11
  * Sonnet 5.5 calls (docs/runbooks/forgewing-sonnet-55-structured-truncation.md).
- * An active model gets its allowance in place of FORGEWING_MAX_OUTPUT_TOKENS
- * and in place of each task's legacy in-code ceiling.
  */
 export const FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL: Readonly<Record<string, number>> = Object.freeze(
   Object.fromEntries(FORGEWING_ACTIVE_MODELS.map((model) => [model, forgewingModelProfile(model)!.outputTokens.structuredTask])),
 );
 
-/** A task's output ceiling: the model's allowance, else the task's legacy ceiling. */
+/**
+ * A structured task's own ceiling: the model's allowance, else the task's
+ * legacy ceiling. Tasks clamp the effective runtime limit with it, so the
+ * operator's cap (already in config.maxOutputTokens) still wins.
+ */
 export function forgewingStructuredTaskOutputCeiling(model: string, legacyCeiling: number): number {
-  return FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL[model] ?? legacyCeiling;
+  return registryLimit(model, (profile) => profile.outputTokens.structuredTask) ?? legacyCeiling;
+}
+
+/** Recovery V2's own ceiling: its registry allowance, else the legacy 400. */
+export function forgewingRecoveryCandidateV2OutputCeiling(model: string, legacyCeiling: number): number {
+  return registryLimit(model, (profile) => profile.outputTokens.recoveryCandidateV2) ?? legacyCeiling;
 }
 
 /**
- * A structured task's timeout: the operator's FORGEWING_TIMEOUT_MS when set,
- * else the model's registry default (Sonnet 5.5 timed out at the old 3000 ms
- * default). The registry default stays within the operational maximum (8000 ms).
+ * A structured task's timeout under the precedence above: the model's
+ * registry default, capped by an accepted operator FORGEWING_TIMEOUT_MS.
  */
 export function forgewingStructuredTaskTimeoutMs(model: string, operationalTimeoutMs: number,
   env: Readonly<Record<string, string | undefined>> = process.env): number {
-  // An accepted operator value is the one the operational policy returned; an
-  // invalid one fell back to the policy default and does not count as set.
-  const raw = env.FORGEWING_TIMEOUT_MS?.trim();
-  if (raw && Number(raw) === operationalTimeoutMs) return operationalTimeoutMs;
-  return forgewingModelProfile(model)?.timeouts.structuredTaskMs ?? operationalTimeoutMs;
+  const warnings = readRecoveryOperationalConfig(env, { emitWarnings: false }).warnings;
+  return forgewingEffectiveLimit(registryLimit(model, (profile) => profile.timeouts.structuredTaskMs),
+    operationalTimeoutMs, operatorConfigured(env.FORGEWING_TIMEOUT_MS, 'timeout', warnings));
 }
 
 /** Shadow structured tasks by default; Recovery V2 passes its own isolated capability. */
@@ -358,6 +418,9 @@ export function getForgewingRuntimeConfig(
     emitWarnings: true, context: 'runtime_config',
   });
   const resolution = qualifiedModelOrWarn(`runtime_config:${capability}`, operational.masterEnabled, capability);
+  // Recovery V2 has its own request shape and limits; it never inherits the structured-task ones.
+  const outputShape = capability === 'recovery_candidate_v2' ? 'recoveryCandidateV2' : 'structuredTask';
+  const timeoutShape = capability === 'recovery_candidate_v2' ? 'recoveryCandidateV2Ms' : 'structuredTaskMs';
   // Fail closed: an unqualified model disables every task that reads this
   // config, before any request is built.
   const enabled = operational.masterEnabled && resolution.qualified;
@@ -365,8 +428,14 @@ export function getForgewingRuntimeConfig(
     enabled,
     disabledReason: enabled ? null : !operational.masterEnabled ? 'gate_off' : 'model_unqualified',
     model: resolution.model,
-    timeoutMs: forgewingStructuredTaskTimeoutMs(resolution.model, operational.timeoutMs),
+    timeoutMs: forgewingEffectiveLimit(
+      registryLimit(resolution.model, (profile) => profile.timeouts[timeoutShape]),
+      operational.timeoutMs,
+      operatorConfigured(process.env.FORGEWING_TIMEOUT_MS, 'timeout', operational.warnings)),
     maxCalls: operational.maxCalls,
-    maxOutputTokens: forgewingStructuredTaskOutputCeiling(resolution.model, operational.maxOutputTokens),
+    maxOutputTokens: forgewingEffectiveLimit(
+      registryLimit(resolution.model, (profile) => profile.outputTokens[outputShape]),
+      operational.maxOutputTokens,
+      operatorConfigured(process.env.FORGEWING_MAX_OUTPUT_TOKENS, 'maximum_output_tokens', operational.warnings)),
   };
 }

@@ -1,5 +1,5 @@
-import { PROJECT_ASK_QUALIFIED_MODELS, resolveProjectAskModel } from '@/lib/server/ai/askModel';
-import { FORGEWING_GENERAL_QUALIFIED_MODELS, forgewingGeneralActivation }
+import { PROJECT_ASK_COMPATIBLE_MODELS, resolveProjectAskModel } from '@/lib/server/ai/askModel';
+import { FORGEWING_GENERAL_COMPATIBLE_MODELS, forgewingGeneralActivation }
   from '@/lib/server/ai/forgewingGeneralPolicy';
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 import { FORGEWING_ACTIVE_MODELS, forgewingModelProfile } from '@/lib/server/ai/forgewingModelRegistry';
@@ -11,7 +11,7 @@ const PRESENTATION = Object.freeze(FORGEWING_ACTIVE_MODELS.map((id) => ({ id, la
 export function approvedForgewingModelOptions(
   env: Readonly<Record<string, string | undefined>> = process.env,
   approved: Readonly<{ ask: readonly string[]; general: readonly string[] }> = {
-    ask: PROJECT_ASK_QUALIFIED_MODELS, general: FORGEWING_GENERAL_QUALIFIED_MODELS,
+    ask: PROJECT_ASK_COMPATIBLE_MODELS, general: FORGEWING_GENERAL_COMPATIBLE_MODELS,
   },
 ) {
   const general = forgewingGeneralActivation(env) === 'enabled';

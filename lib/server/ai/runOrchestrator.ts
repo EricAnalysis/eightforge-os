@@ -8,7 +8,9 @@ import {
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 import { assertClaudeReturnedModel } from '@/lib/server/ai/claudeReturnedModelIdentity';
-import { isForgewingModelSuspendedOrRetired } from '@/lib/server/ai/forgewingModelAvailability';
+import { claudeResponseIncompleteness } from '@/lib/server/ai/claudeResponseCompleteness';
+import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
+import { FORGEWING_ACTIVE_MODELS } from '@/lib/server/ai/forgewingModelRegistry';
 import {
   getOrchestratorRootCauseCategory,
   type OrchestratorRootCauseCategoryKey,
@@ -75,9 +77,11 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<RunO
     throw new Error('question is required');
   }
 
+  // ANTHROPIC_MODEL may select only an active registry model that is not
+  // suspended: the registry is the sole source of executable models.
   const model = getClaudeModel();
-  if (isForgewingModelSuspendedOrRetired(model)) {
-    throw new Error('orchestrator_model_suspended_or_retired');
+  if (!isForgewingModelAvailable(model, FORGEWING_ACTIVE_MODELS)) {
+    throw new Error('orchestrator_model_unavailable');
   }
   const client = getClaudeClient();
 
@@ -100,6 +104,9 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<RunO
   assertClaudeReturnedModel(model, message);
 
   const answer = extractTextContent(message.content);
+  // A truncated, refused, unfinished, unmetered or empty answer is never returned as guidance.
+  const incomplete = claudeResponseIncompleteness(message, answer);
+  if (incomplete) throw new Error(`orchestrator_response_${incomplete}`);
   return {
     answer,
     generatedPrompt: answer,

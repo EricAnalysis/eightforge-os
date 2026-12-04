@@ -132,7 +132,7 @@ Do these steps in order. Stop at the first failure. Nothing here enables provide
 8. **Start the long-running worker** (see [Run](#run)) with `--restart unless-stopped`, still with provider gates off.
 9. **Record the deployment** in the engineering log: the commit, the image digest, the token expiry date (never the token), and the preflight and one-shot results.
 
-Provider reasoning is a separate, later decision (next section). Even with the gates set, a model outside `FORGEWING_QUALIFIED_MODELS` keeps it disabled.
+Provider reasoning is a separate, later decision (next section). Even with the gates set, a model outside `FORGEWING_COMPATIBLE_MODELS` (the registry's active models; `FORGEWING_QUALIFIED_MODELS` is its deprecated alias) keeps it disabled. Compatibility is not availability: the gates above still decide whether it runs.
 
 ## Turn on provider reasoning (separately, deliberately)
 

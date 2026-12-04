@@ -6,7 +6,7 @@ import { inspectControlledEngineeringEvidence } from '@/lib/evaluation/selfImpro
 import { resolveProjectAskModel } from '@/lib/server/ai/askModel';
 import {
   buildEngineeringEvidenceReport,
-  FORGEWING_ENGINEERING_QUALIFIED_MODELS,
+  FORGEWING_ENGINEERING_COMPATIBLE_MODELS,
   loadBoundImprovementSubmission,
   mergeEvidenceSets,
   runForgewingEngineeringInvestigation,
@@ -154,7 +154,7 @@ export async function handleEngineeringInvestigationRequest(
     return fail(503, 'engineering_investigation_unqualified', { requestId });
   }
   const model = resolveProjectAskModel(env, body.requestedModel);
-  if (!isForgewingModelAvailable(model.model, deps.qualifiedModels ?? FORGEWING_ENGINEERING_QUALIFIED_MODELS, env)) {
+  if (!isForgewingModelAvailable(model.model, deps.qualifiedModels ?? FORGEWING_ENGINEERING_COMPATIBLE_MODELS, env)) {
     return fail(503, 'engineering_model_unqualified', { model: model.model, requestId });
   }
   const eligibility = await (deps.resolveEligibility ?? resolveForgewingWorkflowEligibility)(admin, {

@@ -25,6 +25,8 @@ vi.mock('@/lib/server/forgewingProviderTelemetry', () => ({ recordForgewingProvi
 
 import { POST } from '@/app/api/projects/[id]/ask/route';
 import { askOperatorGuidanceWithClaude, OPERATOR_GUIDANCE_MAX_OUTPUT_TOKENS, OPERATOR_GUIDANCE_OUTPUT_JSON_SCHEMA, OPERATOR_GUIDANCE_SYSTEM_PROMPT } from '@/lib/server/ai/askProject';
+import { OPERATOR_GUIDANCE_DEFAULT_MODEL } from '@/lib/server/ai/askModel';
+import { FORGEWING_RETIRED_MODEL_IDS } from '@/lib/server/ai/forgewingModelRegistry';
 
 import { GUIDANCE_QUALIFICATION_MODEL } from '@/scripts/evaluation/operator-guidance/contract';
 import { QUALIFICATION_CASES } from '@/scripts/evaluation/operator-guidance/corpus';
@@ -34,13 +36,19 @@ import { createFixtureDatabase, materializeCase, QUALIFICATION_ORGANIZATION_ID }
  * The qualification is only worth anything if it tests what production would send.
  * Every case goes through the real Ask route with its real read seam and its real
  * adapter, stopping at a stand-in provider client, and the bytes must equal the bytes
- * the qualification harness would send.
+ * the qualification harness would send for the same model.
+ *
+ * Historical reproduction is separate from the current runtime (2026-12-04 corrective
+ * directive, Codex F6/F7): the frozen v2 qualification targets Sonnet 4.6, which is
+ * retired, so production no longer sends its model or sampling. Its FAILED result
+ * stands and covers only that model. Parity below is checked for the model the route
+ * actually uses; Operator Guidance has no Claude 5 qualification and its switch stays off.
  */
 
 const ORIGINAL_ENV = { ...process.env };
 
-function providerReply() {
-  return { content: [{ type: 'text', text: 'not json' }], model: GUIDANCE_QUALIFICATION_MODEL, stop_reason: 'end_turn',
+function providerReply(model: string) {
+  return { content: [{ type: 'text', text: 'not json' }], model, stop_reason: 'end_turn',
     usage: { input_tokens: 10, output_tokens: 5 }, _request_id: 'req-stub' };
 }
 
@@ -53,7 +61,7 @@ beforeEach(() => {
   eligibilityMock.mockResolvedValue({ eligible: true, entitlementEventId: 'e-1', dataPolicyEventIds: ['d-1'], dailyCap: 5 });
   reserveMock.mockResolvedValue({ status: 'reserved', reservationId: 'r-1', usedInWindow: 1 });
   createMock.mockReset();
-  createMock.mockResolvedValue(providerReply());
+  createMock.mockImplementation(async (body: { model: string }) => providerReply(body.model));
   getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
 });
 
@@ -64,6 +72,11 @@ afterEach(() => {
 });
 
 describe('the Project Ask route sends what the qualification tests', () => {
+  it('names the frozen qualification model as retired, so its result does not cover the current runtime', () => {
+    expect(FORGEWING_RETIRED_MODEL_IDS).toContain(GUIDANCE_QUALIFICATION_MODEL);
+    expect(OPERATOR_GUIDANCE_DEFAULT_MODEL).not.toBe(GUIDANCE_QUALIFICATION_MODEL);
+  });
+
   it.each(QUALIFICATION_CASES.map((item) => [item.caseId, item] as const))('%s', async (_caseId, item) => {
     const built = await materializeCase(item);
     const projectOrg = { ...built.projectRow, organization_id: QUALIFICATION_ORGANIZATION_ID };
@@ -80,13 +93,16 @@ describe('the Project Ask route sends what the qualification tests', () => {
     expect(createMock).toHaveBeenCalledTimes(1);
     const [routeBody, routeOptions] = createMock.mock.calls[0]!;
     createMock.mockClear();
-    await askOperatorGuidanceWithClaude({ ...built.request, model: GUIDANCE_QUALIFICATION_MODEL });
+    await askOperatorGuidanceWithClaude({ ...built.request, model: OPERATOR_GUIDANCE_DEFAULT_MODEL });
     const [harnessBody, harnessOptions] = createMock.mock.calls[0]!;
     expect(harnessBody).toEqual(routeBody);
     expect(harnessOptions).toEqual(routeOptions);
 
-    expect(routeBody).toMatchObject({ model: GUIDANCE_QUALIFICATION_MODEL, temperature: 0, max_tokens: OPERATOR_GUIDANCE_MAX_OUTPUT_TOKENS, system: OPERATOR_GUIDANCE_SYSTEM_PROMPT,
+    // The current runtime: the guidance default model, no sampling parameter on
+    // Claude 5, and otherwise the frozen guidance contract (prompt, schema, cap).
+    expect(routeBody).toMatchObject({ model: OPERATOR_GUIDANCE_DEFAULT_MODEL, max_tokens: OPERATOR_GUIDANCE_MAX_OUTPUT_TOKENS, system: OPERATOR_GUIDANCE_SYSTEM_PROMPT,
       output_config: { format: { type: 'json_schema', schema: OPERATOR_GUIDANCE_OUTPUT_JSON_SCHEMA } } });
+    expect(routeBody).not.toHaveProperty('temperature');
     expect(routeOptions).toEqual({ timeout: 45_000, maxRetries: 0 });
 
     // A rejected answer gives the operator the same floor the qualification froze.

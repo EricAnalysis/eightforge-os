@@ -38,7 +38,7 @@ describe('document investigation route', () => {
     } });
     eligibility.mockResolvedValue({ eligible: false, reason: 'activation_disabled' });
     activation.mockReturnValue('disabled');
-    model.mockReturnValue({ model: 'claude-sonnet-4-6', qualified: true });
+    model.mockReturnValue({ model: 'claude-sonnet-5-5', qualified: true });
     reserve.mockResolvedValue({ status: 'reserved', reservationId: 'reservation' });
     observe.mockResolvedValue(true);
     currentSource.mockResolvedValue(new Map([['doc', { sha256: 'a'.repeat(64), artifactId: 'artifact' }]]));
@@ -97,7 +97,7 @@ describe('document investigation route', () => {
         explanation: 'The source page names this effective date.', recommendedAction: 'open_correction_editor',
         candidates: [{ value: '2026-03-01', explanation: 'The effective date appears in the clause.',
           citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }],
-      }) }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn',
+      }) }], model: 'claude-sonnet-5-5', stop_reason: 'end_turn',
       usage: { input_tokens: 100, output_tokens: 50 },
     })) } });
     const response = await POST(request(), params);
@@ -120,7 +120,7 @@ describe('document investigation route', () => {
         explanation: 'Found.', recommendedAction: 'open_correction_editor',
         candidates: [{ value: '2026-03-01', explanation: 'On page one.',
           citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }],
-      }) }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+      }) }], model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 },
     }));
     provider.mockReturnValue({ messages: { create } });
     await POST(request(), params);
@@ -136,7 +136,7 @@ describe('document investigation route', () => {
     activation.mockReturnValue('enabled');
     eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
     const create = vi.fn(async (_body: { system: string; messages: Array<{ content: string }> }) => ({
-      content: [{ type: 'text', text: '{}' }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+      content: [{ type: 'text', text: '{}' }], model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 },
     }));
     provider.mockReturnValue({ messages: { create } });
     await POST(request(), params);
@@ -162,7 +162,7 @@ describe('document investigation route', () => {
           candidates: [{ value: '2026-03-01', explanation: 'On page one.',
             citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }] })
         + '\n```' }],
-      model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 },
     })) } });
     const response = await POST(request(), params);
     expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
@@ -180,7 +180,7 @@ describe('document investigation route', () => {
         explanation: 'A date was found.', recommendedAction: 'open_correction_editor',
         candidates: [{ value: '2026-03-01', explanation: 'On a different page.',
           citations: [{ documentId: 'doc', pageNumber: 99, excerpt: 'Effective Date: March 1, 2026' }] }],
-      }) }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+      }) }], model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 },
     })) } });
     const response = await POST(request(), params);
     expect((await response.json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
@@ -196,10 +196,28 @@ describe('document investigation route', () => {
       content: [{ type: 'text', text: JSON.stringify({ classification: 'NOT_FOUND_IN_REVIEWED_EVIDENCE',
         fieldKey: 'contract_effective_date', explanation: 'Not located.', recommendedAction: 'review_source',
         inspectedPages: [1], limitations: 'Only page one examined.' }) }],
-      model: 'different-model', stop_reason: 'end_turn', usage: {},
+      model: 'different-model', stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 },
     })) } });
     expect((await (await POST(request(), params)).json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
     expect(currentSource).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it('never verifies an unmetered, truncated or refused response (shared completeness rule)', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-only');
+    activation.mockReturnValue('enabled');
+    eligibility.mockResolvedValue({ eligible: true, dailyCap: 1 });
+    const answer = JSON.stringify({ classification: 'FOUND_CANDIDATE', fieldKey: 'contract_effective_date',
+      explanation: 'Found date.', recommendedAction: 'open_correction_editor',
+      candidates: [{ value: '2026-03-01', explanation: 'Source date.',
+        citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }] });
+    for (const shape of [{ stop_reason: 'end_turn', usage: {} },
+      { stop_reason: 'max_tokens', usage: { input_tokens: 100, output_tokens: 2_400 } },
+      { stop_reason: 'refusal', usage: { input_tokens: 100, output_tokens: 0 } }]) {
+      provider.mockReturnValue({ messages: { create: vi.fn(async () => ({
+        content: [{ type: 'text', text: answer }], model: 'claude-sonnet-5-5', ...shape })) } });
+      expect((await (await POST(request(), params)).json()).result.status).toBe('UNAVAILABLE_OR_INCOMPLETE');
+    }
     vi.unstubAllEnvs();
   });
 
@@ -213,7 +231,7 @@ describe('document investigation route', () => {
         fieldKey: 'contract_effective_date', explanation: 'Found date.', recommendedAction: 'open_correction_editor',
         candidates: [{ value: '2026-03-01', explanation: 'Source date.',
           citations: [{ documentId: 'doc', pageNumber: 1, excerpt: 'Effective Date: March 1, 2026' }] }] }) }],
-      model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: {},
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 },
     })) } });
     expect((await (await POST(request(), params)).json()).result).toMatchObject({
       status: 'UNAVAILABLE_OR_INCOMPLETE', sourceIsCurrent: false, candidates: [],

@@ -1,0 +1,442 @@
+{
+  "kind": "forgewing_model_migration_live_check_v1",
+  "purpose": "execution verification of the 2026-12-04 model migration on one active model; not a quality qualification",
+  "model": "claude-sonnet-5-5",
+  "modelSelection": "registry default (no pin)",
+  "inProcessPins": [],
+  "authorization": {
+    "model": "claude-sonnet-5-5",
+    "maxAttempts": 20,
+    "maxUsd": 1.25,
+    "liveFlag": "MIGRATION_LIVE_CHECK_SONNET_55"
+  },
+  "pricing": {
+    "inputUsdPerMtok": 2,
+    "outputUsdPerMtok": 10
+  },
+  "retries": 0,
+  "sequential": true,
+  "stopOnFirstFailure": false,
+  "measurementTimeoutMs": 30000,
+  "policies": {
+    "structured_tasks": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; shadow output stays non-authoritative"
+    },
+    "workflow_assessment": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; output stays a reviewable proposal"
+    },
+    "repository_plan": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; platform review and disclosure gates unchanged"
+    },
+    "extraction_investigation": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; route code ceiling stays disabled"
+    },
+    "recovery_candidate_v2": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_RECOVERY_V2_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; executable when both Recovery V2 switches are on (header-role selection and continuation, controlled ceilings); human review required; own output and timeout limits; v12/v13 failures on Sonnet 5.5 stand"
+    },
+    "case_investigation": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_CASE_INVESTIGATION_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; capability disabled and parked; v4 failure stands"
+    },
+    "value_reading": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "pinEnv": "FORGEWING_MODEL",
+      "basis": "owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; availability gates unchanged; priced value reading disabled; B4.6.1 result stands"
+    }
+  },
+  "structuredConfig": {
+    "enabled": true,
+    "disabledReason": null,
+    "model": "claude-sonnet-5-5",
+    "timeoutMs": 30000,
+    "maxCalls": 1,
+    "maxOutputTokens": 2000
+  },
+  "recoveryConfig": {
+    "enabled": true,
+    "disabledReason": null,
+    "model": "claude-sonnet-5-5",
+    "timeoutMs": 30000,
+    "maxCalls": 1,
+    "maxOutputTokens": 600
+  },
+  "partA": [
+    {
+      "id": "project_ask",
+      "model": "claude-sonnet-5-5",
+      "maxOutputTokens": 1200,
+      "productionTimeoutMs": 45000,
+      "requestSha256": null,
+      "reservedInputTokens": 4000
+    },
+    {
+      "id": "operator_guidance",
+      "model": "claude-sonnet-5-5",
+      "maxOutputTokens": 2400,
+      "productionTimeoutMs": 45000,
+      "requestSha256": null,
+      "reservedInputTokens": 4000
+    },
+    {
+      "id": "case_investigation",
+      "model": "claude-sonnet-5-5",
+      "maxOutputTokens": 1500,
+      "productionTimeoutMs": 30000,
+      "requestSha256": "3725eb8691822d01e92acee5283aa627cb546472e58328036f9b402b8cffa727",
+      "reservedInputTokens": 3000
+    },
+    {
+      "id": "extraction_investigation",
+      "model": "claude-sonnet-5-5",
+      "maxOutputTokens": 2400,
+      "productionTimeoutMs": 45000,
+      "requestSha256": "ce57148843644a9276456dcd2117d01d7a503f4b9eb74e7f21d387636412f948",
+      "reservedInputTokens": 3500
+    },
+    {
+      "id": "value_reading",
+      "model": "claude-sonnet-5-5",
+      "maxOutputTokens": 500,
+      "productionTimeoutMs": 8000,
+      "requestSha256": "4b1c611f0ca43337cce97f39c7d33496ac38427365d4665b19515a41f4424125",
+      "reservedInputTokens": 4000
+    },
+    {
+      "id": "recovery_candidate_v2",
+      "model": "claude-sonnet-5-5",
+      "maxOutputTokens": 600,
+      "productionTimeoutMs": 8000,
+      "requestSha256": "ef65dfb53978aca65b8dc7cd6c4cfc4b1c6b36656bb8779bc800adf58a682066",
+      "reservedInputTokens": 7152
+    }
+  ],
+  "partB": {
+    "corpus": [
+      {
+        "label": "Golden",
+        "file": "golden.pdf",
+        "sha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f"
+      },
+      {
+        "label": "Hillsdale",
+        "file": "hillsdale.pdf",
+        "sha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537"
+      },
+      {
+        "label": "DN",
+        "file": "dn.pdf",
+        "sha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272"
+      }
+    ],
+    "calls": [
+      {
+        "id": "Golden:region_classification",
+        "document": "Golden",
+        "task": "region_classification",
+        "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+        "call": {
+          "requestSha256": "531a065f8da39d640182572d31fe7ffea195ee96b24da93bea8cdcce5305682d",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 10024,
+          "reservedInputTokens": 11012
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "Golden:table_continuation",
+        "document": "Golden",
+        "task": "table_continuation",
+        "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+        "call": null,
+        "offlineStatus": "skipped",
+        "offlineReason": "no_candidate_pairs"
+      },
+      {
+        "id": "Golden:column_mapping",
+        "document": "Golden",
+        "task": "column_mapping",
+        "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+        "call": {
+          "requestSha256": "987299832e3a088be99baa710008b0991a14c372eae5f6d4e64d9416f12dda13",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 29190,
+          "reservedInputTokens": 20595
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "Golden:observation_arbitration",
+        "document": "Golden",
+        "task": "observation_arbitration",
+        "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+        "call": null,
+        "offlineStatus": "skipped",
+        "offlineReason": "no_candidate_targets"
+      },
+      {
+        "id": "Golden:pricing_interpretation",
+        "document": "Golden",
+        "task": "pricing_interpretation",
+        "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+        "call": {
+          "requestSha256": "286bca0bd1dadf07aa0a39b7556a4e32e9f84510d3a86951b934f17e0c3272e6",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 5661,
+          "reservedInputTokens": 8831
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "Hillsdale:region_classification",
+        "document": "Hillsdale",
+        "task": "region_classification",
+        "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+        "call": {
+          "requestSha256": "3b40ae21c2746ddbd2fdcbd479e99af7d0ddd2a1c8e0fc8619bfe11826d187ec",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 36313,
+          "reservedInputTokens": 24157
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "Hillsdale:table_continuation",
+        "document": "Hillsdale",
+        "task": "table_continuation",
+        "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+        "call": null,
+        "offlineStatus": "skipped",
+        "offlineReason": "no_candidate_pairs"
+      },
+      {
+        "id": "Hillsdale:column_mapping",
+        "document": "Hillsdale",
+        "task": "column_mapping",
+        "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+        "call": {
+          "requestSha256": "ee9afab83b934db45e522be832d37002147dd3da7b7054894591da78e0f01188",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 19180,
+          "reservedInputTokens": 15590
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "Hillsdale:observation_arbitration",
+        "document": "Hillsdale",
+        "task": "observation_arbitration",
+        "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+        "call": {
+          "requestSha256": "d4cb7c6dd761ba886f71874124074da309791ac9b234b0a530168976a4fa840b",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 5484,
+          "reservedInputTokens": 8742
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "Hillsdale:pricing_interpretation",
+        "document": "Hillsdale",
+        "task": "pricing_interpretation",
+        "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+        "call": {
+          "requestSha256": "fecefb568b0f30e3ec20bf5bdc11bb58cf209897881bb0aaab1a30c3b9bc766f",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 4260,
+          "reservedInputTokens": 8130
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "DN:region_classification",
+        "document": "DN",
+        "task": "region_classification",
+        "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+        "call": {
+          "requestSha256": "b314575a7dab9b787b10267178127d7f89ab0e6b89ec06436ad4fdc0dab43169",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 123871,
+          "reservedInputTokens": 67936
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "DN:table_continuation",
+        "document": "DN",
+        "task": "table_continuation",
+        "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+        "call": null,
+        "offlineStatus": "skipped",
+        "offlineReason": "no_candidate_pairs"
+      },
+      {
+        "id": "DN:column_mapping",
+        "document": "DN",
+        "task": "column_mapping",
+        "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+        "call": {
+          "requestSha256": "fc7173ef4f793c5f3caf52e63f8309b0881892114d6a290aad38ecd747fcc6d1",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 15643,
+          "reservedInputTokens": 13822
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "DN:observation_arbitration",
+        "document": "DN",
+        "task": "observation_arbitration",
+        "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+        "call": {
+          "requestSha256": "bb9959733ef7e71197a4a5da572eb944917ee5fc5eae730961550d92fe44529a",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 4027,
+          "reservedInputTokens": 8014
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      },
+      {
+        "id": "DN:pricing_interpretation",
+        "document": "DN",
+        "task": "pricing_interpretation",
+        "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+        "call": {
+          "requestSha256": "880997ba2c9de592a2d961705beaf9c01c0bb1743b4b6ca641420ded8b38e50c",
+          "model": "claude-sonnet-5-5",
+          "maxOutputTokens": 2000,
+          "timeoutMs": 30000,
+          "inputJsonChars": 2486,
+          "reservedInputTokens": 7243
+        },
+        "offlineStatus": "abstained",
+        "offlineReason": null
+      }
+    ],
+    "productionTimeoutMs": 8000
+  },
+  "plannedCalls": 17,
+  "conservativeReservationUsd": 0.745448,
+  "decisionRule": {
+    "measured": "per run (one model): Part A capability probes on synthetic inputs, Part B the v2 real-input structured cohort",
+    "partA": {
+      "executes": "the provider accepted the production request and returned a complete answer: returned model equals the run model, stop reason end_turn, input and output token counts present, output parses",
+      "ALL_EXECUTE": "every probe executes within its production timeout",
+      "TIMEOUT_RISK": "every probe executes, at least one slower than its production timeout",
+      "EXECUTION_FAILED": "at least one probe did not execute (rejected request, error, truncation, refusal, wrong model, unparseable output)",
+      "notDecisive": "each capability's own validator verdict (capabilityAccepted) is recorded only; this is not a quality qualification"
+    },
+    "partB": {
+      "ALLOWANCE_ADEQUATE": "every planned call returned a stop reason, none max_tokens, every latency within the production 8000 ms",
+      "TRUNCATION_FOUND": "at least one call stopped at max_tokens at the registry allowance",
+      "TIMEOUT_RISK": "no max_tokens, at least one call slower than 8000 ms",
+      "INCOMPLETE": "no max_tokens, at least one planned call without a stop reason"
+    },
+    "overall": {
+      "MIGRATION_EXECUTES": "Part A ALL_EXECUTE and Part B ALLOWANCE_ADEQUATE",
+      "GAPS_FOUND": "anything else; each part reports which probes or calls"
+    },
+    "scope": "synthetic probes plus three pinned documents; not every production input shape, not Workflow Assessment or Engineering Planning"
+  },
+  "sources": {
+    "lib/server/ai/forgewingModelRegistry.ts": "6f8dbb74b2fb362f9d5220dc283c12206db8734a07010042e017a83675371423",
+    "lib/server/ai/claudeSampling.ts": "4d0dfc8e3e6dbd6c451c8048d656edf73725185af5f9b308c5ceec34c9ac94e4",
+    "lib/server/ai/claudeResponseCompleteness.ts": "8d8bec840689d35c70eea21a1372f8749407db16b191410e8526cc47879a0ca7",
+    "lib/server/ai/claudeRequestOptions.ts": "3e0d8cfb794a53974b434fc23d18a010d51364ab51c08e4a4b19824207f99dab",
+    "lib/server/ai/askModel.ts": "dfa1804da9f5f229230951c42d6cd16eceaf592214e8b9bff52fc943702e5769",
+    "lib/server/ai/askProject.ts": "519fbce77862851c9940c271673378c9432c1c6c06a0efa63ac988aa5ba3a7e3",
+    "lib/server/ai/forgewingModelAvailability.ts": "ee6b37b39ddc6931385117407e76cce90f963dfbb38fd18bca0216473e9e40e8",
+    "lib/forgewing/runtime/client.ts": "60015b5ddce8fb2beaa45cf8910288097466b5834b6ce821672d61d0aa51baa1",
+    "lib/forgewing/runtime/observedProviders.ts": "e9cba1fefd10b96842fbff36e9e34028eaaf1c9bce43839f952e1f025ceed8a5",
+    "lib/forgewing/runtime/modelConfig.ts": "8b16573d9225fdc7fe00edfed1e2eb96445b0640911161eac3b7bdee0b79cd6c",
+    "lib/forgewing/runtime/structuredOutput.ts": "d5988ae2a76e322088324bef7014d3e75099da45cf8f7b13542d35c0d36b8928",
+    "lib/forgewing/runtime/caseInvestigationClient.ts": "57ef268a7bfaf1d823bef08996a239cb8d4aaa198aea5aa5a5e0443e571eb337",
+    "lib/forgewing/runtime/valueReadingClient.ts": "d1a40e0a229871b53e0024929d73f58be4dc0a7818eb31c575f63862797db098",
+    "lib/forgewing/runtime/valueReadingProviderClient.ts": "f28f56e5d8d53c2e604079a778d04fd7888c291ab0bd96a9f81eca17a2eb7c97",
+    "lib/forgewing/prompts/valueReading.md": "17ba8da5a1efdb172a6b347ce0bdc43c798e97a08b6098e400144a4d9c1bbcad",
+    "lib/forgewing/prompts/recoveryCandidateV2.md": "55bb0262885388b2d96ce33075eac73df6ce25bc23a92a6ae204e5f3242214da",
+    "lib/forgewing/tasks/recoveryCandidateV2.ts": "270df6bef4ca8ce3f90d9b5ea0e63848f00ae3feba2f0fa82b12ca5dac751e88",
+    "lib/forgewing/tasks/regionClassification.ts": "8ad84168e5d9ccf893c3c894ca36f94ed996884e1c11653d696b1529a9a17ea1",
+    "lib/forgewing/tasks/tableContinuation.ts": "4d6cd886b52e1a9f2647fafeb9d3459c8dffcfeb0d7d32376c89e3d59377bce4",
+    "lib/forgewing/tasks/columnMapping.ts": "6d1ec6dfca870b5aae4bfa20f71bf42b9374edd2d05afb8c02aca1d4a26b66e5",
+    "lib/forgewing/tasks/observationArbitration.ts": "300885293b383c1a9f848bd2c9377801ddf82d1987a742a0d9938b4f4ad45f72",
+    "lib/forgewing/tasks/pricingInterpretation.ts": "dad41136ba4924ce1b6d0fd64a0657b6486fef110ecd590a965efff247113324",
+    "lib/server/caseInvestigationRunner.ts": "69292714b045a12fb2dfb90e18e702155055b3c3169244ba2bc335e1e6385b73",
+    "lib/server/documentInvestigationRequest.ts": "1e1491ae36a7257b19ff1052b6305412d4b7477ae286691fe97ddb61e9392323",
+    "lib/documentInvestigation.ts": "ac14b2e2b6d83b7a8039afdb3a0caa40ac919a5f40fd316c52035e656e36be57",
+    "lib/server/valueReadingEngine.ts": "c22d0dc8a99db9dd6db4c11095213c114baab1c2a2e882b5c64da561f21ff290",
+    "lib/valueReadingContract.ts": "6a0734f8e9794d0e0ea0fe28e559d223acb0ea08f9eb469b1aed4c501ac89ec8",
+    "lib/extraction/persistence/complianceShadow.ts": "7b2fed9a480e6ccfaf27a288777d0792ef10737e174a2210c1ed5df567623bf3",
+    "lib/extraction/recovery/recoveryOperationalPolicy.ts": "eabccacd3a3ad4b0426c9892c931e96e088357e0d544348956e49a6cf74227ed",
+    "scripts/evaluation/runForgewingPricingCorpus.ts": "dfcff0b09a4b76d3c9c4fb31207f57b2d58e66d899d399516a6e8aef36e95313",
+    "scripts/evaluation/model-upgrade/migrationLiveCheck.ts": "500bfd005ca9a6426e714e9e5100c5b514c60a0aebc757b4931d25f160ff9e7a"
+  }
+}

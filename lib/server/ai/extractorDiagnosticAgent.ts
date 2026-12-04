@@ -1,6 +1,9 @@
 // Server-only extractor diagnostic assistant. Generates diagnostic metadata and repair prompts only.
 
-import { isForgewingModelSuspendedOrRetired } from '@/lib/server/ai/forgewingModelAvailability';
+import { claudeResponseIncompleteness } from '@/lib/server/ai/claudeResponseCompleteness';
+import { assertClaudeReturnedModel } from '@/lib/server/ai/claudeReturnedModelIdentity';
+import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
+import { FORGEWING_ACTIVE_MODELS } from '@/lib/server/ai/forgewingModelRegistry';
 import {
   getClaudeClient,
   getClaudeExtractorModel,
@@ -277,11 +280,13 @@ export function buildExtractorDiagnosticUserContent(input: ExtractorDiagnosticIn
 export async function generateExtractorDiagnostic(
   input: ExtractorDiagnosticInput,
 ): Promise<ExtractorDiagnosticResult> {
-  const client = getClaudeClient();
+  // ANTHROPIC_EXTRACTOR_MODEL (else ANTHROPIC_MODEL) may select only an active
+  // registry model that is not suspended, checked before any client exists.
   const model = getClaudeExtractorModel();
-  if (isForgewingModelSuspendedOrRetired(model)) {
-    throw new Error('extractor_model_suspended_or_retired');
+  if (!isForgewingModelAvailable(model, FORGEWING_ACTIVE_MODELS)) {
+    throw new Error('extractor_model_unavailable');
   }
+  const client = getClaudeClient();
 
   const message = await client.messages.create({
     model,
@@ -296,6 +301,12 @@ export async function generateExtractorDiagnostic(
     ],
   }, { ...CLAUDE_REQUEST_OPTIONS.internal });
 
+  // Exact returned-model identity and the shared completeness rule: a
+  // substituted model or a truncated, refused, unfinished, unmetered or empty
+  // answer never becomes a diagnostic.
+  assertClaudeReturnedModel(model, message);
   const text = extractTextContent(message.content);
+  const incomplete = claudeResponseIncompleteness(message, text);
+  if (incomplete) throw new Error(`extractor_response_${incomplete}`);
   return normalizeDiagnosticResult(extractJsonObject(text), text, input.requestedMode);
 }

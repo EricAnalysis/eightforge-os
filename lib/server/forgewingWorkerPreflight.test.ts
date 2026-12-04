@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { FORGEWING_QUALIFIED_MODELS } from '@/lib/forgewing/runtime/modelConfig';
 
 const SCRIPT = 'scripts/workers/forgewing-worker-preflight.mjs';
 
@@ -25,11 +24,23 @@ const token = (role: string) => {
 };
 
 describe('Forgewing worker host preflight (S8)', () => {
-  it('mirrors the code qualified-model list', () => {
+  it('reads its model list from the registry and keeps no list of its own', () => {
     const script = readFileSync(SCRIPT, 'utf8');
-    const listed = /const QUALIFIED_MODELS = (\[[^\]]*\])/.exec(script)?.[1];
-    expect(JSON.parse((listed ?? '[]').replace(/'/g, '"'))).toEqual([...FORGEWING_QUALIFIED_MODELS]);
+    expect(script).toContain("import(new URL('../../lib/server/ai/forgewingModelRegistry.ts', import.meta.url))");
+    expect(script).not.toMatch(/claude-(sonnet|opus|haiku)-\d/);
   });
+
+  it('reports the registry default as compatible and an unregistered pin as unavailable', () => {
+    const base = { SUPABASE_URL: 'x', SUPABASE_PUBLISHABLE_KEY: 'y', ANTHROPIC_API_KEY: 'test',
+      FORGEWING_ENGINEERING_WORKER_ACCESS_TOKEN: token('forgewing_engineering_worker'),
+      FORGEWING_SHADOW_ENABLED: '1', FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED: '1' };
+    const fallback = run(base);
+    expect(fallback.output).toContain('PASS  model registry readable');
+    expect(fallback.output).toContain('claude-sonnet-5-5 (compatible)');
+    const retired = run({ ...base, FORGEWING_MODEL: 'claude-sonnet-4-6' });
+    expect(retired.output).toContain('not an active registry model');
+    expect(retired.output).toContain('FAIL  selected model available for provider reasoning');
+  }, 60_000);
 
   it('fails closed without a worker token, or with a service-role token or key', () => {
     expect(run({ SUPABASE_URL: 'x', SUPABASE_PUBLISHABLE_KEY: 'y' }).code).toBe(1);

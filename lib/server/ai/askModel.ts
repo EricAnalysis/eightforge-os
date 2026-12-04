@@ -1,10 +1,12 @@
 /**
- * Project Ask's own model qualification (census D3). Fail closed.
+ * Project Ask's own model compatibility (census D3). Fail closed.
+ * "Compatible" means Ask's request contract supports the model; it is not a
+ * behavioral qualification and does not make Ask available.
  *
  * Ask is a separate production capability with its own request contract
  * (`project_ask_v1`: the system prompt in askProject.ts, the project context,
  * 1,200 output tokens, model-aware sampling, 45 s / no retries). It does NOT
- * use the Forgewing qualified-model allowlist (FORGEWING_QUALIFIED_MODELS):
+ * use the Forgewing structured-task list (FORGEWING_COMPATIBLE_MODELS):
  * Ask may legitimately run a different model than FORGEWING_MODEL.
  *
  * Ask calls only a model listed here for its contract. An unqualified model
@@ -34,7 +36,9 @@ import { FORGEWING_ACTIVE_MODELS, FORGEWING_DEFAULT_MODEL_ID } from '@/lib/serve
  * registry's active models. Order is presentation order.
  */
 export const PROJECT_ASK_DEFAULT_MODEL = FORGEWING_DEFAULT_MODEL_ID;
-export const PROJECT_ASK_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+export const PROJECT_ASK_COMPATIBLE_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+/** @deprecated Historical name: lists compatible models, not behaviorally qualified ones. */
+export const PROJECT_ASK_QUALIFIED_MODELS: readonly string[] = PROJECT_ASK_COMPATIBLE_MODELS;
 
 /**
  * The operator-guidance request contract (`project_ask_operator_guidance_v1`:
@@ -64,7 +68,7 @@ export function resolveProjectAskModel(env: Readonly<Record<string, string | und
   return {
     model,
     source: requested ? 'requested' : pinned ? 'FORGEWING_PROJECT_ASK_MODEL' : 'default',
-    qualified: isForgewingModelAvailable(model, PROJECT_ASK_QUALIFIED_MODELS, env),
+    qualified: isForgewingModelAvailable(model, PROJECT_ASK_COMPATIBLE_MODELS, env),
   };
 }
 
@@ -78,7 +82,9 @@ export function resolveProjectAskModel(env: Readonly<Record<string, string | und
  * still decides whether a provider is called at all.
  */
 export const OPERATOR_GUIDANCE_DEFAULT_MODEL = FORGEWING_DEFAULT_MODEL_ID;
-export const OPERATOR_GUIDANCE_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+export const OPERATOR_GUIDANCE_COMPATIBLE_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
+/** @deprecated Historical name: lists compatible models, not behaviorally qualified ones. */
+export const OPERATOR_GUIDANCE_QUALIFIED_MODELS: readonly string[] = OPERATOR_GUIDANCE_COMPATIBLE_MODELS;
 
 /**
  * Guidance's model: the operator's explicit selection, else its own default.
@@ -92,6 +98,6 @@ export function resolveOperatorGuidanceModel(env: Readonly<Record<string, string
   return {
     model,
     source: requested ? 'requested' : 'default',
-    qualified: isForgewingModelAvailable(model, OPERATOR_GUIDANCE_QUALIFIED_MODELS, env),
+    qualified: isForgewingModelAvailable(model, OPERATOR_GUIDANCE_COMPATIBLE_MODELS, env),
   };
 }

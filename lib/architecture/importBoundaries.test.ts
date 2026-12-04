@@ -151,6 +151,10 @@ const FORGEWING_ALLOWED_OUTBOUND_MODULES = new Set([
   // Pure exact-ID check shared with direct Claude adapters; no authority,
   // persistence, budget, or provider execution is reachable from this module.
   '@/lib/server/ai/claudeReturnedModelIdentity',
+  // Pure completeness rule shared with every direct Claude adapter (truncated,
+  // refused, unfinished, unmetered or empty answers are never success). No
+  // imports, authority, persistence, budget, or provider execution.
+  '@/lib/server/ai/claudeResponseCompleteness',
   // Pure request-shape and model availability checks. Neither can read truth,
   // persistence, review state, or authorize a model by itself.
   '@/lib/server/ai/claudeSampling',

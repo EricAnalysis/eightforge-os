@@ -135,34 +135,6 @@ export const PHASE17_ACCEPTED_CONTRACT_PINS: Phase17ContractPins = {
   },
 };
 
-/**
- * The merged client adds exact returned-model refusal inside Phase 17's marked
- * region. The request body is unchanged, but response acceptance is stricter;
- * historical Phase 17 results cannot qualify that changed behavior. Keep the
- * accepted pins above for historical replay and identify this unqualified
- * integrated client separately until it receives its own evaluation.
- */
-export const PHASE17_INTEGRATED_CLIENT_CANDIDATE = Object.freeze({
-  id: 'phase17-continuation-returned-model-v1',
-  qualification: 'unqualified' as const,
-  pins: Object.freeze({
-    ...PHASE17_ACCEPTED_CONTRACT_PINS,
-    requestBuilderSourceSha256: '8ba4cb21b96c5bc78411afc40e31183f1dd509fadfd02fd38b93330c943722be',
-  } satisfies Phase17ContractPins),
-});
-
-/** Claude 5 request construction and complete-output checks change the shared
- * execution source again. Neither earlier candidate nor accepted Phase 17
- * results qualify this successor. The 4.6 probe request remains unchanged. */
-export const PHASE17_CLAUDE_55_CLIENT_CANDIDATE = Object.freeze({
-  id: 'phase17-continuation-claude-55-request-v2',
-  qualification: 'unqualified' as const,
-  pins: Object.freeze({
-    ...PHASE17_ACCEPTED_CONTRACT_PINS,
-    requestBuilderSourceSha256: '5d5e85e1070520038f66d59f624c95d3835cad56f18daa4c45b6faea3394aa38',
-  } satisfies Phase17ContractPins),
-});
-
 /** Code-drift digest only. Never used for bytes sent to a provider. */
 export function lfSha256(text: string): string {
   return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');

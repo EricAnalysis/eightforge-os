@@ -59,6 +59,7 @@ describe('extractorDiagnosticAgent', () => {
 
   it('calls Claude with extractor model override and normalizes structured JSON', async () => {
     createMock.mockResolvedValue({
+      model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 },
       content: [
         {
           type: 'text',
@@ -79,7 +80,7 @@ describe('extractorDiagnosticAgent', () => {
       ],
     });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
-    getClaudeExtractorModelMock.mockReturnValue('claude-extractor');
+    getClaudeExtractorModelMock.mockReturnValue('claude-opus-5-5');
 
     const result = await generateExtractorDiagnostic({
       expectedOutput: 'expected',
@@ -93,15 +94,15 @@ describe('extractorDiagnosticAgent', () => {
     assert.equal(result.recommendedMode, 'phase-b-implementation');
     assert.match(result.implementationPrompt, /Phase A/);
     expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
-      model: 'claude-extractor',
-      temperature: 0,
+      model: 'claude-opus-5-5',
       max_tokens: 5000,
       system: EXTRACTOR_DIAGNOSTIC_SYSTEM_PROMPT,
     }), { timeout: 90_000, maxRetries: 1 });
+    expect(createMock.mock.calls[0][0]).not.toHaveProperty('temperature');
   });
 
   it('omits unsupported sampling parameters for a Sonnet 5.5 extractor override', async () => {
-    createMock.mockResolvedValue({ content: [{ type: 'text', text: 'Phase A - Audit' }] });
+    createMock.mockResolvedValue({ model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: 'Phase A - Audit' }] });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
     getClaudeExtractorModelMock.mockReturnValue('claude-sonnet-5-5');
 
@@ -113,8 +114,33 @@ describe('extractorDiagnosticAgent', () => {
     expect(createMock.mock.calls[0][0]).not.toHaveProperty('temperature');
   });
 
+  it('refuses an extractor override outside the registry, or retired, before constructing the client (Codex F4)', async () => {
+    for (const model of ['claude-extractor', 'claude-sonnet-4-6']) {
+      getClaudeExtractorModelMock.mockReturnValue(model);
+      await expect(generateExtractorDiagnostic({
+        expectedOutput: 'expected', actualOutput: 'actual', targetAgent: 'codex', requestedMode: 'phase-a-audit',
+      })).rejects.toThrow('extractor_model_unavailable');
+    }
+    expect(getClaudeClientMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a substituted model and an incomplete answer instead of returning a diagnostic', async () => {
+    getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
+    getClaudeExtractorModelMock.mockReturnValue('claude-sonnet-5-5');
+    const input = { expectedOutput: 'expected', actualOutput: 'actual', targetAgent: 'codex', requestedMode: 'phase-a-audit' } as const;
+    createMock.mockResolvedValueOnce({ model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: 'x' }] });
+    await expect(generateExtractorDiagnostic(input)).rejects.toMatchObject({ code: 'provider_model_mismatch' });
+    createMock.mockResolvedValueOnce({ model: 'claude-sonnet-5-5', stop_reason: 'max_tokens',
+      usage: { input_tokens: 10, output_tokens: 5000 }, content: [{ type: 'text', text: '{"failure' }] });
+    await expect(generateExtractorDiagnostic(input)).rejects.toThrow('extractor_response_truncated');
+    createMock.mockResolvedValueOnce({ model: 'claude-sonnet-5-5', stop_reason: 'refusal',
+      usage: { input_tokens: 10, output_tokens: 0 }, content: [] });
+    await expect(generateExtractorDiagnostic(input)).rejects.toThrow('extractor_response_refused');
+  });
+
   it('preserves UTF-8 punctuation from raw Claude text', async () => {
     createMock.mockResolvedValue({
+      model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 },
       content: [
         {
           type: 'text',
@@ -135,7 +161,7 @@ describe('extractorDiagnosticAgent', () => {
       ],
     });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
-    getClaudeExtractorModelMock.mockReturnValue('claude-extractor');
+    getClaudeExtractorModelMock.mockReturnValue('claude-opus-5-5');
 
     const result = await generateExtractorDiagnostic({
       expectedOutput: 'expected',
@@ -153,10 +179,11 @@ describe('extractorDiagnosticAgent', () => {
 
   it('preserves raw prompt text with conservative metadata when Claude returns unparseable output', async () => {
     createMock.mockResolvedValue({
+      model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 },
       content: [{ type: 'text', text: 'Phase A - Audit only for now' }],
     });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
-    getClaudeExtractorModelMock.mockReturnValue('claude-extractor');
+    getClaudeExtractorModelMock.mockReturnValue('claude-opus-5-5');
 
     const result = await generateExtractorDiagnostic({
       expectedOutput: 'expected',

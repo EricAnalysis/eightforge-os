@@ -35,17 +35,22 @@ describe('case investigation Claude adapter (P3b)', () => {
     expect(v5.options).toEqual(v3.options);
   });
 
-  it('returns the text, and treats truncation and refusal as provider failures', async () => {
+  it('returns only a complete answer from the requested model; truncation, refusal, unmetered and substitution fail (Codex F3)', async () => {
+    const usage = { input_tokens: 100, output_tokens: 40 };
+    const model = 'claude-sonnet-5-5';
     const create = vi.fn()
-      .mockResolvedValueOnce({ content: [{ type: 'text', text: '{"a":1}' }], stop_reason: 'end_turn' })
-      .mockResolvedValueOnce({ content: [{ type: 'text', text: '{"a"' }], stop_reason: 'max_tokens' })
-      .mockResolvedValueOnce({ content: [], stop_reason: 'refusal' });
-    const provider = createClaudeCaseInvestigationProvider({ model: 'claude-sonnet-4-6',
-      client: () => ({ messages: { create } }) as never });
-    expect(provider.providerModel).toBe('claude-sonnet-4-6');
+      .mockResolvedValueOnce({ model, usage, content: [{ type: 'text', text: '{"a":1}' }], stop_reason: 'end_turn' })
+      .mockResolvedValueOnce({ model, usage, content: [{ type: 'text', text: '{"a"' }], stop_reason: 'max_tokens' })
+      .mockResolvedValueOnce({ model, usage, content: [], stop_reason: 'refusal' })
+      .mockResolvedValueOnce({ model, content: [{ type: 'text', text: '{"a":1}' }], stop_reason: 'end_turn' })
+      .mockResolvedValueOnce({ model: 'claude-opus-5-5', usage, content: [{ type: 'text', text: '{"a":1}' }], stop_reason: 'end_turn' });
+    const provider = createClaudeCaseInvestigationProvider({ model, client: () => ({ messages: { create } }) as never });
+    expect(provider.providerModel).toBe(model);
     await expect(provider.investigate(REQUEST)).resolves.toBe('{"a":1}');
     await expect(provider.investigate(REQUEST)).rejects.toMatchObject({ message: 'provider_truncated_output' });
-    await expect(provider.investigate(REQUEST)).rejects.toBeInstanceOf(Error);
+    await expect(provider.investigate(REQUEST)).rejects.toMatchObject({ message: 'provider_refusal' });
+    await expect(provider.investigate(REQUEST)).rejects.toMatchObject({ message: 'provider_incomplete' });
+    await expect(provider.investigate(REQUEST)).rejects.toMatchObject({ code: 'provider_model_mismatch' });
     expect(create.mock.calls[0]![1]).toMatchObject({ timeout: 30_000, maxRetries: 0 });
   });
 });

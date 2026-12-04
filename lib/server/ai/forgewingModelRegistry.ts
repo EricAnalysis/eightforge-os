@@ -8,19 +8,44 @@
  * here (and, where a capability should offer it, nothing else: every
  * capability's compatible list is FORGEWING_ACTIVE_MODELS).
  *
- * Compatibility is not availability. A model listed here as active can run
- * every ForgeWing capability. Whether a capability runs at all is decided
- * separately, by its own activation switches, code ceilings, entitlement,
- * data policy and budget, none of which this file touches.
+ * Compatibility is not qualification and not availability. An active model
+ * here is one ForgeWing's shared request infrastructure can address for every
+ * capability (its request shapes, limits and prices are recorded below). That
+ * says nothing about how well it performs a task: behavioral qualification is
+ * per capability and recorded in its own evidence. Whether a capability runs
+ * at all is decided separately, by its own activation switches, code ceilings,
+ * entitlement, data policy and budget, none of which this file touches.
  *
  * Pure module: no server, database or provider imports.
  */
 
 export type ClaudeAdaptiveThinking = { type: 'adaptive' };
-/** Provider-supported wire shape the SDK typings predate; callers cast the body narrowly. */
+/**
+ * Thinking off between tool calls, the only way to turn reasoning off on
+ * Sonnet 5.5 (`disabled` is rejected there). Only Sonnet 5.5 accepts it: Opus
+ * 5.5 rejects it, so it may appear only in a Sonnet 5.5 profile. Provider
+ * wire shape the SDK typings predate; callers cast the body narrowly.
+ */
 export type ClaudeBetweenToolsThinking = { type: 'between_tools' };
 export type ClaudeThinkingParameter = ClaudeAdaptiveThinking | ClaudeBetweenToolsThinking;
 export type ClaudeEffort = 'low' | 'medium' | 'high';
+
+/**
+ * The request shapes ForgeWing sends. Each capability names its shape; the
+ * registry decides, per model, the reasoning that shape gets.
+ *   structured           single-shot structured shadow tasks, assessments, case investigation
+ *   recoveryCandidateV2  Recovery V2: choose one supplied candidate (a tiny selection answer)
+ *   investigation        evidence investigation over a bounded context (Extraction Investigator)
+ *   imageReading         one rendered image read into a structured value (Value Reading)
+ */
+export type ModelRequestShape = 'structured' | 'recoveryCandidateV2' | 'investigation' | 'imageReading';
+
+export type ModelShapeReasoning = Readonly<{
+  /** null sends no thinking parameter (the model's own default). */
+  thinking: ClaudeThinkingParameter | null;
+  /** output_config.effort; null sends none (the model's own default). */
+  effort: ClaudeEffort | null;
+}>;
 
 export type RegisteredModelProfile = Readonly<{
   id: string;
@@ -30,56 +55,88 @@ export type RegisteredModelProfile = Readonly<{
   role: 'default' | 'alternative' | 'retired';
   /** Claude 5 rejects every sampling parameter, including temperature 0. */
   sampling: 'provider_default' | 'temperature_zero';
-  /** Reasoning per request shape; null sends no thinking parameter. */
-  reasoning: Readonly<{
-    /** Single-shot structured-output tasks (shadow tasks, Recovery V2, assessments, case investigation). */
-    structured: ClaudeAdaptiveThinking | null;
-    structuredEffort: ClaudeEffort | null;
-    /** Evidence investigation over a bounded context (Extraction Investigator). */
-    investigation: ClaudeBetweenToolsThinking | null;
-    /** One rendered image read into a structured value (Value Reading). */
-    imageReading: ClaudeBetweenToolsThinking | null;
-  }>;
+  reasoning: Readonly<Record<ModelRequestShape, ModelShapeReasoning>>;
   /**
-   * Output allowances. Reasoning shares max_tokens on Claude 5, so these are
-   * sized for reasoning plus answer: 800 truncated 3/11 real structured-task
-   * calls and 400 truncated 40/48 Recovery V2 calls on Sonnet 5.5.
+   * Output allowances (the model x capability default). Reasoning shares
+   * max_tokens on Claude 5, so an allowance covers reasoning plus answer: 800
+   * truncated 3/11 real structured-task calls and 400 truncated 40/48 Recovery
+   * V2 calls on Sonnet 5.5 with adaptive thinking. An operator's lower
+   * FORGEWING_MAX_OUTPUT_TOKENS and the operational hard bound both still cap
+   * these (the ForgeWing runtime model config).
    */
-  outputTokens: Readonly<{ structuredTask: number; imageReading: number }>;
-  /** Default per-call timeouts where the environment sets none. */
-  timeouts: Readonly<{ structuredTaskMs: number }>;
+  outputTokens: Readonly<{ structuredTask: number; recoveryCandidateV2: number; imageReading: number }>;
+  /** Default per-call timeouts, capped by the operator's value and the operational hard bound. */
+  timeouts: Readonly<{ structuredTaskMs: number; recoveryCandidateV2Ms: number }>;
   pricing: Readonly<{ inputUsdPerMtok: number; outputUsdPerMtok: number }>;
 }>;
 
-const CLAUDE_5_REQUEST = Object.freeze({
-  sampling: 'provider_default' as const,
-  reasoning: Object.freeze({
-    structured: Object.freeze({ type: 'adaptive' as const }),
-    structuredEffort: 'low' as const,
-    investigation: Object.freeze({ type: 'between_tools' as const }),
-    imageReading: Object.freeze({ type: 'between_tools' as const }),
-  }),
-  outputTokens: Object.freeze({ structuredTask: 2_000, imageReading: 500 }),
-  // The operational policy bounds shadow-task timeouts at 8000 ms; 3000 timed out Sonnet 5.5.
-  timeouts: Object.freeze({ structuredTaskMs: 8_000 }),
+const ADAPTIVE_LOW: ModelShapeReasoning = Object.freeze({
+  thinking: Object.freeze({ type: 'adaptive' as const }), effort: 'low' as const,
 });
+const THINKING_OFF: ModelShapeReasoning = Object.freeze({
+  thinking: Object.freeze({ type: 'between_tools' as const }), effort: null,
+});
+
+/*
+ * Recovery V2 (2026-12-04 corrective directive). The answer is one supplied
+ * candidate id, a confidence and a short code: complete v13 answers were
+ * 110-124 output tokens. With adaptive thinking, reasoning ran past 400 tokens
+ * on 40 of 48 calls, and at the measured ~90 tokens/s a reasoning-sized
+ * allowance (2,000) cannot finish inside the 8,000 ms operational bound, which
+ * is a protection and is not raised. So Recovery V2 gets its own shape:
+ *   - Sonnet 5.5: thinking off (between_tools). 600 tokens is about five times
+ *     the largest complete answer and finishes inside 8 s at the measured rate.
+ *   - Opus 5.5: thinking cannot be turned off, so adaptive at low effort, with
+ *     the same 600-token allowance and 8 s bound. Unmeasured: the migration
+ *     live check measures both before any activation decision.
+ */
+export const RECOVERY_V2_OUTPUT_TOKENS = 600;
+export const RECOVERY_V2_TIMEOUT_MS = 8_000;
 
 export const FORGEWING_REGISTERED_MODELS: Readonly<Record<string, RegisteredModelProfile>> = Object.freeze({
   'claude-sonnet-5-5': Object.freeze({
     id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', provider: 'anthropic', role: 'default',
-    ...CLAUDE_5_REQUEST, pricing: Object.freeze({ inputUsdPerMtok: 2, outputUsdPerMtok: 10 }),
+    sampling: 'provider_default',
+    reasoning: Object.freeze({
+      structured: ADAPTIVE_LOW,
+      recoveryCandidateV2: THINKING_OFF,
+      // The shape measured in the preserved Investigator and value-reading campaigns.
+      investigation: THINKING_OFF,
+      imageReading: THINKING_OFF,
+    }),
+    outputTokens: Object.freeze({ structuredTask: 2_000, recoveryCandidateV2: RECOVERY_V2_OUTPUT_TOKENS, imageReading: 500 }),
+    // The operational policy bounds shadow-task timeouts at 8000 ms; 3000 timed out Sonnet 5.5.
+    timeouts: Object.freeze({ structuredTaskMs: 8_000, recoveryCandidateV2Ms: RECOVERY_V2_TIMEOUT_MS }),
+    pricing: Object.freeze({ inputUsdPerMtok: 2, outputUsdPerMtok: 10 }),
   }),
   'claude-opus-5-5': Object.freeze({
     id: 'claude-opus-5-5', label: 'Opus 5.5 — advanced reasoning', provider: 'anthropic', role: 'alternative',
-    ...CLAUDE_5_REQUEST, pricing: Object.freeze({ inputUsdPerMtok: 4, outputUsdPerMtok: 20 }),
+    sampling: 'provider_default',
+    // Opus 5.5 rejects between_tools and disabled thinking, and its default
+    // effort is medium: every shape is adaptive at low effort, set explicitly.
+    reasoning: Object.freeze({
+      structured: ADAPTIVE_LOW,
+      recoveryCandidateV2: ADAPTIVE_LOW,
+      investigation: ADAPTIVE_LOW,
+      imageReading: ADAPTIVE_LOW,
+    }),
+    // Image reading reasons on Opus, so its allowance covers reasoning plus the answer.
+    outputTokens: Object.freeze({ structuredTask: 2_000, recoveryCandidateV2: RECOVERY_V2_OUTPUT_TOKENS, imageReading: 1_200 }),
+    timeouts: Object.freeze({ structuredTaskMs: 8_000, recoveryCandidateV2Ms: RECOVERY_V2_TIMEOUT_MS }),
+    pricing: Object.freeze({ inputUsdPerMtok: 4, outputUsdPerMtok: 20 }),
   }),
   // Retired 2026-12-04. Kept so historical evidence still resolves; refused for execution.
   'claude-sonnet-4-6': Object.freeze({
     id: 'claude-sonnet-4-6', label: 'Sonnet 4.6 (retired)', provider: 'anthropic', role: 'retired',
     sampling: 'temperature_zero',
-    reasoning: Object.freeze({ structured: null, structuredEffort: null, investigation: null, imageReading: null }),
-    outputTokens: Object.freeze({ structuredTask: 800, imageReading: 300 }),
-    timeouts: Object.freeze({ structuredTaskMs: 3_000 }),
+    reasoning: Object.freeze({
+      structured: Object.freeze({ thinking: null, effort: null }),
+      recoveryCandidateV2: Object.freeze({ thinking: null, effort: null }),
+      investigation: Object.freeze({ thinking: null, effort: null }),
+      imageReading: Object.freeze({ thinking: null, effort: null }),
+    }),
+    outputTokens: Object.freeze({ structuredTask: 800, recoveryCandidateV2: 400, imageReading: 300 }),
+    timeouts: Object.freeze({ structuredTaskMs: 3_000, recoveryCandidateV2Ms: 3_000 }),
     pricing: Object.freeze({ inputUsdPerMtok: 3, outputUsdPerMtok: 15 }),
   }),
 });
@@ -119,26 +176,37 @@ export function forgewingSamplingParameters(model: string): { temperature?: 0 } 
 }
 
 /** The thinking parameter for a request shape, or nothing. */
-export function forgewingThinkingParameter(model: string, shape: 'structured'): { thinking?: ClaudeAdaptiveThinking };
-export function forgewingThinkingParameter(model: string, shape: 'investigation' | 'imageReading'):
-  { thinking?: ClaudeBetweenToolsThinking };
-export function forgewingThinkingParameter(
-  model: string,
-  shape: 'structured' | 'investigation' | 'imageReading',
-): { thinking?: ClaudeThinkingParameter } {
-  const thinking = forgewingModelProfile(model)?.reasoning[shape] ?? null;
+export function forgewingThinkingParameter(model: string, shape: ModelRequestShape):
+  { thinking?: ClaudeThinkingParameter } {
+  const thinking = forgewingModelProfile(model)?.reasoning[shape].thinking ?? null;
   return thinking ? { thinking: { ...thinking } } : {};
+}
+
+/** The output_config.effort setting for a request shape, or nothing. */
+export function forgewingEffort(model: string, shape: ModelRequestShape): { effort?: ClaudeEffort } {
+  const effort = forgewingModelProfile(model)?.reasoning[shape].effort ?? null;
+  return effort ? { effort } : {};
 }
 
 /** The effort setting for structured requests, or nothing. */
 export function forgewingStructuredEffort(model: string): { effort?: ClaudeEffort } {
-  const effort = forgewingModelProfile(model)?.reasoning.structuredEffort ?? null;
-  return effort ? { effort } : {};
+  return forgewingEffort(model, 'structured');
 }
 
-/** A model's output allowance for a request shape, else the caller's legacy value. */
+/**
+ * A model's output allowance for a request shape, else the caller's legacy
+ * value. This is the registry default only: modelConfig.ts applies the
+ * operator's cap and the operational hard bound on top of it.
+ */
 export function forgewingOutputTokens(model: string, shape: keyof RegisteredModelProfile['outputTokens'],
   legacy: number): number {
   const profile = forgewingModelProfile(model);
   return profile && profile.role !== 'retired' ? profile.outputTokens[shape] : legacy;
+}
+
+/** A model's default timeout for a request shape, else the caller's legacy value. */
+export function forgewingTimeoutMs(model: string, shape: keyof RegisteredModelProfile['timeouts'],
+  legacy: number): number {
+  const profile = forgewingModelProfile(model);
+  return profile && profile.role !== 'retired' ? profile.timeouts[shape] : legacy;
 }

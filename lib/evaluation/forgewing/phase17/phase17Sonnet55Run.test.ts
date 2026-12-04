@@ -115,6 +115,6 @@ describe('additive Phase 17 Sonnet 5.5 qualification path', () => {
     const candidateClientDigest = createHash('sha256')
       .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
     expect(candidateClientDigest).not.toBe(historicalClientDigest);
-    expect(candidateClientDigest).toBe('17ea2af23f852363cf96e8da33c10d9a7bcb954cce4b5be93b1287ce3f87c0dd');
+    expect(candidateClientDigest).toBe('60015b5ddce8fb2beaa45cf8910288097466b5834b6ce821672d61d0aa51baa1');
   });
 });

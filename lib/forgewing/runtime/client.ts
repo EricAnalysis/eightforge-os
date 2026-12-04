@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
-import { forgewingStructuredEffort, forgewingThinkingParameter } from '@/lib/server/ai/forgewingModelRegistry';
+import {
+  forgewingEffort, forgewingThinkingParameter, type ClaudeAdaptiveThinking,
+} from '@/lib/server/ai/forgewingModelRegistry';
+import { claudeResponseIncompleteness } from '@/lib/server/ai/claudeResponseCompleteness';
 import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import {
   COLUMN_MAPPING_OUTPUT_JSON_SCHEMA,
@@ -169,6 +172,12 @@ export type ForgewingStructuredOutputSchema = typeof REGION_CLASSIFICATION_OUTPU
   | typeof WORKFLOW_ASSESSMENT_OUTPUT_JSON_SCHEMA
   | typeof REPOSITORY_PLAN_GUIDANCE_OUTPUT_JSON_SCHEMA;
 
+/**
+ * The request shapes this module sends: the shadow structured tasks, and
+ * Recovery V2, which has its own reasoning and limits in the model registry.
+ */
+export type ForgewingStructuredRequestShape = 'structured' | 'recoveryCandidateV2';
+
 // forgewing-request-contract:begin
 /**
  * The single definition of a Forgewing structured-output Claude request: body
@@ -180,19 +189,23 @@ export function buildForgewingStructuredOutputRequest(
   request: ForgewingProviderRequest,
   prompt: string,
   schema: ForgewingStructuredOutputSchema,
+  shape: ForgewingStructuredRequestShape = 'structured',
 ) {
   // Model-specific request shape comes from the model registry, never from
   // identifier comparisons here (lib/server/ai/forgewingModelRegistry.ts).
+  // The SDK typings predate between_tools (Sonnet 5.5 thinking off), so the
+  // parameter is typed narrowly here; the registry decides its value.
+  const thinking = forgewingThinkingParameter(request.model, shape) as { thinking?: ClaudeAdaptiveThinking };
   return {
     body: {
       model: request.model,
       ...getClaudeSamplingParameters(request.model),
-      ...forgewingThinkingParameter(request.model, 'structured'),
+      ...thinking,
       max_tokens: request.maxOutputTokens,
       system: prompt,
       messages: [{ role: 'user' as const, content: request.inputJson }],
       output_config: {
-        ...forgewingStructuredEffort(request.model),
+        ...forgewingEffort(request.model, shape),
         format: {
           type: 'json_schema' as const,
           schema,
@@ -206,28 +219,20 @@ export function buildForgewingStructuredOutputRequest(
   };
 }
 
-type ForgewingStructuredResponse = Readonly<{
-  stop_reason?: string | null;
-  content: readonly unknown[];
-  usage?: Readonly<{ input_tokens?: unknown; output_tokens?: unknown }> | null;
-}>;
+type ForgewingStructuredResponse = Parameters<typeof claudeResponseIncompleteness>[0];
 
 /**
  * Every structured task, on every model: a truncated answer is reported as
  * truncated (never parsed as if whole), and any other non-final, refused,
- * empty or unmetered response is incomplete. Shared with the observed providers.
+ * empty or unmetered response is incomplete. The rule itself is the shared
+ * claudeResponseIncompleteness; shared with the observed providers.
  */
 export function assertCompleteForgewingStructuredResponse(message: ForgewingStructuredResponse, rawOutput: string): void {
-  if (message.stop_reason === 'max_tokens') {
+  const incomplete = claudeResponseIncompleteness(message, rawOutput);
+  if (incomplete === 'truncated') {
     throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
   }
-  if (message.stop_reason !== 'end_turn'
-    || message.content.some((block) => (block as { type?: unknown }).type === 'refusal')
-    || !Number.isSafeInteger(message.usage?.input_tokens)
-    || !Number.isSafeInteger(message.usage?.output_tokens)
-    || !rawOutput.trim()) {
-    throw new Error('provider_incomplete');
-  }
+  if (incomplete) throw new Error('provider_incomplete');
 }
 
 async function callClaudeWithStructuredOutput(
@@ -235,11 +240,12 @@ async function callClaudeWithStructuredOutput(
   prompt: string,
   schema: ForgewingStructuredOutputSchema,
   observer?: ForgewingProviderObserver,
+  shape: ForgewingStructuredRequestShape = 'structured',
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
   const startedAt = performance.now();
-  const built = buildForgewingStructuredOutputRequest(request, prompt, schema);
+  const built = buildForgewingStructuredOutputRequest(request, prompt, schema, shape);
   try {
     const message = await getClaudeClient().messages.create(built.body, {
       signal: controller.signal,
@@ -273,6 +279,22 @@ async function callClaudeWithStructuredOutput(
   }
 }
 // forgewing-request-contract:end
+
+/**
+ * The completeness and identity rule for a ForgeWing capability adapter that
+ * builds its own request (Case Investigation, Value Reading): the returned
+ * model must be the requested one, and the answer must be complete under the
+ * shared rule. A truncated answer keeps its raw text for diagnostics; a
+ * refusal is a provider failure, never an empty or unreadable answer.
+ */
+export function assertCompleteForgewingAnswer(requestedModel: string,
+  message: ForgewingStructuredResponse & Parameters<typeof assertForgewingReturnedModel>[1], rawOutput: string): void {
+  assertForgewingReturnedModel(requestedModel, message);
+  const incomplete = claudeResponseIncompleteness(message, rawOutput);
+  if (incomplete === 'truncated') throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
+  if (incomplete === 'refused') throw new Error('provider_refusal');
+  if (incomplete) throw new Error('provider_incomplete');
+}
 
 export const callClaudeForRegionClassification: ForgewingProvider = async (request) =>
   callClaudeWithStructuredOutput(
@@ -321,6 +343,8 @@ export const callClaudeForRecoveryCandidateV2: ForgewingProvider = async (reques
     request,
     loadRecoveryCandidateV2Prompt(),
     RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
+    undefined,
+    'recoveryCandidateV2',
   );
 
 /**
@@ -339,6 +363,7 @@ export function createObservedRecoveryCandidateV2EvaluationProvider(
     loadRecoveryCandidateV2Prompt(),
     RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
     observer,
+    'recoveryCandidateV2',
   );
 }
 

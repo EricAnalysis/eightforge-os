@@ -519,14 +519,17 @@ describe('SYNTHETIC: V2 is additive and sealed from V1 runtime paths', () => {
   it('keeps the default production pricing path bound to the V1 contract', () => {
     const client = readFileSync(
       join(process.cwd(), 'lib/forgewing/runtime/client.ts'), 'utf8').replace(/\r\n/g, '\n');
-    // The default production export still selects the V1 schema.
+    // The default production export still selects the V1 schema. Its former
+    // `detectTruncation` opt-in argument is gone: since the 2026-12-04 model
+    // migration every structured task fails on truncated or incomplete output
+    // (assertCompleteForgewingStructuredResponse), so the check is stricter, not dropped.
     expect(client).toContain(`export const callClaudeForPricingInterpretation: ForgewingProvider = async (request) =>
   callClaudeWithStructuredOutput(
     request,
     loadPricingInterpretationPrompt(),
     PRICING_INTERPRETATION_OUTPUT_JSON_SCHEMA,
-    true,
   );`);
+    expect(client).toContain('  assertCompleteForgewingStructuredResponse(message, rawOutput);');
     // V2 is reachable only through an explicitly named evaluation export that
     // requires the caller to supply the prompt.
     expect(client).toContain(

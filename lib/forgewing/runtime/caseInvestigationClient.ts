@@ -1,9 +1,9 @@
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import {
-  forgewingSamplingParameters, forgewingStructuredEffort, forgewingThinkingParameter,
+  forgewingSamplingParameters, forgewingStructuredEffort, forgewingThinkingParameter, type ClaudeAdaptiveThinking,
 } from '@/lib/server/ai/forgewingModelRegistry';
 import {
-  ForgewingProviderOutputError,
+  assertCompleteForgewingAnswer,
   normalizeClaudeProviderError,
 } from '@/lib/forgewing/runtime/client';
 
@@ -11,7 +11,7 @@ import {
  * Claude adapter for Forgewing case investigation (P3b).
  *
  * Constructed only by the authenticated investigation route, and only for a
- * model in FORGEWING_QUALIFIED_MODELS. The runner applies every gate (case
+ * model compatible with case_investigation. The runner applies every gate (case
  * kind, data policy, entitlement, qualification ceiling, durable budget)
  * before this adapter can be called, and validates what it returns (offered
  * actions only, cited records only, no invented numbers). The answer is a
@@ -19,8 +19,10 @@ import {
  *
  * Self-contained: client.ts is frozen whole by a qualification contract.
  * Same request discipline: the registry's request shape for the model, zero
- * retries, a hard timeout, truncation is an error, a refusal is a provider
- * failure.
+ * retries, a hard timeout, and the shared completeness and identity rule
+ * (assertCompleteForgewingAnswer): the returned model must be the requested
+ * one, truncation is an error, a refusal is a provider failure, and an
+ * unfinished, unmetered or empty response is incomplete.
  */
 
 /**
@@ -32,7 +34,9 @@ import {
  * behind its own gates.
  */
 function caseInvestigationModelParameters(model: string) {
-  return { ...forgewingSamplingParameters(model), ...forgewingThinkingParameter(model, 'structured') };
+  // SDK typings predate between_tools; the registry decides the value.
+  return { ...forgewingSamplingParameters(model),
+    ...forgewingThinkingParameter(model, 'structured') as { thinking?: ClaudeAdaptiveThinking } };
 }
 
 export const CASE_INVESTIGATION_EXECUTION = Object.freeze({
@@ -90,6 +94,9 @@ type MessagesClient = Readonly<{
       options: ReturnType<typeof buildCaseInvestigationMessagesRequest>['options'] & { signal: AbortSignal }): Promise<{
       content: ReadonlyArray<{ type: string; text?: string }>;
       stop_reason?: string | null;
+      model?: unknown;
+      id?: unknown;
+      usage?: { input_tokens?: unknown; output_tokens?: unknown } | null;
     }>;
   }>;
 }>;
@@ -109,8 +116,7 @@ export function createClaudeCaseInvestigationProvider(config: Readonly<{
       try {
         const message = await client().messages.create(built.body, { ...built.options, signal: controller.signal });
         const raw = message.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
-        if (message.stop_reason === 'max_tokens') throw new ForgewingProviderOutputError('provider_truncated_output', raw);
-        if (message.stop_reason === 'refusal') throw new Error('provider_refusal');
+        assertCompleteForgewingAnswer(config.model, message, raw);
         return raw;
       } catch (error) {
         throw normalizeClaudeProviderError(error, controller.signal.aborted);

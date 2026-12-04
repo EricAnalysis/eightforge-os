@@ -32,8 +32,9 @@ import { phase17ProviderExecution, type Phase17ProviderFactory }
 import {
   computePhase17ContractPins,
   PHASE17_ACCEPTED_CONTRACT_PINS,
-  PHASE17_INTEGRATED_CLIENT_CANDIDATE,
 } from '@/lib/evaluation/forgewing/phase17/phase17Pins';
+import { PHASE17_CURRENT_CLIENT_CANDIDATE }
+  from '@/lib/evaluation/forgewing/phase17/phase17ModelMigrationClientCandidate';
 import {
   createObservedRecoveryCandidateV2EvaluationProvider,
   loadRecoveryCandidateV2Prompt,
@@ -99,9 +100,12 @@ function dependencies(overrides: Phase17RunDependencies = {},
     env: { ANTHROPIC_API_KEY: 'test-only-not-a-key' },
     runtimeConfig: PHASE17_TEST_RUNTIME_CONFIG,
     createProvider: mockPhase17ProviderFactory(chooseAbove, counter),
-    // The changed integrated client is a distinct, unqualified test identity.
-    // Production Phase 17 still defaults to the historical accepted pins.
-    acceptedContractPins: PHASE17_INTEGRATED_CLIENT_CANDIDATE.pins,
+    // Mocked orchestration runs bind to the identity of the client in this
+    // checkout (a distinct, unqualified candidate); the injection marks every
+    // result injected_test_hooks and never recommendable. Historical Phase 17
+    // execution still defaults to the accepted pins and refuses this client
+    // (first test below).
+    acceptedContractPins: PHASE17_CURRENT_CLIENT_CANDIDATE.pins,
     ...overrides,
   };
 }
@@ -265,7 +269,7 @@ describe('Phase 17 run orchestration', () => {
       const outcome = await runPhase17ContinuationEvaluation(params(), dependencies());
       expect(outcome.freeze.pins.requestContract).toEqual(PHASE17_ACCEPTED_CONTRACT_PINS.requestContract);
       expect(outcome.freeze.pins.requestBuilderSourceSha256)
-        .toBe(PHASE17_INTEGRATED_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
+        .toBe(PHASE17_CURRENT_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
     });
 
     it('refuses to run when the request builder no longer matches the accepted contract', async () => {

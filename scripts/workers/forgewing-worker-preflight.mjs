@@ -15,7 +15,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-const QUALIFIED_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5']; // mirrors FORGEWING_ACTIVE_MODELS (lib/server/ai/forgewingModelRegistry.ts); claude-sonnet-4-6 retired 2026-12-04
+// The model registry is the sole source of executable models. It is a pure,
+// type-only TypeScript module, which Node 24 (package.json engines, worker
+// image) imports directly. If it cannot be read, the model check fails closed.
+let registry = null;
+try {
+  registry = await import(new URL('../../lib/server/ai/forgewingModelRegistry.ts', import.meta.url));
+} catch { /* reported below */ }
+const COMPATIBLE_MODELS = registry?.FORGEWING_ACTIVE_MODELS ?? [];
+const DEFAULT_MODEL = registry?.FORGEWING_DEFAULT_MODEL_ID ?? null;
 const args = process.argv.slice(2);
 const option = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
 const checkout = option('--checkout') ?? process.env.FORGEWING_WORKER_HOST_CHECKOUT;
@@ -73,13 +81,15 @@ if (!checkout) {
 
 // Provider gates: reported, never required.
 const on = (name) => env[name] === '1';
-// Mirrors resolveForgewingModel: FORGEWING_MODEL pins, ANTHROPIC_MODEL is ignored, default Sonnet 5.5.
-const model = env.FORGEWING_MODEL?.trim() || 'claude-sonnet-5-5';
+check('model registry readable', registry !== null && COMPATIBLE_MODELS.length > 0,
+  registry ? '' : 'lib/server/ai/forgewingModelRegistry.ts could not be imported (Node 24 required)');
+// Mirrors resolveForgewingModel: FORGEWING_MODEL pins, ANTHROPIC_MODEL is ignored, default = registry default.
+const model = env.FORGEWING_MODEL?.trim() || DEFAULT_MODEL || '(none)';
 const suspended = (env.FORGEWING_SUSPENDED_MODELS ?? '').split(',').map((entry) => entry.trim()).includes(model);
-const modelAvailable = QUALIFIED_MODELS.includes(model) && !suspended;
+const modelAvailable = COMPATIBLE_MODELS.includes(model) && !suspended;
 info('provider reasoning', on('FORGEWING_SHADOW_ENABLED') && on('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED')
   ? 'ENABLED (both gates = 1)' : 'off: ADVISORY / insufficient-evidence jobs only (zero provider calls)');
-info('model', `${model} (${modelAvailable ? 'qualified' : suspended ? 'suspended: provider reasoning stays disabled' : 'NOT qualified: provider reasoning stays disabled'})`);
+info('model', `${model} (${modelAvailable ? 'compatible' : suspended ? 'suspended: provider reasoning stays disabled' : 'not an active registry model: provider reasoning stays disabled'})`);
 if (on('FORGEWING_SHADOW_ENABLED') && on('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED')) {
   check('selected model available for provider reasoning', modelAvailable);
 }

@@ -13,6 +13,7 @@ import {
   type ForgewingProviderObserver,
   type ForgewingProviderRequest,
   type ForgewingStructuredOutputSchema,
+  type ForgewingStructuredRequestShape,
 } from '@/lib/forgewing/runtime/client';
 import {
   COLUMN_MAPPING_OUTPUT_JSON_SCHEMA,
@@ -42,8 +43,11 @@ export const OBSERVED_PROVIDER_TASKS = Object.freeze({
   column_mapping: { load: prompt('columnMapping.md'), schema: COLUMN_MAPPING_OUTPUT_JSON_SCHEMA },
   observation_arbitration: { load: prompt('observationArbitration.md'), schema: OBSERVATION_ARBITRATION_OUTPUT_JSON_SCHEMA },
   pricing_interpretation: { load: loadPricingInterpretationPrompt, schema: PRICING_INTERPRETATION_OUTPUT_JSON_SCHEMA },
-  recovery_candidate_v2: { load: loadRecoveryCandidateV2Prompt, schema: RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA },
-} satisfies Record<string, Readonly<{ load: () => string; schema: ForgewingStructuredOutputSchema }>>);
+  // Recovery V2 sends its own request shape (registry recoveryCandidateV2), as callClaudeForRecoveryCandidateV2 does.
+  recovery_candidate_v2: { load: loadRecoveryCandidateV2Prompt, schema: RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
+    shape: 'recoveryCandidateV2' },
+} satisfies Record<string, Readonly<{ load: () => string; schema: ForgewingStructuredOutputSchema;
+  shape?: ForgewingStructuredRequestShape }>>);
 
 export type ObservedProviderTask = keyof typeof OBSERVED_PROVIDER_TASKS;
 
@@ -56,7 +60,8 @@ async function callObserved(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
   const startedAt = performance.now();
-  const built = buildForgewingStructuredOutputRequest(request, spec.load(), spec.schema);
+  const built = buildForgewingStructuredOutputRequest(request, spec.load(), spec.schema,
+    'shape' in spec ? spec.shape : 'structured');
   try {
     const message = await getClaudeClient().messages.create(built.body, {
       signal: controller.signal,

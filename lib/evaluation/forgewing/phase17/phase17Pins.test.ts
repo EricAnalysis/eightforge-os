@@ -11,6 +11,7 @@ import {
   exactPromptSha256,
   lfSha256,
   PHASE17_ACCEPTED_CONTRACT_PINS,
+  PHASE17_INTEGRATED_CLIENT_CANDIDATE,
   PHASE17_CONTRACT_FILES,
   phase17ContractPinMismatches,
   phase17PromptHasCarriageReturn,
@@ -20,10 +21,16 @@ import {
 const PROMPT_FILE = 'lib/forgewing/prompts/recoveryCandidateV2.md';
 
 describe('Phase 17 behavioral contract pins', () => {
-  it('matches the accepted prompt, request builder, schema, task, candidate, projection, planner and policy pins', () => {
-    // A failure here means a measured contract changed: any prior Phase 17
-    // result no longer describes this code, and the accepted pins need review.
-    expect(computePhase17ContractPins(process.cwd())).toEqual(PHASE17_ACCEPTED_CONTRACT_PINS);
+  it('binds the merged client to a new unqualified identity and preserves the historical acceptance boundary', () => {
+    const current = computePhase17ContractPins(process.cwd());
+    expect(PHASE17_INTEGRATED_CLIENT_CANDIDATE).toMatchObject({
+      id: 'phase17-continuation-returned-model-v1', qualification: 'unqualified',
+    });
+    expect(current).toEqual(PHASE17_INTEGRATED_CLIENT_CANDIDATE.pins);
+    expect(phase17ContractPinMismatches(current, PHASE17_ACCEPTED_CONTRACT_PINS))
+      .toEqual(['requestBuilderSourceSha256']);
+    expect(PHASE17_ACCEPTED_CONTRACT_PINS.requestBuilderSourceSha256)
+      .toBe('e2b6cd67cf01fb196924a3a68a79abee19698d47a2bf323f6efacf1a674d2845');
   });
 
   it('binds the qualification to the continuation ceiling Phase 16 accepted', () => {
@@ -85,7 +92,7 @@ describe('Phase 17 behavioral contract pins', () => {
     it('invalidates the builder pin when the marked request region changes', () => {
       const source = readFileSync(PHASE17_CONTRACT_FILES.requestBuilder, 'utf8');
       const accepted = requestBuilderSourceDigest(source);
-      expect(accepted).toBe(PHASE17_ACCEPTED_CONTRACT_PINS.requestBuilderSourceSha256);
+      expect(accepted).toBe(PHASE17_INTEGRATED_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
       expect(requestBuilderSourceDigest(source.replace('temperature: 0,', 'temperature: 0.2,')))
         .not.toBe(accepted);
       expect(requestBuilderSourceDigest(source.replace('maxRetries: 0,', 'maxRetries: 2,')))

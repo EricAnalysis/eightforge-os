@@ -135,6 +135,22 @@ export const PHASE17_ACCEPTED_CONTRACT_PINS: Phase17ContractPins = {
   },
 };
 
+/**
+ * The merged client adds exact returned-model refusal inside Phase 17's marked
+ * region. The request body is unchanged, but response acceptance is stricter;
+ * historical Phase 17 results cannot qualify that changed behavior. Keep the
+ * accepted pins above for historical replay and identify this unqualified
+ * integrated client separately until it receives its own evaluation.
+ */
+export const PHASE17_INTEGRATED_CLIENT_CANDIDATE = Object.freeze({
+  id: 'phase17-continuation-returned-model-v1',
+  qualification: 'unqualified' as const,
+  pins: Object.freeze({
+    ...PHASE17_ACCEPTED_CONTRACT_PINS,
+    requestBuilderSourceSha256: '8ba4cb21b96c5bc78411afc40e31183f1dd509fadfd02fd38b93330c943722be',
+  } satisfies Phase17ContractPins),
+});
+
 /** Code-drift digest only. Never used for bytes sent to a provider. */
 export function lfSha256(text: string): string {
   return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');

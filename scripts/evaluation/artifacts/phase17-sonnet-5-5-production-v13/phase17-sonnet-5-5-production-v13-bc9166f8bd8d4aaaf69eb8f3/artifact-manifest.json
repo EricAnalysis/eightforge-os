@@ -1,0 +1,13 @@
+{
+  "schema": "phase17-sonnet-5-5-production-v13-artifact-manifest-v1",
+  "runId": "phase17-sonnet-5-5-production-v13-bc9166f8bd8d4aaaf69eb8f3",
+  "model": "claude-sonnet-5-5",
+  "sampling": {
+    "temperature": {
+      "state": "omitted"
+    }
+  },
+  "freezeSha256": "a14bc3b27efc835564f5b0dcd82c7f9f5bbbb05dc24023cc3d43f35db14be19e",
+  "summarySha256": "edc0866a165d6270f998362c48976d3edee7bc717161b988d2988f6e974bfe76",
+  "resultArtifactDigest": "efe969c73d89c8996f8f17bc643457d39ec7947646d388cb2284400b0f8c125d"
+}

@@ -1,5 +1,14 @@
 # Phase 17 v13: Recovery V2 on Sonnet 5.5, production request, 8000 ms
 
+## Result: FAILED (2026-12-04 12:50 UTC, final)
+
+The owner ran run `phase17-sonnet-5-5-production-v13-bc9166f8bd8d4aaaf69eb8f3` (freeze `a14bc3b2…`, result artifact `efe969c7…`): 48 of 48 calls, `anthropic_live` / `default_trusted`, estimated $0.68.
+
+- **40 of 48 calls failed** with `stop_reason: max_tokens` at exactly 400 output tokens. None timed out (p95 4.7 s). Adaptive thinking spent the whole 400-token cap before any answer. The 8 calls that completed used about 122 output tokens.
+- **Gates:** accuracy failed, repeatability failed (12 unstable units), provider failures failed (40). Zero-tolerance violations: none. Progression: passed. Authority writes: 0.
+- **Decision (fixed rule):** Recovery V2 stays on Sonnet 4.6. No second attempt, no cap, prompt or label change under v13, no selective retry.
+- **Production finding:** for Sonnet 5.5, `buildForgewingStructuredOutputRequest` sends adaptive thinking under the task's own `max_tokens`. At a 400-token cap that truncates most answers. Any successor needs its own approved contract, for example a cap that budgets for thinking, or no upfront thinking (v9 measured that at 3000 ms and failed). v13's result is not reinterpreted.
+
 Owner approval: 2026-12-04, "Write sonnet 5.5 qualification plan and check that they pass for all three ... You have my approval", followed by "Implement the updates dont just write the plans". This approves one complete v13 run, including sending DN page-106 evidence to Anthropic. The approval covers the 8000 ms timeout, which the Phase 17 runbook reserves for separate approval.
 
 ## Why this run exists

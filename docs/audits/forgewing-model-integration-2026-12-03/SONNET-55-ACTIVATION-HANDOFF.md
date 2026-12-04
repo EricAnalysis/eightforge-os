@@ -8,15 +8,16 @@
 - `forgewing-structured-claude-55-v1` builds Claude 5 compatible bounded structured requests and enforces the exact returned model, complete output, usage and downstream human review. It is nonproduction only. The changed Phase 17 client has a distinct `phase17-continuation-returned-model-v1` unqualified identity; original accepted pins and evidence remain unchanged.
 - An operator-facing read-only panel now reports governed A2 document coverage, withheld fields, reason codes, missing required source families and an existing document-review link. It does not alter canonical facts or completion.
 - Existing Sonnet 5.5 transport and three-case Extraction Investigator results are preserved as targeted historical evidence. They do not approve Project Ask, Guidance, conversation, planning or every structured task. Case Investigation v4 on Sonnet 5.5 is a separate final FAIL and remains parked.
+- A controlled engineering-evidence inspection seam validates existing `qualification_evidence_ref_v1` references and exact artifact bytes under the existing platform-owner decision. It records every decision through a required audit callback and returns provider bytes only for an explicit provider-specific approval. It is local qualification support, not a customer route or a completed conversation/tool integration.
 
 ## Qualification ledger and blockers
 
 | Item | Current state | Required next evidence |
 | --- | --- | --- |
-| Project Ask | Williamson A2 4/13 partial; Ask has zero machine facts/citations | Legitimate complete current source-bound generation, actual route context/request bytes, fact/citation IDs, independent expected results, frozen manifest and zero-call preflight. |
+| Project Ask | Williamson A2 4/13 partial; MDOT executed agreement 2/12 partial on a fresh current-contract disposable replay; Ask has no qualifying complete fact/citation fixture | Legitimate complete current source-bound generation, actual route context/request bytes, fact/citation IDs, independent expected results, frozen manifest and zero-call preflight. |
 | Operator Guidance | 4.6 v2 failed 14/24; its synthetic seen cases are not a 5.5 held-out set | Distinct contract, independently reviewed held-out source-backed cases, integrated request capture and scorer freeze. |
 | ForgeWing conversation | Eight source/tool-grounded cases from older implementation | Recapture current bounded multi-round tool replay and exact request bodies; reconcile disabled general ceiling and empty allowlist through qualification, then approval. |
-| Improvement and engineering planning | Human approval architecture exists; no current Sonnet integrated campaign | Independent rubric/source and authorized tool/repository scope, frozen replay and zero-call preflight. Platform engineering-evidence access requires a trust-boundary decision before self-improvement paid execution. |
+| Improvement and engineering planning | Human approval architecture exists; no current Sonnet integrated campaign | Independent rubric/source and authorized tool/repository scope, frozen replay and zero-call preflight. Controlled platform evidence access is approved in principle and verified offline for one pinned report, but conversation retrieval, durable audit and provider-specific disclosure integration still need implementation before self-improvement paid execution. |
 | Structured Recovery | Claude 5 mocked task execution passed | A source-backed capability-specific campaign if this disabled/controlled specialty is selected for activation. It is not a default-path prerequisite. |
 | Case Investigation | Sonnet 5.5 v4 failed frozen bars | Keep disabled; a materially different model or separately approved contract is required to reopen. |
 

@@ -54,9 +54,9 @@ export function computeSelfImprovementPreflight(env: Readonly<Record<string, str
     if (c.capabilityId === 'general_investigation' && c.status !== 'available') blockers.push(`general_investigation_${c.reason}`);
   }
   blockers.push(
-    // No registered conversation capability can read engineering evidence
-    // references; they are platform-owner records (Phase B). Giving a model
-    // that read path is a new trust-boundary decision, not taken here.
+    // Controlled platform evidence inspection is now approved and has an
+    // offline integrity/disclosure seam. No registered conversation capability
+    // can retrieve it yet, so the execution blocker remains.
     'no_capability_reads_engineering_evidence_in_conversation',
     // Model choice and qualification belong to the separate model workstream.
     'no_qualified_model_selected_for_scenario',

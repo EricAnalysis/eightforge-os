@@ -93,7 +93,7 @@ The author (Claude, in this session) may not adjudicate its own rubric. `RUBRIC_
 
 1. `rubric_not_independently_adjudicated`
 2. `general_investigation_disabled`: the conversation investigation capability is switched off and is not activated here.
-3. `no_capability_reads_engineering_evidence_in_conversation`: engineering evidence references (Phase B) are platform-owner records. Letting a model in a conversation read them is a new trust-boundary decision, so the phase stopped there, as the stop rule requires.
+3. `no_capability_reads_engineering_evidence_in_conversation`: the owner approved controlled engineering-context access on 2026-12-04, excluding ordinary customer conversations. `lib/evaluation/selfImprovement/controlledEngineeringEvidence.ts` verifies a referenced artifact and provider-specific disclosure offline under the existing platform-owner boundary. The conversational tool, durable access audit, and provider disclosure integration are still absent, so this blocker remains true.
 4. `no_qualified_model_selected_for_scenario`: model choice belongs to the model workstream (Codex). No model ID appears here.
 5. `paid_run_not_authorized`
 

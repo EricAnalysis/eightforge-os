@@ -31,8 +31,8 @@ Evidence (outside the repository):
 
 | File | sha256 |
 |---|---|
-| `C:\Dev\eightforge-evidence\case-investigation-v5-qualification-20261204nswers.json` | `5120c73a…` |
-| `C:\Dev\eightforge-evidence\case-investigation-v5-qualification-20261204ecords.json` | `5b80c93a…` |
+| `C:\Dev\eightforge-evidence\case-investigation-v5-qualification-20261204\answers.json` | `5120c73a…` |
+| `C:\Dev\eightforge-evidence\case-investigation-v5-qualification-20261204\records.json` | `5b80c93a…` |
 | `C:\Dev\eightforge-evidence\case-investigation-v5-grade-independent-20261204.json` | `d513e717…` |
 
 The report's bars digest `855ccfb9…` differs from v4's `c48ae93d…` only because it also hashes the scorer name. The preflight asserted that the bars and pricing equal v4's.

@@ -124,6 +124,7 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [requestedModel, setRequestedModel] = useState(
     process.env.NODE_ENV === 'production' ? '' : 'claude-sonnet-5-5');
   const [approvedModels, setApprovedModels] = useState<ApprovedModelOption[]>([]);
+  const [defaultModel, setDefaultModel] = useState<string | null>(null);
   const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
   const [decision, setDecision] = useState<CoordinationDecision | null>(null);
   const [improvementDraft, setImprovementDraft] = useState<ImprovementDraft | null>(null);
@@ -139,8 +140,11 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!response.ok || !active) return;
-      const payload = await response.json() as { options?: ApprovedModelOption[] };
-      if (active && Array.isArray(payload.options)) setApprovedModels(payload.options);
+      const payload = await response.json() as { options?: ApprovedModelOption[]; defaultModel?: string | null };
+      if (active && Array.isArray(payload.options)) {
+        setApprovedModels(payload.options);
+        setDefaultModel(typeof payload.defaultModel === 'string' ? payload.defaultModel : null);
+      }
     })().catch(() => undefined);
     return () => { active = false; };
   }, [projectId]);
@@ -258,7 +262,9 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
             </label>
             <select id="forgewing-model" value={requestedModel} onChange={(event) => setRequestedModel(event.target.value)}
               disabled={pending} className="block rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-2 py-1 text-xs text-[#E5EDF7]">
-              <option value="">Current configured model</option>
+              <option value="">{defaultModel
+                ? `${approvedModels.find((option) => option.id === defaultModel)?.label ?? defaultModel} — default`
+                : 'Current configured model'}</option>
               {process.env.NODE_ENV === 'production'
                 ? approvedModels.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)
                 : <>

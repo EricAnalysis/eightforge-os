@@ -85,7 +85,7 @@ never approve one.
 |---|---|---|
 | `FORGEWING_MAX_CALLS` | 1 | 1-4 per document run |
 | `FORGEWING_TIMEOUT_MS` | 3000 | 100-8000 (shadow and recovery tasks) |
-| `FORGEWING_MAX_OUTPUT_TOKENS` | 800 | 128-2000 |
+| `FORGEWING_MAX_OUTPUT_TOKENS` | 800 | 128-2000. Not read for Sonnet 5.5 structured tasks: that model gets a fixed 2,000-token allowance in code (`FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL`; adaptive thinking truncated 3/11 calls at 800). Recovery V2 keeps its own 400 |
 | `FORGEWING_WORKFLOW_ASSESSMENT_TIMEOUT_MS` | 600000 | 1000-600000 (one attempt fits the 660 s route; see D2/D4 note below) |
 | `FORGEWING_WORKFLOW_ASSESSMENT_MAX_OUTPUT_TOKENS` | 26000 | 800-26000 |
 | `FORGEWING_WORKFLOW_ASSESSMENT_GENERATION` | unset (single call) | `decomposed` only; **do not set until the P5 live qualification passes** (see decomposed note below) |

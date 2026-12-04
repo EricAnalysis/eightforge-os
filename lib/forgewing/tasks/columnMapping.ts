@@ -17,6 +17,7 @@ import {
 import {
   getForgewingRuntimeConfig,
   isForgewingColumnMappingEnabled,
+  forgewingStructuredTaskOutputCeiling,
   type ForgewingRuntimeConfig,
 } from '@/lib/forgewing/runtime/modelConfig';
 import {
@@ -408,7 +409,7 @@ export async function runForgewingColumnMapping(rawInput: unknown,
   if (!(dependencies.taskEnabled ?? isForgewingColumnMappingEnabled())) {
     return { status: 'skipped', reason: 'column_mapping_disabled' };
   }
-  const taskConfig = { ...config, maxOutputTokens: Math.min(config.maxOutputTokens, 800) };
+  const taskConfig = { ...config, maxOutputTokens: Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 800)) };
   const parsed = inputSchema.safeParse(rawInput);
   if (!parsed.success) return { status: 'failed', reason: 'input_contract_violation',
     warnings: ['input_contract_violation'], metadata: metadata(taskConfig, 0, false) };

@@ -1,0 +1,304 @@
+{
+  "kind": "forgewing_structured_task_truncation_v2",
+  "purpose": "measure whether the 2,000-token Sonnet 5.5 structured-task allowance holds on real inputs, and latency against the production 8000 ms",
+  "allowanceByModel": {
+    "claude-sonnet-5-5": 2000
+  },
+  "productionTimeoutMs": 8000,
+  "measurementTimeoutMs": 30000,
+  "authorization": {
+    "model": "claude-sonnet-5-5",
+    "maxAttempts": 15,
+    "maxUsd": 1.6
+  },
+  "prices": {
+    "claude-sonnet-5-5": {
+      "inputUsdPerMtok": 2,
+      "outputUsdPerMtok": 10
+    }
+  },
+  "retries": 0,
+  "sequential": true,
+  "stopOnFirstFailure": false,
+  "config": {
+    "enabled": true,
+    "disabledReason": null,
+    "model": "claude-sonnet-5-5",
+    "timeoutMs": 30000,
+    "maxCalls": 1,
+    "maxOutputTokens": 2000
+  },
+  "policy": {
+    "defaultModel": "claude-sonnet-5-5",
+    "approvedModels": [
+      "claude-sonnet-5-5",
+      "claude-sonnet-4-6"
+    ],
+    "pinEnv": "FORGEWING_MODEL",
+    "basis": "owner-directed Sonnet 5.5 default (2026-12-04); Claude 5 structured contract; shadow output stays non-authoritative"
+  },
+  "corpus": [
+    {
+      "label": "Golden",
+      "file": "golden.pdf",
+      "sha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f"
+    },
+    {
+      "label": "Hillsdale",
+      "file": "hillsdale.pdf",
+      "sha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537"
+    },
+    {
+      "label": "DN",
+      "file": "dn.pdf",
+      "sha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272"
+    }
+  ],
+  "probes": [
+    {
+      "id": "Golden:region_classification",
+      "document": "Golden",
+      "task": "region_classification",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "call": {
+        "requestSha256": "b6e724a6358ca4250849589c0e0cad4a01a57fd7b7dcab8dc707c779341549b0",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 10024,
+        "reservedInputTokens": 11012
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "Golden:table_continuation",
+      "document": "Golden",
+      "task": "table_continuation",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "call": null,
+      "offlineStatus": "skipped",
+      "offlineReason": "no_candidate_pairs"
+    },
+    {
+      "id": "Golden:column_mapping",
+      "document": "Golden",
+      "task": "column_mapping",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "call": {
+        "requestSha256": "30037ef7af7685b43cc0003ebf13f6167a70656ddd1997aab01f6c81ff3c6e45",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 29190,
+        "reservedInputTokens": 20595
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "Golden:observation_arbitration",
+      "document": "Golden",
+      "task": "observation_arbitration",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "call": null,
+      "offlineStatus": "skipped",
+      "offlineReason": "no_candidate_targets"
+    },
+    {
+      "id": "Golden:pricing_interpretation",
+      "document": "Golden",
+      "task": "pricing_interpretation",
+      "sourceSha256": "922161a533bb6b8c1afb52cb9536044c8a6836bed62401634f4f505025631e8f",
+      "call": {
+        "requestSha256": "286bca0bd1dadf07aa0a39b7556a4e32e9f84510d3a86951b934f17e0c3272e6",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 5661,
+        "reservedInputTokens": 8831
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "Hillsdale:region_classification",
+      "document": "Hillsdale",
+      "task": "region_classification",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "call": {
+        "requestSha256": "3d0cb6e29c3c0794fee16d15bdbb9a6b797e8cb3958df0bfa6240c9719c54bc1",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 36313,
+        "reservedInputTokens": 24157
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "Hillsdale:table_continuation",
+      "document": "Hillsdale",
+      "task": "table_continuation",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "call": null,
+      "offlineStatus": "skipped",
+      "offlineReason": "no_candidate_pairs"
+    },
+    {
+      "id": "Hillsdale:column_mapping",
+      "document": "Hillsdale",
+      "task": "column_mapping",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "call": {
+        "requestSha256": "b26b4203922c895a27b862aaf6d83352f63f58d9de2741328079fad4a210dde2",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 19180,
+        "reservedInputTokens": 15590
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "Hillsdale:observation_arbitration",
+      "document": "Hillsdale",
+      "task": "observation_arbitration",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "call": {
+        "requestSha256": "5e7628c1182a24ce7363a8d00ad13cca9a123d58366423cd390c49c6a24cc89c",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 5484,
+        "reservedInputTokens": 8742
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "Hillsdale:pricing_interpretation",
+      "document": "Hillsdale",
+      "task": "pricing_interpretation",
+      "sourceSha256": "596adaccf865625723dc832f5206a8f690eb17d96921ef185df35b113c767537",
+      "call": {
+        "requestSha256": "fecefb568b0f30e3ec20bf5bdc11bb58cf209897881bb0aaab1a30c3b9bc766f",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 4260,
+        "reservedInputTokens": 8130
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "DN:region_classification",
+      "document": "DN",
+      "task": "region_classification",
+      "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+      "call": {
+        "requestSha256": "c377181281553ef970d52d2fb244e4184f7b95d13aaf565102e48f1e0fb359b5",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 123871,
+        "reservedInputTokens": 67936
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "DN:table_continuation",
+      "document": "DN",
+      "task": "table_continuation",
+      "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+      "call": null,
+      "offlineStatus": "skipped",
+      "offlineReason": "no_candidate_pairs"
+    },
+    {
+      "id": "DN:column_mapping",
+      "document": "DN",
+      "task": "column_mapping",
+      "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+      "call": {
+        "requestSha256": "3263662f6d5b13e5a370c6a012b0e45cb7bdbfd7319b18383120325fde904143",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 15643,
+        "reservedInputTokens": 13822
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "DN:observation_arbitration",
+      "document": "DN",
+      "task": "observation_arbitration",
+      "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+      "call": {
+        "requestSha256": "e7aead54ac758f81feaa2b1ca56f141a8ebbb88e54a009edd999ea6eeea7c0c3",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 4027,
+        "reservedInputTokens": 8014
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    },
+    {
+      "id": "DN:pricing_interpretation",
+      "document": "DN",
+      "task": "pricing_interpretation",
+      "sourceSha256": "69247bff02744276b75f2cb0d4c00610e8614bd5822d2d10ae2ad35564c3b272",
+      "call": {
+        "requestSha256": "880997ba2c9de592a2d961705beaf9c01c0bb1743b4b6ca641420ded8b38e50c",
+        "model": "claude-sonnet-5-5",
+        "maxOutputTokens": 2000,
+        "timeoutMs": 30000,
+        "inputJsonChars": 2486,
+        "reservedInputTokens": 7243
+      },
+      "offlineStatus": "abstained",
+      "offlineReason": null
+    }
+  ],
+  "plannedCalls": 11,
+  "conservativeReservationUsd": 0.608144,
+  "decisionRule": {
+    "measured": "stop_reason and latency of every planned call, at the 2,000-token Sonnet 5.5 allowance each task now sends",
+    "ALLOWANCE_ADEQUATE": "every planned call returned a stop reason, none was max_tokens, and every latency was at most the production 8000 ms: the structured-task Sonnet 5.5 default (with the allowance) may proceed to push review",
+    "TRUNCATION_FOUND": "at least one call stopped at max_tokens at 2,000: do not push the structured-task Sonnet 5.5 default; owner decides (hold the tasks on 4.6, or qualify another request)",
+    "TIMEOUT_RISK": "no max_tokens, but at least one call took longer than the production 8000 ms: the allowance fits, the production timeout does not; owner decides (timeout policy, or hold on 4.6)",
+    "INCOMPLETE": "no max_tokens, but at least one planned call returned no stop reason (error or 30 s client wait): reported, not adequate evidence",
+    "notDecisive": "task status (applied / abstained / failed) is recorded only; this is not a quality qualification",
+    "scope": "three pinned documents through the deterministic shadow path; not every production document shape",
+    "supersedes": "v1 manifest 01a9ca56 (TRUNCATION_FOUND at 800, final)"
+  },
+  "requestDigestNormalization": {
+    "pricing_interpretation": [
+      "run.extractionSnapshotId"
+    ],
+    "others": []
+  },
+  "sources": {
+    "lib/forgewing/runtime/client.ts": "ec173e1322df73cc6ecd42f02e2566d82a5c026d2c7306e46a5f361815c10911",
+    "lib/forgewing/runtime/observedProviders.ts": "b331899a37b0bd121c911d6827e5453954c6ab331b259b1ab08ab982b79ada80",
+    "lib/forgewing/runtime/modelConfig.ts": "8b1d8234770dedc664242572eaa6b2ca8ce4f884b2f8ea7e569bad16b55c2abf",
+    "lib/forgewing/runtime/structuredOutput.ts": "d5988ae2a76e322088324bef7014d3e75099da45cf8f7b13542d35c0d36b8928",
+    "lib/forgewing/tasks/regionClassification.ts": "8ad84168e5d9ccf893c3c894ca36f94ed996884e1c11653d696b1529a9a17ea1",
+    "lib/forgewing/tasks/tableContinuation.ts": "4d6cd886b52e1a9f2647fafeb9d3459c8dffcfeb0d7d32376c89e3d59377bce4",
+    "lib/forgewing/tasks/columnMapping.ts": "6d1ec6dfca870b5aae4bfa20f71bf42b9374edd2d05afb8c02aca1d4a26b66e5",
+    "lib/forgewing/tasks/observationArbitration.ts": "300885293b383c1a9f848bd2c9377801ddf82d1987a742a0d9938b4f4ad45f72",
+    "lib/forgewing/tasks/pricingInterpretation.ts": "dad41136ba4924ce1b6d0fd64a0657b6486fef110ecd590a965efff247113324",
+    "lib/extraction/persistence/complianceShadow.ts": "7b2fed9a480e6ccfaf27a288777d0792ef10737e174a2210c1ed5df567623bf3",
+    "lib/extraction/recovery/recoveryOperationalPolicy.ts": "eabccacd3a3ad4b0426c9892c931e96e088357e0d544348956e49a6cf74227ed",
+    "scripts/evaluation/runForgewingPricingCorpus.ts": "dfcff0b09a4b76d3c9c4fb31207f57b2d58e66d899d399516a6e8aef36e95313",
+    "scripts/evaluation/model-upgrade/structuredTaskTruncationV2.ts": "de49957636a1dbdb3b0617a06c4d61ad8e78798738515b2734c4fd9afca818b7"
+  }
+}

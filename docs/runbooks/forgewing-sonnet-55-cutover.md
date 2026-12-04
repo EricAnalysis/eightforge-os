@@ -69,4 +69,5 @@ Qualification evidence, reservations, observations and audit records are kept in
 
 - **Workflow Assessment capacity.** Its 26,000-token and 600 s contract was measured on 4.6. On Claude 5, adaptive thinking shares `max_tokens`. A truncated or timed-out assessment fails closed (no proposal, nothing written), but watch the first sweeps' outcomes in `forgewing_provider_call_observations`.
 - **Shadow task latency at `FORGEWING_TIMEOUT_MS=8000`.** Timeouts produce no shadow evidence; canonical truth is unaffected.
+- **Structured-task output on Sonnet 5.5.** 800 tokens truncated 3/11 real-input calls (`forgewing-sonnet-55-structured-truncation.md`). Sonnet 5.5 now gets a 2,000-token allowance in code, with no environment change. Do not push the structured default until the v2 measurement passes. Watch `stop_reason = max_tokens` in `forgewing_provider_call_observations`: column mapping logs a truncated call as `succeeded`.
 - **Opus 5.5 cost** ($4 / $20 per Mtok, against Sonnet's $2 / $10). Usage is counted against the same per-organization daily cap.

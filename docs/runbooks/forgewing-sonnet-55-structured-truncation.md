@@ -2,6 +2,8 @@
 
 **Status: RUN. Verdict: `TRUNCATION_FOUND` (final).** Do not push the structured-task Sonnet 5.5 default as is. See "Result" below.
 
+**v2 (2,000-token allowance): FROZEN, NOT RUN.** See "v2: re-measurement at 2,000 tokens" at the end.
+
 ## Why
 
 The shadow structured tasks move to Sonnet 5.5 on this branch (`structured_tasks` UPGRADED). Each one sends at most 800 output tokens: `FORGEWING_MAX_OUTPUT_TOKENS` defaults to 800, and region classification, table continuation, column mapping, observation arbitration and pricing interpretation all send that. Sonnet 5.5 adaptive thinking counts against `max_tokens`. That is what failed Recovery V2 v13 at 400 tokens: 40/48 calls stopped at `max_tokens`. The 4/4 live check used synthetic inputs of about 120 output tokens, so it says nothing about real inputs. This run measures the cap on real inputs before the default is pushed.
@@ -84,3 +86,55 @@ Values are output tokens, or the stop reason where the call truncated. Latency w
 3. **Change the request for these tasks** (for example, a lower effort or thinking setting). This needs its own frozen measurement, and its own quality qualification if task outputs change.
 
 This contract is final: it is not rerun. Any new cap or request is a new measurement with its own manifest.
+
+## v2: re-measurement at 2,000 tokens (owner decision: raise the cap and re-measure)
+
+**Status: FROZEN, NOT RUN.** Zero provider calls so far.
+
+### The change being measured
+
+- `lib/forgewing/runtime/modelConfig.ts`: `FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL = { 'claude-sonnet-5-5': 2000 }`.
+  - `getForgewingRuntimeConfig('structured_tasks')` gives Sonnet 5.5 that allowance in place of `FORGEWING_MAX_OUTPUT_TOKENS`.
+  - Column mapping, observation arbitration and table continuation use `forgewingStructuredTaskOutputCeiling(model, 800)` in place of the fixed 800.
+  - Pricing interpretation (in-code ceiling 2,000) and region classification (no ceiling) follow the config.
+- Unchanged:
+  - every other model (Sonnet 4.6 still gets 800 or the environment value);
+  - Recovery V2 (its own capability and its 400 clamp);
+  - the deprecated V1 pricing rate-cluster recovery (800 ceiling, not measured).
+- No environment change. The allowance is fixed in code for Sonnet 5.5.
+
+### What v2 runs
+
+- **Same as v1:** cohort, inputs, production builders, observed provider and integrity rules. The same 11 planned calls are built from byte-identical inputs.
+- **Config from the production resolver.** It comes from `getForgewingRuntimeConfig('structured_tasks')`, asserted to be Sonnet 5.5, 2,000 tokens and one call. Every planned call carries 2,000.
+- **Client timeout of 30 s instead of 8000 ms.**
+  - The timeout is a client option, never sent to the model; the request body is the production body.
+  - A slow call still reports its stop reason and tokens, instead of aborting silently.
+  - Each latency is graded against the production 8000 ms separately. At 800 tokens, calls already took up to 6.8 s, so longer outputs may not fit 8000 ms.
+- **Spend:** reservation $0.61, within what remains of the standing authorization (15 attempts, about $1.61). No Opus.
+- **Guards:** the run refuses if the v1 result is missing, and refuses a rerun once its own result exists.
+
+### Fixed decision rule (set before the run)
+
+| Verdict | Condition | Consequence |
+|---|---|---|
+| `ALLOWANCE_ADEQUATE` | every call returned a stop reason, none `max_tokens`, every latency at most 8000 ms | the structured-task Sonnet 5.5 default, with the allowance, may proceed to push review |
+| `TRUNCATION_FOUND` | any call stopped at `max_tokens` at 2,000 | do not push the structured 5.5 default; owner decides: hold on 4.6, or qualify another request |
+| `TIMEOUT_RISK` | no `max_tokens`, but a latency over 8000 ms | the allowance fits, the production timeout does not; owner decides: timeout policy (region classification runs inline in processing), or hold on 4.6 |
+| `INCOMPLETE` | no `max_tokens`, but a call returned no stop reason | reported; not adequate evidence |
+
+### Commands
+
+Zero-call check (run with `ANTHROPIC_API_KEY` unset):
+
+```powershell
+node node_modules/vite-node/vite-node.mjs --config vitest.config.ts scripts/evaluation/model-upgrade/structuredTaskTruncationV2.ts -- preflight
+```
+
+Paid run (owner, from `C:\Dev\eightforge-os-sonnet-55-default`, with `ANTHROPIC_API_KEY` set; about 20 minutes, mostly OCR):
+
+```powershell
+cd C:\Dev\eightforge-os-sonnet-55-default; Remove-Item Env:OPENAI_API_KEY, Env:UNSTRUCTURED_API_KEY, Env:FORGEWING_MODEL -ErrorAction SilentlyContinue; $env:STRUCTURED_TRUNCATION_V2_LIVE_RUN='1'; $env:NODE_OPTIONS='--max-old-space-size=8192'; node node_modules/vite-node/vite-node.mjs --config vitest.config.ts scripts/evaluation/model-upgrade/structuredTaskTruncationV2.ts -- run 4f9184448174d9c82e1ae1e1ea7e230bf6cba5a2147a49da2dfe45d70446b91a
+```
+
+Manifest: `docs/audits/forgewing-model-upgrade-2026-12-04/structured-truncation-v2-manifest.json`, sha256 `4f9184448174d9c82e1ae1e1ea7e230bf6cba5a2147a49da2dfe45d70446b91a`. The result goes to `structured-truncation-v2-result.json`.

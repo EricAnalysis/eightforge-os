@@ -309,6 +309,24 @@ export function getForgewingWorkflowAssessmentRuntimeConfig(): ForgewingRuntimeC
   };
 }
 
+/**
+ * Output allowance for the shadow structured tasks, per model. Adaptive
+ * thinking (Sonnet 5.5) spends output tokens before the answer. The
+ * 2026-12-04 measurement on real inputs found 800 tokens truncated 3 of 11
+ * Sonnet 5.5 calls (docs/runbooks/forgewing-sonnet-55-structured-truncation.md).
+ * A model listed here gets its allowance in place of FORGEWING_MAX_OUTPUT_TOKENS
+ * and in place of each task's legacy in-code ceiling. Other models keep both
+ * unchanged. Recovery V2 is a separate capability and is not affected.
+ */
+export const FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL: Readonly<Record<string, number>> = Object.freeze({
+  [FORGEWING_SONNET_55]: 2_000,
+});
+
+/** A task's output ceiling: the model's allowance, else the task's legacy ceiling. */
+export function forgewingStructuredTaskOutputCeiling(model: string, legacyCeiling: number): number {
+  return FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL[model] ?? legacyCeiling;
+}
+
 /** Shadow structured tasks by default; Recovery V2 passes its own isolated capability. */
 export function getForgewingRuntimeConfig(
   capability: 'structured_tasks' | 'recovery_candidate_v2' = 'structured_tasks',
@@ -326,6 +344,8 @@ export function getForgewingRuntimeConfig(
     model: resolution.model,
     timeoutMs: operational.timeoutMs,
     maxCalls: operational.maxCalls,
-    maxOutputTokens: operational.maxOutputTokens,
+    maxOutputTokens: capability === 'structured_tasks'
+      ? forgewingStructuredTaskOutputCeiling(resolution.model, operational.maxOutputTokens)
+      : operational.maxOutputTokens,
   };
 }

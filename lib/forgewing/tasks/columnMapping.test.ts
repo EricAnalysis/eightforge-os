@@ -71,6 +71,13 @@ function resolvedOutput(request: ForgewingProviderRequest, indices = [0, 1, 2, 3
 }
 
 describe('runForgewingColumnMapping', () => {
+  it('sends 800 output tokens by default and the structured-task allowance on Sonnet 5.5', async () => {
+    const provider = vi.fn<ForgewingProvider>(async (request) => resolvedOutput(request));
+    await runForgewingColumnMapping(input(), { config, taskEnabled: true, provider });
+    await runForgewingColumnMapping(input(), { config: { ...config, model: 'claude-sonnet-5-5' }, taskEnabled: true, provider });
+    expect(provider.mock.calls.map((call) => call[0].maxOutputTokens)).toEqual([800, 2_000]);
+  });
+
   it('maps the repository roles for a bounded four-column table without changing authority', async () => {
     const provider = vi.fn<ForgewingProvider>(async (request) => resolvedOutput(request));
     const result = await runForgewingColumnMapping(input(), { config, taskEnabled: true, provider });

@@ -17,6 +17,7 @@ import {
 import {
   getForgewingRuntimeConfig,
   isForgewingObservationArbitrationEnabled,
+  forgewingStructuredTaskOutputCeiling,
   type ForgewingRuntimeConfig,
 } from '@/lib/forgewing/runtime/modelConfig';
 import {
@@ -483,7 +484,7 @@ export async function runForgewingObservationArbitration(
   if (!(dependencies.taskEnabled ?? isForgewingObservationArbitrationEnabled())) {
     return { status: 'skipped', reason: 'observation_arbitration_disabled' };
   }
-  const taskConfig = { ...config, maxOutputTokens: Math.min(config.maxOutputTokens, 800) };
+  const taskConfig = { ...config, maxOutputTokens: Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 800)) };
   const parsed = inputSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {

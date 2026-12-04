@@ -4,6 +4,8 @@ import {
   FORGEWING_CAPABILITY_MODEL_POLICIES,
   FORGEWING_DEFAULT_MODEL,
   FORGEWING_QUALIFIED_MODELS,
+  FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL,
+  forgewingStructuredTaskOutputCeiling,
   evaluateForgewingModelPolicyCandidate,
   FORGEWING_INTENDED_MODEL_POLICY,
   getForgewingRuntimeConfig,
@@ -32,8 +34,29 @@ describe('Forgewing runtime configuration', () => {
       model: 'claude-sonnet-5-5',
       timeoutMs: 3_000,
       maxCalls: 1,
-      maxOutputTokens: 800,
+      // Sonnet 5.5 structured tasks get the per-model allowance (adaptive thinking).
+      maxOutputTokens: 2_000,
     });
+  });
+
+  it('gives Sonnet 5.5 structured tasks its own output allowance and leaves every other model and Recovery V2 alone', () => {
+    vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
+    vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '');
+    expect(FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL).toEqual({ 'claude-sonnet-5-5': 2_000 });
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
+    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(2_000);
+    // The allowance replaces the operator default for this model, in both directions.
+    vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '300');
+    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(2_000);
+    // Recovery V2 keeps the operational value (and its own 400 clamp in the task).
+    expect(getForgewingRuntimeConfig('recovery_candidate_v2').maxOutputTokens).toBe(300);
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(300);
+    vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '');
+    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(800);
+    expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-5-5', 800)).toBe(2_000);
+    expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-4-6', 800)).toBe(800);
+    expect(forgewingStructuredTaskOutputCeiling('test-model', 800)).toBe(800);
   });
 
   it('uses the Forgewing model override and rejects unsafe numeric configuration', () => {

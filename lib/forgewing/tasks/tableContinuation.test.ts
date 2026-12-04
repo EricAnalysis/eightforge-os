@@ -147,6 +147,13 @@ describe('runForgewingTableContinuation', () => {
     expect(result.status === 'applied' && result.metadata.maxOutputTokens).toBe(800);
   });
 
+  it('lifts the 800-token ceiling only for a model with a structured-task allowance (Sonnet 5.5: 2,000)', async () => {
+    const provider = vi.fn<ForgewingProvider>(async () => output());
+    await runForgewingTableContinuation(input(), { config: { ...config, model: 'claude-sonnet-5-5', maxOutputTokens: 2_000 }, taskEnabled: true, provider });
+    await runForgewingTableContinuation(input(), { config: { ...config, model: 'claude-sonnet-5-5', maxOutputTokens: 900 }, taskEnabled: true, provider });
+    expect(provider.mock.calls.map((call) => call[0].maxOutputTokens)).toEqual([2_000, 900]);
+  });
+
   it('reports deterministic truncation and never exceeds one provider call', async () => {
     const provider = vi.fn<ForgewingProvider>(async () => output());
     const extraSegments = [segment('later-prior', 3), segment('later-next', 4)];

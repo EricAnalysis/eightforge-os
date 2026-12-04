@@ -151,6 +151,28 @@ describe('Forgewing observation arbitration', () => {
     expect(provider).toHaveBeenCalledOnce();
   });
 
+  it('sends 800 output tokens by default and the structured-task allowance on Sonnet 5.5', async () => {
+    const value = input();
+    value.regionCandidates = [
+      candidate('candidate-z-ocr', 'OCR text', {
+        parser: { stage: 'ocr', name: 'ocr', version: 'v1', configurationHash: 'ocr-hash' },
+      }),
+      candidate('candidate-a-native', 'Native text', {
+        parser: { stage: 'native_text', name: 'native', version: 'v1', configurationHash: 'native-hash' },
+      }),
+    ];
+    value.arbitrationDecisions = [decision('conflict', 'conflict', ['candidate-z-ocr', 'candidate-a-native'])];
+    const provider = vi.fn(async () => output({
+      state: 'inferred', relation: 'preserve_both', confidence: 0.7,
+      rationaleCodes: ['complementary_fragments'], evidenceIds: ['candidate-a-native', 'candidate-z-ocr'],
+    }));
+    await runForgewingObservationArbitration(value, { config: { ...config, maxOutputTokens: 2_000 }, taskEnabled: true, provider });
+    await runForgewingObservationArbitration(value, {
+      config: { ...config, model: 'claude-sonnet-5-5', maxOutputTokens: 2_000 }, taskEnabled: true, provider });
+    expect(provider.mock.calls.map((call) => (call as unknown as [{ maxOutputTokens: number }])[0].maxOutputTokens))
+      .toEqual([800, 2_000]);
+  });
+
   it('skips consensus, single-source, and multi-way decisions without erasing candidates', async () => {
     const value = input();
     value.regionCandidates = [

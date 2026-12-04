@@ -11,7 +11,7 @@ Date: 2026-12-04. Branch `claude/forgewing-sonnet-55-production`, built on Codex
 | Executes through the real app in an authorized local environment | **Done, up to the provider boundary** (see "Local application acceptance"). The paid Sonnet 5.5 run is prepared and frozen, and waits for an API key in the process environment |
 | Integrity and security boundaries enforced | **Done.** Entitlement, data policy, daily cap, reservation, returned-model identity and the complete-response check are unchanged. An unapproved model is refused before any reservation |
 | Committed, ready for controlled deployment | **Done.** Commits listed below |
-| Structured tasks fit the 800-token cap on Sonnet 5.5 | **FAILED (2026-12-04 measurement).** 3/11 real-input calls stopped at `max_tokens`: column mapping 2/3, pricing interpretation 1/3. Do not push the structured-task 5.5 default as is; owner decision pending. See [`forgewing-sonnet-55-structured-truncation.md`](../../runbooks/forgewing-sonnet-55-structured-truncation.md) |
+| Structured tasks fit the 800-token cap on Sonnet 5.5 | **FAILED (2026-12-04 measurement).** 3/11 real-input calls stopped at `max_tokens`: column mapping 2/3, pricing interpretation 1/3. Owner chose to raise the cap: Sonnet 5.5 now gets a 2,000-token structured-task allowance in code; the v2 re-measurement (manifest `4f918444…`) is frozen, not run. Do not push the structured default until it passes. See [`forgewing-sonnet-55-structured-truncation.md`](../../runbooks/forgewing-sonnet-55-structured-truncation.md) |
 | Restrictions identified and isolated | **Done.** See "Isolated capabilities" |
 
 ## How model approval works now

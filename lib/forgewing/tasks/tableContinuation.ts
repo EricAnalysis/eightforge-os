@@ -17,6 +17,7 @@ import {
 import {
   getForgewingRuntimeConfig,
   isForgewingTableContinuationEnabled,
+  forgewingStructuredTaskOutputCeiling,
   type ForgewingRuntimeConfig,
 } from '@/lib/forgewing/runtime/modelConfig';
 import {
@@ -351,7 +352,7 @@ export async function runForgewingTableContinuation(rawInput: ForgewingTableCont
   const config = dependencies.config ?? getForgewingRuntimeConfig();
   if (!config.enabled) return { status: 'skipped', reason: 'forgewing_disabled' };
   if (!(dependencies.taskEnabled ?? isForgewingTableContinuationEnabled())) return { status: 'skipped', reason: 'table_continuation_disabled' };
-  const taskConfig = { ...config, maxOutputTokens: Math.min(config.maxOutputTokens, 800) };
+  const taskConfig = { ...config, maxOutputTokens: Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 800)) };
   const parsed = taskInputSchema.safeParse(rawInput);
   if (!parsed.success) return { status: 'failed', reason: 'input_contract_violation', warnings: ['input_contract_violation'], metadata: metadata(taskConfig, 0, false) };
   let bounded: BoundedInput | null;

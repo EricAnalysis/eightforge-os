@@ -1,0 +1,9 @@
+# Controlled Run 4 engineering evidence access
+
+This local qualification endpoint is `POST /api/internal/forgewing/engineering-evidence`. It is absent in production. The authenticated actor is resolved server-side from the platform-owner grant ledger; a customer project conversation has no tool or route to invoke this reader. The request may carry a `qualification_evidence_ref_v1` reference, but it cannot choose an arbitrary file: only the pinned Run 4 E6 grading report at its historical commit and blob identity is retrievable. The server generates the request ID.
+
+Before returning the report, the reader checks the reference shape and digest, exact allowlisted repository/commit/path/blob identity, Git object identity, byte identity and platform-owner access. Every decision is written to the append-only `engineering_evidence_access_events` journal. Audit failure blocks the read. The route never supplies provider bytes; a separate trusted provider-specific approval would be required for a later controlled conversation. No customer content, secrets or arbitrary repository paths are accepted as retrieval arguments.
+
+Verification: 10 focused tests passed for source bytes, customer refusal, changed reference/bytes, provider-specific disclosure and audit failure. Disposable PostgreSQL 17 replay applied 224 migrations and ran `verify-engineering-evidence-access-audit.sql` with exit 0. The new table has RLS, no customer grants and no update/delete/truncate path. No production data was changed.
+
+This is **not yet** the complete conversational engineering-evidence capability. There is no approved general-investigation model, no controlled engineering conversation/tool loop using this reader, no independent Run 4 rubric adjudication and no browser acceptance of that conversation. The endpoint does not qualify or activate Sonnet 5.5 and does not change the existing self-improvement preflight blocker.

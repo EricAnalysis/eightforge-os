@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useState, type FormEvent } from 'react';
+import { startTransition, useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { OperatorGuidanceCard } from '@/components/projects/OperatorGuidanceCard';
 import { ImprovementRequestPanel, type ImprovementDraft } from '@/components/projects/ImprovementRequestPanel';
@@ -22,6 +22,7 @@ type ProjectAskResponse = {
 };
 
 type InvestigationTurn = { role: 'user' | 'assistant'; text: string };
+type ApprovedModelOption = { id: string; label: string; capabilities: string[] };
 
 /** What the coordination route returns: a routing decision, never authority. */
 export type CoordinationDecision = Readonly<{
@@ -122,10 +123,27 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [generalMode, setGeneralMode] = useState(false);
   const [requestedModel, setRequestedModel] = useState(
     process.env.NODE_ENV === 'production' ? '' : 'claude-sonnet-5-5');
+  const [approvedModels, setApprovedModels] = useState<ApprovedModelOption[]>([]);
   const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
   const [decision, setDecision] = useState<CoordinationDecision | null>(null);
   const [improvementDraft, setImprovementDraft] = useState<ImprovementDraft | null>(null);
   const [lastStatement, setLastStatement] = useState('');
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production') return;
+    let active = true;
+    void (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const response = await fetch(`/api/projects/${projectId}/forgewing/models`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!response.ok || !active) return;
+      const payload = await response.json() as { options?: ApprovedModelOption[] };
+      if (active && Array.isArray(payload.options)) setApprovedModels(payload.options);
+    })().catch(() => undefined);
+    return () => { active = false; };
+  }, [projectId]);
 
   function draftImprovement(statement: string, kind: CoordinationDecision['improvement']) {
     if (!kind) return;
@@ -233,16 +251,23 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
       </div>
 
       <div className="space-y-3 px-4 py-4">
-        {process.env.NODE_ENV !== 'production' ? (
+        {(process.env.NODE_ENV !== 'production' || approvedModels.length > 1) ? (
           <div className="space-y-1">
-            <label htmlFor="forgewing-model" className="text-[11px] text-[#CBD5E1]">Model (local qualification preview)</label>
+            <label htmlFor="forgewing-model" className="text-[11px] text-[#CBD5E1]">
+              {process.env.NODE_ENV === 'production' ? 'Model' : 'Model (local qualification preview)'}
+            </label>
             <select id="forgewing-model" value={requestedModel} onChange={(event) => setRequestedModel(event.target.value)}
               disabled={pending} className="block rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-2 py-1 text-xs text-[#E5EDF7]">
               <option value="">Current configured model</option>
-              <option value="claude-sonnet-5-5">Sonnet 5.5 — intended default candidate</option>
-              <option value="claude-opus-5-5">Opus 5.5 — advanced reasoning candidate</option>
+              {process.env.NODE_ENV === 'production'
+                ? approvedModels.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)
+                : <>
+                  <option value="claude-sonnet-5-5">Sonnet 5.5 — intended default candidate</option>
+                  <option value="claude-opus-5-5">Opus 5.5 — advanced reasoning candidate</option>
+                </>}
             </select>
-            {requestedModel ? <p className="text-[11px] text-[#94A3B8]">Qualification preview only. The capability will refuse this model until it is approved.</p> : null}
+            {process.env.NODE_ENV !== 'production' && requestedModel
+              ? <p className="text-[11px] text-[#94A3B8]">Qualification preview only. The capability will refuse this model until it is approved.</p> : null}
           </div>
         ) : null}
         <div className="flex gap-2" role="group" aria-label="ForgeWing Ask mode">

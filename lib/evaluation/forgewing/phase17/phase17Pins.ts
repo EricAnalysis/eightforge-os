@@ -151,6 +151,18 @@ export const PHASE17_INTEGRATED_CLIENT_CANDIDATE = Object.freeze({
   } satisfies Phase17ContractPins),
 });
 
+/** Claude 5 request construction and complete-output checks change the shared
+ * execution source again. Neither earlier candidate nor accepted Phase 17
+ * results qualify this successor. The 4.6 probe request remains unchanged. */
+export const PHASE17_CLAUDE_55_CLIENT_CANDIDATE = Object.freeze({
+  id: 'phase17-continuation-claude-55-request-v2',
+  qualification: 'unqualified' as const,
+  pins: Object.freeze({
+    ...PHASE17_ACCEPTED_CONTRACT_PINS,
+    requestBuilderSourceSha256: '5d5e85e1070520038f66d59f624c95d3835cad56f18daa4c45b6faea3394aa38',
+  } satisfies Phase17ContractPins),
+});
+
 /** Code-drift digest only. Never used for bytes sent to a provider. */
 export function lfSha256(text: string): string {
   return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
@@ -188,7 +200,7 @@ export function derivePhase17RequestContract(prompt: string): Phase17RequestCont
   const { body, options } = buildForgewingStructuredOutputRequest(
     probe, prompt, RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA);
   return {
-    temperature: body.temperature,
+    temperature: body.temperature!,
     maxRetries: options.maxRetries,
     bodyKeys: Object.keys(body).sort(),
     optionKeys: Object.keys(options).sort(),

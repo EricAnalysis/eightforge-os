@@ -34,6 +34,23 @@ import { RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA } from '@/lib/forgewing/runtim
 describe('Forgewing Claude adapter', () => {
   beforeEach(() => messagesCreate.mockReset());
 
+  it.each(['claude-sonnet-5-5', 'claude-opus-5-5'])(
+    'builds a compatible %s request and rejects incomplete responses', async (model) => {
+      const request = { model, timeoutMs: 500, maxOutputTokens: 800, inputJson: '{}' };
+      const built = buildForgewingStructuredOutputRequest(request, 'prompt', RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA);
+      expect(built.body).not.toHaveProperty('temperature');
+      expect(built.body).toMatchObject({ model, thinking: { type: 'adaptive' },
+        output_config: { effort: 'low', format: { type: 'json_schema' } } });
+      messagesCreate.mockResolvedValueOnce({ model, stop_reason: 'end_turn',
+        usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: '{"ok":true}' }] });
+      await expect(callClaudeForRegionClassification(request)).resolves.toBe('{"ok":true}');
+      expect(messagesCreate).toHaveBeenCalledWith(expect.objectContaining({ model, thinking: { type: 'adaptive' } }),
+        expect.objectContaining({ maxRetries: 0 }));
+      messagesCreate.mockResolvedValueOnce({ model, stop_reason: 'max_tokens',
+        usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: '{}' }] });
+      await expect(callClaudeForRegionClassification(request)).rejects.toThrow('provider_incomplete');
+    });
+
   it('rejects substituted model content without a fallback call', async () => {
     messagesCreate.mockResolvedValue({ id: 'msg-substitute', _request_id: 'req-substitute',
       model: 'claude-sonnet-5-5', stop_reason: 'end_turn',

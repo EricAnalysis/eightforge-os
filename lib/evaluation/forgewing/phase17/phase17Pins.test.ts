@@ -12,6 +12,7 @@ import {
   lfSha256,
   PHASE17_ACCEPTED_CONTRACT_PINS,
   PHASE17_INTEGRATED_CLIENT_CANDIDATE,
+  PHASE17_CLAUDE_55_CLIENT_CANDIDATE,
   PHASE17_CONTRACT_FILES,
   phase17ContractPinMismatches,
   phase17PromptHasCarriageReturn,
@@ -26,7 +27,10 @@ describe('Phase 17 behavioral contract pins', () => {
     expect(PHASE17_INTEGRATED_CLIENT_CANDIDATE).toMatchObject({
       id: 'phase17-continuation-returned-model-v1', qualification: 'unqualified',
     });
-    expect(current).toEqual(PHASE17_INTEGRATED_CLIENT_CANDIDATE.pins);
+    expect(current).toEqual(PHASE17_CLAUDE_55_CLIENT_CANDIDATE.pins);
+    expect(PHASE17_CLAUDE_55_CLIENT_CANDIDATE).toMatchObject({
+      id: 'phase17-continuation-claude-55-request-v2', qualification: 'unqualified',
+    });
     expect(phase17ContractPinMismatches(current, PHASE17_ACCEPTED_CONTRACT_PINS))
       .toEqual(['requestBuilderSourceSha256']);
     expect(PHASE17_ACCEPTED_CONTRACT_PINS.requestBuilderSourceSha256)
@@ -92,8 +96,8 @@ describe('Phase 17 behavioral contract pins', () => {
     it('invalidates the builder pin when the marked request region changes', () => {
       const source = readFileSync(PHASE17_CONTRACT_FILES.requestBuilder, 'utf8');
       const accepted = requestBuilderSourceDigest(source);
-      expect(accepted).toBe(PHASE17_INTEGRATED_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
-      expect(requestBuilderSourceDigest(source.replace('temperature: 0,', 'temperature: 0.2,')))
+      expect(accepted).toBe(PHASE17_CLAUDE_55_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
+      expect(requestBuilderSourceDigest(source.replace('...getClaudeSamplingParameters(request.model),', 'temperature: 0.2,')))
         .not.toBe(accepted);
       expect(requestBuilderSourceDigest(source.replace('maxRetries: 0,', 'maxRetries: 2,')))
         .not.toBe(accepted);

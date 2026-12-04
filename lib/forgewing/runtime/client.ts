@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
+import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import {
   COLUMN_MAPPING_OUTPUT_JSON_SCHEMA,
@@ -179,14 +180,17 @@ export function buildForgewingStructuredOutputRequest(
   prompt: string,
   schema: ForgewingStructuredOutputSchema,
 ) {
+  const claude55 = request.model === 'claude-sonnet-5-5' || request.model === 'claude-opus-5-5';
   return {
     body: {
       model: request.model,
-      temperature: 0,
+      ...getClaudeSamplingParameters(request.model),
+      ...(claude55 ? { thinking: { type: 'adaptive' as const } } : {}),
       max_tokens: request.maxOutputTokens,
       system: prompt,
       messages: [{ role: 'user' as const, content: request.inputJson }],
       output_config: {
+        ...(claude55 ? { effort: 'low' as const } : {}),
         format: {
           type: 'json_schema' as const,
           schema,
@@ -217,6 +221,7 @@ async function callClaudeWithStructuredOutput(
       ...built.options,
     });
     assertForgewingReturnedModel(request.model, message);
+    const claude55 = request.model === 'claude-sonnet-5-5' || request.model === 'claude-opus-5-5';
     // Observed before content handling so a truncated response is still
     // accounted for. Absent for every production caller.
     observer?.({
@@ -235,6 +240,13 @@ async function callClaudeWithStructuredOutput(
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
       .join('');
+    if (claude55 && (message.stop_reason !== 'end_turn'
+      || message.content.some((block) => (block as { type: string }).type === 'refusal')
+      || !Number.isSafeInteger(message.usage?.input_tokens)
+      || !Number.isSafeInteger(message.usage?.output_tokens)
+      || !rawOutput.trim())) {
+      throw new Error('provider_incomplete');
+    }
     if (detectTruncation && message.stop_reason === 'max_tokens') {
       throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
     }

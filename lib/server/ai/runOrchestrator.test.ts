@@ -64,6 +64,20 @@ describe('runOrchestrator', () => {
     expect(createMock.mock.calls[0][0]).not.toHaveProperty('temperature');
   });
 
+  it('refuses a suspended model before constructing the provider client', async () => {
+    const prior = process.env.FORGEWING_SUSPENDED_MODELS;
+    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-sonnet-4-6';
+    try {
+      getClaudeModelMock.mockReturnValue('claude-sonnet-4-6');
+      await expect(runOrchestrator({ question: 'Explain this failure.' }))
+        .rejects.toThrow('orchestrator_model_suspended_or_retired');
+      expect(getClaudeClientMock).not.toHaveBeenCalled();
+    } finally {
+      if (prior === undefined) delete process.env.FORGEWING_SUSPENDED_MODELS;
+      else process.env.FORGEWING_SUSPENDED_MODELS = prior;
+    }
+  });
+
   it('rejects a substituted model before passing generated guidance onward', async () => {
     createMock.mockResolvedValue({ model: 'claude-opus-5-5',
       content: [{ type: 'text', text: 'Substituted guidance' }] });

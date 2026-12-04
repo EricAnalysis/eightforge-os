@@ -89,6 +89,12 @@ describe('Forgewing runtime configuration', () => {
     expect(isForgewingModelQualified(' claude-sonnet-4-6 ')).toBe(true);
   });
 
+  it('suspends the baseline without selecting a replacement', () => {
+    const env = { FORGEWING_MODEL: 'claude-sonnet-4-6', FORGEWING_SUSPENDED_MODELS: 'claude-sonnet-4-6' };
+    expect(resolveForgewingModel(env)).toEqual({ model: 'claude-sonnet-4-6',
+      source: 'forgewing_model', qualified: false });
+  });
+
   it('can evaluate primary and secondary candidates without activating or implicitly qualifying either', () => {
     expect(FORGEWING_INTENDED_MODEL_POLICY).toEqual({
       primaryModel: 'claude-sonnet-5-5', secondaryModel: 'claude-opus-5-5',

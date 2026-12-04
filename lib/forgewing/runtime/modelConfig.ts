@@ -1,4 +1,5 @@
 import { getClaudeModel } from '@/lib/server/ai/claudeClient';
+import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 import { readRecoveryOperationalConfig }
   from '@/lib/extraction/recovery/recoveryOperationalPolicy';
 
@@ -37,8 +38,9 @@ export type ForgewingModelResolution = Readonly<{
   qualified: boolean;
 }>;
 
-export function isForgewingModelQualified(model: string): boolean {
-  return FORGEWING_QUALIFIED_MODELS.includes(model.trim());
+export function isForgewingModelQualified(model: string,
+  env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return isForgewingModelAvailable(model, FORGEWING_QUALIFIED_MODELS, env);
 }
 
 /** Candidate policy validation for a single capability. It does not select a
@@ -75,7 +77,7 @@ export function resolveForgewingModel(
 ): ForgewingModelResolution {
   const pinned = env.FORGEWING_MODEL?.trim();
   const model = pinned || getClaudeModel();
-  return { model, source: pinned ? 'forgewing_model' : 'shared_model', qualified: isForgewingModelQualified(model) };
+  return { model, source: pinned ? 'forgewing_model' : 'shared_model', qualified: isForgewingModelQualified(model, env) };
 }
 
 const warnedUnqualifiedModels = new Set<string>();

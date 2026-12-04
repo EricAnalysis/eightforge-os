@@ -9,6 +9,7 @@ import {
 } from '@/lib/forgewing/runtime/client';
 import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
+import { isForgewingModelSuspendedOrRetired } from '@/lib/server/ai/forgewingModelAvailability';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 
 /** Distinct, qualification-only request identity. The 4.6 and Phase 17 clients are unchanged. */
@@ -32,6 +33,9 @@ export function buildClaude55StructuredCandidateRequest(
 ) {
   if (!(CLAUDE_55_STRUCTURED_CANDIDATE_MODELS as readonly string[]).includes(request.model)) {
     throw new Error('claude_55_structured_model_unsupported');
+  }
+  if (isForgewingModelSuspendedOrRetired(request.model)) {
+    throw new Error('claude_55_structured_model_suspended_or_retired');
   }
   if (!Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1
     || !Number.isSafeInteger(request.timeoutMs) || request.timeoutMs < 1) {
@@ -60,6 +64,9 @@ export function createClaude55StructuredCandidateProvider(
   schema: ForgewingStructuredOutputSchema,
   observer?: ForgewingProviderObserver,
 ): ForgewingProvider {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('claude_55_structured_candidate_production_forbidden');
+  }
   return async (request) => {
     const built = buildClaude55StructuredCandidateRequest(request, prompt, schema);
     const controller = new AbortController();

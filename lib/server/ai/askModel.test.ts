@@ -21,6 +21,11 @@ describe('Project Ask model qualification (D3)', () => {
       .toBe(false);
   });
 
+  it('refuses a suspended Ask model without changing the requested identity', () => {
+    expect(resolveProjectAskModel({ FORGEWING_SUSPENDED_MODELS: 'claude-sonnet-4-6' }))
+      .toEqual({ model: 'claude-sonnet-4-6', source: 'default', qualified: false });
+  });
+
   it('the Ask route and client take the model only from the Ask resolver', () => {
     const route = readFileSync('app/api/projects/[id]/ask/route.ts', 'utf8');
     const client = readFileSync('lib/server/ai/askProject.ts', 'utf8');

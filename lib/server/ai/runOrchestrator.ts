@@ -8,6 +8,7 @@ import {
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 import { assertClaudeReturnedModel } from '@/lib/server/ai/claudeReturnedModelIdentity';
+import { isForgewingModelSuspendedOrRetired } from '@/lib/server/ai/forgewingModelAvailability';
 import {
   getOrchestratorRootCauseCategory,
   type OrchestratorRootCauseCategoryKey,
@@ -74,8 +75,11 @@ export async function runOrchestrator(input: RunOrchestratorInput): Promise<RunO
     throw new Error('question is required');
   }
 
-  const client = getClaudeClient();
   const model = getClaudeModel();
+  if (isForgewingModelSuspendedOrRetired(model)) {
+    throw new Error('orchestrator_model_suspended_or_retired');
+  }
+  const client = getClaudeClient();
 
   const message = await client.messages.create({
     model,

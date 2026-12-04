@@ -19,6 +19,7 @@
  */
 
 import { DEFAULT_CLAUDE_MODEL } from '@/lib/server/ai/claudeClient';
+import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 
 /**
  * Provenance: Ask's gate policy was declared `production_qualified` with the
@@ -59,6 +60,6 @@ export function resolveProjectAskModel(env: Readonly<Record<string, string | und
   return {
     model,
     source: requested ? 'requested' : pinned ? 'FORGEWING_PROJECT_ASK_MODEL' : shared ? 'ANTHROPIC_MODEL' : 'default',
-    qualified: PROJECT_ASK_QUALIFIED_MODELS.includes(model),
+    qualified: isForgewingModelAvailable(model, PROJECT_ASK_QUALIFIED_MODELS, env),
   };
 }

@@ -59,6 +59,32 @@ describe('Claude 5 structured qualification candidate', () => {
     expect(messagesCreate).not.toHaveBeenCalled();
   });
 
+  it('rejects a suspended candidate before any provider call', async () => {
+    const prior = process.env.FORGEWING_SUSPENDED_MODELS;
+    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-opus-5-5';
+    try {
+      await expect(createClaude55StructuredCandidateProvider('prompt', schema)(request('claude-opus-5-5')))
+        .rejects.toThrow('claude_55_structured_model_suspended_or_retired');
+      expect(messagesCreate).not.toHaveBeenCalled();
+    } finally {
+      if (prior === undefined) delete process.env.FORGEWING_SUSPENDED_MODELS;
+      else process.env.FORGEWING_SUSPENDED_MODELS = prior;
+    }
+  });
+
+  it('cannot be constructed in a production process', () => {
+    const prior = process.env.NODE_ENV;
+    Object.assign(process.env, { NODE_ENV: 'production' });
+    try {
+      expect(() => createClaude55StructuredCandidateProvider('prompt', schema))
+        .toThrow('claude_55_structured_candidate_production_forbidden');
+      expect(messagesCreate).not.toHaveBeenCalled();
+    } finally {
+      if (prior === undefined) delete process.env.NODE_ENV;
+      else Object.assign(process.env, { NODE_ENV: prior });
+    }
+  });
+
   it('fails closed on returned-model substitution, refusal, truncation, missing usage and nonterminal output', async () => {
     const provider = createClaude55StructuredCandidateProvider('prompt', schema);
     const model = 'claude-sonnet-5-5';

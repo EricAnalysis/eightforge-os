@@ -9,6 +9,9 @@ const PRESENTATION = Object.freeze([
   { id: 'claude-sonnet-4-6', label: 'Sonnet 4.6' },
 ] as const);
 
+/** Approved for rollback only: offered to operators only while it is the configured default. */
+const ROLLBACK_ONLY = new Set<string>(['claude-sonnet-4-6']);
+
 /** Presentation only. Each actual capability route checks its own allowlist again. */
 export function approvedForgewingModelOptions(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -17,7 +20,9 @@ export function approvedForgewingModelOptions(
   },
 ) {
   const general = forgewingGeneralActivation(env) === 'enabled';
+  const configured = resolveProjectAskModel(env);
   const options = PRESENTATION.flatMap((item) => {
+    if (ROLLBACK_ONLY.has(item.id) && item.id !== configured.model) return [];
     const capabilities = [
       ...(isForgewingModelAvailable(item.id, approved.ask, env) ? ['project_ask'] : []),
       ...(general && isForgewingModelAvailable(item.id, approved.general, env)
@@ -25,7 +30,6 @@ export function approvedForgewingModelOptions(
     ];
     return capabilities.length ? [{ ...item, capabilities }] : [];
   });
-  const configured = resolveProjectAskModel(env);
   return { defaultModel: isForgewingModelAvailable(configured.model, approved.ask, env)
     ? configured.model : null, options };
 }

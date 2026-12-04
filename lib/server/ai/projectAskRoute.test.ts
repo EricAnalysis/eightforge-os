@@ -122,8 +122,8 @@ describe('POST /api/projects/[id]/ask', () => {
     });
     askProjectWithClaudeMock.mockResolvedValue({
       answer: 'Read-only explanation.',
-      model: 'claude-sonnet-4-6',
-      observation: { returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn', latencyMs: 1 },
+      model: 'claude-sonnet-5-5',
+      observation: { returnedModel: 'claude-sonnet-5-5', stopReason: 'end_turn', latencyMs: 1 },
     });
 
     const response = await POST(
@@ -137,7 +137,7 @@ describe('POST /api/projects/[id]/ask', () => {
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       answer: 'Read-only explanation.',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
     });
   });
 
@@ -147,8 +147,8 @@ describe('POST /api/projects/[id]/ask', () => {
     const { admin, query } = mockAdmin();
     buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
     askProjectWithClaudeMock.mockResolvedValue({
-      answer: 'Read-only explanation.', model: 'claude-sonnet-4-6',
-      observation: { returnedModel: 'claude-sonnet-4-6', providerRequestId: 'req_1', stopReason: 'end_turn',
+      answer: 'Read-only explanation.', model: 'claude-sonnet-5-5',
+      observation: { returnedModel: 'claude-sonnet-5-5', providerRequestId: 'req_1', stopReason: 'end_turn',
         inputTokens: 900, outputTokens: 120, latencyMs: 2100 },
     });
 
@@ -157,7 +157,7 @@ describe('POST /api/projects/[id]/ask', () => {
     }), { params: Promise.resolve({ id: 'project-1' }) });
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { answer: 'Read-only explanation.', model: 'claude-sonnet-4-6' });
+    assert.deepEqual(await response.json(), { answer: 'Read-only explanation.', model: 'claude-sonnet-5-5' });
     expect(admin.from).toHaveBeenCalledWith('forgewing_provider_call_observations');
     const row = query.insert.mock.calls.at(-1)![0];
     expect(row).toMatchObject({
@@ -168,11 +168,11 @@ describe('POST /api/projects/[id]/ask', () => {
   });
 
   it.each([
-    ['truncated', 'Partial answer', 'claude-sonnet-4-6', 'max_tokens', 'output_truncated'],
-    ['refused', 'I cannot help', 'claude-sonnet-4-6', 'refusal', 'output_invalid'],
-    ['empty', '  ', 'claude-sonnet-4-6', 'end_turn', 'output_invalid'],
+    ['truncated', 'Partial answer', 'claude-sonnet-5-5', 'max_tokens', 'output_truncated'],
+    ['refused', 'I cannot help', 'claude-sonnet-5-5', 'refusal', 'output_invalid'],
+    ['empty', '  ', 'claude-sonnet-5-5', 'end_turn', 'output_invalid'],
     ['wrong model', 'An answer', 'claude-unqualified-9', 'end_turn', 'output_invalid'],
-    ['missing completion', 'An answer', 'claude-sonnet-4-6', null, 'output_invalid'],
+    ['missing completion', 'An answer', 'claude-sonnet-5-5', null, 'output_invalid'],
   ])('refuses %s output after the reserved call', async (_case, answer, returnedModel, stopReason, outcome) => {
     process.env.ANTHROPIC_API_KEY = 'sk-test';
     mockActor();
@@ -180,7 +180,7 @@ describe('POST /api/projects/[id]/ask', () => {
     buildAskProjectContextMock.mockResolvedValue({
       project: { id: 'project-1' }, scope: { projectId: 'project-1' },
     });
-    askProjectWithClaudeMock.mockResolvedValue({ answer, model: 'claude-sonnet-4-6',
+    askProjectWithClaudeMock.mockResolvedValue({ answer, model: 'claude-sonnet-5-5',
       observation: { returnedModel, stopReason, latencyMs: 10 } });
 
     const response = await POST(new Request('http://localhost/api/projects/project-1/ask', {
@@ -272,8 +272,8 @@ describe('POST /api/projects/[id]/ask', () => {
     mockActor();
     mockAdmin();
     buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
-    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-sonnet-4-6',
-      observation: { returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn', latencyMs: 1 } });
+    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-sonnet-5-5',
+      observation: { returnedModel: 'claude-sonnet-5-5', stopReason: 'end_turn', latencyMs: 1 } });
     assert.equal((await ask()).status, 200);
     expect(eligibilityMock).toHaveBeenCalledWith(expect.anything(),
       { organizationId: 'org-1', workflow: 'project_ask', contentClasses: ['text_excerpts'] });
@@ -318,8 +318,7 @@ describe('POST /api/projects/[id]/ask', () => {
 
   it('makes no provider call, reads no context and spends no budget on an unqualified Ask model (D3)', async () => {
     process.env.ANTHROPIC_API_KEY = 'sk-test';
-    delete process.env.FORGEWING_PROJECT_ASK_MODEL;
-    process.env.ANTHROPIC_MODEL = 'claude-unqualified-9';
+    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-unqualified-9';
     mockActor();
     mockAdmin();
     const response = await ask();
@@ -330,12 +329,41 @@ describe('POST /api/projects/[id]/ask', () => {
     expect(askProjectWithClaudeMock).not.toHaveBeenCalled();
   });
 
-  it('refuses an explicitly selected candidate before context, reservation or provider execution', async () => {
+  it('runs an explicitly selected Opus 5.5 on the same gates, with no fallback', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    mockActor();
+    mockAdmin();
+    buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
+    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-opus-5-5',
+      observation: { returnedModel: 'claude-opus-5-5', stopReason: 'end_turn', latencyMs: 1 } });
+    const response = await POST(new Request('http://localhost/api/projects/project-1/ask', {
+      method: 'POST', body: JSON.stringify({ question: 'Explain the blockers', requestedModel: 'claude-opus-5-5' }),
+    }), { params: Promise.resolve({ id: 'project-1' }) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { answer: 'ok', model: 'claude-opus-5-5' });
+    expect(askProjectWithClaudeMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-opus-5-5' }));
+    expect(reserveMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an Opus answer that came back from a different model', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    mockActor();
+    mockAdmin();
+    buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
+    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-opus-5-5',
+      observation: { returnedModel: 'claude-sonnet-5-5', stopReason: 'end_turn', latencyMs: 1 } });
+    const response = await POST(new Request('http://localhost/api/projects/project-1/ask', {
+      method: 'POST', body: JSON.stringify({ question: 'Explain the blockers', requestedModel: 'claude-opus-5-5' }),
+    }), { params: Promise.resolve({ id: 'project-1' }) });
+    assert.notEqual(response.status, 200);
+  });
+
+  it('refuses an explicitly selected unapproved model before context, reservation or provider execution', async () => {
     process.env.ANTHROPIC_API_KEY = 'sk-test';
     mockActor();
     mockAdmin();
     const response = await POST(new Request('http://localhost/api/projects/project-1/ask', {
-      method: 'POST', body: JSON.stringify({ question: 'Explain the blockers', requestedModel: 'claude-opus-5-5' }),
+      method: 'POST', body: JSON.stringify({ question: 'Explain the blockers', requestedModel: 'claude-haiku-9' }),
     }), { params: Promise.resolve({ id: 'project-1' }) });
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, 'ai_model_unqualified');
@@ -344,7 +372,7 @@ describe('POST /api/projects/[id]/ask', () => {
     expect(askProjectWithClaudeMock).not.toHaveBeenCalled();
   });
 
-  it('an Ask-specific pin runs Ask on its qualified model without changing the shared model', async () => {
+  it('an Ask-specific rollback pin runs Ask on Sonnet 4.6, ignoring the shared model', async () => {
     process.env.ANTHROPIC_API_KEY = 'sk-test';
     process.env.ANTHROPIC_MODEL = 'claude-unqualified-9';
     process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-sonnet-4-6';

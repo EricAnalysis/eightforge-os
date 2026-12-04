@@ -3,7 +3,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Agent } from 'undici';
 
-export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-6';
+/** Shared default for non-ForgeWing callers (extractor diagnostics, internal orchestrator). 2026-12-04: Sonnet 5.5. */
+export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
 
 /**
  * Transport ceiling for Claude requests, above every per-call timeout.

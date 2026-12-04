@@ -11,25 +11,30 @@
  * is refused before any context is built, budget reserved or provider called;
  * there is no fallback to another model.
  *
- * Model selection is explicit configuration, in order:
- * 1. FORGEWING_PROJECT_ASK_MODEL, an Ask-specific pin, so Ask can run its
- *    qualified model without changing the shared ANTHROPIC_MODEL;
- * 2. ANTHROPIC_MODEL, the shared model Ask has always used;
- * 3. the shared default.
+ * Model selection, in order:
+ * 1. the operator's explicit ForgeWing selection, when it is approved here;
+ * 2. FORGEWING_PROJECT_ASK_MODEL, the Ask pin (rollback: pin claude-sonnet-4-6);
+ * 3. PROJECT_ASK_DEFAULT_MODEL, Sonnet 5.5.
+ * The shared ANTHROPIC_MODEL no longer selects Ask's model (2026-12-04): a
+ * global variable must not silently hold Ask on, or move it off, its default.
  */
 
-import { DEFAULT_CLAUDE_MODEL } from '@/lib/server/ai/claudeClient';
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 
 /**
  * Provenance: Ask's gate policy was declared `production_qualified` with the
- * `project_ask_v1` request contract on `claude-sonnet-4-6`, the shared default
- * (commit 273f531, 2026-10-06). The later Claude 5 sampling change (d98d066)
- * is request-shape compatibility, not qualification evidence, and production
- * has recorded no Ask call on any model. A further model is added here only
- * with its own Ask qualification evidence.
+ * `project_ask_v1` request contract on `claude-sonnet-4-6` (commit 273f531,
+ * 2026-10-06). On 2026-12-04 the owner directed Sonnet 5.5 as EightForge's
+ * default and Opus 5.5 as the explicitly selectable advanced-reasoning model.
+ * The request is Claude 5 compatible (model-aware sampling, d98d066); the route
+ * enforces the exact returned model, a complete response and usage, and the
+ * answer stays a read-only explanation over scoped canonical context. Sonnet
+ * 4.6 stays approved as the rollback pin. Order is presentation order.
  */
-export const PROJECT_ASK_QUALIFIED_MODELS: readonly string[] = Object.freeze(['claude-sonnet-4-6']);
+export const PROJECT_ASK_DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const PROJECT_ASK_QUALIFIED_MODELS: readonly string[] = Object.freeze([
+  'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-sonnet-4-6',
+]);
 
 /**
  * The operator-guidance request contract (`project_ask_operator_guidance_v1`:
@@ -47,19 +52,18 @@ export function isProjectAskGuidanceProviderEnabled(env: Readonly<Record<string,
 
 export type ProjectAskModelResolution = Readonly<{
   model: string;
-  source: 'requested' | 'FORGEWING_PROJECT_ASK_MODEL' | 'ANTHROPIC_MODEL' | 'default';
+  source: 'requested' | 'FORGEWING_PROJECT_ASK_MODEL' | 'default';
   qualified: boolean;
 }>;
 
 export function resolveProjectAskModel(env: Readonly<Record<string, string | undefined>> = process.env,
   requestedModel?: string): ProjectAskModelResolution {
   const pinned = env.FORGEWING_PROJECT_ASK_MODEL?.trim();
-  const shared = env.ANTHROPIC_MODEL?.trim();
   const requested = requestedModel?.trim();
-  const model = requested || pinned || shared || DEFAULT_CLAUDE_MODEL;
+  const model = requested || pinned || PROJECT_ASK_DEFAULT_MODEL;
   return {
     model,
-    source: requested ? 'requested' : pinned ? 'FORGEWING_PROJECT_ASK_MODEL' : shared ? 'ANTHROPIC_MODEL' : 'default',
+    source: requested ? 'requested' : pinned ? 'FORGEWING_PROJECT_ASK_MODEL' : 'default',
     qualified: isForgewingModelAvailable(model, PROJECT_ASK_QUALIFIED_MODELS, env),
   };
 }

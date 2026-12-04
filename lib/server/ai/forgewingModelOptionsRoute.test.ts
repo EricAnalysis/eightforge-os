@@ -32,11 +32,11 @@ describe('ForgeWing approved model options route', () => {
     expect(query.eq).toHaveBeenCalledWith('organization_id', 'org-1');
   });
 
-  it('returns the current approved options, without unapproved Claude 5 models', async () => {
+  it('returns Sonnet 5.5 as the default and Opus 5.5 as the explicit alternative', async () => {
     const response = await GET(request, params);
     expect(response.status).toBe(200);
     const payload = await response.json();
-    expect(payload.defaultModel).toBe('claude-sonnet-4-6');
-    expect(payload.options.map((option: { id: string }) => option.id)).toEqual(['claude-sonnet-4-6']);
+    expect(payload.defaultModel).toBe('claude-sonnet-5-5');
+    expect(payload.options.map((option: { id: string }) => option.id)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5']);
   });
 });

@@ -19,10 +19,10 @@ describe('claudeClient', () => {
     );
   });
 
-  it('uses ANTHROPIC_MODEL with claude-sonnet-4-6 as the default', async () => {
+  it('uses ANTHROPIC_MODEL with claude-sonnet-5-5 as the default', async () => {
     delete process.env.ANTHROPIC_MODEL;
     const first = await import('@/lib/server/ai/claudeClient');
-    assert.equal(first.getClaudeModel(), 'claude-sonnet-4-6');
+    assert.equal(first.getClaudeModel(), 'claude-sonnet-5-5');
 
     vi.resetModules();
     process.env.ANTHROPIC_MODEL = 'claude-custom';

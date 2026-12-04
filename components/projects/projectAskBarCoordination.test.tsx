@@ -86,16 +86,20 @@ describe('ProjectAskBar wiring', () => {
   const bar = readFileSync(join(__dirname, 'ProjectAskBar.tsx'), 'utf8');
   const panel = readFileSync(join(__dirname, 'ImprovementRequestPanel.tsx'), 'utf8');
 
-  it('selects Sonnet 5.5 in the local preview while hiding that selector in production', () => {
-    const localHtml = renderToStaticMarkup(<ProjectAskBar projectId="p1" />);
-    expect(localHtml).toContain('<option value="claude-sonnet-5-5" selected="">');
-    vi.stubEnv('NODE_ENV', 'production');
-    try {
-      const productionHtml = renderToStaticMarkup(<ProjectAskBar projectId="p1" />);
-      expect(productionHtml).not.toContain('forgewing-model');
-    } finally {
-      vi.unstubAllEnvs();
+  it('renders the same model selector in every environment, populated only from the server-approved list', () => {
+    // Before the approved options arrive nothing is offered; the default (Sonnet 5.5) is the server's.
+    for (const env of ['development', 'production']) {
+      vi.stubEnv('NODE_ENV', env);
+      try {
+        expect(renderToStaticMarkup(<ProjectAskBar projectId="p1" />)).not.toContain('forgewing-model');
+      } finally {
+        vi.unstubAllEnvs();
+      }
     }
+    expect(bar).not.toContain('NODE_ENV');
+    expect(bar).toContain('${forgewingApiRoute(projectId)}/models');
+    expect(bar).toContain('return `/api/projects/${projectId}/forgewing`;');
+    expect(bar).not.toMatch(/<option value="claude-/u);
   });
 
   it('asks the coordination route before any other entry point', () => {

@@ -64,6 +64,11 @@ export function improvementDraftKind(kind: 'suspected_system_defect' | 'potentia
 }
 
 /** Which existing entry point a decision dispatches to, and with what body. Null: nothing to call. */
+// The ForgeWing conversation API route (an HTTP path, not a module import).
+function forgewingApiRoute(projectId: string): string {
+  return `/api/projects/${projectId}/forgewing`;
+}
+
 export function dispatchFor(
   decision: CoordinationDecision,
   projectId: string,
@@ -81,7 +86,7 @@ export function dispatchFor(
     case 'contract_ceiling_answer':
       return { url: `/api/projects/${projectId}/ask`, body: { question, ...selection }, kind: 'ask' };
     case 'general_investigation':
-      return { url: `/api/projects/${projectId}/forgewing`, body: { question, history: history.slice(-8), ...selection }, kind: 'investigation' };
+      return { url: forgewingApiRoute(projectId), body: { question, history: history.slice(-8), ...selection }, kind: 'investigation' };
     default:
       return null;
   }
@@ -121,8 +126,9 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [generalMode, setGeneralMode] = useState(false);
-  const [requestedModel, setRequestedModel] = useState(
-    process.env.NODE_ENV === 'production' ? '' : 'claude-sonnet-5-5');
+  // Empty = the capability's configured default (Sonnet 5.5). Any other value is an
+  // explicit selection; the capability route checks its own approved list again.
+  const [requestedModel, setRequestedModel] = useState('');
   const [approvedModels, setApprovedModels] = useState<ApprovedModelOption[]>([]);
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
   const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
@@ -131,12 +137,11 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [lastStatement, setLastStatement] = useState('');
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production') return;
     let active = true;
     void (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
-      const response = await fetch(`/api/projects/${projectId}/forgewing/models`, {
+      const response = await fetch(`${forgewingApiRoute(projectId)}/models`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!response.ok || !active) return;
@@ -255,25 +260,19 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
       </div>
 
       <div className="space-y-3 px-4 py-4">
-        {(process.env.NODE_ENV !== 'production' || approvedModels.length > 1) ? (
+        {approvedModels.length > 1 ? (
           <div className="space-y-1">
             <label htmlFor="forgewing-model" className="text-[11px] text-[#CBD5E1]">
-              {process.env.NODE_ENV === 'production' ? 'Model' : 'Model (local qualification preview)'}
+              Model
             </label>
             <select id="forgewing-model" value={requestedModel} onChange={(event) => setRequestedModel(event.target.value)}
               disabled={pending} className="block rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-2 py-1 text-xs text-[#E5EDF7]">
               <option value="">{defaultModel
                 ? `${approvedModels.find((option) => option.id === defaultModel)?.label ?? defaultModel} — default`
                 : 'Current configured model'}</option>
-              {process.env.NODE_ENV === 'production'
-                ? approvedModels.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)
-                : <>
-                  <option value="claude-sonnet-5-5">Sonnet 5.5 — intended default candidate</option>
-                  <option value="claude-opus-5-5">Opus 5.5 — advanced reasoning candidate</option>
-                </>}
+              {approvedModels.filter((option) => option.id !== defaultModel)
+                .map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
-            {process.env.NODE_ENV !== 'production' && requestedModel
-              ? <p className="text-[11px] text-[#94A3B8]">Qualification preview only. The capability will refuse this model until it is approved.</p> : null}
           </div>
         ) : null}
         <div className="flex gap-2" role="group" aria-label="ForgeWing Ask mode">

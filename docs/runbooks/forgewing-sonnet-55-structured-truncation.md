@@ -1,6 +1,6 @@
 # Sonnet 5.5 structured tasks: 800-token truncation measurement (2026-12-04)
 
-**Status: FROZEN, NOT RUN.** Zero provider calls so far.
+**Status: RUN. Verdict: `TRUNCATION_FOUND` (final).** Do not push the structured-task Sonnet 5.5 default as is. See "Result" below.
 
 ## Why
 
@@ -54,3 +54,33 @@ $env:STRUCTURED_TRUNCATION_LIVE_RUN='1'; $env:NODE_OPTIONS='--max-old-space-size
 Manifest: `docs/audits/forgewing-model-upgrade-2026-12-04/structured-truncation-manifest.json`, sha256 `01a9ca56e0abb05d575e36bbeff1bc8e9b74a448084888bc9a6703233b38bd14`.
 
 The result goes to `docs/audits/forgewing-model-upgrade-2026-12-04/structured-truncation-result.json`. Never rerun after a result exists: the first run is the measurement.
+
+## Result (owner run, 2026-12-04 15:34 UTC)
+
+Manifest `01a9ca56…` was verified by the run before any call. 11/11 calls were made, with no refusal, no timeout and no error. Every call returned `claude-sonnet-5-5`. Cost: $0.367. Result: `docs/audits/forgewing-model-upgrade-2026-12-04/structured-truncation-result.json`.
+
+**Verdict: `TRUNCATION_FOUND`. 3 of 11 calls stopped at `max_tokens` (800/800).**
+
+| Task | Golden | Hillsdale | DN | Peak output |
+|---|---|---|---|---:|
+| Column mapping | **max_tokens** | 334 | **max_tokens** | 800 (2/3 truncated) |
+| Pricing interpretation | 202 | **max_tokens** | 652 | 800 (1/3 truncated; DN left 148 tokens) |
+| Region classification | 225 | 225 | 244 | 244 |
+| Observation arbitration | no call | 172 | 166 | 172 |
+| Table continuation | no call | no call | no call | — |
+
+Values are output tokens, or the stop reason where the call truncated. Latency was 2.9–6.8 s, under the 8000 ms timeout. Region classification and observation arbitration used under a third of the cap. Column mapping and pricing interpretation did not fit.
+
+### What a truncation does in production
+
+- **Column mapping:** the truncated text fails to parse, and the task returns `abstained` with `runtime_unavailable`. Its observed provider does not detect truncation (`detectTruncation: false`). So shadow telemetry records the call as `succeeded`, with stop reason `max_tokens`: a silent loss of shadow evidence, not a visible failure.
+- **Pricing interpretation:** detected as `provider_truncated_output` and recorded as `output_truncated`, then abstained.
+- Canonical truth is unaffected either way: these are shadow tasks. The evidence the move to Sonnet 5.5 was meant to produce is what is lost.
+
+### Owner decision (not taken)
+
+1. **Hold `structured_tasks` on Sonnet 4.6.** One policy line (back to `HELD_ON_46`); no new measurement needed.
+2. **Raise the output cap for Sonnet 5.5.** `FORGEWING_MAX_OUTPUT_TOKENS` alone is not enough: column mapping, observation arbitration and table continuation clamp to 800 in code (`Math.min(config.maxOutputTokens, 800)`), and pricing interpretation clamps to 2,000. A raise needs a code change to those ceilings, then a new frozen measurement. More output also means more latency against the 8000 ms timeout and more cost per call.
+3. **Change the request for these tasks** (for example, a lower effort or thinking setting). This needs its own frozen measurement, and its own quality qualification if task outputs change.
+
+This contract is final: it is not rerun. Any new cap or request is a new measurement with its own manifest.

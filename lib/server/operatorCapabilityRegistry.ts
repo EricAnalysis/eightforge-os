@@ -248,6 +248,15 @@ export const OPERATOR_CAPABILITIES: readonly OperatorCapability[] = Object.freez
     entryPoint: 'POST /api/internal/improvement-signals/triage', outputContract: 'immutable triage review',
   }),
   caps({
+    capabilityId: 'engineering_investigation',
+    purpose: 'Controlled investigation of EightForge failures over authorized historical engineering evidence, with root-cause classification and, only when justified, an improvement proposal for triage.',
+    pathways: [], intents: [], requiredInputs: [], requiredEvidence: ['qualification_evidence_ref_v1 references'],
+    authorization: 'platform_owner', gate: { kind: 'platform' }, providerContentClasses: ['text_excerpts'],
+    execution: 'platform_only', confirmation: 'explicit_operator_confirmation', surface: 'platform',
+    entryPoint: 'POST /api/internal/forgewing/engineering-investigation',
+    outputContract: 'verified engineering finding + prepared (unexecuted) triage proposal',
+  }),
+  caps({
     capabilityId: 'repository_plan_generation',
     purpose: 'Plan V2 generation from a triaged, routed improvement (G-6).',
     pathways: [], intents: [], requiredInputs: [], requiredEvidence: [],

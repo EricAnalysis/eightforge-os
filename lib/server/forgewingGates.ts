@@ -64,6 +64,31 @@ export const EXTRACTION_INVESTIGATION_POLICY: Readonly<{
   reviewRequired: true,
 });
 
+/**
+ * The controlled engineering investigation (ForgeWing's platform-only
+ * conversation over authorized engineering evidence) is a new request
+ * contract with its own tools, verifier and provider-disclosure rule. It is
+ * reachable only by the platform owner, spends its own budget, and stays
+ * below its own code ceiling until it is qualified separately.
+ */
+export const ENGINEERING_INVESTIGATION_POLICY: Readonly<{
+  qualification: RecoveryQualification;
+  qualificationCeiling: RecoveryActivation;
+  activationEnv: string;
+  reviewRequired: true;
+}> = Object.freeze({
+  qualification: 'unqualified',
+  qualificationCeiling: 'disabled',
+  activationEnv: 'FORGEWING_ENGINEERING_INVESTIGATION_ENABLED',
+  reviewRequired: true,
+});
+
+export function engineeringInvestigationActivation(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): RecoveryActivation {
+  return forgewingWorkflowActivation('engineering_investigation', env).activation;
+}
+
 export function extractionInvestigationActivation(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): RecoveryActivation {
@@ -78,6 +103,7 @@ export function extractionInvestigationActivation(
  */
 export const FORGEWING_WORKFLOWS = [
   'priced_value_reading', 'project_ask', 'case_investigation', 'extraction_investigation', 'workflow_assessment',
+  'engineering_investigation',
 ] as const;
 export type GatedWorkflow = typeof FORGEWING_WORKFLOWS[number];
 
@@ -121,6 +147,10 @@ export const FORGEWING_WORKFLOW_POLICIES: Readonly<Record<GatedWorkflow, GatedWo
   extraction_investigation: Object.freeze({
     ...EXTRACTION_INVESTIGATION_POLICY,
     dailyCapEnv: 'FORGEWING_EXTRACTION_INVESTIGATOR_DAILY_CAP',
+  }),
+  engineering_investigation: Object.freeze({
+    ...ENGINEERING_INVESTIGATION_POLICY,
+    dailyCapEnv: 'FORGEWING_ENGINEERING_INVESTIGATION_DAILY_CAP',
   }),
   // Workflow Assessment (S3): the pre-existing production surface, now under
   // the shared gates. The ceiling equals its former env-only behaviour, so no

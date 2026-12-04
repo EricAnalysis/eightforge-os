@@ -10,27 +10,27 @@
     {
       "id": "E1",
       "kind": "qualification_manifest",
-      "availability": "identity_only"
+      "availability": "in_repository_matched_by_sha256"
     },
     {
       "id": "E2",
       "kind": "qualification_case",
-      "availability": "identity_only"
+      "availability": "derived_from_verified_manifest"
     },
     {
       "id": "E3",
       "kind": "verifier_assertion",
-      "availability": "identity_only"
+      "availability": "corroborated_by_verified_artifacts"
     },
     {
       "id": "E4",
       "kind": "run_artifact",
-      "availability": "outside_repository_verify_offline_by_sha256"
+      "availability": "configured_run_artifact_root_verified_by_sha256"
     },
     {
       "id": "E5",
       "kind": "run_artifact",
-      "availability": "outside_repository_verify_offline_by_sha256"
+      "availability": "configured_run_artifact_root_verified_by_sha256"
     },
     {
       "id": "E6",
@@ -40,10 +40,10 @@
   ],
   "capabilities": [
     {
-      "capabilityId": "general_investigation",
-      "role": "investigate the operator concern in conversation",
+      "capabilityId": "engineering_investigation",
+      "role": "investigate authorized engineering evidence in the controlled engineering conversation (platform surface)",
       "status": "blocked",
-      "reason": "disabled"
+      "reason": "platform_only"
     },
     {
       "capabilityId": "improvement_request",
@@ -66,8 +66,7 @@
   ],
   "blockers": [
     "rubric_not_independently_adjudicated",
-    "general_investigation_disabled",
-    "no_capability_reads_engineering_evidence_in_conversation",
+    "engineering_investigation_disabled",
     "no_qualified_model_selected_for_scenario",
     "paid_run_not_authorized"
   ]

@@ -55,8 +55,10 @@ describe('Forgewing B4.1 gate boundaries', () => {
       path.join('app', 'api', 'projects', '[id]', 'documents', '[documentId]', 'investigate', 'route.ts'),
       // Census D2: the extraction shadow and recovery tasks' durable budgets.
       path.join('lib', 'extraction', 'persistence', 'complianceShadow.ts'),
-      // General investigation reserves one slot for every tool-turn model call.
-      path.join('lib', 'server', 'ai', 'forgewingGeneralConversation.ts'),
+      // The one shared ForgeWing tool loop reserves one slot for every tool-turn model
+      // call, on the caller's own workflow (general investigation: project_ask;
+      // controlled engineering investigation: engineering_investigation).
+      path.join('lib', 'server', 'ai', 'forgewingToolConversation.ts'),
       path.join('lib', 'server', 'caseInvestigationRunner.ts'),
       path.join('lib', 'server', 'valueReadingEngine.ts'),
     ].sort());

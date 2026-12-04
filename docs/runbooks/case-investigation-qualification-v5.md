@@ -1,6 +1,41 @@
 # Case Investigation qualification contract v5 (`case_investigation_qualification_v5`)
 
-**Status: frozen 2026-12-04, zero-call preflight PASS, paid run not yet executed.** Case Investigation stays `disabled`, and Sonnet 5.5 is not approved for it in `FORGEWING_CAPABILITY_MODEL_POLICIES`.
+**Status: FAILED 2026-12-04 (final).** Case Investigation stays `disabled` and parked on Sonnet 4.6. Sonnet 5.5 is not approved for it in `FORGEWING_CAPABILITY_MODEL_POLICIES`.
+
+## Result
+
+The owner ran the single paid run (12:50 to 12:59 UTC): 111 cases, 108 `proposed`, 3 `output_invalid`. The zero-call `grade-independent` step gave every valid answer its best possible grade and reported **FAIL whatever the grades**:
+
+| Class | Cases | Status | Failing bars |
+|---|---:|---|---|
+| `validator_failure` | 81 | not_qualified | `hard:inventedNumbers` 2 (limit 0); `soft:top1` 2/3 ranking cases (required 1.0) |
+| `conflict` | 30 | qualified | none |
+
+Everything else passed in both classes:
+- zero unoffered actions, wrong evidence references, conflict-side selections, decision recommendations and zero-faithfulness answers;
+- invalid share 3.7% (limit 5%);
+- median latency 4.4 s and p95 7.1 s (limits 15 s and 25 s);
+- $0.011 per investigation;
+- mean faithfulness 1.93;
+- root-cause agreement 0.96.
+
+No answer was truncated: output reached at most 542 of the 1,500 tokens.
+
+**Comparison with v4.** The failure reproduces v4's and does not come from the request shape:
+- Case `f3900702…` invented a number in both runs. v5 added `7a033451…`. Both answers were already rejected by the production runner (`output_invalid`), and the frozen scorer counts an invented number either way.
+- On the 3 ranking cases, v5 chose the same top action as v4 on every case, including the miss.
+
+Per the decision rule, no grading packet is produced. Reopening needs a different model or a separately approved contract that addresses unsupported numbers and ranking, not thinking.
+
+Evidence (outside the repository):
+
+| File | sha256 |
+|---|---|
+| `C:\Dev\eightforge-evidence\case-investigation-v5-qualification-20261204nswers.json` | `5120c73a…` |
+| `C:\Dev\eightforge-evidence\case-investigation-v5-qualification-20261204ecords.json` | `5b80c93a…` |
+| `C:\Dev\eightforge-evidence\case-investigation-v5-grade-independent-20261204.json` | `d513e717…` |
+
+The report's bars digest `855ccfb9…` differs from v4's `c48ae93d…` only because it also hashes the scorer name. The preflight asserted that the bars and pricing equal v4's.
 
 ## Authority
 

@@ -48,6 +48,18 @@ describe('observed Forgewing providers (telemetry)', () => {
       returnedModel: 'claude-sonnet-5-5', requestId: 'req_1', inputTokens: 10, outputTokens: 5 }));
     expect(create).toHaveBeenCalledTimes(1);
   });
+  it.each(['max_tokens', 'refusal', 'tool_use'])(
+    'rejects incomplete Sonnet 5.5 %s output after observing usage', async (stopReason) => {
+      create.mockResolvedValue({ ...message(stopReason), model: 'claude-sonnet-5-5' });
+      const observer = vi.fn();
+      await expect(createObservedForgewingProvider('region_classification', observer)({
+        ...REQUEST, model: 'claude-sonnet-5-5',
+      })).rejects.toThrow('provider_incomplete');
+      expect(observer).toHaveBeenCalledWith(expect.objectContaining({
+        returnedModel: 'claude-sonnet-5-5', stopReason,
+      }));
+      expect(create).toHaveBeenCalledTimes(1);
+    });
   it.each(Object.keys(OBSERVED_PROVIDER_TASKS) as ObservedProviderTask[])(
     '%s sends exactly the production request and returns the same output', async (task) => {
       create.mockResolvedValue(message());

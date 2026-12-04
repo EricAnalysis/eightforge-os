@@ -78,9 +78,12 @@ docker run -d --name forgewing-worker --restart unless-stopped \
   -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY \
   -e FORGEWING_ENGINEERING_WORKER_ACCESS_TOKEN \
   -e ANTHROPIC_API_KEY \
-  -e FORGEWING_MODEL=claude-sonnet-4-6 \
   eightforge-forgewing-worker:"$COMMIT"
 ```
+
+With `FORGEWING_MODEL` unset, repository planning resolves to Sonnet 5.5 on the
+upgraded image. To pin the reviewed 4.6 rollback, pass
+`-e FORGEWING_MODEL=claude-sonnet-4-6` explicitly and restart the worker.
 
 Optional settings:
 - `FORGEWING_REPOSITORY_PLAN_POLL_INTERVAL_MS`: 1,000-60,000; default 5,000.

@@ -158,8 +158,12 @@ async function handleOperatorGuidance(params: {
           context: transmitted.request, model: askModel.model,
         });
         observation = answered.observation;
-        const accepted = answered.truncated ? { ok: false as const, reason: 'truncated' as const }
+        const accepted = answered.observation?.returnedModel !== askModel.model
+          ? { ok: false as const, reason: 'provider_model_mismatch' as const }
+          : answered.truncated ? { ok: false as const, reason: 'truncated' as const }
           : answered.refused ? { ok: false as const, reason: 'refused' as const }
+          : answered.observation?.stopReason !== 'end_turn'
+            ? { ok: false as const, reason: 'provider_incomplete' as const }
           : acceptModelRecommendation({ raw: answered.raw, context, assessment, floor: recommendation, transmitted: transmitted.sections });
         if (accepted.ok) {
           recommendation = accepted.recommendation;

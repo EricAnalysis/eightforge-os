@@ -75,9 +75,14 @@ if (!checkout) {
 const on = (name) => env[name] === '1';
 // Mirrors resolveForgewingModel: FORGEWING_MODEL pins, ANTHROPIC_MODEL is ignored, default Sonnet 5.5.
 const model = env.FORGEWING_MODEL?.trim() || 'claude-sonnet-5-5';
+const suspended = (env.FORGEWING_SUSPENDED_MODELS ?? '').split(',').map((entry) => entry.trim()).includes(model);
+const modelAvailable = QUALIFIED_MODELS.includes(model) && !suspended;
 info('provider reasoning', on('FORGEWING_SHADOW_ENABLED') && on('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED')
   ? 'ENABLED (both gates = 1)' : 'off: ADVISORY / insufficient-evidence jobs only (zero provider calls)');
-info('model', `${model} (${QUALIFIED_MODELS.includes(model) ? 'qualified' : 'NOT qualified: provider reasoning stays disabled'})`);
+info('model', `${model} (${modelAvailable ? 'qualified' : suspended ? 'suspended: provider reasoning stays disabled' : 'NOT qualified: provider reasoning stays disabled'})`);
+if (on('FORGEWING_SHADOW_ENABLED') && on('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED')) {
+  check('selected model available for provider reasoning', modelAvailable);
+}
 if (on('FORGEWING_SHADOW_ENABLED') && on('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED')) {
   check('ANTHROPIC_API_KEY set when provider reasoning is enabled', env.ANTHROPIC_API_KEY?.trim());
 }

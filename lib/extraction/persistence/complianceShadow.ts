@@ -158,7 +158,7 @@ type ScheduledShadowWriteInput = Omit<ShadowWriteInput, 'storageObjectVersion'> 
 const STORAGE_IDENTITY_TIMEOUT_MS = 1_000;
 const SHADOW_PUBLICATION_TIMEOUT_MS = 10_000;
 
-function forgewingInput(
+export function forgewingInput(
   input: Step3InterpretationBridgeInput,
   organizationId: string,
   sourceDocumentId: string,
@@ -242,7 +242,7 @@ function forgewingInput(
   };
 }
 
-function forgewingTableContinuationInput(
+export function forgewingTableContinuationInput(
   input: Step3InterpretationBridgeInput,
   organizationId: string,
   sourceDocumentId: string,
@@ -338,7 +338,7 @@ function forgewingTableContinuationInput(
   };
 }
 
-function forgewingColumnMappingInput(
+export function forgewingColumnMappingInput(
   input: Step3InterpretationBridgeInput,
   deterministicPayload: Awaited<ReturnType<Step3InterpretationBridge>>,
   organizationId: string,
@@ -482,7 +482,7 @@ function forgewingColumnMappingInput(
   };
 }
 
-function forgewingObservationArbitrationInput(
+export function forgewingObservationArbitrationInput(
   input: Step3InterpretationBridgeInput,
   organizationId: string,
   sourceDocumentId: string,

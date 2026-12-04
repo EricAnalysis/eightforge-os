@@ -196,6 +196,16 @@ const FORGEWING_AUTHORIZED_CONSUMERS = new Set([
   'app/api/projects/[id]/forgewing/route.ts',
   'lib/server/ai/forgewingGeneralConversation.ts',
   'lib/server/ai/forgewingGeneralTools.ts',
+  // The one shared ForgeWing tool loop: reservation, telemetry and model identity
+  // per model call, on the caller's workflow; it executes only the caller's tools.
+  'lib/server/ai/forgewingToolConversation.ts',
+  // Controlled engineering investigation (platform owner only, its own closed
+  // ceiling and empty qualified-model list). It reads engineering evidence through
+  // the audited controlled inspection and prepares, never records, a triage proposal.
+  'lib/server/engineeringInvestigationFinding.ts',
+  'lib/server/engineeringInvestigationRequest.ts',
+  // The capability registry names the engineering investigation entry point as data.
+  'lib/server/operatorCapabilityRegistry.ts',
 ]);
 const FORGEWING_EVALUATION_AUTHORIZED_CONSUMERS = new Set([
   // Pure B4.6.1 registration pins the adapter's source path as data only.

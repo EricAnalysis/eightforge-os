@@ -67,7 +67,12 @@ The shared `FORGEWING_MODEL` pin no longer moves the isolated capabilities. That
 | Dummy key, default | One reservation and one observation with `model = claude-sonnet-5-5`, `provider_failed` |
 | Browser traffic | Only `localhost:3109`, `127.0.0.1:54711` and Google Fonts |
 
-**Paid Sonnet 5.5 verification (prepared, not run).** It needs `ANTHROPIC_API_KEY` in the process environment, which this session may not read.
+**Paid Sonnet 5.5 verification: PASSED 4/4** (owner-run 2026-12-04 11:54 UTC, result committed in `1ed8a91`, `live-verification-result.json`).
+- All 4 probes returned `claude-sonnet-5-5` with `end_turn`. Both structured tasks were `applied`, and both Ask answers validated. Cost $0.023364.
+- The standing Sonnet 5.5 authorization has $1.98 and 26 attempts left.
+- After the run, `954724e` added `resolveOperatorGuidanceModel` to `askModel.ts`. It is additive: `resolveProjectAskModel` and the Ask request are byte-for-byte unchanged. The frozen manifest therefore now preflights `source_digest_drift` by design, and the result stays bound to the sources it ran on. No rerun is needed or authorized for this.
+
+As prepared before the run:
 - Harness: `scripts/evaluation/model-upgrade/liveVerification.ts`.
 - Frozen manifest: `live-verification-manifest.json`, sha256 `db81f46c2c350408da721d61dd4d8f4a34a4986d101f9ff998d2948c7ec5a036`.
 - Probes: 4 Sonnet 5.5 calls, two through the observed structured-task provider and two through Project Ask, on synthetic input.

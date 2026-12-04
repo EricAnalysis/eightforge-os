@@ -141,11 +141,18 @@ export async function POST(req: NextRequest, { params }: {
   }
   const started = performance.now();
   try {
-    const message = await getClaudeClient().messages.create({
+    const requestBody = {
       model: model.model, ...getClaudeSamplingParameters(model.model), max_tokens: 2_400,
       system: SYSTEM_PROMPT, messages: [{ role: 'user', content: JSON.stringify(context) }],
       output_config: { format: { type: 'json_schema' as const, schema: DOCUMENT_INVESTIGATION_OUTPUT_JSON_SCHEMA } },
-    }, { ...CLAUDE_REQUEST_OPTIONS.budgeted });
+      // Exact Sonnet 5.5 request shape measured in the preserved three-case
+      // Investigator campaign. The 4.6 request remains byte-identical.
+      ...(model.model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' as const } } : {}),
+    };
+    // SDK 0.78 typings predate provider-supported between_tools. The same
+    // narrow wire-shape cast is used by the existing qualified v4 clients.
+    const message = await getClaudeClient().messages.create(requestBody as never,
+      { ...CLAUDE_REQUEST_OPTIONS.budgeted });
     const raw = message.content.filter((entry) => entry.type === 'text').map((entry) => entry.text).join('\n');
     const parsed = message.stop_reason !== 'end_turn'
       ? null : JSON.parse(raw) as unknown;

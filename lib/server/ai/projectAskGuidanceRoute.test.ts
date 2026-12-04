@@ -251,6 +251,21 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
     expect(ledger).toEqual([expect.objectContaining({ outcome: 'output_truncated' })]);
   });
 
+  it.each([
+    ['substituted model', { returnedModel: 'claude-opus-5-5' }, 'provider_model_mismatch'],
+    ['missing model', { returnedModel: null }, 'provider_model_mismatch'],
+    ['incomplete response', { stopReason: null }, 'provider_incomplete'],
+  ])('rejects %s before accepting guidance', async (_case, observation, reason) => {
+    const result = answered(modelOutput());
+    askOperatorGuidanceMock.mockResolvedValue({ ...result, observation: { ...result.observation, ...observation } });
+    const body = await (await ask()).json();
+    expect(body.recommendation.method).toBe('deterministic');
+    expect(body.model).toBeNull();
+    expect(ledger).toEqual([expect.objectContaining({ outcome: 'output_invalid',
+      returned_model: 'returnedModel' in observation ? observation.returnedModel : result.observation.returnedModel })]);
+    expect(events).toEqual([expect.objectContaining({ validation_failure_code: reason })]);
+  });
+
   it('survives a provider failure, recording it by class only', async () => {
     askOperatorGuidanceMock.mockRejectedValue(new Error(`timed out reading ${SECRET_TITLE}`));
     const response = await ask();

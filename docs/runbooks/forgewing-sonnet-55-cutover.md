@@ -56,7 +56,8 @@ Change nothing else: every `*_ENABLED` switch, daily cap, entitlement and data-p
 
 | Problem | Action |
 |---|---|
-| Ask on Sonnet 5.5 | `FORGEWING_PROJECT_ASK_MODEL=claude-sonnet-4-6`, then redeploy |
+| Change the Ask default back to 4.6 | `FORGEWING_PROJECT_ASK_MODEL=claude-sonnet-4-6`, then redeploy. Explicit Sonnet 5.5 selection remains available. |
+| Stop Sonnet 5.5 Ask selection entirely | Pin `FORGEWING_PROJECT_ASK_MODEL=claude-sonnet-4-6` and set `FORGEWING_SUSPENDED_MODELS=claude-sonnet-5-5`, then redeploy. This suspension also blocks Sonnet 5.5 on other paths; pin approved 4.6 models there as needed. |
 | Structured tasks, Workflow Assessment or planning on Sonnet 5.5 | `FORGEWING_MODEL=claude-sonnet-4-6`, then redeploy (and the worker) |
 | Hide Opus 5.5 | `FORGEWING_SUSPENDED_MODELS=claude-opus-5-5` |
 | Stop a model everywhere at once | Add it to `FORGEWING_SUSPENDED_MODELS`. Paths using it refuse; nothing is substituted. Pin 4.6 on those paths to restore service |

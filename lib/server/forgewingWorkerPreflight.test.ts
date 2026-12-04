@@ -48,4 +48,14 @@ describe('Forgewing worker host preflight (S8)', () => {
     expect(result.output).not.toContain('signature-secret-part');
     expect(result.output).not.toContain(secret.split('.')[1]!);
   }, 60_000);
+
+  it('reports a suspended repository-plan model as unavailable when reasoning gates are on', () => {
+    const result = run({ SUPABASE_URL: 'x', SUPABASE_PUBLISHABLE_KEY: 'y', ANTHROPIC_API_KEY: 'test',
+      FORGEWING_ENGINEERING_WORKER_ACCESS_TOKEN: token('forgewing_engineering_worker'),
+      FORGEWING_SHADOW_ENABLED: '1', FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED: '1',
+      FORGEWING_SUSPENDED_MODELS: 'claude-sonnet-5-5' });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('suspended: provider reasoning stays disabled');
+    expect(result.output).toContain('FAIL  selected model available for provider reasoning');
+  }, 60_000);
 });

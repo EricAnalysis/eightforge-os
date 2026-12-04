@@ -34,6 +34,8 @@ const OutputSchema = z.object({
 }).strict();
 
 export type GuidanceRejectionReason =
+  | 'provider_model_mismatch'
+  | 'provider_incomplete'
   | 'truncated'
   | 'refused'
   | 'output_not_json'

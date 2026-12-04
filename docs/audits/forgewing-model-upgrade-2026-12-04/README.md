@@ -10,7 +10,7 @@ Date: 2026-12-04. Branch `claude/forgewing-sonnet-55-production`, built on Codex
 | Opus 5.5 selectable where qualified | **Done for Project Ask.** The operator picks it in the ForgeWing Ask bar; it is not approved for structured tasks |
 | Executes through the real app in an authorized local environment | **Done, up to the provider boundary** (see "Local application acceptance"). The paid Sonnet 5.5 run is prepared and frozen, and waits for an API key in the process environment |
 | Integrity and security boundaries enforced | **Done.** Entitlement, data policy, daily cap, reservation, returned-model identity and the complete-response check are unchanged. An unapproved model is refused before any reservation |
-| Committed, ready for controlled deployment | **Done.** Commits listed below |
+| Committed, ready for controlled deployment | **Blocked.** The model branch is based on an integration line with 78 migrations absent from production main; review the release range first. |
 | Structured tasks fit the 800-token cap on Sonnet 5.5 | **FAILED (2026-12-04 measurement).** 3/11 real-input calls stopped at `max_tokens`: column mapping 2/3, pricing interpretation 1/3. Owner chose to raise the cap: Sonnet 5.5 now gets a 2,000-token structured-task allowance in code; the v2 re-measurement (manifest `4f918444…`) is frozen, not run. Do not push the structured default until it passes. See [`forgewing-sonnet-55-structured-truncation.md`](../../runbooks/forgewing-sonnet-55-structured-truncation.md) |
 | Restrictions identified and isolated | **Done.** See "Isolated capabilities" |
 
@@ -73,13 +73,17 @@ The shared `FORGEWING_MODEL` pin no longer moves the isolated capabilities. That
 - The standing Sonnet 5.5 authorization has $1.98 and 26 attempts left.
 - After the run, `954724e` added `resolveOperatorGuidanceModel` to `askModel.ts`. It is additive: `resolveProjectAskModel` and the Ask request are byte-for-byte unchanged. The frozen manifest therefore now preflights `source_digest_drift` by design, and the result stays bound to the sources it ran on. No rerun is needed or authorized for this.
 
+**Paid Sonnet 5.5 functional verification (run and accepted).** The original result is preserved in `live-verification-result.json` at commit `1ed8a91087c17c27cc3b59d384cf683bd370c45e`.
+
 As prepared before the run:
 - Harness: `scripts/evaluation/model-upgrade/liveVerification.ts`.
 - Frozen manifest: `live-verification-manifest.json`, sha256 `db81f46c2c350408da721d61dd4d8f4a34a4986d101f9ff998d2948c7ec5a036`.
 - Probes: 4 Sonnet 5.5 calls, two through the observed structured-task provider and two through Project Ask, on synthetic input.
 - Limits: conservative reservation $0.068, inside the standing $2.00 and 30-attempt Sonnet 5.5 authorization. Zero retries; it stops on the first failure.
 - Each probe checks the returned model, stop reason and the structured or answer validation.
-- Preflight: ready, 0 provider calls, source digests match.
+- Preflight: ready, 0 provider calls, source digests matched.
+- Execution: four attempts passed with matching requested and returned `claude-sonnet-5-5`, `end_turn`, and $0.023364 recorded cost. The result records manifest SHA-256 `db81f46c2c350408da721d61dd4d8f4a34a4986d101f9ff998d2948c7ec5a036`.
+- The later observed-provider completion repair changes a pinned source file. The four-call result remains valid historical evidence for its original implementation, not proof of a new exact-source candidate. See `CODEX-REVIEW.md`.
 - No Opus 5.5 paid call is authorized, so none is prepared.
 
 ```powershell

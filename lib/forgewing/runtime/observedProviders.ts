@@ -78,6 +78,14 @@ async function callObserved(
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
       .join('');
+    const claude55 = request.model === 'claude-sonnet-5-5' || request.model === 'claude-opus-5-5';
+    if (claude55 && (message.stop_reason !== 'end_turn'
+      || message.content.some((block) => (block as { type: string }).type === 'refusal')
+      || !Number.isSafeInteger(message.usage?.input_tokens)
+      || !Number.isSafeInteger(message.usage?.output_tokens)
+      || !rawOutput.trim())) {
+      throw new Error('provider_incomplete');
+    }
     if (spec.detectTruncation && message.stop_reason === 'max_tokens') {
       throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
     }

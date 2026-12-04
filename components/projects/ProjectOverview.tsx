@@ -2,6 +2,7 @@
 
 import { ContractCeilingNote } from '@/components/projects/ContractCeilingNote';
 import { CeilingHoldNotice } from '@/components/projects/CeilingHoldNotice';
+import { A2EvidenceReviewPanel } from '@/components/projects/A2EvidenceReviewPanel';
 import Link from 'next/link';
 import type { MouseEvent, ReactNode } from 'react';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1781,6 +1782,7 @@ export function ProjectOverview({
                   <TruthSnapshotCard key={section.key} title={section.title} rows={section.rows} />
                 ))}
               </div>
+              <A2EvidenceReviewPanel authority={governedAuthority} />
             </section>
 
             <section id="project-required-reviews" className="space-y-4">

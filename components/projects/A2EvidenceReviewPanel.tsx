@@ -18,8 +18,9 @@ function reasonText(reason: string | null): string {
 }
 
 /** Read-only explanation of governed A2 state. Review does not promote a generation. */
-export function A2EvidenceReviewPanel({ authority }: {
+export function A2EvidenceReviewPanel({ authority, documentNames = {} }: {
   authority: Authority | null;
+  documentNames?: Readonly<Record<string, string>>;
 }) {
   if (!authority || authority.completeness.state === 'complete') return null;
   const documents = authority.documents ?? [];
@@ -33,7 +34,7 @@ export function A2EvidenceReviewPanel({ authority }: {
     </ul> : null}
     <ul className="mt-3 space-y-3 text-xs text-[#CBD5E1]">
       {documents.filter((document) => document.coverage !== 'complete').map((document) => <li key={document.documentId}>
-        <div>Document {document.documentId}: {document.coverage}; {document.inventory.eligibleCount ?? 0} of {document.inventory.candidateCount ?? 0} candidates verified.</div>
+        <div>{documentNames[document.documentId] ?? `Document ${document.documentId}`}: {document.coverage}; {document.inventory.eligibleCount ?? 0} of {document.inventory.candidateCount ?? 0} candidates verified.</div>
         {document.withheld.length > 0 ? <ul className="mt-1 list-disc pl-5">
           {document.withheld.map((fact) => <li key={`${fact.candidateOrdinal}:${fact.fieldKey}`}>{fact.fieldKey.replaceAll('_', ' ')}: {reasonText(fact.reason)}</li>)}
         </ul> : <p className="mt-1">No verified candidate inventory is available for this document.</p>}

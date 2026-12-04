@@ -1782,7 +1782,8 @@ export function ProjectOverview({
                   <TruthSnapshotCard key={section.key} title={section.title} rows={section.rows} />
                 ))}
               </div>
-              <A2EvidenceReviewPanel authority={governedAuthority} />
+              <A2EvidenceReviewPanel authority={governedAuthority} documentNames={Object.fromEntries(
+                documents.map((document) => [document.id, document.title || document.name]))} />
             </section>
 
             <section id="project-required-reviews" className="space-y-4">

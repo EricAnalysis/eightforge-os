@@ -21,7 +21,8 @@ function authority(): CanonicalProjectGovernedAuthorityInput {
 
 describe('A2 evidence review explanation', () => {
   it('shows missing sources, withheld reasons and the scoped source review path without serving facts', () => {
-    const html = renderToStaticMarkup(<A2EvidenceReviewPanel authority={authority()} />);
+    const html = renderToStaticMarkup(<A2EvidenceReviewPanel authority={authority()} documentNames={{ 'doc-1': 'Reviewed contract' }} />);
+    expect(html).toContain('Reviewed contract: partial');
     expect(html).toContain('Required contract source is missing');
     expect(html).toContain('1 of 2 candidates verified');
     expect(html).toContain('contract date: The source does not establish this field');

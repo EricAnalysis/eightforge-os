@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { hashCanonical } from '@/lib/extraction/domain/hash';
 import {
-  PHASE17_ACCEPTED_CONTRACT_PINS,
+  computePhase17ContractPins,
   exactPromptSha256,
   lfSha256,
   type Phase17ContractPins,
@@ -126,6 +126,7 @@ export function phase17Sonnet55ProductionV13QualificationSemanticsDigest(repoRoo
 
 export function computePhase17Sonnet55ProductionV13ContractPins(repoRoot: string): Phase17Sonnet55ProductionV13ContractPins {
   const prompt = loadRecoveryCandidateV2Prompt();
+  const semantic = computePhase17ContractPins(repoRoot);
   return {
     promptTemplateId: FORGEWING_RECOVERY_CANDIDATE_V2_PROMPT_ID,
     promptTemplateVersion: FORGEWING_RECOVERY_CANDIDATE_V2_PROMPT_VERSION,
@@ -136,11 +137,13 @@ export function computePhase17Sonnet55ProductionV13ContractPins(repoRoot: string
     clientSourceSha256: fileDigest(repoRoot, PHASE17_SONNET_55_PRODUCTION_V13_CONTRACT_FILES.requestBuilder),
     runnerSourceSha256: fileDigest(repoRoot, PHASE17_SONNET_55_PRODUCTION_V13_CONTRACT_FILES.runner),
     requestContract: derivePhase17Sonnet55ProductionV13RequestContract(prompt),
-    taskContractSha256: PHASE17_ACCEPTED_CONTRACT_PINS.taskContractSha256,
-    candidateContractSha256: PHASE17_ACCEPTED_CONTRACT_PINS.candidateContractSha256,
-    durableProposalContractSha256: PHASE17_ACCEPTED_CONTRACT_PINS.durableProposalContractSha256,
-    plannerContractSha256: PHASE17_ACCEPTED_CONTRACT_PINS.plannerContractSha256,
-    operationalPolicy: PHASE17_ACCEPTED_CONTRACT_PINS.operationalPolicy,
+    // Computed from the current tree, never carried from an accepted literal: a change to the
+    // task, candidate, projection, planner or Phase 16 policy must surface as a pin mismatch.
+    taskContractSha256: semantic.taskContractSha256,
+    candidateContractSha256: semantic.candidateContractSha256,
+    durableProposalContractSha256: semantic.durableProposalContractSha256,
+    plannerContractSha256: semantic.plannerContractSha256,
+    operationalPolicy: semantic.operationalPolicy,
     qualificationFrameworkVersion: PHASE17_SONNET_55_PRODUCTION_V13_FRAMEWORK_VERSION,
     qualificationSemanticsSha256: phase17Sonnet55ProductionV13QualificationSemanticsDigest(repoRoot),
   };
@@ -174,7 +177,9 @@ export const PHASE17_SONNET_55_PRODUCTION_V13_ACCEPTED_CONTRACT_PINS: Phase17Son
     bindsEffort: true,
     bindsUserInputExactly: true,
   },
-  taskContractSha256: '127c41006855b910d423ec6d436c220a0e24bb98974b20e71a9580a8679719ae',
+  // v5's task pin was 127c4100…; the only change since is the capability-scoped default config
+  // lookup (9b67e05), which the harness overrides by injecting its config. The test proves it.
+  taskContractSha256: '63eefab1fd70129afc218c39900218208a9a12819b2891f497b691d30eaed5e8',
   candidateContractSha256: '26ed2eb160be1d88a223a5737fca75b0950fcc537b3235aae72bd6e89575308f',
   durableProposalContractSha256: '3e0992f270f908e7800140af374fc892bd27f8dad638fac1d67546810f27be0c',
   plannerContractSha256: '5c3e0c4e755c5f30fabc0d89da31b0cc891a82379fa6fd4b74cc132d82c09fef',

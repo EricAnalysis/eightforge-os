@@ -10,6 +10,7 @@ import { buildForgewingStructuredOutputRequest, loadRecoveryCandidateV2Prompt } 
 import { RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA } from '@/lib/forgewing/runtime/structuredOutput';
 import { buildPhase17Sonnet55AdaptiveLowStructuredOutputRequest as adaptiveLow } from '@/lib/forgewing/runtime/phase17Sonnet55AdaptiveLowQualificationClient';
 import { PHASE17_SONNET_55_ADAPTIVE_LOW_ACCEPTED_CONTRACT_PINS as prior } from './phase17Sonnet55AdaptiveLowPins';
+import { lfSha256 } from './phase17Pins';
 import {
   computePhase17Sonnet55ProductionV13ContractPins,
   PHASE17_SONNET_55_PRODUCTION_V13_ACCEPTED_CONTRACT_PINS as accepted,
@@ -42,13 +43,21 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
     expect(computePhase17Sonnet55ProductionV13ContractPins(process.cwd())).toEqual(accepted);
     for (const key of Object.keys(prior) as (keyof typeof prior)[]) {
       if (!['outputSchemaSha256', 'requestBuilderSourceSha256', 'clientSourceSha256', 'runnerSourceSha256',
-        'requestContract', 'qualificationFrameworkVersion'].includes(key)) {
+        'requestContract', 'qualificationFrameworkVersion', 'taskContractSha256'].includes(key)) {
         expect(accepted[key], key).toEqual(prior[key]);
       }
     }
     expect(accepted.requestContract.thinking).toEqual({ type: 'adaptive', effort: 'low' });
     expect(accepted.requestContract.bodyKeys).not.toContain('temperature');
     expect(PHASE17_SONNET_55_PRODUCTION_V13_TIMEOUT_MS).toBe(8000);
+  });
+
+  it('differs from v5 in the task file only by the capability-scoped default config lookup', () => {
+    const task = readFileSync('lib/forgewing/tasks/recoveryCandidateV2.ts', 'utf8');
+    const scoped = "getForgewingRuntimeConfig('recovery_candidate_v2')";
+    expect(task.split(scoped).length - 1).toBe(1);
+    expect(lfSha256(task.replace(scoped, 'getForgewingRuntimeConfig()'))).toBe(prior.taskContractSha256);
+    expect(lfSha256(task)).toBe(accepted.taskContractSha256);
   });
 
   it('freezes the same 48-call cohort at 8000 ms with zero paid calls', async () => {

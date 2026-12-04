@@ -59,9 +59,14 @@ import {
   verifyLabelSetV4,
 } from '@/lib/evaluation/caseInvestigation/qualificationV4';
 import {
+  CARRIED_V4_MANIFEST_SHA256, CASE_INVESTIGATION_CONTRACT_V5, CASE_INVESTIGATION_MODEL_V5, CASE_INVESTIGATION_SCORING_V5,
+  type CarriedLabelSetV5, carryLabelSetToV5, FROZEN_BARS_DIGEST_V4, V4_VALIDATOR_CATALOGUE_FINGERPRINT,
+  V5_CATALOGUE_TITLE_REDERIVATIONS, V5_VALIDATOR_CATALOGUE_FINGERPRINT, v4EquivalentBody, verifyLabelSetV5,
+} from '@/lib/evaluation/caseInvestigation/qualificationV5';
+import {
   buildCaseInvestigationMessagesRequest, CASE_INVESTIGATION_EXECUTION, createClaudeCaseInvestigationProvider,
 } from '@/lib/forgewing/runtime/caseInvestigationClient';
-import { FORGEWING_QUALIFIED_MODELS } from '@/lib/forgewing/runtime/modelConfig';
+import { FORGEWING_QUALIFIED_MODELS, isForgewingModelQualified } from '@/lib/forgewing/runtime/modelConfig';
 import { forgewingWorkflowActivation } from '@/lib/server/forgewingGates';
 import {
   documentRelationshipRecordIds, type InvestigationContext, investigationContextDigests,
@@ -73,11 +78,15 @@ import {
   providerRequestContext, runProviderCaseInvestigation,
 } from '@/lib/server/caseInvestigationRunner';
 import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
+import { validatorRuleExplanation } from '@/lib/validator/ruleExplanations';
 
 const V2_REPO_MANIFEST = 'scripts/evaluation/artifacts/case-investigation-v2/corpus-manifest.json';
 const V3_REPO_MANIFEST = 'scripts/evaluation/artifacts/case-investigation-v3/corpus-manifest.json';
 /** The only pinned source v4 changes: request compatibility in the adapter. */
 const V4_CHANGED_PINNED_SOURCE = 'lib/forgewing/runtime/caseInvestigationClient.ts';
+const V4_REPO_MANIFEST = 'scripts/evaluation/artifacts/case-investigation-v4/corpus-manifest.json';
+/** The only pinned source v5 changes: the Sonnet 5.5 request in the adapter. */
+const V5_CHANGED_PINNED_SOURCE = 'lib/forgewing/runtime/caseInvestigationClient.ts';
 
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
@@ -96,7 +105,7 @@ type ContractConfig = Readonly<{ contract: string; repoManifest: string; actor: 
   /** v4's model is unqualified until this contract passes: production cannot reach it before then. */
   requiresProductionListedModel: boolean; scoring: CaseInvestigationScoring;
   verifyLabels: (labels: LabelSet, entries: readonly CorpusManifestEntry[]) => void }>;
-const CONTRACTS: Readonly<Record<'v2' | 'v3' | 'v4', ContractConfig>> = {
+const CONTRACTS: Readonly<Record<'v2' | 'v3' | 'v4' | 'v5', ContractConfig>> = {
   v2: { contract: CASE_INVESTIGATION_CONTRACT_V2, repoManifest: V2_REPO_MANIFEST, actor: 'case-investigation-qualification-v2',
     model: CASE_INVESTIGATION_PRICING_V2.model, requiresProductionListedModel: true, scoring: CASE_INVESTIGATION_SCORING_V2,
     verifyLabels: (labels, entries) => verifyFrozenLabelSet(labels as FrozenLabelSet, entries) },
@@ -108,9 +117,13 @@ const CONTRACTS: Readonly<Record<'v2' | 'v3' | 'v4', ContractConfig>> = {
     actor: 'case-investigation-qualification-v4', model: CASE_INVESTIGATION_MODEL_V4, requiresProductionListedModel: false,
     scoring: CASE_INVESTIGATION_SCORING_V4,
     verifyLabels: (labels, entries) => verifyLabelSetV4(labels as CarriedLabelSetV4, entries) },
+  v5: { contract: CASE_INVESTIGATION_CONTRACT_V5, repoManifest: 'scripts/evaluation/artifacts/case-investigation-v5/corpus-manifest.json',
+    actor: 'case-investigation-qualification-v5', model: CASE_INVESTIGATION_MODEL_V5, requiresProductionListedModel: false,
+    scoring: CASE_INVESTIGATION_SCORING_V5,
+    verifyLabels: (labels, entries) => verifyLabelSetV5(labels as CarriedLabelSetV5, entries) },
 };
 const contractName = flag('contract', false) || 'v2';
-if (contractName !== 'v2' && contractName !== 'v3' && contractName !== 'v4') throw new Error(`unknown --contract: ${contractName}`);
+if (contractName !== 'v2' && contractName !== 'v3' && contractName !== 'v4' && contractName !== 'v5') throw new Error(`unknown --contract: ${contractName}`);
 const CONTRACT = CONTRACTS[contractName];
 const MODEL = CONTRACT.model;
 const REPO_MANIFEST = CONTRACT.repoManifest;
@@ -311,6 +324,98 @@ async function provePreflightV4(corpus: string, cases: ReturnType<typeof verifyC
   } };
 }
 
+/** The production runner and adapter against a stub client: what would be sent, and nothing real. */
+async function rehearseThroughProduction(cases: ReturnType<typeof verifyCorpus>['cases'], expected: ReadonlyMap<string, string>) {
+  let stubCalls = 0;
+  for (const item of cases) {
+    const sent: unknown[] = [];
+    const stubClient = () => ({ messages: { async create(body: unknown) {
+      stubCalls += 1;
+      sent.push(body);
+      return { content: [{ type: 'text', text: 'rehearsal' }], stop_reason: 'end_turn' };
+    } } });
+    const provider = createClaudeCaseInvestigationProvider({ model: MODEL, client: stubClient as never });
+    const result = await runProviderCaseInvestigation({ organizationId: QUALIFICATION_ACTOR, projectId: item.entry.projectId,
+      caseId: item.entry.caseId, requestedBy: QUALIFICATION_ACTOR }, {
+      readContext: (async () => ({ status: 'ok', resolutionCase: item.file.resolutionCase, context: item.file.providerContext })) as never,
+      resolveEligibility: (async () => ({ eligible: true, entitlementEventId: 'preflight', dataPolicyEventIds: [], dailyCap: 1 })) as never,
+      reserve: (async () => ({ status: 'reserved', reservationId: 'preflight', usedInWindow: 0 })) as never,
+      provider,
+    });
+    if (result.status !== 'output_invalid' || sent.length !== 1 || sha256(JSON.stringify(sent[0])) !== expected.get(item.entry.caseId)) {
+      throw new Error(`rehearsal differs from the freeze: ${item.entry.caseId}: ${result.status}`);
+    }
+  }
+  return stubCalls;
+}
+
+/**
+ * v5's zero-call proofs. Each throws on the first difference.
+ * - Every request is model claude-sonnet-5-5, no temperature, adaptive thinking, effort low, the
+ *   frozen prompt, 1,500 tokens, 30 s and zero retries.
+ * - Replacing only that thinking request with v4's (between_tools, no effort) reproduces v4's
+ *   frozen body digest for every case: nothing else in the request changed.
+ * - v2, v3 and v4 bars digests are unchanged and v5's bars are v4's.
+ * - Requests are built before any label is read and carry no label-only marker.
+ * - A stub rehearsal through the production runner and adapter sends exactly the frozen bytes.
+ * - Nothing is activated: the ceiling is closed and production's model list does not admit
+ *   claude-sonnet-5-5 for case investigation.
+ */
+async function provePreflightV5(cases: ReturnType<typeof verifyCorpus>['cases']) {
+  const v4Freeze = readJson<{ requests: { caseId: string; bodySha256: string }[] }>(path.join(flag('v4-freeze'), 'freeze.json'));
+  const v4Bodies = new Map(v4Freeze.requests.map((request) => [request.caseId, request.bodySha256]));
+  if (v4Bodies.size !== cases.length) throw new Error(`v4 freeze covers ${v4Bodies.size} cases, not ${cases.length}`);
+  if (fileDigest(V4_REPO_MANIFEST) !== CARRIED_V4_MANIFEST_SHA256) throw new Error('the committed v4 manifest changed');
+  if (qualificationBarsDigest(CASE_INVESTIGATION_SCORING_V2) !== FROZEN_BARS_DIGEST_V2
+    || qualificationBarsDigest(CASE_INVESTIGATION_SCORING_V3) !== FROZEN_BARS_DIGEST_V3
+    || qualificationBarsDigest(CASE_INVESTIGATION_SCORING_V4) !== FROZEN_BARS_DIGEST_V4) {
+    throw new Error('a frozen v2, v3 or v4 bars digest changed');
+  }
+  if (hashCanonical(CASE_INVESTIGATION_SCORING_V5.bars) !== hashCanonical(CASE_INVESTIGATION_SCORING_V4.bars)
+    || hashCanonical(CASE_INVESTIGATION_SCORING_V5.pricing) !== hashCanonical(CASE_INVESTIGATION_SCORING_V4.pricing)) {
+    throw new Error('v5 bars or pricing differ from v4');
+  }
+  const rederivedCases = new Set(readJson<{ catalogueRederivation?: { caseIds: string[] } }>(REPO_MANIFEST)
+    .catalogueRederivation?.caseIds ?? []);
+  const unlabeled = new Map(verifyCorpus(flag('corpus'), null).cases.map((item) => [item.entry.caseId, sha256(JSON.stringify(item.built.body))]));
+  for (const item of cases) {
+    const body = item.built.body as Record<string, unknown>;
+    const outputConfig = body.output_config as Record<string, unknown>;
+    if (body.model !== CASE_INVESTIGATION_MODEL_V5 || 'temperature' in body || JSON.stringify(body.thinking) !== '{"type":"adaptive"}'
+      || outputConfig.effort !== 'low' || body.max_tokens !== 1_500 || body.system !== CASE_INVESTIGATION_SYSTEM_PROMPT
+      || item.built.options.maxRetries !== 0 || item.built.options.timeout !== 30_000) {
+      throw new Error(`request shape differs from the contract: ${item.entry.caseId}`);
+    }
+    // The only other difference allowed: the pinned catalogue title, in exactly the re-derived cases.
+    let equivalent = JSON.stringify(v4EquivalentBody(body));
+    if (rederivedCases.has(item.entry.caseId)) {
+      for (const change of V5_CATALOGUE_TITLE_REDERIVATIONS) equivalent = equivalent.split(change.to).join(change.from);
+    }
+    if (v4Bodies.get(item.entry.caseId) !== sha256(equivalent)) {
+      throw new Error(`v4 body not reproduced: ${item.entry.caseId}`);
+    }
+    const serialized = JSON.stringify(body);
+    if (unlabeled.get(item.entry.caseId) !== sha256(serialized)) throw new Error(`request depends on labels: ${item.entry.caseId}`);
+    const markers = labelMarkersIn(serialized);
+    if (markers.length > 0) throw new Error(`label marker in a request: ${item.entry.caseId}: ${markers.join(',')}`);
+  }
+  const stubCalls = await rehearseThroughProduction(cases, unlabeled);
+  const activation = forgewingWorkflowActivation('case_investigation', {
+    FORGEWING_SHADOW_ENABLED: '1', FORGEWING_CASE_INVESTIGATION_ENABLED: '1' }).activation;
+  if (activation !== 'disabled' || isForgewingModelQualified(MODEL, {}, 'case_investigation')) {
+    throw new Error('preflight must leave production closed');
+  }
+  return { v5Proofs: {
+    requestShape: { temperature: 'omitted', thinking: { type: 'adaptive' }, effort: 'low', maxOutputTokens: 1_500, timeoutMs: 30_000, maxRetries: 0 },
+    v4BodiesReproducedByThinkingSwapOnly: cases.length - rederivedCases.size,
+    v4BodiesReproducedByThinkingAndPinnedTitleSwap: rederivedCases.size, labelMarkersInRequests: 0,
+    rehearsal: { cases: cases.length, stubClientCalls: stubCalls, realProviderCalls: 0 },
+    production: { caseInvestigationCeilingWithSwitchesOn: activation, modelApprovedForCaseInvestigation: false },
+    frozenBarsDigests: { v2: FROZEN_BARS_DIGEST_V2, v3: FROZEN_BARS_DIGEST_V3, v4: FROZEN_BARS_DIGEST_V4 },
+    v4ManifestSha256: CARRIED_V4_MANIFEST_SHA256,
+  } };
+}
+
 async function preflight() {
   refuseProviderCredentials();
   const corpus = flag('corpus');
@@ -322,7 +427,8 @@ async function preflight() {
   }
   const { cases } = verifyCorpus(corpus, labels);
   const maxCostUsd = cases.reduce((sum, item) => sum + contractCostUsd(item.estimatedInputTokens, CASE_INVESTIGATION_EXECUTION.maxOutputTokens), 0);
-  const v4Proofs = CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V4 ? await provePreflightV4(corpus, cases) : {};
+  const v4Proofs = CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V4 ? await provePreflightV4(corpus, cases)
+    : CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V5 ? await provePreflightV5(cases) : {};
   const freeze = {
     contract: CONTRACT.contract,
     model: MODEL,
@@ -510,7 +616,8 @@ function score() {
 function deriveCorpus() {
   refuseProviderCredentials();
   if (CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V4) return deriveCorpusV4();
-  if (CONTRACT.contract !== CASE_INVESTIGATION_CONTRACT_V3) throw new Error('derive-corpus is a v3 or v4 command');
+  if (CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V5) return deriveCorpusV5();
+  if (CONTRACT.contract !== CASE_INVESTIGATION_CONTRACT_V3) throw new Error('derive-corpus is a v3, v4 or v5 command');
   const from = flag('from');
   const out = freshDirectory(flag('out'));
   const fromManifest = path.join(from, 'corpus-manifest.repo.json');
@@ -600,9 +707,101 @@ function deriveCorpusV4() {
   console.log(`[derive-corpus] ${v3.entries.length} cases (${eligible} eligible) copied byte for byte from v3; 1 pinned source changed; zero calls`);
 }
 
+/**
+ * v5 corpus: v4's cases, byte for byte. Only the manifest's identity changes: its contract, and the
+ * one pinned source v5 changed (the adapter). Refuses if any other pinned source moved, or if a v4
+ * identity is not reproduced from the case bytes. Zero calls; nothing is read from production.
+ */
+function deriveCorpusV5() {
+  const from = flag('from');
+  const out = freshDirectory(flag('out'));
+  const fromManifest = path.join(from, 'corpus-manifest.repo.json');
+  if (fileDigest(fromManifest) !== CARRIED_V4_MANIFEST_SHA256 || fileDigest(V4_REPO_MANIFEST) !== CARRIED_V4_MANIFEST_SHA256) {
+    throw new Error('--from is not the committed v4 corpus');
+  }
+  const v4 = readJson<RepoManifest>(fromManifest);
+  // The catalogue moved by exactly the pinned title change, and nothing else.
+  if (v4.pins.validatorRuleCatalogueFingerprint !== V4_VALIDATOR_CATALOGUE_FINGERPRINT
+    || validatorRuleCatalogueFingerprint() !== V5_VALIDATOR_CATALOGUE_FINGERPRINT) {
+    throw new Error('Validator rule catalogue is not the pinned v4 -> v5 transition');
+  }
+  for (const change of V5_CATALOGUE_TITLE_REDERIVATIONS) {
+    if (validatorRuleExplanation(change.ruleId)?.title !== change.to) throw new Error(`catalogue title is not as pinned: ${change.ruleId}`);
+  }
+  if (v4.pins.promptVersion !== CASE_INVESTIGATION_PROMPT_VERSION) throw new Error('prompt version changed since the v4 corpus froze');
+  const sources = Object.fromEntries(Object.entries(v4.pins.sources).map(([file, pinned]) => {
+    const current = fileDigest(file);
+    if (file === V5_CHANGED_PINNED_SOURCE ? current === pinned : current !== pinned) {
+      throw new Error(`pinned source is not as v5 requires: ${file}`);
+    }
+    return [file, current];
+  }));
+  mkdirSync(path.join(out, 'cases'));
+  const rederived: string[] = [];
+  const entries = v4.entries.map((entry) => {
+    const source = caseFile(from, entry.caseId);
+    const file = readJson<CaseFile>(source);
+    if (investigationContextDigests(entry.caseId, file.providerContext.slices).transmittedDigest !== entry.transmittedDigest
+      || investigationContextDigests(entry.caseId, file.operatorContext.slices).readDigest !== entry.readDigest) {
+      throw new Error(`v4 identity not reproduced: ${entry.caseId}`);
+    }
+    const sourceText = readFileSync(source, 'utf8');
+    const change = V5_CATALOGUE_TITLE_REDERIVATIONS.find((item) => sourceText.includes(item.from));
+    if (!change) {
+      writeFileSync(caseFile(out, entry.caseId), readFileSync(source));
+      return entry;
+    }
+    // Exactly the catalogue-owned fields: the case title, the diagnosis prefix built from it, and
+    // the case-evidence slice title in both contexts. Anything else holding the old title refuses.
+    const retitle = (context: InvestigationContext): InvestigationContext => {
+      const slices = context.slices.map((slice) => {
+        const payload = slice.payload as Record<string, unknown> | null;
+        return slice.kind === 'case_evidence' && payload?.title === change.from
+          ? { ...slice, payload: { ...payload, title: change.to } } : slice;
+      });
+      return { ...context, slices, ...investigationContextDigests(context.caseId, slices) };
+    };
+    const resolutionCase = file.resolutionCase as unknown as Record<string, unknown> & { investigation?: Record<string, unknown> };
+    const nextCase: Record<string, unknown> = { ...resolutionCase,
+      title: resolutionCase.title === change.from ? change.to : resolutionCase.title };
+    if (resolutionCase.investigation && typeof resolutionCase.investigation.diagnosis === 'string'
+      && resolutionCase.investigation.diagnosis.startsWith(`${change.from}:`)) {
+      nextCase.investigation = { ...resolutionCase.investigation,
+        diagnosis: `${change.to}${resolutionCase.investigation.diagnosis.slice(change.from.length)}` };
+    }
+    const providerContext = retitle(file.providerContext);
+    const operatorContext = retitle(file.operatorContext);
+    const next = { ...entry, transmittedDigest: providerContext.transmittedDigest, readDigest: operatorContext.readDigest };
+    const written = { ...file, entry: { ...file.entry, transmittedDigest: next.transmittedDigest, readDigest: next.readDigest },
+      resolutionCase: nextCase, providerContext, operatorContext };
+    if (JSON.stringify(written).includes(change.from)) throw new Error(`old catalogue title survives outside its fields: ${entry.caseId}`);
+    writeJson(caseFile(out, entry.caseId), written);
+    rederived.push(entry.caseId);
+    return next;
+  });
+  writeJson(path.join(out, 'corpus-manifest.repo.json'), {
+    contract: CASE_INVESTIGATION_CONTRACT_V5,
+    derivedFrom: { contract: v4.contract, manifestSha256: CARRIED_V4_MANIFEST_SHA256 },
+    pins: { ...v4.pins, sources, validatorRuleCatalogueFingerprint: V5_VALIDATOR_CATALOGUE_FINGERPRINT },
+    catalogueRederivation: { titles: V5_CATALOGUE_TITLE_REDERIVATIONS, caseIds: rederived },
+    census: v4.census,
+    entries,
+  });
+  const eligible = entries.filter((entry) => entry.excluded == null).length;
+  console.log(`[derive-corpus] ${entries.length} cases (${eligible} eligible) from v4; ${rederived.length} re-derived for the pinned catalogue title change; 1 pinned source changed; zero calls`);
+}
+
 function carryLabels() {
   const manifest = readJson<RepoManifest>(path.join(flag('corpus'), 'corpus-manifest.repo.json'));
   const out = path.resolve(flag('out'));
+  if (CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V5) {
+    if (manifest.contract !== CASE_INVESTIGATION_CONTRACT_V5) throw new Error('--corpus is not a v5 corpus');
+    if (existsSync(out)) throw new Error(`refusing to overwrite a frozen label set: ${out}`);
+    const set = carryLabelSetToV5(readJson<CarriedLabelSetV4>(flag('v4-labels')), manifest.entries as unknown as CorpusManifestEntry[]);
+    writeJson(out, set);
+    console.log(`[carry-labels] ${set.labels.length} labels carried from v4 ${set.carriedFrom.labelSetDigest}; v5 digest ${set.labelSetDigest}`);
+    return;
+  }
   if (CONTRACT.contract === CASE_INVESTIGATION_CONTRACT_V4) {
     if (manifest.contract !== CASE_INVESTIGATION_CONTRACT_V4) throw new Error('--corpus is not a v4 corpus');
     if (existsSync(out)) throw new Error(`refusing to overwrite a frozen label set: ${out}`);
@@ -629,7 +828,7 @@ function gradeIndependent() {
     card.classes.map((entry) => `${entry.qualificationClass}(${entry.reasons.join(',') || 'none'})`).join(' ')}`);
 }
 
-const command = process.argv.slice(2).find((arg) => !arg.startsWith('-') && !['v2', 'v3', 'v4'].includes(arg));
+const command = process.argv.slice(2).find((arg) => !arg.startsWith('-') && !['v2', 'v3', 'v4', 'v5'].includes(arg));
 const commands: Record<string, () => unknown> = {
   'freeze-labels': freezeLabels, 'verify-corpus': verifyCorpusOnly, preflight, run, 'grading-packet': gradingPacket, score,
   'grade-independent': gradeIndependent, 'derive-corpus': deriveCorpus, 'carry-labels': carryLabels,

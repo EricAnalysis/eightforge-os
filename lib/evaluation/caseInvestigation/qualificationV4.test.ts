@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { FORGEWING_QUALIFIED_MODELS } from '@/lib/forgewing/runtime/modelConfig';
+import { isForgewingModelQualified } from '@/lib/forgewing/runtime/modelConfig';
 import { forgewingWorkflowActivation, FORGEWING_WORKFLOW_POLICIES } from '@/lib/server/forgewingGates';
 
 import type { CorpusManifestEntry } from './corpusV2';
@@ -120,7 +120,8 @@ describe('v4 boundaries before any result', () => {
     expect(FORGEWING_WORKFLOW_POLICIES.case_investigation).toMatchObject({ qualification: 'unqualified', qualificationCeiling: 'disabled' });
     expect(forgewingWorkflowActivation('case_investigation', {
       FORGEWING_SHADOW_ENABLED: '1', FORGEWING_CASE_INVESTIGATION_ENABLED: '1' }).activation).toBe('disabled');
-    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-4-6']);
+    // Case Investigation's own policy, not the structured-task default list (2026-12-04 per-capability policy).
+    expect(isForgewingModelQualified('claude-sonnet-5-5', {}, 'case_investigation')).toBe(false);
   });
 
   it('the harness reaches no database and no durable record', () => {

@@ -19,17 +19,20 @@ describe('case investigation Claude adapter (P3b)', () => {
     expect(() => buildCaseInvestigationMessagesRequest(' ', REQUEST)).toThrow('provider_model_missing');
   });
 
-  it('keeps the Sonnet 4.6 body byte-identical and adapts only sampling and thinking for Sonnet 5.5', () => {
+  it('keeps the Sonnet 4.6 body byte-identical and adapts only sampling, thinking and effort for Sonnet 5.5 (v5)', () => {
     const v3 = buildCaseInvestigationMessagesRequest('claude-sonnet-4-6', REQUEST);
     expect(Object.keys(v3.body)).toEqual(['model', 'temperature', 'max_tokens', 'system', 'messages', 'output_config']);
-    const v4 = buildCaseInvestigationMessagesRequest('claude-sonnet-5-5', REQUEST);
-    expect(Object.keys(v4.body)).toEqual(['model', 'thinking', 'max_tokens', 'system', 'messages', 'output_config']);
-    expect(v4.body).toMatchObject({ model: 'claude-sonnet-5-5', thinking: { type: 'between_tools' } });
-    expect(v4.body).not.toHaveProperty('temperature');
-    const { model: _a, temperature: _b, ...v3Rest } = v3.body as Record<string, unknown>;
-    const { model: _c, thinking: _d, ...v4Rest } = v4.body as Record<string, unknown>;
-    expect(JSON.stringify(v4Rest)).toBe(JSON.stringify(v3Rest));
-    expect(v4.options).toEqual(v3.options);
+    expect(Object.keys(v3.body.output_config)).toEqual(['format']);
+    const v5 = buildCaseInvestigationMessagesRequest('claude-sonnet-5-5', REQUEST);
+    expect(Object.keys(v5.body)).toEqual(['model', 'thinking', 'max_tokens', 'system', 'messages', 'output_config']);
+    expect(v5.body).toMatchObject({ model: 'claude-sonnet-5-5', thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
+    expect(v5.body).not.toHaveProperty('temperature');
+    const { model: _a, temperature: _b, output_config: v3Output, ...v3Rest } = v3.body as Record<string, unknown>;
+    const { model: _c, thinking: _d, output_config: v5Output, ...v5Rest } = v5.body as Record<string, unknown>;
+    expect(JSON.stringify(v5Rest)).toBe(JSON.stringify(v3Rest));
+    const { effort: _e, ...v5Format } = v5Output as Record<string, unknown>;
+    expect(JSON.stringify(v5Format)).toBe(JSON.stringify(v3Output));
+    expect(v5.options).toEqual(v3.options);
   });
 
   it('returns the text, and treats truncation and refusal as provider failures', async () => {

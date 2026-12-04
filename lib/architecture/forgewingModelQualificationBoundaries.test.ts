@@ -43,7 +43,7 @@ describe('Forgewing qualified-model boundary (S2)', () => {
 
   it('the value-reading route constructs a provider only for a qualified model', () => {
     const route = code('app/api/projects/[id]/resolution-cases/value-reading/route.ts');
-    expect(route).toContain('isForgewingModelQualified(valueReadingProviderModel())');
+    expect(route).toContain("isForgewingModelQualified(valueReadingProviderModel(), process.env, 'value_reading')");
   });
 
   it('runtime configs derive enablement from the qualified-model resolution', () => {

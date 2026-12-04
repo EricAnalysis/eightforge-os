@@ -76,6 +76,7 @@ describe('observed Forgewing providers (telemetry)', () => {
       .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
     const historicalQualifiedDigest = 'a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de';
     expect(digest).not.toBe(historicalQualifiedDigest);
-    expect(digest).toBe('17ea2af23f852363cf96e8da33c10d9a7bcb954cce4b5be93b1287ce3f87c0dd');
+    // The production Claude 5 compatible client (f921343), now the implemented default request path.
+    expect(digest).toBe('ec173e1322df73cc6ecd42f02e2566d82a5c026d2c7306e46a5f361815c10911');
   });
 });

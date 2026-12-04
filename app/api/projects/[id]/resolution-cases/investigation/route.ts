@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { createClaudeCaseInvestigationProvider } from '@/lib/forgewing/runtime/caseInvestigationClient';
-import { isForgewingModelQualified, resolveForgewingModel } from '@/lib/forgewing/runtime/modelConfig';
+import { resolveForgewingModel } from '@/lib/forgewing/runtime/modelConfig';
 import { listCaseInvestigations, recordCaseInvestigation } from '@/lib/server/caseInvestigationRecords';
 import { runProviderCaseInvestigation } from '@/lib/server/caseInvestigationRunner';
 import { getActorContext } from '@/lib/server/getActorContext';
@@ -34,8 +34,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!admin) return NextResponse.json({ error: 'Server not configured' }, { status: 503 });
 
   // An unqualified model is no provider: the runner then reports it.
-  const model = resolveForgewingModel();
-  const provider = process.env.ANTHROPIC_API_KEY?.trim() && isForgewingModelQualified(model.model)
+  const model = resolveForgewingModel(process.env, 'case_investigation');
+  const provider = process.env.ANTHROPIC_API_KEY?.trim() && model.qualified
     ? createClaudeCaseInvestigationProvider({ model: model.model }) : null;
   try {
     const result = await runProviderCaseInvestigation({

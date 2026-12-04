@@ -106,7 +106,7 @@ export async function POST(req: NextRequest, { params }: {
     return response(unavailable(fieldKey,
       'ForgeWing source investigation is not qualified for provider use yet. Review the cited source pages and use the manual correction workflow.', source));
   }
-  const model = resolveForgewingModel();
+  const model = resolveForgewingModel(process.env, 'extraction_investigation');
   if (!model.qualified || !process.env.ANTHROPIC_API_KEY?.trim()) {
     return response(unavailable(fieldKey, 'The investigation model is unavailable. Use manual review.', source));
   }

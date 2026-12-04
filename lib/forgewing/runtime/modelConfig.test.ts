@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  FORGEWING_CAPABILITY_MODEL_POLICIES,
+  FORGEWING_DEFAULT_MODEL,
   FORGEWING_QUALIFIED_MODELS,
   evaluateForgewingModelPolicyCandidate,
   FORGEWING_INTENDED_MODEL_POLICY,
@@ -27,7 +29,7 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('ANTHROPIC_MODEL', '');
     expect(getForgewingRuntimeConfig()).toMatchObject({
       enabled: false,
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
       timeoutMs: 3_000,
       maxCalls: 1,
       maxOutputTokens: 800,
@@ -55,7 +57,7 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_ENABLED', '1');
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED', '1');
-    for (const model of ['claude-forgewing', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-sonnet-4-6-x']) {
+    for (const model of ['claude-forgewing', 'claude-opus-5-5', 'claude-sonnet-4-6-x', 'claude-sonnet-5-5-x']) {
       vi.stubEnv('FORGEWING_MODEL', model);
       expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: false, disabledReason: 'model_unqualified', model });
       expect(getForgewingRepositoryPlanRuntimeConfig())
@@ -65,34 +67,53 @@ describe('Forgewing runtime configuration', () => {
     }
     expect(warn).toHaveBeenCalledWith(
       '[forgewingModelConfig] model_unqualified: Forgewing stays disabled',
-      expect.objectContaining({ model: 'claude-sonnet-5-5' }),
+      expect.objectContaining({ model: 'claude-opus-5-5' }),
     );
     warn.mockRestore();
   });
 
-  it('never silently inherits an unqualified shared model when FORGEWING_MODEL is unset', () => {
+  it('defaults to Sonnet 5.5 and never inherits the shared ANTHROPIC_MODEL', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_MODEL', '');
-    vi.stubEnv('ANTHROPIC_MODEL', 'claude-sonnet-5-5');
-    expect(resolveForgewingModel()).toEqual({ model: 'claude-sonnet-5-5', source: 'shared_model', qualified: false });
-    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: false, disabledReason: 'model_unqualified' });
-
-    vi.stubEnv('ANTHROPIC_MODEL', '');
-    expect(resolveForgewingModel()).toEqual({ model: 'claude-sonnet-4-6', source: 'shared_model', qualified: true });
-    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: true, disabledReason: null });
+    vi.stubEnv('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
+    expect(FORGEWING_DEFAULT_MODEL).toBe('claude-sonnet-5-5');
+    expect(resolveForgewingModel()).toEqual({ model: 'claude-sonnet-5-5', source: 'default', qualified: true,
+      capability: 'structured_tasks' });
+    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: true, disabledReason: null, model: 'claude-sonnet-5-5' });
   });
 
-  it('qualification is code, not configuration: the list is frozen and names only the measured model', () => {
-    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-4-6']);
+  it('qualification is code, not configuration: each capability has its own frozen approved list', () => {
+    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-5-5', 'claude-sonnet-4-6']);
     expect(Object.isFrozen(FORGEWING_QUALIFIED_MODELS)).toBe(true);
-    expect(isForgewingModelQualified(' claude-sonnet-4-6 ')).toBe(true);
+    expect(Object.isFrozen(FORGEWING_CAPABILITY_MODEL_POLICIES)).toBe(true);
+    expect(isForgewingModelQualified(' claude-sonnet-5-5 ')).toBe(true);
+    expect(isForgewingModelQualified('claude-opus-5-5')).toBe(false);
+    for (const capability of ['structured_tasks', 'workflow_assessment', 'repository_plan', 'extraction_investigation'] as const) {
+      expect(FORGEWING_CAPABILITY_MODEL_POLICIES[capability]).toMatchObject({ defaultModel: 'claude-sonnet-5-5',
+        approvedModels: ['claude-sonnet-5-5', 'claude-sonnet-4-6'], pinEnv: 'FORGEWING_MODEL' });
+    }
   });
 
-  it('suspends the baseline without selecting a replacement', () => {
-    const env = { FORGEWING_MODEL: 'claude-sonnet-4-6', FORGEWING_SUSPENDED_MODELS: 'claude-sonnet-4-6' };
-    expect(resolveForgewingModel(env)).toEqual({ model: 'claude-sonnet-4-6',
-      source: 'forgewing_model', qualified: false });
+  it('isolates capabilities whose own Sonnet 5.5 campaign failed on Sonnet 4.6, whatever FORGEWING_MODEL says', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const env = { FORGEWING_MODEL: 'claude-sonnet-5-5' };
+    expect(resolveForgewingModel(env, 'recovery_candidate_v2')).toMatchObject({ model: 'claude-sonnet-4-6', qualified: true });
+    expect(resolveForgewingModel(env, 'case_investigation')).toMatchObject({ model: 'claude-sonnet-4-6', qualified: true });
+    expect(resolveForgewingModel({ FORGEWING_RECOVERY_V2_MODEL: 'claude-sonnet-5-5' }, 'recovery_candidate_v2'))
+      .toMatchObject({ model: 'claude-sonnet-5-5', source: 'pinned', qualified: false });
+    expect(isForgewingModelQualified('claude-sonnet-5-5', {}, 'value_reading')).toBe(false);
+    vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
+    expect(getForgewingRuntimeConfig('recovery_candidate_v2')).toMatchObject({ enabled: true, model: 'claude-sonnet-4-6' });
+    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: true, model: 'claude-sonnet-5-5' });
+  });
+
+  it('rolls back by pinning the previous model, and suspension fails closed without a replacement', () => {
+    expect(resolveForgewingModel({ FORGEWING_MODEL: 'claude-sonnet-4-6' })).toMatchObject({ model: 'claude-sonnet-4-6',
+      source: 'pinned', qualified: true });
+    expect(resolveForgewingModel({ FORGEWING_SUSPENDED_MODELS: 'claude-sonnet-5-5' })).toEqual({ model: 'claude-sonnet-5-5',
+      source: 'default', qualified: false, capability: 'structured_tasks' });
   });
 
   it('can evaluate primary and secondary candidates without activating or implicitly qualifying either', () => {
@@ -101,11 +122,11 @@ describe('Forgewing runtime configuration', () => {
       operationalBaseline: 'claude-sonnet-4-6',
     });
     expect(evaluateForgewingModelPolicyCandidate(FORGEWING_INTENDED_MODEL_POLICY))
-      .toMatchObject({ primaryQualified: false, secondaryQualified: false });
+      .toMatchObject({ primaryQualified: true, secondaryQualified: false });
     const selection = { primaryModel: ' claude-opus-5-5 ', secondaryModel: 'claude-sonnet-5-5' };
     expect(evaluateForgewingModelPolicyCandidate(selection)).toEqual({
       primaryModel: 'claude-opus-5-5', secondaryModel: 'claude-sonnet-5-5',
-      primaryQualified: false, secondaryQualified: false,
+      primaryQualified: false, secondaryQualified: true,
     });
     expect(evaluateForgewingModelPolicyCandidate(selection,
       ['claude-opus-5-5', 'claude-sonnet-5-5'])).toMatchObject({
@@ -117,7 +138,7 @@ describe('Forgewing runtime configuration', () => {
     expect(evaluateForgewingModelPolicyCandidate({ primaryModel: 'claude-sonnet-4-6',
       secondaryModel: null }, ['claude-opus-5-5', 'claude-sonnet-5-5']))
       .toMatchObject({ primaryQualified: false, secondaryQualified: false });
-    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-4-6']);
+    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-5-5', 'claude-sonnet-4-6']);
   });
 
   it('gives Workflow Assessment its own bounded runtime, never the shadow-extraction limits (S3)', () => {
@@ -150,7 +171,10 @@ describe('Forgewing runtime configuration', () => {
     expect(getForgewingRepositoryPlanRuntimeConfig()).toMatchObject({ timeoutMs: 60_000, maxOutputTokens: 8_000 });
 
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
+    vi.stubEnv('FORGEWING_MODEL', '');
+    expect(getForgewingWorkflowAssessmentRuntimeConfig())
+      .toMatchObject({ enabled: true, model: 'claude-sonnet-5-5' });
+    vi.stubEnv('FORGEWING_MODEL', 'claude-opus-5-5');
     expect(getForgewingWorkflowAssessmentRuntimeConfig())
       .toMatchObject({ enabled: false, disabledReason: 'model_unqualified' });
   });
@@ -161,10 +185,10 @@ describe('Forgewing runtime configuration', () => {
     expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: false, disabledReason: 'gate_off' });
   });
 
-  it('falls back to the shared Anthropic model override', () => {
+  it('ignores the shared Anthropic model override', () => {
     vi.stubEnv('FORGEWING_MODEL', '');
     vi.stubEnv('ANTHROPIC_MODEL', 'claude-shared-test');
-    expect(getForgewingRuntimeConfig().model).toBe('claude-shared-test');
+    expect(getForgewingRuntimeConfig().model).toBe('claude-sonnet-5-5');
   });
 
   it('keeps qualified Forgewing and Plan V2 on their dedicated model during a shared-model migration', () => {

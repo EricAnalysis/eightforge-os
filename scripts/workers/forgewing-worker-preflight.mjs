@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-const QUALIFIED_MODELS = ['claude-sonnet-4-6']; // mirrors FORGEWING_QUALIFIED_MODELS (modelConfig.ts)
+const QUALIFIED_MODELS = ['claude-sonnet-5-5', 'claude-sonnet-4-6']; // mirrors FORGEWING_QUALIFIED_MODELS (modelConfig.ts)
 const args = process.argv.slice(2);
 const option = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
 const checkout = option('--checkout') ?? process.env.FORGEWING_WORKER_HOST_CHECKOUT;
@@ -73,7 +73,8 @@ if (!checkout) {
 
 // Provider gates: reported, never required.
 const on = (name) => env[name] === '1';
-const model = env.FORGEWING_MODEL?.trim() || env.ANTHROPIC_MODEL?.trim() || 'claude-sonnet-4-6';
+// Mirrors resolveForgewingModel: FORGEWING_MODEL pins, ANTHROPIC_MODEL is ignored, default Sonnet 5.5.
+const model = env.FORGEWING_MODEL?.trim() || 'claude-sonnet-5-5';
 info('provider reasoning', on('FORGEWING_SHADOW_ENABLED') && on('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED')
   ? 'ENABLED (both gates = 1)' : 'off: ADVISORY / insufficient-evidence jobs only (zero provider calls)');
 info('model', `${model} (${QUALIFIED_MODELS.includes(model) ? 'qualified' : 'NOT qualified: provider reasoning stays disabled'})`);

@@ -55,7 +55,7 @@ export async function runRecoveryCandidateV2Recommendation(
   if (recoveryTypes.size !== 1) {
     return { status: 'evidence_binding_failed', reason: 'candidate_closure_failed', providerCalls: 0 };
   }
-  const config = dependencies.config ?? getForgewingRuntimeConfig();
+  const config = dependencies.config ?? getForgewingRuntimeConfig('recovery_candidate_v2');
   const recoveryType = parsed.data[0]!.recoveryType;
   const activation = readRecoveryOperationalConfig(dependencies.env ?? process.env, {
     emitWarnings: true, context: 'recovery_candidate_v2_runner',

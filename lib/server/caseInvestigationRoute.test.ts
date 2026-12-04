@@ -28,7 +28,8 @@ describe('case investigation route (P3b)', () => {
     mocks.run.mockResolvedValue({ status: 'gated', reason: 'activation_disabled' });
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
 
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+    // Case Investigation is isolated on Sonnet 4.6: the shared FORGEWING_MODEL pin does not move it.
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
     const gated = await call({ caseId: 'finding:f1' });
     expect(gated.status).toBe(503);
     expect(await gated.json()).toEqual({ status: 'gated', reason: 'activation_disabled' });
@@ -38,7 +39,7 @@ describe('case investigation route (P3b)', () => {
     expect(deps.admin).toBe(mocks.admin);
 
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
+    vi.stubEnv('FORGEWING_CASE_INVESTIGATION_MODEL', 'claude-sonnet-5-5');
     await call({ caseId: 'finding:f1' });
     expect(mocks.run.mock.calls.at(-1)![1].provider).toBeNull();
   });

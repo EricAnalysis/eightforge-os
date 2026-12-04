@@ -1,0 +1,86 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+const realClient = vi.hoisted(() => vi.fn(() => { throw new Error('paid calls forbidden'); }));
+vi.mock('@/lib/server/ai/claudeClient', () => ({ getClaudeClient: realClient, getClaudeModel: () => 'claude-sonnet-4-6' }));
+vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: () => { throw new Error('database forbidden'); } }));
+vi.mock('next/server', () => ({ after: () => { throw new Error('background IO forbidden'); } }));
+import { buildForgewingStructuredOutputRequest, loadRecoveryCandidateV2Prompt } from '@/lib/forgewing/runtime/client';
+import { RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA } from '@/lib/forgewing/runtime/structuredOutput';
+import { buildPhase17Sonnet55AdaptiveLowStructuredOutputRequest as adaptiveLow } from '@/lib/forgewing/runtime/phase17Sonnet55AdaptiveLowQualificationClient';
+import { PHASE17_SONNET_55_ADAPTIVE_LOW_ACCEPTED_CONTRACT_PINS as prior } from './phase17Sonnet55AdaptiveLowPins';
+import {
+  computePhase17Sonnet55ProductionV13ContractPins,
+  PHASE17_SONNET_55_PRODUCTION_V13_ACCEPTED_CONTRACT_PINS as accepted,
+  PHASE17_SONNET_55_PRODUCTION_V13_TIMEOUT_MS,
+} from './phase17Sonnet55ProductionV13Pins';
+import { runPhase17Sonnet55ProductionV13Evaluation } from './phase17Sonnet55ProductionV13Run';
+import { verifyPhase17Sonnet55ProductionV13CommittedRun } from './phase17Sonnet55ProductionV13Artifacts';
+import { syntheticPhase17Cohort, syntheticPhase17Labels } from './__fixtures__/phase17SyntheticCohort';
+import { PHASE17_TEST_RUNTIME_CONFIG } from './__fixtures__/phase17MockProvider';
+
+const roots: string[] = [];
+afterEach(() => { for (const p of roots.splice(0)) rmSync(p, { recursive: true, force: true }); });
+
+describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => {
+  it('sends exactly the production request, which differs from v5 only in the production schema', () => {
+    const probe = { model: 'claude-sonnet-5-5', timeoutMs: 8000, maxOutputTokens: 400, inputJson: '{}' };
+    const prompt = loadRecoveryCandidateV2Prompt();
+    const production = buildForgewingStructuredOutputRequest(probe, prompt, RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA);
+    const v5 = adaptiveLow(probe, prompt);
+    expect(production.body).not.toHaveProperty('temperature');
+    expect(production.body.thinking).toEqual({ type: 'adaptive' });
+    expect(production.body.output_config.effort).toBe('low');
+    expect(production.options).toEqual({ timeout: 8000, maxRetries: 0 });
+    expect({ ...production.body, output_config: { ...production.body.output_config, format: null } })
+      .toEqual({ ...v5.body, output_config: { ...v5.body.output_config, format: null } });
+    expect(production.body.output_config.format.schema).toBe(RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA);
+  });
+
+  it('keeps every prompt, label, task, qualification and authority pin of v5', () => {
+    expect(computePhase17Sonnet55ProductionV13ContractPins(process.cwd())).toEqual(accepted);
+    for (const key of Object.keys(prior) as (keyof typeof prior)[]) {
+      if (!['outputSchemaSha256', 'requestBuilderSourceSha256', 'clientSourceSha256', 'runnerSourceSha256',
+        'requestContract', 'qualificationFrameworkVersion'].includes(key)) {
+        expect(accepted[key], key).toEqual(prior[key]);
+      }
+    }
+    expect(accepted.requestContract.thinking).toEqual({ type: 'adaptive', effort: 'low' });
+    expect(accepted.requestContract.bodyKeys).not.toContain('temperature');
+    expect(PHASE17_SONNET_55_PRODUCTION_V13_TIMEOUT_MS).toBe(8000);
+  });
+
+  it('freezes the same 48-call cohort at 8000 ms with zero paid calls', async () => {
+    const cohort = syntheticPhase17Cohort();
+    const artifactRoot = mkdtempSync(path.join(tmpdir(), 'phase17-v13-')); roots.push(artifactRoot);
+    const result = await runPhase17Sonnet55ProductionV13Evaluation({
+      mode: 'dry_run', corpusBytes: new Uint8Array([1]), artifactRoot, maxCalls: null, maxSpendUsd: null,
+      inputUsdPerMillionTokens: 3, outputUsdPerMillionTokens: 15,
+    }, {
+      buildCohort: async () => cohort, labelBytes: JSON.stringify(syntheticPhase17Labels(cohort)),
+      repoRoot: process.cwd(), codeState: { commitSha: 'a'.repeat(40), treeClean: true }, env: {},
+      runtimeConfig: { ...PHASE17_TEST_RUNTIME_CONFIG, model: 'claude-sonnet-5-5', timeoutMs: 8000 },
+    });
+    expect(result.freeze.callPlan.plannedCalls).toBe(48);
+    expect(result.summary.accounting.providerInvocations).toBe(0);
+    expect(result.freeze.pins.maxOutputTokens).toBe(400);
+    expect(result.freeze.pins.timeoutMs).toBe(8000);
+    verifyPhase17Sonnet55ProductionV13CommittedRun(readFileSync(result.freezePath, 'utf8'), readFileSync(result.summaryPath, 'utf8'));
+    expect(realClient).not.toHaveBeenCalled();
+  });
+
+  it('refuses the old 3000 ms timeout before any artifact or call', async () => {
+    const cohort = syntheticPhase17Cohort();
+    const artifactRoot = mkdtempSync(path.join(tmpdir(), 'phase17-v13-')); roots.push(artifactRoot);
+    await expect(runPhase17Sonnet55ProductionV13Evaluation({
+      mode: 'dry_run', corpusBytes: new Uint8Array([1]), artifactRoot, maxCalls: null, maxSpendUsd: null,
+      inputUsdPerMillionTokens: 3, outputUsdPerMillionTokens: 15,
+    }, {
+      buildCohort: async () => cohort, labelBytes: JSON.stringify(syntheticPhase17Labels(cohort)),
+      repoRoot: process.cwd(), codeState: { commitSha: 'a'.repeat(40), treeClean: true }, env: {},
+      runtimeConfig: { ...PHASE17_TEST_RUNTIME_CONFIG, model: 'claude-sonnet-5-5', timeoutMs: 3000 },
+    })).rejects.toThrow(/TIMEOUT_NOT_PRODUCTION/);
+    expect(realClient).not.toHaveBeenCalled();
+  });
+});

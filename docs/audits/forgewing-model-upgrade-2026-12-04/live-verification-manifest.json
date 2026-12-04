@@ -1,0 +1,81 @@
+{
+  "kind": "forgewing_model_upgrade_live_verification_v1",
+  "purpose": "execution verification of the implemented Sonnet 5.5 default; not a quality qualification",
+  "authorization": {
+    "model": "claude-sonnet-5-5",
+    "maxAttempts": 30,
+    "maxUsd": 2
+  },
+  "prices": {
+    "claude-sonnet-5-5": {
+      "inputUsdPerMtok": 2,
+      "outputUsdPerMtok": 10
+    }
+  },
+  "retries": 0,
+  "sequential": true,
+  "stopOnFirstFailure": true,
+  "probes": [
+    {
+      "id": "structured-region-classification-1",
+      "capability": "structured_tasks",
+      "model": "claude-sonnet-5-5",
+      "maxInputTokens": 3000,
+      "maxOutputTokens": 800,
+      "timeoutMs": 8000
+    },
+    {
+      "id": "structured-region-classification-2",
+      "capability": "structured_tasks",
+      "model": "claude-sonnet-5-5",
+      "maxInputTokens": 3000,
+      "maxOutputTokens": 800,
+      "timeoutMs": 8000
+    },
+    {
+      "id": "project-ask-1",
+      "capability": "project_ask",
+      "model": "claude-sonnet-5-5",
+      "maxInputTokens": 4000,
+      "maxOutputTokens": 1200,
+      "timeoutMs": 45000
+    },
+    {
+      "id": "project-ask-2",
+      "capability": "project_ask",
+      "model": "claude-sonnet-5-5",
+      "maxInputTokens": 4000,
+      "maxOutputTokens": 1200,
+      "timeoutMs": 45000
+    }
+  ],
+  "conservativeReservationUsd": 0.068,
+  "policy": {
+    "structured": {
+      "defaultModel": "claude-sonnet-5-5",
+      "approvedModels": [
+        "claude-sonnet-5-5",
+        "claude-sonnet-4-6"
+      ],
+      "pinEnv": "FORGEWING_MODEL",
+      "basis": "owner-directed Sonnet 5.5 default (2026-12-04); Claude 5 structured contract; shadow output stays non-authoritative"
+    },
+    "recoveryV2": {
+      "defaultModel": "claude-sonnet-4-6",
+      "approvedModels": [
+        "claude-sonnet-4-6"
+      ],
+      "pinEnv": "FORGEWING_RECOVERY_V2_MODEL",
+      "basis": "Phase 17 v12 NOT QUALIFIED on Sonnet 5.5 (2026-10-15) with the owner stop rule"
+    }
+  },
+  "sources": {
+    "lib/forgewing/runtime/client.ts": "ec173e1322df73cc6ecd42f02e2566d82a5c026d2c7306e46a5f361815c10911",
+    "lib/forgewing/runtime/observedProviders.ts": "b331899a37b0bd121c911d6827e5453954c6ab331b259b1ab08ab982b79ada80",
+    "lib/forgewing/runtime/modelConfig.ts": "bb0865964cad4c1d30b27b9f9cecb6dab808b19485b4bfc3b762c8cc751eef0b",
+    "lib/forgewing/tasks/regionClassification.ts": "8ad84168e5d9ccf893c3c894ca36f94ed996884e1c11653d696b1529a9a17ea1",
+    "lib/server/ai/askModel.ts": "b4e667619e8d3d119730f3abcdf837aabbeb2a27c862dd8e74cf07bcff916661",
+    "lib/server/ai/askProject.ts": "519fbce77862851c9940c271673378c9432c1c6c06a0efa63ac988aa5ba3a7e3",
+    "lib/server/ai/claudeSampling.ts": "08c3da6b6ff3f126d89bb5693f6165b3a323a683d9b8144bf9c80e9f33d76faa"
+  }
+}

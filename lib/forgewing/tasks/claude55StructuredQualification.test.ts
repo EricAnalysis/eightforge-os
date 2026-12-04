@@ -6,7 +6,13 @@ vi.mock('@/lib/server/ai/claudeClient', () => ({
 }));
 
 import { buildRecoveryCandidateV2 } from '@/lib/extraction/recovery/recoveryCandidateV2';
-import { createClaude55StructuredCandidateProvider }
+import { canonicalJson, sha256Hex } from '@/lib/extraction/domain/hash';
+import { createMockFrozenClaude55StructuredProvider }
+  from '@/lib/evaluation/forgewing/claude55FrozenStructuredProvider';
+import type { FrozenClaude55StructuredCase }
+  from '@/lib/evaluation/forgewing/claude55FrozenStructuredProvider';
+import { buildClaude55StructuredCandidateRequest, CLAUDE_55_STRUCTURED_CANDIDATE_ID,
+  createClaude55StructuredCandidateProvider }
   from '@/lib/forgewing/runtime/claude5StructuredCandidate';
 import { loadRecoveryCandidateV2Prompt } from '@/lib/forgewing/runtime/client';
 import { RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA }
@@ -68,5 +74,34 @@ describe('Claude 5 candidate through a real structured ForgeWing task', () => {
       await expect(runRecoveryCandidateV2Recommendation(input, { config, provider }))
         .resolves.toMatchObject({ status, providerCalls: 1 });
     }
+  });
+
+  it('executes an exact one-call frozen mock through the task without producing qualification evidence', async () => {
+    const model = 'claude-sonnet-5-5';
+    const prompt = loadRecoveryCandidateV2Prompt();
+    const config = { enabled: true, model, timeoutMs: 5_000, maxCalls: 1, maxOutputTokens: 400 };
+    const request = { model, timeoutMs: config.timeoutMs, maxOutputTokens: config.maxOutputTokens,
+      inputJson: canonicalJson({ taskType: 'recovery_candidate_v2', candidates: input.candidates }) };
+    const frozen: FrozenClaude55StructuredCase = {
+      caseId: 'synthetic-recovery-mock-01', candidateId: CLAUDE_55_STRUCTURED_CANDIDATE_ID,
+      capability: 'extraction_recovery' as const, model: 'claude-sonnet-5-5' as const,
+      sourceArtifactSha256: 'a'.repeat(64),
+      requestBodySha256: sha256Hex(JSON.stringify(buildClaude55StructuredCandidateRequest(
+        request, prompt, RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA).body)),
+      maxInputTokens: 1_000, maxOutputTokens: 400, timeoutMs: 5_000,
+      maximumReservedUsd: 0.01, price: { inputUsdPerMtok: 2, outputUsdPerMtok: 10 },
+    };
+    messagesCreate.mockResolvedValue({ model, stop_reason: 'end_turn',
+      usage: { input_tokens: 100, output_tokens: 40 },
+      content: [{ type: 'text', text: JSON.stringify({ selectedCandidateId: candidate.candidateId,
+        confidence: 0.8, rationaleCode: 'row_context' }) }] });
+    const run = createMockFrozenClaude55StructuredProvider(frozen, prompt,
+      RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
+      createClaude55StructuredCandidateProvider(prompt, RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA));
+    await expect(runRecoveryCandidateV2Recommendation(input, { config, provider: run.provider }))
+      .resolves.toMatchObject({ status: 'requires_human_review', model,
+        selectedCandidateId: candidate.candidateId });
+    expect(messagesCreate).toHaveBeenCalledTimes(1);
+    expect(run.budget.records[0]).toMatchObject({ status: 'usage_missing', actualUsd: null });
   });
 });

@@ -80,7 +80,7 @@ describe('Claude 5 structured qualification candidate', () => {
         .toThrow('claude_55_structured_candidate_production_forbidden');
       expect(messagesCreate).not.toHaveBeenCalled();
     } finally {
-      if (prior === undefined) delete process.env.NODE_ENV;
+      if (prior === undefined) Reflect.deleteProperty(process.env, 'NODE_ENV');
       else Object.assign(process.env, { NODE_ENV: prior });
     }
   });

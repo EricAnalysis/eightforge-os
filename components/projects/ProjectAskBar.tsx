@@ -120,7 +120,8 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [generalMode, setGeneralMode] = useState(false);
-  const [requestedModel, setRequestedModel] = useState('');
+  const [requestedModel, setRequestedModel] = useState(
+    process.env.NODE_ENV === 'production' ? '' : 'claude-sonnet-5-5');
   const [investigationTurns, setInvestigationTurns] = useState<InvestigationTurn[]>([]);
   const [decision, setDecision] = useState<CoordinationDecision | null>(null);
   const [improvementDraft, setImprovementDraft] = useState<ImprovementDraft | null>(null);

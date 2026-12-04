@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  ProjectAskBar,
   coordinationNoticeLabel,
   dispatchFor,
   improvementDraftKind,
@@ -9,6 +11,8 @@ import {
   type CoordinationDecision,
 } from '@/components/projects/ProjectAskBar';
 import { selectionEvidenceFromReportedState } from '@/lib/server/operatorResolutionSelector';
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 
 const decision = (overrides: Partial<CoordinationDecision>): CoordinationDecision => ({
   situation: 'answerable', action: 'invoke', pathway: 'answer_from_evidence', capabilityId: 'operator_guidance',
@@ -81,6 +85,18 @@ describe('ProjectAskBar improvement offer', () => {
 describe('ProjectAskBar wiring', () => {
   const bar = readFileSync(join(__dirname, 'ProjectAskBar.tsx'), 'utf8');
   const panel = readFileSync(join(__dirname, 'ImprovementRequestPanel.tsx'), 'utf8');
+
+  it('selects Sonnet 5.5 in the local preview while hiding that selector in production', () => {
+    const localHtml = renderToStaticMarkup(<ProjectAskBar projectId="p1" />);
+    expect(localHtml).toContain('<option value="claude-sonnet-5-5" selected="">');
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const productionHtml = renderToStaticMarkup(<ProjectAskBar projectId="p1" />);
+      expect(productionHtml).not.toContain('forgewing-model');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('asks the coordination route before any other entry point', () => {
     const submit = bar.slice(bar.indexOf('async function submitAsk('));

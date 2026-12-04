@@ -1,3 +1,5 @@
+import { FORGEWING_ENGINEERING_QUALIFIED_MODELS } from '@/lib/server/ai/forgewingEngineeringInvestigation';
+import { engineeringInvestigationActivation } from '@/lib/server/forgewingGates';
 import { resolveCapabilityAvailability } from '@/lib/server/operatorCapabilityRegistry';
 import {
   RUBRIC_ADJUDICATION,
@@ -17,7 +19,7 @@ import {
 
 /** Capabilities a run would need, by role in the scenario. */
 const REQUIRED_CAPABILITIES = Object.freeze([
-  { capabilityId: 'general_investigation', role: 'investigate the operator concern in conversation' },
+  { capabilityId: 'engineering_investigation', role: 'investigate authorized engineering evidence in the controlled engineering conversation (platform surface)' },
   { capabilityId: 'improvement_request', role: 'file the reviewable request after confirmation' },
   { capabilityId: 'improvement_triage', role: 'platform triage (human, platform surface)' },
   { capabilityId: 'repository_plan_generation', role: 'planning request (platform surface)' },
@@ -46,20 +48,18 @@ export function computeSelfImprovementPreflight(env: Readonly<Record<string, str
   });
   const evidence = SCENARIO_EVIDENCE.map((e) => Object.freeze({ id: e.id, kind: e.kind,
     availability: e.kind === 'acceptance_report' ? 'in_repository_at_commit'
-      : e.kind === 'run_artifact' ? 'outside_repository_verify_offline_by_sha256'
-        : 'identity_only' }));
+      : e.kind === 'run_artifact' ? 'configured_run_artifact_root_verified_by_sha256'
+        : e.kind === 'qualification_manifest' ? 'in_repository_matched_by_sha256'
+          : e.kind === 'qualification_case' ? 'derived_from_verified_manifest'
+            : 'corroborated_by_verified_artifacts' }));
   const blockers: string[] = [];
   if ((RUBRIC_ADJUDICATION.status as string) !== 'approved') blockers.push('rubric_not_independently_adjudicated');
-  for (const c of capabilities) {
-    if (c.capabilityId === 'general_investigation' && c.status !== 'available') blockers.push(`general_investigation_${c.reason}`);
-  }
+  // The conversation runs in the platform-only engineering investigation; the
+  // registry correctly reports it as platform_only for a customer actor, so its
+  // own gate and model list decide here.
+  if (engineeringInvestigationActivation(env) !== 'enabled') blockers.push('engineering_investigation_disabled');
+  if (FORGEWING_ENGINEERING_QUALIFIED_MODELS.length === 0) blockers.push('no_qualified_model_selected_for_scenario');
   blockers.push(
-    // Controlled platform evidence inspection is now approved and has an
-    // offline integrity/disclosure seam. No registered conversation capability
-    // can retrieve it yet, so the execution blocker remains.
-    'no_capability_reads_engineering_evidence_in_conversation',
-    // Model choice and qualification belong to the separate model workstream.
-    'no_qualified_model_selected_for_scenario',
     'paid_run_not_authorized',
   );
   return Object.freeze({

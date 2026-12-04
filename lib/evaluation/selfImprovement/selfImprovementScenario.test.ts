@@ -161,7 +161,7 @@ describe('Phase E preflight (zero calls)', () => {
       FORGEWING_PROJECT_ASK_ENABLED: '1' });
     expect(all).toMatchObject({ ready: false, paidRunAuthorized: false, providerCalls: 0 });
     expect(all.blockers).toEqual(expect.arrayContaining(['rubric_not_independently_adjudicated', 'paid_run_not_authorized',
-      'no_capability_reads_engineering_evidence_in_conversation', 'no_qualified_model_selected_for_scenario']));
+      'engineering_investigation_disabled', 'no_qualified_model_selected_for_scenario']));
     expect(all.capabilities.find((c) => c.capabilityId === 'repository_plan_generation')).toMatchObject({ status: 'blocked', reason: 'platform_only' });
   });
 });

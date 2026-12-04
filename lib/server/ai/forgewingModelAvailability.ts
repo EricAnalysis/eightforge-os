@@ -1,5 +1,10 @@
-/** Emergency suspension is configuration; retirement is a reviewed code change. Neither grants approval. */
-export const FORGEWING_RETIRED_MODELS: readonly string[] = Object.freeze([]);
+import { FORGEWING_RETIRED_MODEL_IDS } from '@/lib/server/ai/forgewingModelRegistry';
+
+/**
+ * Emergency suspension is configuration; retirement is a reviewed code change
+ * (a registry entry with role 'retired'). Neither grants approval.
+ */
+export const FORGEWING_RETIRED_MODELS: readonly string[] = FORGEWING_RETIRED_MODEL_IDS;
 
 export function isForgewingModelAvailable(
   model: string,

@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-const QUALIFIED_MODELS = ['claude-sonnet-5-5', 'claude-sonnet-4-6']; // mirrors FORGEWING_QUALIFIED_MODELS (modelConfig.ts)
+const QUALIFIED_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5']; // mirrors FORGEWING_ACTIVE_MODELS (lib/server/ai/forgewingModelRegistry.ts); claude-sonnet-4-6 retired 2026-12-04
 const args = process.argv.slice(2);
 const option = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
 const checkout = option('--checkout') ?? process.env.FORGEWING_WORKER_HOST_CHECKOUT;

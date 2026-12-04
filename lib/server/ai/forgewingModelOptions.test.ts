@@ -9,10 +9,16 @@ describe('production ForgeWing model options', () => {
     ] });
   });
 
-  it('offers Sonnet 4.6 only while it is pinned as the rollback default', () => {
-    const rolledBack = approvedForgewingModelOptions({ FORGEWING_PROJECT_ASK_MODEL: 'claude-sonnet-4-6' });
-    expect(rolledBack.defaultModel).toBe('claude-sonnet-4-6');
-    expect(rolledBack.options.map((item) => item.id)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-sonnet-4-6']);
+  it('never offers the retired Sonnet 4.6, even when it is pinned', () => {
+    const pinned = approvedForgewingModelOptions({ FORGEWING_PROJECT_ASK_MODEL: 'claude-sonnet-4-6' });
+    expect(pinned.defaultModel).toBeNull();
+    expect(pinned.options.map((item) => item.id)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5']);
+  });
+
+  it('marks general investigation on the active models only while its own gate allows it', () => {
+    // The code ceiling keeps general investigation disabled whatever the switch says.
+    const requested = approvedForgewingModelOptions({ FORGEWING_GENERAL_INVESTIGATION_ENABLED: '1' });
+    expect(requested.options.every((item) => !item.capabilities.includes('general_investigation'))).toBe(true);
   });
 
   it('never advertises a suspended or unapproved model, and names no default it cannot serve', () => {

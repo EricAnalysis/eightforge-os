@@ -1,4 +1,7 @@
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
+import {
+  FORGEWING_ACTIVE_MODELS, FORGEWING_ALTERNATIVE_MODEL_ID, FORGEWING_DEFAULT_MODEL_ID, forgewingModelProfile,
+} from '@/lib/server/ai/forgewingModelRegistry';
 import { readRecoveryOperationalConfig }
   from '@/lib/extraction/recovery/recoveryOperationalPolicy';
 
@@ -14,26 +17,34 @@ function boundedInteger(
     : fallback;
 }
 
-export const FORGEWING_SONNET_55 = 'claude-sonnet-5-5';
-export const FORGEWING_OPUS_55 = 'claude-opus-5-5';
-/** The previous operational model. Kept approved where it was, as the controlled rollback pin. */
+export const FORGEWING_SONNET_55 = FORGEWING_DEFAULT_MODEL_ID;
+export const FORGEWING_OPUS_55 = FORGEWING_ALTERNATIVE_MODEL_ID;
+/**
+ * Retired 2026-12-04 (owner migration directive). The identifier stays so
+ * historical evidence and frozen candidates still name it; the registry marks
+ * it retired, so every execution path refuses it, pinned or not.
+ */
 export const FORGEWING_SONNET_46 = 'claude-sonnet-4-6';
 
 /** 2026-12-04 owner direction: Sonnet 5.5 is EightForge's default model. */
 export const FORGEWING_DEFAULT_MODEL = FORGEWING_SONNET_55;
 
 /**
- * Model policy per ForgeWing structured capability. Each capability has its own
- * approved list, its own default and its own pin variable, so a model change on
- * one path never silently moves another. Approval is recorded here in code,
- * never in the environment. The environment can only:
- *   - pin an already approved model (rollback = pin the previous model);
- *   - suspend a model (FORGEWING_SUSPENDED_MODELS), which fails closed.
- * There is no automatic fallback between models.
+ * Model policy per ForgeWing structured capability. Each capability keeps its
+ * own default and its own pin variable, so a pin on one path never moves
+ * another. The compatible list is the registry's active models (Sonnet 5.5
+ * default, Opus 5.5 alternative) for every capability: compatibility is a
+ * property of the model and the shared request infrastructure.
  *
- * Every request contract that reads this table is Claude 5 compatible
- * (model-aware sampling, adaptive thinking, exact returned-model identity,
- * complete-output checks in lib/forgewing/runtime/client.ts).
+ * Availability is separate and unchanged: each capability still runs only
+ * when its own activation switches, code ceilings, entitlement, data policy
+ * and budget allow it. A model being compatible never activates anything.
+ *
+ * The environment can only:
+ *   - pin an active model;
+ *   - suspend a model (FORGEWING_SUSPENDED_MODELS), which fails closed.
+ * Retired models are refused whatever is pinned. There is no automatic
+ * fallback between models.
  */
 export type ForgewingModelCapability =
   /** Region classification, table continuation, column mapping, observation
@@ -54,29 +65,29 @@ export type ForgewingCapabilityModelPolicy = Readonly<{
   basis: string;
 }>;
 
-const UPGRADED = Object.freeze([FORGEWING_SONNET_55, FORGEWING_SONNET_46]);
-const HELD_ON_46 = Object.freeze([FORGEWING_SONNET_46]);
+const MIGRATION_BASIS = 'owner migration directive 2026-12-04: Sonnet 5.5 default, Opus 5.5 alternative; '
+  + 'availability gates unchanged';
+
+function migratedPolicy(pinEnv: string, note: string): ForgewingCapabilityModelPolicy {
+  return Object.freeze({ defaultModel: FORGEWING_DEFAULT_MODEL_ID, approvedModels: FORGEWING_ACTIVE_MODELS,
+    pinEnv, basis: `${MIGRATION_BASIS}; ${note}` });
+}
 
 export const FORGEWING_CAPABILITY_MODEL_POLICIES: Readonly<Record<ForgewingModelCapability, ForgewingCapabilityModelPolicy>> =
   Object.freeze({
-    structured_tasks: { defaultModel: FORGEWING_SONNET_55, approvedModels: UPGRADED, pinEnv: 'FORGEWING_MODEL',
-      basis: 'owner-directed Sonnet 5.5 default (2026-12-04); Claude 5 structured contract; shadow output stays non-authoritative' },
-    workflow_assessment: { defaultModel: FORGEWING_SONNET_55, approvedModels: UPGRADED, pinEnv: 'FORGEWING_MODEL',
-      basis: 'owner-directed Sonnet 5.5 default (2026-12-04); output stays a reviewable proposal' },
-    repository_plan: { defaultModel: FORGEWING_SONNET_55, approvedModels: UPGRADED, pinEnv: 'FORGEWING_MODEL',
-      basis: 'owner-directed Sonnet 5.5 default (2026-12-04); platform review and disclosure gates unchanged' },
-    extraction_investigation: { defaultModel: FORGEWING_SONNET_55, approvedModels: UPGRADED, pinEnv: 'FORGEWING_MODEL',
-      basis: 'Sonnet 5.5 strict grader 3/3 (gate3-investigator); route code ceiling stays disabled' },
-    // Isolated: Sonnet 5.5 failed this capability's own frozen campaign.
-    recovery_candidate_v2: { defaultModel: FORGEWING_SONNET_46, approvedModels: HELD_ON_46,
-      pinEnv: 'FORGEWING_RECOVERY_V2_MODEL',
-      basis: 'Phase 17 v12 NOT QUALIFIED on Sonnet 5.5 (2026-10-15) with the owner stop rule' },
-    case_investigation: { defaultModel: FORGEWING_SONNET_46, approvedModels: HELD_ON_46,
-      pinEnv: 'FORGEWING_CASE_INVESTIGATION_MODEL',
-      basis: 'Case Investigation v4 FAILED on Sonnet 5.5; capability disabled and parked' },
-    value_reading: { defaultModel: FORGEWING_SONNET_46, approvedModels: HELD_ON_46,
-      pinEnv: 'FORGEWING_MODEL',
-      basis: 'priced value reading disabled; Sonnet 5.5 B4.6.1 did not qualify every class' },
+    structured_tasks: migratedPolicy('FORGEWING_MODEL', 'shadow output stays non-authoritative'),
+    workflow_assessment: migratedPolicy('FORGEWING_MODEL', 'output stays a reviewable proposal'),
+    repository_plan: migratedPolicy('FORGEWING_MODEL', 'platform review and disclosure gates unchanged'),
+    extraction_investigation: migratedPolicy('FORGEWING_MODEL', 'route code ceiling stays disabled'),
+    // Historical: Phase 17 v12 and v13 did not qualify on Sonnet 5.5. Those
+    // results stand; the activation type stays disabled until it is requalified.
+    recovery_candidate_v2: migratedPolicy('FORGEWING_RECOVERY_V2_MODEL',
+      'activation type disabled; v12/v13 failures on Sonnet 5.5 stand'),
+    // Historical: Case Investigation v4 FAILED on Sonnet 5.5. The capability stays parked.
+    case_investigation: migratedPolicy('FORGEWING_CASE_INVESTIGATION_MODEL',
+      'capability disabled and parked; v4 failure stands'),
+    // Historical: B4.6.1 did not qualify every class on Sonnet 5.5. Priced reading stays off.
+    value_reading: migratedPolicy('FORGEWING_MODEL', 'priced value reading disabled; B4.6.1 result stands'),
   });
 
 /** The structured-task approved list, kept under its historical name. */
@@ -86,7 +97,6 @@ export const FORGEWING_QUALIFIED_MODELS: readonly string[] = FORGEWING_CAPABILIT
 export const FORGEWING_INTENDED_MODEL_POLICY = Object.freeze({
   primaryModel: FORGEWING_SONNET_55,
   secondaryModel: FORGEWING_OPUS_55,
-  operationalBaseline: FORGEWING_SONNET_46,
 });
 
 export type ForgewingModelResolution = Readonly<{
@@ -310,21 +320,34 @@ export function getForgewingWorkflowAssessmentRuntimeConfig(): ForgewingRuntimeC
 }
 
 /**
- * Output allowance for the shadow structured tasks, per model. Adaptive
- * thinking (Sonnet 5.5) spends output tokens before the answer. The
+ * Output allowance for the shadow structured tasks, per model, from the model
+ * registry. Adaptive thinking spends output tokens before the answer: the
  * 2026-12-04 measurement on real inputs found 800 tokens truncated 3 of 11
  * Sonnet 5.5 calls (docs/runbooks/forgewing-sonnet-55-structured-truncation.md).
- * A model listed here gets its allowance in place of FORGEWING_MAX_OUTPUT_TOKENS
- * and in place of each task's legacy in-code ceiling. Other models keep both
- * unchanged. Recovery V2 is a separate capability and is not affected.
+ * An active model gets its allowance in place of FORGEWING_MAX_OUTPUT_TOKENS
+ * and in place of each task's legacy in-code ceiling.
  */
-export const FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL: Readonly<Record<string, number>> = Object.freeze({
-  [FORGEWING_SONNET_55]: 2_000,
-});
+export const FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL: Readonly<Record<string, number>> = Object.freeze(
+  Object.fromEntries(FORGEWING_ACTIVE_MODELS.map((model) => [model, forgewingModelProfile(model)!.outputTokens.structuredTask])),
+);
 
 /** A task's output ceiling: the model's allowance, else the task's legacy ceiling. */
 export function forgewingStructuredTaskOutputCeiling(model: string, legacyCeiling: number): number {
   return FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL[model] ?? legacyCeiling;
+}
+
+/**
+ * A structured task's timeout: the operator's FORGEWING_TIMEOUT_MS when set,
+ * else the model's registry default (Sonnet 5.5 timed out at the old 3000 ms
+ * default). The registry default stays within the operational maximum (8000 ms).
+ */
+export function forgewingStructuredTaskTimeoutMs(model: string, operationalTimeoutMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env): number {
+  // An accepted operator value is the one the operational policy returned; an
+  // invalid one fell back to the policy default and does not count as set.
+  const raw = env.FORGEWING_TIMEOUT_MS?.trim();
+  if (raw && Number(raw) === operationalTimeoutMs) return operationalTimeoutMs;
+  return forgewingModelProfile(model)?.timeouts.structuredTaskMs ?? operationalTimeoutMs;
 }
 
 /** Shadow structured tasks by default; Recovery V2 passes its own isolated capability. */
@@ -342,10 +365,8 @@ export function getForgewingRuntimeConfig(
     enabled,
     disabledReason: enabled ? null : !operational.masterEnabled ? 'gate_off' : 'model_unqualified',
     model: resolution.model,
-    timeoutMs: operational.timeoutMs,
+    timeoutMs: forgewingStructuredTaskTimeoutMs(resolution.model, operational.timeoutMs),
     maxCalls: operational.maxCalls,
-    maxOutputTokens: capability === 'structured_tasks'
-      ? forgewingStructuredTaskOutputCeiling(resolution.model, operational.maxOutputTokens)
-      : operational.maxOutputTokens,
+    maxOutputTokens: forgewingStructuredTaskOutputCeiling(resolution.model, operational.maxOutputTokens),
   };
 }

@@ -77,9 +77,9 @@ function modelOutput(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function answered(raw: string, stopReason = 'end_turn') {
+function answered(raw: string, stopReason = 'end_turn', returnedModel = 'claude-sonnet-5-5') {
   return { raw, truncated: stopReason === 'max_tokens', refused: stopReason === 'refusal',
-    observation: { returnedModel: 'claude-sonnet-4-6', providerRequestId: 'req-1', stopReason, inputTokens: 100, outputTokens: 50, latencyMs: 10 } };
+    observation: { returnedModel, providerRequestId: 'req-1', stopReason, inputTokens: 100, outputTokens: 50, latencyMs: 10 } };
 }
 
 function ask(body: Record<string, unknown> = {}) {
@@ -179,7 +179,7 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
   });
 
   it('refuses an unavailable model before any budget or provider call, and still answers', async () => {
-    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-sonnet-4-6';
+    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-sonnet-5-5';
     const response = await ask();
     expect(response.status).toBe(200);
     expect((await response.json()).recommendation.method).toBe('deterministic');
@@ -187,15 +187,22 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
     expect(askOperatorGuidanceMock).not.toHaveBeenCalled();
   });
 
-  it('stays on its own qualified model when Ask is pinned or defaulted elsewhere', async () => {
-    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-sonnet-5-5';
+  it('stays on its own default model when Ask is pinned elsewhere', async () => {
+    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-opus-5-5';
     askOperatorGuidanceMock.mockResolvedValue(answered(modelOutput()));
     const body = await (await ask()).json();
-    expect(body.model).toBe('claude-sonnet-4-6');
-    expect(askOperatorGuidanceMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-4-6' }));
+    expect(body.model).toBe('claude-sonnet-5-5');
+    expect(askOperatorGuidanceMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5-5' }));
   });
 
-  it.each(['claude-sonnet-5-5', 'claude-opus-5-5'])('refuses an explicit %s selection, which guidance is not qualified on', async (requestedModel) => {
+  it('runs on an explicit Opus 5.5 selection', async () => {
+    askOperatorGuidanceMock.mockResolvedValue(answered(modelOutput(), 'end_turn', 'claude-opus-5-5'));
+    const body = await (await ask({ requestedModel: 'claude-opus-5-5' })).json();
+    expect(askOperatorGuidanceMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-opus-5-5' }));
+    expect(body.model).toBe('claude-opus-5-5');
+  });
+
+  it.each(['claude-sonnet-4-6', 'claude-haiku-9-9'])('refuses an explicit %s selection, which is retired or unlisted', async (requestedModel) => {
     const response = await ask({ requestedModel });
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ code: 'ai_model_unqualified' });
@@ -214,13 +221,13 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
   it('accepts a valid answer, citing resolved records, on the qualified model', async () => {
     askOperatorGuidanceMock.mockResolvedValue(answered(modelOutput()));
     const body = await (await ask()).json();
-    expect(body.model).toBe('claude-sonnet-4-6');
+    expect(body.model).toBe('claude-sonnet-5-5');
     expect(body.recommendation.method).toBe('model_reasoned');
     expect(body.recommendation.authority).toBe('non_authoritative');
     expect(body.recommendation.needsHumanReview).toBe(true);
     expect(body.recommendation.evidenceRefs.length).toBeGreaterThan(0);
     expect(askOperatorGuidanceMock).toHaveBeenCalledWith(expect.objectContaining({
-      model: 'claude-sonnet-4-6', intent: 'need_document',
+      model: 'claude-sonnet-5-5', intent: 'need_document',
       allowedNextSteps: ['link_existing_document', 'review_existing_document', 'operator_judgment_required'],
     }));
     expect(ledger).toEqual([expect.objectContaining({ workflow: 'project_ask', outcome: 'succeeded', reservation_id: 'r-1' })]);
@@ -289,7 +296,7 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
     await ask();
     const [, record] = logged[0] as [string, Record<string, unknown>];
     expect(record).toMatchObject({
-      intent: 'need_document', providerStatus: 'accepted', validationStatus: 'passed', model: 'claude-sonnet-4-6',
+      intent: 'need_document', providerStatus: 'accepted', validationStatus: 'passed', model: 'claude-sonnet-5-5',
       evidenceState: 'source_present_relationship_unresolved', inputTokens: 100, outputTokens: 50,
       signalCategories: ['relationship_precedence'],
     });

@@ -2,15 +2,10 @@ import { PROJECT_ASK_QUALIFIED_MODELS, resolveProjectAskModel } from '@/lib/serv
 import { FORGEWING_GENERAL_QUALIFIED_MODELS, forgewingGeneralActivation }
   from '@/lib/server/ai/forgewingGeneralPolicy';
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
+import { FORGEWING_ACTIVE_MODELS, forgewingModelProfile } from '@/lib/server/ai/forgewingModelRegistry';
 
-const PRESENTATION = Object.freeze([
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
-  { id: 'claude-opus-5-5', label: 'Opus 5.5 — advanced reasoning' },
-  { id: 'claude-sonnet-4-6', label: 'Sonnet 4.6' },
-] as const);
-
-/** Approved for rollback only: offered to operators only while it is the configured default. */
-const ROLLBACK_ONLY = new Set<string>(['claude-sonnet-4-6']);
+/** The registry's active models, default first. Retired models are never offered. */
+const PRESENTATION = Object.freeze(FORGEWING_ACTIVE_MODELS.map((id) => ({ id, label: forgewingModelProfile(id)!.label })));
 
 /** Presentation only. Each actual capability route checks its own allowlist again. */
 export function approvedForgewingModelOptions(
@@ -22,7 +17,6 @@ export function approvedForgewingModelOptions(
   const general = forgewingGeneralActivation(env) === 'enabled';
   const configured = resolveProjectAskModel(env);
   const options = PRESENTATION.flatMap((item) => {
-    if (ROLLBACK_ONLY.has(item.id) && item.id !== configured.model) return [];
     const capabilities = [
       ...(isForgewingModelAvailable(item.id, approved.ask, env) ? ['project_ask'] : []),
       ...(general && isForgewingModelAvailable(item.id, approved.general, env)

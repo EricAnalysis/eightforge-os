@@ -13,13 +13,14 @@
  *
  * Model selection, in order:
  * 1. the operator's explicit ForgeWing selection, when it is approved here;
- * 2. FORGEWING_PROJECT_ASK_MODEL, the Ask pin (rollback: pin claude-sonnet-4-6);
+ * 2. FORGEWING_PROJECT_ASK_MODEL, the Ask pin (an active model only);
  * 3. PROJECT_ASK_DEFAULT_MODEL, Sonnet 5.5.
  * The shared ANTHROPIC_MODEL no longer selects Ask's model (2026-12-04): a
  * global variable must not silently hold Ask on, or move it off, its default.
  */
 
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
+import { FORGEWING_ACTIVE_MODELS, FORGEWING_DEFAULT_MODEL_ID } from '@/lib/server/ai/forgewingModelRegistry';
 
 /**
  * Provenance: Ask's gate policy was declared `production_qualified` with the
@@ -28,13 +29,12 @@ import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailab
  * default and Opus 5.5 as the explicitly selectable advanced-reasoning model.
  * The request is Claude 5 compatible (model-aware sampling, d98d066); the route
  * enforces the exact returned model, a complete response and usage, and the
- * answer stays a read-only explanation over scoped canonical context. Sonnet
- * 4.6 stays approved as the rollback pin. Order is presentation order.
+ * answer stays a read-only explanation over scoped canonical context. The
+ * 2026-12-04 migration directive retired Sonnet 4.6: the list is the model
+ * registry's active models. Order is presentation order.
  */
-export const PROJECT_ASK_DEFAULT_MODEL = 'claude-sonnet-5-5';
-export const PROJECT_ASK_QUALIFIED_MODELS: readonly string[] = Object.freeze([
-  'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-sonnet-4-6',
-]);
+export const PROJECT_ASK_DEFAULT_MODEL = FORGEWING_DEFAULT_MODEL_ID;
+export const PROJECT_ASK_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
 
 /**
  * The operator-guidance request contract (`project_ask_operator_guidance_v1`:
@@ -69,15 +69,16 @@ export function resolveProjectAskModel(env: Readonly<Record<string, string | und
 }
 
 /**
- * Operator Guidance's own model set. Guidance is a different request contract
- * (`project_ask_operator_guidance_v1`) and was approved only on the model Ask
- * allowed before 2026-12-04, Sonnet 4.6, which is also the model its
- * qualification harness targets (GUIDANCE_QUALIFICATION_MODEL). Widening Ask to
- * Sonnet 5.5 and Opus 5.5 does not widen guidance: a model joins this list only
- * with guidance's own qualification evidence.
+ * Operator Guidance's own model set and default. Guidance is a different
+ * request contract (`project_ask_operator_guidance_v1`) with its own switch
+ * (PROJECT_ASK_GUIDANCE_ENABLED_ENV, off unless set) and its own resolver, so
+ * the Ask pin never moves it. Its historical qualification results (v1 VOID,
+ * v2 FAILED, on Sonnet 4.6) stand. The 2026-12-04 migration directive retired
+ * Sonnet 4.6 and made guidance compatible with the active models; the switch
+ * still decides whether a provider is called at all.
  */
-export const OPERATOR_GUIDANCE_DEFAULT_MODEL = 'claude-sonnet-4-6';
-export const OPERATOR_GUIDANCE_QUALIFIED_MODELS: readonly string[] = Object.freeze(['claude-sonnet-4-6']);
+export const OPERATOR_GUIDANCE_DEFAULT_MODEL = FORGEWING_DEFAULT_MODEL_ID;
+export const OPERATOR_GUIDANCE_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
 
 /**
  * Guidance's model: the operator's explicit selection, else its own default.

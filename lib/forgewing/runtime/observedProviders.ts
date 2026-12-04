@@ -4,8 +4,8 @@ import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import {
+  assertCompleteForgewingStructuredResponse,
   buildForgewingStructuredOutputRequest,
-  ForgewingProviderOutputError,
   loadPricingInterpretationPrompt,
   loadRecoveryCandidateV2Prompt,
   normalizeClaudeProviderError,
@@ -30,20 +30,20 @@ import {
  * client.ts is frozen whole by a qualification contract, so these live here.
  * Each one sends exactly the request its client.ts counterpart sends: the same
  * exported request builder, the same prompt bytes, the same schema and the
- * same truncation rule (tests prove request identity task by task). The
+ * same completeness and truncation rule (tests prove request identity task by task). The
  * observer receives response metadata only, never content.
  */
 
 const prompt = (file: string) => () => readFileSync(new URL(`../prompts/${file}`, import.meta.url), 'utf8');
 
 export const OBSERVED_PROVIDER_TASKS = Object.freeze({
-  region_classification: { load: prompt('regionClassification.md'), schema: REGION_CLASSIFICATION_OUTPUT_JSON_SCHEMA, detectTruncation: false },
-  table_continuation: { load: prompt('tableContinuation.md'), schema: TABLE_CONTINUATION_OUTPUT_JSON_SCHEMA, detectTruncation: false },
-  column_mapping: { load: prompt('columnMapping.md'), schema: COLUMN_MAPPING_OUTPUT_JSON_SCHEMA, detectTruncation: false },
-  observation_arbitration: { load: prompt('observationArbitration.md'), schema: OBSERVATION_ARBITRATION_OUTPUT_JSON_SCHEMA, detectTruncation: false },
-  pricing_interpretation: { load: loadPricingInterpretationPrompt, schema: PRICING_INTERPRETATION_OUTPUT_JSON_SCHEMA, detectTruncation: true },
-  recovery_candidate_v2: { load: loadRecoveryCandidateV2Prompt, schema: RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA, detectTruncation: true },
-} satisfies Record<string, Readonly<{ load: () => string; schema: ForgewingStructuredOutputSchema; detectTruncation: boolean }>>);
+  region_classification: { load: prompt('regionClassification.md'), schema: REGION_CLASSIFICATION_OUTPUT_JSON_SCHEMA },
+  table_continuation: { load: prompt('tableContinuation.md'), schema: TABLE_CONTINUATION_OUTPUT_JSON_SCHEMA },
+  column_mapping: { load: prompt('columnMapping.md'), schema: COLUMN_MAPPING_OUTPUT_JSON_SCHEMA },
+  observation_arbitration: { load: prompt('observationArbitration.md'), schema: OBSERVATION_ARBITRATION_OUTPUT_JSON_SCHEMA },
+  pricing_interpretation: { load: loadPricingInterpretationPrompt, schema: PRICING_INTERPRETATION_OUTPUT_JSON_SCHEMA },
+  recovery_candidate_v2: { load: loadRecoveryCandidateV2Prompt, schema: RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA },
+} satisfies Record<string, Readonly<{ load: () => string; schema: ForgewingStructuredOutputSchema }>>);
 
 export type ObservedProviderTask = keyof typeof OBSERVED_PROVIDER_TASKS;
 
@@ -78,17 +78,7 @@ async function callObserved(
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
       .join('');
-    const claude55 = request.model === 'claude-sonnet-5-5' || request.model === 'claude-opus-5-5';
-    if (claude55 && (message.stop_reason !== 'end_turn'
-      || message.content.some((block) => (block as { type: string }).type === 'refusal')
-      || !Number.isSafeInteger(message.usage?.input_tokens)
-      || !Number.isSafeInteger(message.usage?.output_tokens)
-      || !rawOutput.trim())) {
-      throw new Error('provider_incomplete');
-    }
-    if (spec.detectTruncation && message.stop_reason === 'max_tokens') {
-      throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
-    }
+    assertCompleteForgewingStructuredResponse(message, rawOutput);
     return rawOutput;
   } catch (error) {
     throw normalizeClaudeProviderError(error, controller.signal.aborted);

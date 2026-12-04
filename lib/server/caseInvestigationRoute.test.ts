@@ -28,18 +28,19 @@ describe('case investigation route (P3b)', () => {
     mocks.run.mockResolvedValue({ status: 'gated', reason: 'activation_disabled' });
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
 
-    // Case Investigation is isolated on Sonnet 4.6: the shared FORGEWING_MODEL pin does not move it.
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
+    // Case Investigation has its own pin: the shared FORGEWING_MODEL pin does not move it.
+    vi.stubEnv('FORGEWING_MODEL', 'claude-opus-5-5');
     const gated = await call({ caseId: 'finding:f1' });
     expect(gated.status).toBe(503);
     expect(await gated.json()).toEqual({ status: 'gated', reason: 'activation_disabled' });
     const [query, deps] = mocks.run.mock.calls.at(-1)!;
     expect(query).toEqual({ organizationId: 'org-1', projectId: 'p1', caseId: 'finding:f1', requestedBy: 'user-1' });
-    expect(deps.provider?.providerModel).toBe('claude-sonnet-4-6');
+    expect(deps.provider?.providerModel).toBe('claude-sonnet-5-5');
     expect(deps.admin).toBe(mocks.admin);
 
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    vi.stubEnv('FORGEWING_CASE_INVESTIGATION_MODEL', 'claude-sonnet-5-5');
+    // A retired model is refused even when pinned.
+    vi.stubEnv('FORGEWING_CASE_INVESTIGATION_MODEL', 'claude-sonnet-4-6');
     await call({ caseId: 'finding:f1' });
     expect(mocks.run.mock.calls.at(-1)![1].provider).toBeNull();
   });

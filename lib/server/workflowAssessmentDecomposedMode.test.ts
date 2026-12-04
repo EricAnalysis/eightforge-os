@@ -22,7 +22,7 @@ vi.mock('@/lib/forgewing/runtime/observedWorkflowAssessmentClient', () => ({
       fake.events.push(`dispatch ${call.stage}${call.batch}`);
       fake.stageCalls.push({ stage: call.stage, batch: call.batch, timeoutMs: request.timeoutMs });
       const output = await fake.stageOutput(call, request.inputJson); // may throw or stay pending, like a provider
-      observer({ requestId: `req_${call.stage}${call.batch}`, returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn',
+      observer({ requestId: `req_${call.stage}${call.batch}`, returnedModel: 'claude-sonnet-5-5', stopReason: 'end_turn',
         inputTokens: call.stage === 'A' ? 14000 : 20000, outputTokens: call.stage === 'A' ? 14000 : 4000, latencyMs: call.stage === 'A' ? 260000 : 130000 }, call);
       return output;
     },
@@ -154,7 +154,7 @@ const outcomes = (calls: Call[]) => calls.map((c) => [`${c.stage}${c.batch}`, c.
 beforeEach(() => {
   vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
   vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_ENABLED', '1');
-  vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+  vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
   vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_GENERATION', 'decomposed');
   fake.events = [];
   fake.stageCalls = [];
@@ -166,7 +166,7 @@ describe('only the qualified generation runs (single-call never falls back)', ()
     vi.unstubAllEnvs();
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_ENABLED', '1');
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
     if (mode !== undefined) vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_GENERATION', mode);
     const db = fencedDatabase();
     await expect(runAndRecordWorkflowAssessment(SUBMISSION_ID, claim)).resolves.toEqual({ status: 'generation_mode_unsupported' });
@@ -202,7 +202,7 @@ describe('decomposed mode through the fenced server seam', () => {
       { outcome: 'succeeded', provider_request_id: 'req_A0', input_tokens: 14000, output_tokens: 14000 },
       { outcome: 'succeeded', provider_request_id: 'req_B0', input_tokens: 20000, output_tokens: 4000 }]);
     const [persisted] = db.assessments;
-    expect(persisted).toMatchObject({ p_attempt_id: ATTEMPT, p_claim_token: TOKEN, p_model: 'claude-sonnet-4-6',
+    expect(persisted).toMatchObject({ p_attempt_id: ATTEMPT, p_claim_token: TOKEN, p_model: 'claude-sonnet-5-5',
       p_prompt_template_id: 'forgewing-workflow-assessment-decomposed', p_prompt_template_version: 'v2' });
     expect(String(persisted!.p_assessment_digest_sha256)).toMatch(/^[a-f0-9]{64}$/);
     expect((persisted!.p_assessment as { advisorySteps: { description: string }[] }).advisorySteps[0]!.description).toHaveLength(650);

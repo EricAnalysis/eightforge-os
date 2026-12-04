@@ -1,5 +1,8 @@
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import {
+  forgewingSamplingParameters, forgewingStructuredEffort, forgewingThinkingParameter,
+} from '@/lib/server/ai/forgewingModelRegistry';
+import {
   ForgewingProviderOutputError,
   normalizeClaudeProviderError,
 } from '@/lib/forgewing/runtime/client';
@@ -15,25 +18,21 @@ import {
  * non-authoritative explanation; it writes nothing and decides nothing.
  *
  * Self-contained: client.ts is frozen whole by a qualification contract.
- * Same request discipline: temperature 0 where the model accepts it, zero
+ * Same request discipline: the registry's request shape for the model, zero
  * retries, a hard timeout, truncation is an error, a refusal is a provider
  * failure.
  */
 
 /**
- * Sonnet 5.5 request (contract v5, owner-approved 2026-12-04). Sonnet 5.5 rejects
- * `temperature: 0`. v4 sent `thinking: between_tools` (no upfront thinking) and
- * FAILED. v5 sends the request every other Forgewing capability sends Sonnet 5.5
- * (client.ts `buildForgewingStructuredOutputRequest`): adaptive thinking at low
- * effort, inside the same 1,500-token cap. Every other model's body is
- * byte-identical to before.
+ * Request contract v5 (owner-approved 2026-12-04): the structured request shape
+ * every Forgewing capability sends, taken from the model registry. On the
+ * active models that is no sampling parameter, adaptive thinking and low
+ * effort, inside the same 1,500-token cap. v4 (`thinking: between_tools`)
+ * FAILED on Sonnet 5.5; that result stands, and the capability stays parked
+ * behind its own gates.
  */
-function isCaseInvestigationSonnet55(model: string): boolean {
-  return model.trim() === 'claude-sonnet-5-5';
-}
-
-function caseInvestigationModelParameters(model: string): { temperature: 0 } | { thinking: { type: 'adaptive' } } {
-  return isCaseInvestigationSonnet55(model) ? { thinking: { type: 'adaptive' } } : { temperature: 0 };
+function caseInvestigationModelParameters(model: string) {
+  return { ...forgewingSamplingParameters(model), ...forgewingThinkingParameter(model, 'structured') };
 }
 
 export const CASE_INVESTIGATION_EXECUTION = Object.freeze({
@@ -77,7 +76,7 @@ export function buildCaseInvestigationMessagesRequest(model: string, request: Ca
         content: JSON.stringify({ offered_action_kinds: request.offeredActionKinds, context: request.context }),
       }],
       output_config: {
-        ...(isCaseInvestigationSonnet55(model) ? { effort: 'low' as const } : {}),
+        ...forgewingStructuredEffort(model),
         format: { type: 'json_schema' as const, schema: CASE_INVESTIGATION_OUTPUT_JSON_SCHEMA },
       },
     },

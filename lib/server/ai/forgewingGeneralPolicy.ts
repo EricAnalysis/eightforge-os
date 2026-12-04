@@ -1,4 +1,5 @@
 import { minimumRecoveryActivation, type RecoveryActivation } from '@/lib/extraction/recovery/recoveryOperationalPolicy';
+import { FORGEWING_ACTIVE_MODELS } from '@/lib/server/ai/forgewingModelRegistry';
 
 /**
  * A tool-using conversation is a new provider request contract. The qualified
@@ -11,8 +12,12 @@ export const FORGEWING_GENERAL_POLICY = Object.freeze({
   activationEnv: 'FORGEWING_GENERAL_INVESTIGATION_ENABLED',
 });
 
-/** No model is qualified for this new request contract yet. */
-export const FORGEWING_GENERAL_QUALIFIED_MODELS: readonly string[] = Object.freeze([]);
+/**
+ * Model compatibility: the registry's active models (2026-12-04 migration
+ * directive). Availability is separate and unchanged: the code ceiling above
+ * stays 'disabled', so no general conversation runs until it is raised.
+ */
+export const FORGEWING_GENERAL_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
 
 export function forgewingGeneralActivation(
   env: Readonly<Record<string, string | undefined>> = process.env,

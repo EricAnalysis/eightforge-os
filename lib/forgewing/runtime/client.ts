@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
+import { forgewingStructuredEffort, forgewingThinkingParameter } from '@/lib/server/ai/forgewingModelRegistry';
 import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
 import {
   COLUMN_MAPPING_OUTPUT_JSON_SCHEMA,
@@ -180,17 +181,18 @@ export function buildForgewingStructuredOutputRequest(
   prompt: string,
   schema: ForgewingStructuredOutputSchema,
 ) {
-  const claude55 = request.model === 'claude-sonnet-5-5' || request.model === 'claude-opus-5-5';
+  // Model-specific request shape comes from the model registry, never from
+  // identifier comparisons here (lib/server/ai/forgewingModelRegistry.ts).
   return {
     body: {
       model: request.model,
       ...getClaudeSamplingParameters(request.model),
-      ...(claude55 ? { thinking: { type: 'adaptive' as const } } : {}),
+      ...forgewingThinkingParameter(request.model, 'structured'),
       max_tokens: request.maxOutputTokens,
       system: prompt,
       messages: [{ role: 'user' as const, content: request.inputJson }],
       output_config: {
-        ...(claude55 ? { effort: 'low' as const } : {}),
+        ...forgewingStructuredEffort(request.model),
         format: {
           type: 'json_schema' as const,
           schema,
@@ -204,11 +206,34 @@ export function buildForgewingStructuredOutputRequest(
   };
 }
 
+type ForgewingStructuredResponse = Readonly<{
+  stop_reason?: string | null;
+  content: readonly unknown[];
+  usage?: Readonly<{ input_tokens?: unknown; output_tokens?: unknown }> | null;
+}>;
+
+/**
+ * Every structured task, on every model: a truncated answer is reported as
+ * truncated (never parsed as if whole), and any other non-final, refused,
+ * empty or unmetered response is incomplete. Shared with the observed providers.
+ */
+export function assertCompleteForgewingStructuredResponse(message: ForgewingStructuredResponse, rawOutput: string): void {
+  if (message.stop_reason === 'max_tokens') {
+    throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
+  }
+  if (message.stop_reason !== 'end_turn'
+    || message.content.some((block) => (block as { type?: unknown }).type === 'refusal')
+    || !Number.isSafeInteger(message.usage?.input_tokens)
+    || !Number.isSafeInteger(message.usage?.output_tokens)
+    || !rawOutput.trim()) {
+    throw new Error('provider_incomplete');
+  }
+}
+
 async function callClaudeWithStructuredOutput(
   request: ForgewingProviderRequest,
   prompt: string,
   schema: ForgewingStructuredOutputSchema,
-  detectTruncation = false,
   observer?: ForgewingProviderObserver,
 ): Promise<string> {
   const controller = new AbortController();
@@ -221,7 +246,6 @@ async function callClaudeWithStructuredOutput(
       ...built.options,
     });
     assertForgewingReturnedModel(request.model, message);
-    const claude55 = request.model === 'claude-sonnet-5-5' || request.model === 'claude-opus-5-5';
     // Observed before content handling so a truncated response is still
     // accounted for. Absent for every production caller.
     observer?.({
@@ -240,16 +264,7 @@ async function callClaudeWithStructuredOutput(
       .filter((block) => block.type === 'text')
       .map((block) => block.text)
       .join('');
-    if (claude55 && (message.stop_reason !== 'end_turn'
-      || message.content.some((block) => (block as { type: string }).type === 'refusal')
-      || !Number.isSafeInteger(message.usage?.input_tokens)
-      || !Number.isSafeInteger(message.usage?.output_tokens)
-      || !rawOutput.trim())) {
-      throw new Error('provider_incomplete');
-    }
-    if (detectTruncation && message.stop_reason === 'max_tokens') {
-      throw new ForgewingProviderOutputError('provider_truncated_output', rawOutput);
-    }
+    assertCompleteForgewingStructuredResponse(message, rawOutput);
     return rawOutput;
   } catch (error) {
     throw normalizeClaudeProviderError(error, controller.signal.aborted);
@@ -292,7 +307,6 @@ export const callClaudeForPricingInterpretation: ForgewingProvider = async (requ
     request,
     loadPricingInterpretationPrompt(),
     PRICING_INTERPRETATION_OUTPUT_JSON_SCHEMA,
-    true,
   );
 
 export const callClaudeForPricingRateClusterRecovery: ForgewingProvider = async (request) =>
@@ -300,7 +314,6 @@ export const callClaudeForPricingRateClusterRecovery: ForgewingProvider = async 
     request,
     loadPricingRateClusterRecoveryPrompt(),
     PRICING_RATE_CLUSTER_RECOVERY_OUTPUT_JSON_SCHEMA,
-    true,
   );
 
 export const callClaudeForRecoveryCandidateV2: ForgewingProvider = async (request) =>
@@ -308,13 +321,12 @@ export const callClaudeForRecoveryCandidateV2: ForgewingProvider = async (reques
     request,
     loadRecoveryCandidateV2Prompt(),
     RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
-    true,
   );
 
 /**
  * Evaluation-only observed variant of callClaudeForRecoveryCandidateV2 (Phase 17).
  *
- * Same client, prompt bytes, JSON schema, temperature, zero retries, and
+ * Same client, prompt bytes, JSON schema, request shape, zero retries, and
  * truncation detection as the production provider; the only addition is that
  * response metadata is reported to the evaluation observer. Production callers
  * continue to use callClaudeForRecoveryCandidateV2 above.
@@ -326,7 +338,6 @@ export function createObservedRecoveryCandidateV2EvaluationProvider(
     request,
     loadRecoveryCandidateV2Prompt(),
     RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA,
-    true,
     observer,
   );
 }
@@ -336,7 +347,6 @@ export const callClaudeForWorkflowAssessment: ForgewingProvider = async (request
     request,
     loadWorkflowAssessmentPrompt(),
     WORKFLOW_ASSESSMENT_OUTPUT_JSON_SCHEMA,
-    true,
   );
 
 export const callClaudeForRepositoryPlanGuidance: ForgewingProvider = async (request) =>
@@ -344,7 +354,6 @@ export const callClaudeForRepositoryPlanGuidance: ForgewingProvider = async (req
     request,
     loadRepositoryPlanGuidancePrompt(),
     REPOSITORY_PLAN_GUIDANCE_OUTPUT_JSON_SCHEMA,
-    true,
   );
 
 /**
@@ -359,7 +368,6 @@ export async function callClaudeForPricingInterpretationWithEvaluationPrompt(
     request,
     evaluationPrompt,
     PRICING_INTERPRETATION_OUTPUT_JSON_SCHEMA,
-    true,
   );
 }
 
@@ -377,6 +385,5 @@ export async function callClaudeForPricingInterpretationV2WithEvaluationPrompt(
     request,
     evaluationPrompt,
     PRICING_INTERPRETATION_V2_OUTPUT_JSON_SCHEMA,
-    true,
   );
 }

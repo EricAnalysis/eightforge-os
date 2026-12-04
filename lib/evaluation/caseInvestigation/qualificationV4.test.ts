@@ -120,8 +120,10 @@ describe('v4 boundaries before any result', () => {
     expect(FORGEWING_WORKFLOW_POLICIES.case_investigation).toMatchObject({ qualification: 'unqualified', qualificationCeiling: 'disabled' });
     expect(forgewingWorkflowActivation('case_investigation', {
       FORGEWING_SHADOW_ENABLED: '1', FORGEWING_CASE_INVESTIGATION_ENABLED: '1' }).activation).toBe('disabled');
-    // Case Investigation's own policy, not the structured-task default list (2026-12-04 per-capability policy).
-    expect(isForgewingModelQualified('claude-sonnet-5-5', {}, 'case_investigation')).toBe(false);
+    // 2026-12-04 migration: the active models are compatible; availability stays with the
+    // disabled ceiling above, and the v4 FAILED result stands.
+    expect(isForgewingModelQualified('claude-sonnet-5-5', {}, 'case_investigation')).toBe(true);
+    expect(isForgewingModelQualified('claude-sonnet-4-6', {}, 'case_investigation')).toBe(false);
   });
 
   it('the harness reaches no database and no durable record', () => {

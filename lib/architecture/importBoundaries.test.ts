@@ -155,6 +155,9 @@ const FORGEWING_ALLOWED_OUTBOUND_MODULES = new Set([
   // persistence, review state, or authorize a model by itself.
   '@/lib/server/ai/claudeSampling',
   '@/lib/server/ai/forgewingModelAvailability',
+  // The model registry: pure per-model request shape, allowances, timeouts and
+  // pricing. No imports; it cannot activate a capability or authorize a model.
+  '@/lib/server/ai/forgewingModelRegistry',
 ]);
 const FORGEWING_AUTHORIZED_CONSUMERS = new Set([
   'lib/extraction/persistence/complianceShadow.ts',

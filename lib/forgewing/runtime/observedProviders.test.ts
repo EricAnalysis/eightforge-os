@@ -48,13 +48,14 @@ describe('observed Forgewing providers (telemetry)', () => {
       returnedModel: 'claude-sonnet-5-5', requestId: 'req_1', inputTokens: 10, outputTokens: 5 }));
     expect(create).toHaveBeenCalledTimes(1);
   });
-  it.each(['max_tokens', 'refusal', 'tool_use'])(
-    'rejects incomplete Sonnet 5.5 %s output after observing usage', async (stopReason) => {
+  it.each([['max_tokens', 'provider_truncated_output'], ['refusal', 'provider_incomplete'],
+    ['tool_use', 'provider_incomplete']])(
+    'rejects incomplete Sonnet 5.5 %s output after observing usage', async (stopReason, failure) => {
       create.mockResolvedValue({ ...message(stopReason), model: 'claude-sonnet-5-5' });
       const observer = vi.fn();
       await expect(createObservedForgewingProvider('region_classification', observer)({
         ...REQUEST, model: 'claude-sonnet-5-5',
-      })).rejects.toThrow('provider_incomplete');
+      })).rejects.toThrow(failure);
       expect(observer).toHaveBeenCalledWith(expect.objectContaining({
         returnedModel: 'claude-sonnet-5-5', stopReason,
       }));
@@ -88,7 +89,9 @@ describe('observed Forgewing providers (telemetry)', () => {
       .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
     const historicalQualifiedDigest = 'a2d673c29a4cfa3917557602953e00231f6f2f2056093271f68ebec5088387de';
     expect(digest).not.toBe(historicalQualifiedDigest);
-    // The production Claude 5 compatible client (f921343), now the implemented default request path.
-    expect(digest).toBe('ec173e1322df73cc6ecd42f02e2566d82a5c026d2c7306e46a5f361815c10911');
+    // The Claude 5 compatible client (f921343) the v13 and structured-allowance freezes pin.
+    expect(digest).not.toBe('ec173e1322df73cc6ecd42f02e2566d82a5c026d2c7306e46a5f361815c10911');
+    // The 2026-12-04 model-migration client (registry request shape, completeness on every model).
+    expect(digest).toBe('57bb51dede0eb531d23cadda1b96f6a172cb30f1202f8f3e01c1ca7e02635227');
   });
 });

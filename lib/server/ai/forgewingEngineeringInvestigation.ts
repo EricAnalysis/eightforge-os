@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { FORGEWING_ACTIVE_MODELS } from '@/lib/server/ai/forgewingModelRegistry';
 import { runForgewingToolConversation } from '@/lib/server/ai/forgewingToolConversation';
 import type { EngineeringArtifactConfig } from '@/lib/server/engineeringArtifactResolver';
 import {
@@ -36,8 +37,9 @@ import type { WorkflowPlatformReviewer } from '@/lib/server/workflowPlatformRevi
  *
  * It reuses the shared ForgeWing tool loop (one provider client, per-call
  * budget reservation, telemetry, returned-model identity check). Model choice
- * and qualification belong to the model workstream: the qualified list below
- * is empty until a capability-specific qualification approves a model.
+ * compatibility is the registry's active models (2026-12-04 migration
+ * directive); availability stays with the engineering_investigation workflow
+ * gate and the platform-owner check, both unchanged.
  */
 
 export const FORGEWING_ENGINEERING_INVESTIGATION_POLICY = Object.freeze({
@@ -46,8 +48,8 @@ export const FORGEWING_ENGINEERING_INVESTIGATION_POLICY = Object.freeze({
   workflow: 'engineering_investigation' as const,
 });
 
-/** No model is qualified for this request contract yet (owned by the model workstream). */
-export const FORGEWING_ENGINEERING_QUALIFIED_MODELS: readonly string[] = Object.freeze([]);
+/** The registry's active models; the workflow gate decides whether it runs. */
+export const FORGEWING_ENGINEERING_QUALIFIED_MODELS: readonly string[] = FORGEWING_ACTIVE_MODELS;
 
 export const FORGEWING_ENGINEERING_SYSTEM_PROMPT = [
   'You are ForgeWing, EightForge\'s operator, in the controlled engineering investigation context. Only the EightForge platform owner reaches this context.',

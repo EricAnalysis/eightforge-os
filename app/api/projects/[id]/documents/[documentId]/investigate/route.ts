@@ -11,6 +11,7 @@ import { resolveForgewingModel } from '@/lib/forgewing/runtime/modelConfig';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
+import { forgewingThinkingParameter } from '@/lib/server/ai/forgewingModelRegistry';
 import { readDocumentInvestigationSource, type InvestigationSource } from '@/lib/server/documentInvestigationRead';
 import { extractionInvestigationActivation, resolveForgewingWorkflowEligibility, reserveForgewingProviderCall } from '@/lib/server/forgewingGates';
 import { recordForgewingProviderCallObservation } from '@/lib/server/forgewingProviderTelemetry';
@@ -145,9 +146,9 @@ export async function POST(req: NextRequest, { params }: {
       model: model.model, ...getClaudeSamplingParameters(model.model), max_tokens: 2_400,
       system: SYSTEM_PROMPT, messages: [{ role: 'user', content: JSON.stringify(context) }],
       output_config: { format: { type: 'json_schema' as const, schema: DOCUMENT_INVESTIGATION_OUTPUT_JSON_SCHEMA } },
-      // Exact Sonnet 5.5 request shape measured in the preserved three-case
-      // Investigator campaign. The 4.6 request remains byte-identical.
-      ...(model.model === 'claude-sonnet-5-5' ? { thinking: { type: 'between_tools' as const } } : {}),
+      // Investigation reasoning from the model registry (between_tools on the
+      // active models, the shape measured in the preserved Investigator campaign).
+      ...forgewingThinkingParameter(model.model, 'investigation'),
     };
     // SDK 0.78 typings predate provider-supported between_tools. The same
     // narrow wire-shape cast is used by the existing qualified v4 clients.

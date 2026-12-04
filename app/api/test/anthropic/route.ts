@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { FORGEWING_DEFAULT_MODEL_ID } from "@/lib/server/ai/forgewingModelRegistry";
 import Anthropic from "@anthropic-ai/sdk";
 import { getActorContext } from "@/lib/server/getActorContext";
 
@@ -64,11 +65,12 @@ export async function GET(req: Request) {
   // Stage 3: live API call
   try {
     const client = new Anthropic({ apiKey: key });
-    const model = "claude-3-5-haiku-20241022";
+    // The registry default: a connectivity check against the model EightForge runs.
+    const model = FORGEWING_DEFAULT_MODEL_ID;
 
     const message = await client.messages.create({
       model,
-      max_tokens: 16,
+      max_tokens: 64,
       messages: [{ role: "user", content: "Reply with the word OK only." }],
     });
 

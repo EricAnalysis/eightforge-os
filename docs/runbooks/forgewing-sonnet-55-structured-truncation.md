@@ -138,3 +138,5 @@ cd C:\Dev\eightforge-os-sonnet-55-default; Remove-Item Env:OPENAI_API_KEY, Env:U
 ```
 
 Manifest: `docs/audits/forgewing-model-upgrade-2026-12-04/structured-truncation-v2-manifest.json`, sha256 `4f9184448174d9c82e1ae1e1ea7e230bf6cba5a2147a49da2dfe45d70446b91a`. The result goes to `structured-truncation-v2-result.json`.
+
+**Where to run it (added 2026-12-04, after the freeze; the freeze itself is unchanged).** The manifest binds source digests at `8054335`. The Codex merge (`7478763`, `observedProviders.ts`) and the model migration (`client.ts`, `modelConfig.ts`, the four task files) moved those sources, so on the branch tip the run refuses with `source_digest_drift` before any call. The request it would send is the same request production now sends to Sonnet 5.5 (no temperature, adaptive thinking, low effort, 2,000 tokens). To run the frozen measurement, run it from a detached checkout of `8054335`, then copy `structured-truncation-v2-result.json` back to the branch.

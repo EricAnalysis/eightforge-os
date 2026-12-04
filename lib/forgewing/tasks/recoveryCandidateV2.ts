@@ -11,6 +11,7 @@ import {
   type ForgewingProvider,
 } from '@/lib/forgewing/runtime/client';
 import {
+  forgewingStructuredTaskOutputCeiling,
   getForgewingRuntimeConfig,
   type ForgewingRuntimeConfig,
 } from '@/lib/forgewing/runtime/modelConfig';
@@ -73,7 +74,7 @@ export async function runRecoveryCandidateV2Recommendation(
     raw = await (dependencies.provider ?? callClaudeForRecoveryCandidateV2)({
       model: config.model,
       timeoutMs: config.timeoutMs,
-      maxOutputTokens: Math.min(config.maxOutputTokens, 400),
+      maxOutputTokens: Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 400)),
       inputJson: canonicalJson({
         taskType: 'recovery_candidate_v2',
         candidates: parsed.data,

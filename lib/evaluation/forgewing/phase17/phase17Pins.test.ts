@@ -18,6 +18,8 @@ import {
   phase17PromptHasCarriageReturn,
   requestBuilderSourceDigest,
 } from '@/lib/evaluation/forgewing/phase17/phase17Pins';
+import { PHASE17_MODEL_MIGRATION_CLIENT_CANDIDATE }
+  from '@/lib/evaluation/forgewing/phase17/phase17ModelMigrationClientCandidate';
 import { PHASE17_SCOPED_CONFIG_CLIENT_CANDIDATE } from '@/lib/evaluation/forgewing/phase17/phase17ScopedConfigClientCandidate';
 
 const PROMPT_FILE = 'lib/forgewing/prompts/recoveryCandidateV2.md';
@@ -28,7 +30,16 @@ describe('Phase 17 behavioral contract pins', () => {
     expect(PHASE17_INTEGRATED_CLIENT_CANDIDATE).toMatchObject({
       id: 'phase17-continuation-returned-model-v1', qualification: 'unqualified',
     });
-    expect(current).toEqual(PHASE17_SCOPED_CONFIG_CLIENT_CANDIDATE.pins);
+    expect(current).toEqual(PHASE17_MODEL_MIGRATION_CLIENT_CANDIDATE.pins);
+    expect(PHASE17_MODEL_MIGRATION_CLIENT_CANDIDATE).toMatchObject({
+      id: 'phase17-continuation-model-migration-v4', qualification: 'unqualified',
+      supersedes: 'phase17-continuation-scoped-config-v3',
+    });
+    // The earlier candidates stay recorded as they were; the migrated client is none of them.
+    expect(phase17ContractPinMismatches(current, PHASE17_SCOPED_CONFIG_CLIENT_CANDIDATE.pins))
+      .toEqual(['requestBuilderSourceSha256', 'taskContractSha256']);
+    // The 4.6 probe request the accepted contract describes is unchanged.
+    expect(current.requestContract).toEqual(PHASE17_ACCEPTED_CONTRACT_PINS.requestContract);
     expect(PHASE17_CLAUDE_55_CLIENT_CANDIDATE).toMatchObject({
       id: 'phase17-continuation-claude-55-request-v2', qualification: 'unqualified',
     });
@@ -37,20 +48,25 @@ describe('Phase 17 behavioral contract pins', () => {
       supersedes: 'phase17-continuation-claude-55-request-v2',
     });
     expect(phase17ContractPinMismatches(current, PHASE17_CLAUDE_55_CLIENT_CANDIDATE.pins))
-      .toEqual(['taskContractSha256']);
+      .toEqual(['requestBuilderSourceSha256', 'taskContractSha256']);
     expect(phase17ContractPinMismatches(current, PHASE17_ACCEPTED_CONTRACT_PINS))
       .toEqual(['requestBuilderSourceSha256', 'taskContractSha256']);
     expect(PHASE17_ACCEPTED_CONTRACT_PINS.requestBuilderSourceSha256)
       .toBe('e2b6cd67cf01fb196924a3a68a79abee19698d47a2bf323f6efacf1a674d2845');
   });
 
-  it('attributes the v3 task digest to the capability-scoped config lookup alone', () => {
+  it('attributes the v4 task digest to the registry clamp, and the v3 digest to the scoped config lookup', () => {
     const task = readFileSync('lib/forgewing/tasks/recoveryCandidateV2.ts', 'utf8');
+    const clamp = 'Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 400))';
+    const importLine = '  forgewingStructuredTaskOutputCeiling,\n';
+    expect(task.split(clamp).length - 1).toBe(1);
+    const v3 = task.replace(/\r\n/g, '\n').replace(clamp, 'Math.min(config.maxOutputTokens, 400)').replace(importLine, '');
+    expect(lfSha256(v3)).toBe(PHASE17_SCOPED_CONFIG_CLIENT_CANDIDATE.pins.taskContractSha256);
     const scoped = "getForgewingRuntimeConfig('recovery_candidate_v2')";
-    expect(task.split(scoped).length - 1).toBe(1);
-    expect(lfSha256(task.replace(scoped, 'getForgewingRuntimeConfig()')))
+    expect(v3.split(scoped).length - 1).toBe(1);
+    expect(lfSha256(v3.replace(scoped, 'getForgewingRuntimeConfig()')))
       .toBe(PHASE17_CLAUDE_55_CLIENT_CANDIDATE.pins.taskContractSha256);
-    expect(lfSha256(task)).toBe(PHASE17_SCOPED_CONFIG_CLIENT_CANDIDATE.pins.taskContractSha256);
+    expect(lfSha256(task)).toBe(PHASE17_MODEL_MIGRATION_CLIENT_CANDIDATE.pins.taskContractSha256);
   });
 
   it('binds the qualification to the continuation ceiling Phase 16 accepted', () => {
@@ -112,7 +128,7 @@ describe('Phase 17 behavioral contract pins', () => {
     it('invalidates the builder pin when the marked request region changes', () => {
       const source = readFileSync(PHASE17_CONTRACT_FILES.requestBuilder, 'utf8');
       const accepted = requestBuilderSourceDigest(source);
-      expect(accepted).toBe(PHASE17_CLAUDE_55_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
+      expect(accepted).toBe(PHASE17_MODEL_MIGRATION_CLIENT_CANDIDATE.pins.requestBuilderSourceSha256);
       expect(requestBuilderSourceDigest(source.replace('...getClaudeSamplingParameters(request.model),', 'temperature: 0.2,')))
         .not.toBe(accepted);
       expect(requestBuilderSourceDigest(source.replace('maxRetries: 0,', 'maxRetries: 2,')))

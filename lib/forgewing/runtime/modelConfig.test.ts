@@ -32,46 +32,56 @@ describe('Forgewing runtime configuration', () => {
     expect(getForgewingRuntimeConfig()).toMatchObject({
       enabled: false,
       model: 'claude-sonnet-5-5',
-      timeoutMs: 3_000,
+      // The model's registry timeout: Sonnet 5.5 timed out at the old 3000 ms default.
+      timeoutMs: 8_000,
       maxCalls: 1,
       // Sonnet 5.5 structured tasks get the per-model allowance (adaptive thinking).
       maxOutputTokens: 2_000,
     });
   });
 
-  it('gives Sonnet 5.5 structured tasks its own output allowance and leaves every other model and Recovery V2 alone', () => {
+  it('takes an accepted operator timeout over the model default, and ignores an invalid one', () => {
+    vi.stubEnv('FORGEWING_MODEL', '');
+    vi.stubEnv('FORGEWING_TIMEOUT_MS', '5000');
+    expect(getForgewingRuntimeConfig().timeoutMs).toBe(5_000);
+    vi.stubEnv('FORGEWING_TIMEOUT_MS', '999999');
+    expect(getForgewingRuntimeConfig().timeoutMs).toBe(8_000);
+    vi.stubEnv('FORGEWING_TIMEOUT_MS', '3000');
+    expect(getForgewingRuntimeConfig().timeoutMs).toBe(3_000);
+  });
+
+  it('gives every active model its structured allowance, including Recovery V2, and nothing to a retired model', () => {
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '');
-    expect(FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL).toEqual({ 'claude-sonnet-5-5': 2_000 });
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
-    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(2_000);
-    // The allowance replaces the operator default for this model, in both directions.
-    vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '300');
-    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(2_000);
-    // Recovery V2 keeps the operational value (and its own 400 clamp in the task).
-    expect(getForgewingRuntimeConfig('recovery_candidate_v2').maxOutputTokens).toBe(300);
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
-    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(300);
-    vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '');
-    expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(800);
-    expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-5-5', 800)).toBe(2_000);
+    expect(FORGEWING_STRUCTURED_TASK_OUTPUT_TOKENS_BY_MODEL).toEqual({ 'claude-sonnet-5-5': 2_000, 'claude-opus-5-5': 2_000 });
+    for (const model of ['claude-sonnet-5-5', 'claude-opus-5-5']) {
+      vi.stubEnv('FORGEWING_MODEL', model);
+      vi.stubEnv('FORGEWING_RECOVERY_V2_MODEL', model);
+      expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(2_000);
+      // The allowance replaces the operator default for this model, in both directions.
+      vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '300');
+      expect(getForgewingRuntimeConfig('structured_tasks').maxOutputTokens).toBe(2_000);
+      expect(getForgewingRuntimeConfig('recovery_candidate_v2').maxOutputTokens).toBe(2_000);
+      vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', '');
+    }
+    expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-5-5', 400)).toBe(2_000);
     expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-4-6', 800)).toBe(800);
     expect(forgewingStructuredTaskOutputCeiling('test-model', 800)).toBe(800);
   });
 
-  it('uses the Forgewing model override and rejects unsafe numeric configuration', () => {
+  it('rejects unsafe numeric configuration', () => {
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
-    vi.stubEnv('FORGEWING_MODEL', ' claude-sonnet-4-6 ');
+    vi.stubEnv('FORGEWING_MODEL', ' claude-opus-5-5 ');
     vi.stubEnv('FORGEWING_TIMEOUT_MS', '999999');
     vi.stubEnv('FORGEWING_MAX_CALLS', '-1');
     vi.stubEnv('FORGEWING_MAX_OUTPUT_TOKENS', 'NaN');
     expect(getForgewingRuntimeConfig()).toMatchObject({
       enabled: true,
       disabledReason: null,
-      model: 'claude-sonnet-4-6',
-      timeoutMs: 3_000,
+      model: 'claude-opus-5-5',
+      timeoutMs: 8_000,
       maxCalls: 1,
-      maxOutputTokens: 800,
+      maxOutputTokens: 2_000,
     });
   });
 
@@ -80,7 +90,7 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_ENABLED', '1');
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED', '1');
-    for (const model of ['claude-forgewing', 'claude-opus-5-5', 'claude-sonnet-4-6-x', 'claude-sonnet-5-5-x']) {
+    for (const model of ['claude-forgewing', 'claude-sonnet-4-6', 'claude-sonnet-4-6-x', 'claude-sonnet-5-5-x']) {
       vi.stubEnv('FORGEWING_MODEL', model);
       expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: false, disabledReason: 'model_unqualified', model });
       expect(getForgewingRepositoryPlanRuntimeConfig())
@@ -90,7 +100,7 @@ describe('Forgewing runtime configuration', () => {
     }
     expect(warn).toHaveBeenCalledWith(
       '[forgewingModelConfig] model_unqualified: Forgewing stays disabled',
-      expect.objectContaining({ model: 'claude-opus-5-5' }),
+      expect.objectContaining({ model: 'claude-sonnet-4-6' }),
     );
     warn.mockRestore();
   });
@@ -106,35 +116,49 @@ describe('Forgewing runtime configuration', () => {
     expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: true, disabledReason: null, model: 'claude-sonnet-5-5' });
   });
 
-  it('qualification is code, not configuration: each capability has its own frozen approved list', () => {
-    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-5-5', 'claude-sonnet-4-6']);
+  it('compatibility is code, not configuration: every capability runs the registry\'s active models', () => {
+    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5']);
     expect(Object.isFrozen(FORGEWING_QUALIFIED_MODELS)).toBe(true);
     expect(Object.isFrozen(FORGEWING_CAPABILITY_MODEL_POLICIES)).toBe(true);
     expect(isForgewingModelQualified(' claude-sonnet-5-5 ')).toBe(true);
-    expect(isForgewingModelQualified('claude-opus-5-5')).toBe(false);
-    for (const capability of ['structured_tasks', 'workflow_assessment', 'repository_plan', 'extraction_investigation'] as const) {
+    expect(isForgewingModelQualified('claude-opus-5-5')).toBe(true);
+    expect(isForgewingModelQualified('claude-sonnet-4-6')).toBe(false);
+    const pins = { structured_tasks: 'FORGEWING_MODEL', workflow_assessment: 'FORGEWING_MODEL',
+      repository_plan: 'FORGEWING_MODEL', extraction_investigation: 'FORGEWING_MODEL',
+      recovery_candidate_v2: 'FORGEWING_RECOVERY_V2_MODEL', case_investigation: 'FORGEWING_CASE_INVESTIGATION_MODEL',
+      value_reading: 'FORGEWING_MODEL' } as const;
+    for (const [capability, pinEnv] of Object.entries(pins) as [keyof typeof pins, string][]) {
       expect(FORGEWING_CAPABILITY_MODEL_POLICIES[capability]).toMatchObject({ defaultModel: 'claude-sonnet-5-5',
-        approvedModels: ['claude-sonnet-5-5', 'claude-sonnet-4-6'], pinEnv: 'FORGEWING_MODEL' });
+        approvedModels: ['claude-sonnet-5-5', 'claude-opus-5-5'], pinEnv });
+      expect(isForgewingModelQualified('claude-sonnet-4-6', {}, capability)).toBe(false);
     }
   });
 
-  it('isolates capabilities whose own Sonnet 5.5 campaign failed on Sonnet 4.6, whatever FORGEWING_MODEL says', () => {
+  it('keeps each capability on its own pin: the shared pin never moves Recovery V2 or Case Investigation', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const env = { FORGEWING_MODEL: 'claude-sonnet-5-5' };
-    expect(resolveForgewingModel(env, 'recovery_candidate_v2')).toMatchObject({ model: 'claude-sonnet-4-6', qualified: true });
-    expect(resolveForgewingModel(env, 'case_investigation')).toMatchObject({ model: 'claude-sonnet-4-6', qualified: true });
-    expect(resolveForgewingModel({ FORGEWING_RECOVERY_V2_MODEL: 'claude-sonnet-5-5' }, 'recovery_candidate_v2'))
-      .toMatchObject({ model: 'claude-sonnet-5-5', source: 'pinned', qualified: false });
-    expect(isForgewingModelQualified('claude-sonnet-5-5', {}, 'value_reading')).toBe(false);
+    const env = { FORGEWING_MODEL: 'claude-opus-5-5' };
+    expect(resolveForgewingModel(env, 'recovery_candidate_v2')).toMatchObject({ model: 'claude-sonnet-5-5', qualified: true });
+    expect(resolveForgewingModel(env, 'case_investigation')).toMatchObject({ model: 'claude-sonnet-5-5', qualified: true });
+    expect(resolveForgewingModel({ FORGEWING_RECOVERY_V2_MODEL: 'claude-opus-5-5' }, 'recovery_candidate_v2'))
+      .toMatchObject({ model: 'claude-opus-5-5', source: 'pinned', qualified: true });
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
-    expect(getForgewingRuntimeConfig('recovery_candidate_v2')).toMatchObject({ enabled: true, model: 'claude-sonnet-4-6' });
-    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: true, model: 'claude-sonnet-5-5' });
+    vi.stubEnv('FORGEWING_MODEL', 'claude-opus-5-5');
+    vi.stubEnv('FORGEWING_RECOVERY_V2_MODEL', '');
+    expect(getForgewingRuntimeConfig('recovery_candidate_v2')).toMatchObject({ enabled: true, model: 'claude-sonnet-5-5' });
+    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: true, model: 'claude-opus-5-5' });
   });
 
-  it('rolls back by pinning the previous model, and suspension fails closed without a replacement', () => {
-    expect(resolveForgewingModel({ FORGEWING_MODEL: 'claude-sonnet-4-6' })).toMatchObject({ model: 'claude-sonnet-4-6',
-      source: 'pinned', qualified: true });
+  it('refuses the retired Sonnet 4.6 even when pinned, and suspension fails closed without a replacement', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (const [capability, pinEnv] of [['structured_tasks', 'FORGEWING_MODEL'],
+      ['recovery_candidate_v2', 'FORGEWING_RECOVERY_V2_MODEL'],
+      ['case_investigation', 'FORGEWING_CASE_INVESTIGATION_MODEL']] as const) {
+      expect(resolveForgewingModel({ [pinEnv]: 'claude-sonnet-4-6' }, capability)).toMatchObject({
+        model: 'claude-sonnet-4-6', source: 'pinned', qualified: false });
+    }
+    vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+    expect(getForgewingRuntimeConfig()).toMatchObject({ enabled: false, disabledReason: 'model_unqualified' });
     expect(resolveForgewingModel({ FORGEWING_SUSPENDED_MODELS: 'claude-sonnet-5-5' })).toEqual({ model: 'claude-sonnet-5-5',
       source: 'default', qualified: false, capability: 'structured_tasks' });
   });
@@ -142,12 +166,11 @@ describe('Forgewing runtime configuration', () => {
   it('can evaluate primary and secondary candidates without activating or implicitly qualifying either', () => {
     expect(FORGEWING_INTENDED_MODEL_POLICY).toEqual({
       primaryModel: 'claude-sonnet-5-5', secondaryModel: 'claude-opus-5-5',
-      operationalBaseline: 'claude-sonnet-4-6',
     });
     expect(evaluateForgewingModelPolicyCandidate(FORGEWING_INTENDED_MODEL_POLICY))
-      .toMatchObject({ primaryQualified: true, secondaryQualified: false });
+      .toMatchObject({ primaryQualified: true, secondaryQualified: true });
     const selection = { primaryModel: ' claude-opus-5-5 ', secondaryModel: 'claude-sonnet-5-5' };
-    expect(evaluateForgewingModelPolicyCandidate(selection)).toEqual({
+    expect(evaluateForgewingModelPolicyCandidate(selection, ['claude-sonnet-5-5'])).toEqual({
       primaryModel: 'claude-opus-5-5', secondaryModel: 'claude-sonnet-5-5',
       primaryQualified: false, secondaryQualified: true,
     });
@@ -161,16 +184,17 @@ describe('Forgewing runtime configuration', () => {
     expect(evaluateForgewingModelPolicyCandidate({ primaryModel: 'claude-sonnet-4-6',
       secondaryModel: null }, ['claude-opus-5-5', 'claude-sonnet-5-5']))
       .toMatchObject({ primaryQualified: false, secondaryQualified: false });
-    expect(FORGEWING_QUALIFIED_MODELS).toEqual(['claude-sonnet-5-5', 'claude-sonnet-4-6']);
+    expect(evaluateForgewingModelPolicyCandidate({ primaryModel: 'claude-sonnet-4-6', secondaryModel: null }))
+      .toMatchObject({ primaryQualified: false });
   });
 
   it('gives Workflow Assessment its own bounded runtime, never the shadow-extraction limits (S3)', () => {
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_ENABLED', '1');
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-opus-5-5');
     // D2/D4 defaults: a complete assessment needs more than the old 4,000 tokens / 15 s.
     expect(getForgewingWorkflowAssessmentRuntimeConfig()).toMatchObject({
-      enabled: true, disabledReason: null, model: 'claude-sonnet-4-6',
+      enabled: true, disabledReason: null, model: 'claude-opus-5-5',
       timeoutMs: 600_000, maxCalls: 1, maxOutputTokens: 26_000,
     });
     // The exact ceilings are accepted from the environment.
@@ -197,7 +221,7 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('FORGEWING_MODEL', '');
     expect(getForgewingWorkflowAssessmentRuntimeConfig())
       .toMatchObject({ enabled: true, model: 'claude-sonnet-5-5' });
-    vi.stubEnv('FORGEWING_MODEL', 'claude-opus-5-5');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
     expect(getForgewingWorkflowAssessmentRuntimeConfig())
       .toMatchObject({ enabled: false, disabledReason: 'model_unqualified' });
   });
@@ -216,9 +240,9 @@ describe('Forgewing runtime configuration', () => {
 
   it('keeps qualified Forgewing and Plan V2 on their dedicated model during a shared-model migration', () => {
     vi.stubEnv('ANTHROPIC_MODEL', 'claude-sonnet-5-5');
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
-    expect(getForgewingRuntimeConfig().model).toBe('claude-sonnet-4-6');
-    expect(getForgewingRepositoryPlanRuntimeConfig().model).toBe('claude-sonnet-4-6');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-opus-5-5');
+    expect(getForgewingRuntimeConfig().model).toBe('claude-opus-5-5');
+    expect(getForgewingRepositoryPlanRuntimeConfig().model).toBe('claude-opus-5-5');
   });
 
   it('keeps table continuation default-off behind both the master and task gates', () => {

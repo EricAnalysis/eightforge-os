@@ -45,14 +45,14 @@ still applies on top.
 |---|---|---|
 | `FORGEWING_SHADOW_ENABLED` | off | Master kill switch for all Forgewing provider work, entitlement lookups included |
 | `ANTHROPIC_API_KEY` | none | Secret. Without it every provider path is "not configured" |
-| `FORGEWING_MODEL` | unset = `claude-sonnet-5-5` (code default) | **Leave unset** (Sonnet 5.5). Pins the structured tasks, Workflow Assessment, repository planning and the Extraction Investigator. Only an approved model runs (`FORGEWING_CAPABILITY_MODEL_POLICIES` in `lib/forgewing/runtime/modelConfig.ts`); anything else is `model_unqualified`. Rollback: `claude-sonnet-4-6` |
-| `FORGEWING_RECOVERY_V2_MODEL` | unset = `claude-sonnet-4-6` | Recovery V2 only. Held on Sonnet 4.6 (Phase 17 v12 NOT QUALIFIED on Sonnet 5.5); `FORGEWING_MODEL` never moves it |
-| `FORGEWING_CASE_INVESTIGATION_MODEL` | unset = `claude-sonnet-4-6` | Case Investigation only (disabled; v4 failed on Sonnet 5.5) |
-| `FORGEWING_PROJECT_ASK_MODEL` | unset = `claude-sonnet-5-5` (code default) | **Leave unset.** Ask's pin. The operator may explicitly select Opus 5.5 in the ForgeWing Ask bar. Approved: `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-sonnet-4-6` (rollback pin only; not offered to operators unless pinned). An unapproved model returns `ai_model_unqualified` before any context, budget or provider call |
+| `FORGEWING_MODEL` | unset = `claude-sonnet-5-5` (code default) | **Leave unset** (Sonnet 5.5). Pins the structured tasks, Workflow Assessment, repository planning and the Extraction Investigator. Only an approved model runs (`FORGEWING_CAPABILITY_MODEL_POLICIES` in `lib/forgewing/runtime/modelConfig.ts`); anything else is `model_unqualified`. Active models: `claude-sonnet-5-5`, `claude-opus-5-5` (`lib/server/ai/forgewingModelRegistry.ts`); `claude-sonnet-4-6` is retired and refused |
+| `FORGEWING_RECOVERY_V2_MODEL` | unset = `claude-sonnet-5-5` | Recovery V2 only; `FORGEWING_MODEL` never moves it. Activation types stay `disabled` (Phase 17 v12/v13 failures on Sonnet 5.5 stand) |
+| `FORGEWING_CASE_INVESTIGATION_MODEL` | unset = `claude-sonnet-5-5` | Case Investigation only (code ceiling `disabled`; v4 failed on Sonnet 5.5) |
+| `FORGEWING_PROJECT_ASK_MODEL` | unset = `claude-sonnet-5-5` (code default) | **Leave unset.** Ask's pin. The operator may explicitly select Opus 5.5 in the ForgeWing Ask bar. Approved: `claude-sonnet-5-5`, `claude-opus-5-5`. `claude-sonnet-4-6` is retired and refused, even when pinned. An unapproved model returns `ai_model_unqualified` before any context, budget or provider call |
 | `FORGEWING_SUSPENDED_MODELS` | unset | Comma-separated emergency deny list. A suspended model fails closed; nothing is substituted |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Shared model for the internal orchestrator and the extractor diagnostic only. **No longer selects any ForgeWing or Ask model** |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Shared model for the internal orchestrator and the extractor diagnostic only; a retired or suspended model is refused. **No longer selects any ForgeWing or Ask model** |
 | `ANTHROPIC_EXTRACTOR_MODEL` | `ANTHROPIC_MODEL` | Extractor diagnostic only |
-| `FORGEWING_TIMEOUT_MS` | `3000` (max `8000`) | Shadow structured-task timeout. Set `8000` with Sonnet 5.5; see `docs/runbooks/forgewing-sonnet-55-cutover.md` |
+| `FORGEWING_TIMEOUT_MS` | unset = the model's registry timeout (`8000` for the active models); max `8000` | Shadow structured-task and Recovery V2 timeout. Leave unset; see `docs/runbooks/forgewing-sonnet-55-cutover.md` |
 
 Approval is per capability, in code (2026-12-04 owner-directed Sonnet 5.5
 default). The environment can pin an approved model or suspend one; it can
@@ -173,7 +173,7 @@ valid.
 - **One organization:** insert a revoking entitlement event, or a revoking
   data-policy event per class.
 - **The Engineering Worker:** stop its container. Queued jobs wait.
-- **A model problem:** pin `FORGEWING_MODEL=claude-sonnet-4-6` (structured paths)
-  and/or `FORGEWING_PROJECT_ASK_MODEL=claude-sonnet-4-6` (Ask), then redeploy or
-  restart. Hide Opus by adding `claude-opus-5-5` to `FORGEWING_SUSPENDED_MODELS`.
-  An unapproved or suspended model already fails closed.
+- **A model problem:** there is no Sonnet 4.6 pin any more (retired 2026-12-04).
+  Hide Opus by adding `claude-opus-5-5` to `FORGEWING_SUSPENDED_MODELS`; stop one
+  capability with its `*_ENABLED` switch or daily cap; or pin it to the other active
+  model with its own pin variable. An unapproved, retired or suspended model fails closed.

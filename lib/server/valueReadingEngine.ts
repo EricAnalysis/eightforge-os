@@ -48,6 +48,7 @@ import {
   type ValueReadingTextExcerpts,
 } from '@/lib/valueReadingContract';
 import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
+import { forgewingOutputTokens } from '@/lib/server/ai/forgewingModelRegistry';
 
 export {
   VALUE_READING_EXECUTION,
@@ -630,7 +631,8 @@ export async function runValueReading(
     renderDigestSha256,
     model: request.model,
     timeoutMs: VALUE_READING_EXECUTION.timeoutMs,
-    maxOutputTokens: VALUE_READING_EXECUTION.maxOutputTokens,
+    // The model's image-reading allowance: reasoning shares max_tokens on Claude 5.
+    maxOutputTokens: forgewingOutputTokens(request.model ?? '', 'imageReading', VALUE_READING_EXECUTION.maxOutputTokens),
     promptTemplateId: VALUE_READING_EXECUTION.promptTemplateId,
     promptTemplateVersion: VALUE_READING_EXECUTION.promptTemplateVersion,
     outputSchemaVersion: VALUE_READING_EXECUTION.outputSchemaVersion,

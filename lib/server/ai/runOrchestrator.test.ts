@@ -25,10 +25,10 @@ afterEach(() => {
 describe('runOrchestrator', () => {
   it('sends the orchestrator governing prompt as the system parameter', async () => {
     createMock.mockResolvedValue({
-      model: 'claude-sonnet-4-6', content: [{ type: 'text', text: 'Doctrine-grounded answer' }],
+      model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Doctrine-grounded answer' }],
     });
     getClaudeClientMock.mockReturnValue({ messages: { create: createMock } });
-    getClaudeModelMock.mockReturnValue('claude-sonnet-4-6');
+    getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
 
     const result = await runOrchestrator({
       question: 'How should we fix invoice total duplication in the UI?',
@@ -38,12 +38,11 @@ describe('runOrchestrator', () => {
       },
     });
 
-    assert.equal(result.model, 'claude-sonnet-4-6');
+    assert.equal(result.model, 'claude-sonnet-5-5');
     assert.equal(result.answer, 'Doctrine-grounded answer');
     assert.equal(result.generatedPrompt, 'Doctrine-grounded answer');
     expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
-      model: 'claude-sonnet-4-6',
-      temperature: 0,
+      model: 'claude-sonnet-5-5',
       max_tokens: 6000,
       system: ORCHESTRATOR_SYSTEM_PROMPT,
     }), { timeout: 90_000, maxRetries: 1 });
@@ -66,9 +65,9 @@ describe('runOrchestrator', () => {
 
   it('refuses a suspended model before constructing the provider client', async () => {
     const prior = process.env.FORGEWING_SUSPENDED_MODELS;
-    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-sonnet-4-6';
+    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-sonnet-5-5';
     try {
-      getClaudeModelMock.mockReturnValue('claude-sonnet-4-6');
+      getClaudeModelMock.mockReturnValue('claude-sonnet-5-5');
       await expect(runOrchestrator({ question: 'Explain this failure.' }))
         .rejects.toThrow('orchestrator_model_suspended_or_retired');
       expect(getClaudeClientMock).not.toHaveBeenCalled();

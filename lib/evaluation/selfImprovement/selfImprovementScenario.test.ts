@@ -152,8 +152,13 @@ describe('Phase E rubric: fails what must never pass', () => {
 
 describe('Phase E preflight (zero calls)', () => {
   it('matches the committed preflight artifact exactly', () => {
-    const committed = JSON.parse(readFileSync(path.join(ROOT, 'docs/audits/forgewing-self-improvement-scenario-2026-12-03/preflight.json'), 'utf8'));
+    // The 2026-12-03 record stays as written; the 2026-12-04 model migration made the
+    // active models compatible with engineering investigation, removing one blocker.
+    const committed = JSON.parse(readFileSync(path.join(ROOT, 'docs/audits/forgewing-model-migration-2026-12-04/self-improvement-preflight.json'), 'utf8'));
     expect(committed).toEqual(JSON.parse(JSON.stringify(computeSelfImprovementPreflight({}))));
+    const historical = JSON.parse(readFileSync(path.join(ROOT, 'docs/audits/forgewing-self-improvement-scenario-2026-12-03/preflight.json'), 'utf8'));
+    expect({ ...historical, blockers: historical.blockers.filter((b: string) => b !== 'no_qualified_model_selected_for_scenario') })
+      .toEqual(committed);
   });
 
   it('is never ready and never authorizes a paid run, even with every capability switch requested', () => {
@@ -161,7 +166,7 @@ describe('Phase E preflight (zero calls)', () => {
       FORGEWING_PROJECT_ASK_ENABLED: '1' });
     expect(all).toMatchObject({ ready: false, paidRunAuthorized: false, providerCalls: 0 });
     expect(all.blockers).toEqual(expect.arrayContaining(['rubric_not_independently_adjudicated', 'paid_run_not_authorized',
-      'engineering_investigation_disabled', 'no_qualified_model_selected_for_scenario']));
+      'engineering_investigation_disabled']));
     expect(all.capabilities.find((c) => c.capabilityId === 'repository_plan_generation')).toMatchObject({ status: 'blocked', reason: 'platform_only' });
   });
 });

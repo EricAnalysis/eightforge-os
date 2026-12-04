@@ -22,6 +22,8 @@ import { syntheticPhase17Cohort, syntheticPhase17Labels } from './__fixtures__/p
 import { PHASE17_TEST_RUNTIME_CONFIG } from './__fixtures__/phase17MockProvider';
 
 const roots: string[] = [];
+/** Pins the 2026-12-04 model migration moved; every other v13 pin is the current source. */
+const MIGRATION_DRIFT = ['requestBuilderSourceSha256', 'clientSourceSha256', 'taskContractSha256'];
 afterEach(() => { for (const p of roots.splice(0)) rmSync(p, { recursive: true, force: true }); });
 
 describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => {
@@ -40,7 +42,14 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
   });
 
   it('keeps every prompt, label, task, qualification and authority pin of v5', () => {
-    expect(computePhase17Sonnet55ProductionV13ContractPins(process.cwd())).toEqual(accepted);
+    // The 2026-12-04 model migration moved the shared client and the task clamp; the
+    // frozen v13 contract (and its FAILED result) stays as recorded, and the current
+    // source is not it. The request contract the v13 run sent is unchanged.
+    const current = computePhase17Sonnet55ProductionV13ContractPins(process.cwd());
+    expect((Object.keys(accepted) as (keyof typeof accepted)[])
+      .filter((key) => JSON.stringify(current[key]) !== JSON.stringify(accepted[key])))
+      .toEqual(MIGRATION_DRIFT);
+    expect(current.requestContract).toEqual(accepted.requestContract);
     for (const key of Object.keys(prior) as (keyof typeof prior)[]) {
       if (!['outputSchemaSha256', 'requestBuilderSourceSha256', 'clientSourceSha256', 'runnerSourceSha256',
         'requestContract', 'qualificationFrameworkVersion', 'taskContractSha256'].includes(key)) {
@@ -53,7 +62,11 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
   });
 
   it('differs from v5 in the task file only by the capability-scoped default config lookup', () => {
-    const task = readFileSync('lib/forgewing/tasks/recoveryCandidateV2.ts', 'utf8');
+    // Undo the 2026-12-04 registry clamp to recover the v13 task source.
+    const task = readFileSync('lib/forgewing/tasks/recoveryCandidateV2.ts', 'utf8').replace(/\r\n/g, '\n')
+      .replace('Math.min(config.maxOutputTokens, forgewingStructuredTaskOutputCeiling(config.model, 400))',
+        'Math.min(config.maxOutputTokens, 400)')
+      .replace('  forgewingStructuredTaskOutputCeiling,\n', '');
     const scoped = "getForgewingRuntimeConfig('recovery_candidate_v2')";
     expect(task.split(scoped).length - 1).toBe(1);
     expect(lfSha256(task.replace(scoped, 'getForgewingRuntimeConfig()'))).toBe(prior.taskContractSha256);
@@ -70,6 +83,8 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
       buildCohort: async () => cohort, labelBytes: JSON.stringify(syntheticPhase17Labels(cohort)),
       repoRoot: process.cwd(), codeState: { commitSha: 'a'.repeat(40), treeClean: true }, env: {},
       runtimeConfig: { ...PHASE17_TEST_RUNTIME_CONFIG, model: 'claude-sonnet-5-5', timeoutMs: 8000 },
+      // The frozen v13 source, as the run saw it (the migrated source is refused below).
+      computeContractPins: () => accepted,
     });
     expect(result.freeze.callPlan.plannedCalls).toBe(48);
     expect(result.summary.accounting.providerInvocations).toBe(0);
@@ -89,7 +104,22 @@ describe('Phase 17 v13: Sonnet 5.5 on the production request at 8000 ms', () => 
       buildCohort: async () => cohort, labelBytes: JSON.stringify(syntheticPhase17Labels(cohort)),
       repoRoot: process.cwd(), codeState: { commitSha: 'a'.repeat(40), treeClean: true }, env: {},
       runtimeConfig: { ...PHASE17_TEST_RUNTIME_CONFIG, model: 'claude-sonnet-5-5', timeoutMs: 3000 },
+      computeContractPins: () => accepted,
     })).rejects.toThrow(/TIMEOUT_NOT_PRODUCTION/);
+    expect(realClient).not.toHaveBeenCalled();
+  });
+
+  it('refuses to run the frozen v13 contract on the migrated source', async () => {
+    const cohort = syntheticPhase17Cohort();
+    const artifactRoot = mkdtempSync(path.join(tmpdir(), 'phase17-v13-')); roots.push(artifactRoot);
+    await expect(runPhase17Sonnet55ProductionV13Evaluation({
+      mode: 'dry_run', corpusBytes: new Uint8Array([1]), artifactRoot, maxCalls: null, maxSpendUsd: null,
+      inputUsdPerMillionTokens: 3, outputUsdPerMillionTokens: 15,
+    }, {
+      buildCohort: async () => cohort, labelBytes: JSON.stringify(syntheticPhase17Labels(cohort)),
+      repoRoot: process.cwd(), codeState: { commitSha: 'a'.repeat(40), treeClean: true }, env: {},
+      runtimeConfig: { ...PHASE17_TEST_RUNTIME_CONFIG, model: 'claude-sonnet-5-5', timeoutMs: 8000 },
+    })).rejects.toThrow(/CONTRACT_MISMATCH: requestBuilderSourceSha256, clientSourceSha256, taskContractSha256/);
     expect(realClient).not.toHaveBeenCalled();
   });
 });

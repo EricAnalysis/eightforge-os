@@ -148,8 +148,11 @@ describe('zero-call preflight proofs', () => {
     }
   });
 
-  it('runs on the Ask-qualified model, with the production switch off by default', () => {
-    expect(PROJECT_ASK_QUALIFIED_MODELS).toContain(GUIDANCE_QUALIFICATION_MODEL);
+  it('keeps the frozen contract on its historical model, which production no longer runs, switch off by default', () => {
+    // The frozen guidance contract targets Sonnet 4.6. The 2026-12-04 migration
+    // retired that model; the contract is preserved as written, not re-targeted.
+    expect(GUIDANCE_QUALIFICATION_MODEL).toBe('claude-sonnet-4-6');
+    expect(PROJECT_ASK_QUALIFIED_MODELS).not.toContain(GUIDANCE_QUALIFICATION_MODEL);
     expect(isProjectAskGuidanceProviderEnabled({})).toBe(false);
     expect(PROJECT_ASK_GUIDANCE_ENABLED_ENV).toBe('FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED');
   });

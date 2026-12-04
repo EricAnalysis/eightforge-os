@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
-  createClaudeValueReadingProvider,
+  createValueReadingProvider,
   isValueReadingProviderConfigured,
   valueReadingProviderModel,
-} from '@/lib/forgewing/runtime/valueReadingClient';
+} from '@/lib/forgewing/runtime/valueReadingProviderClient';
 import { isForgewingModelQualified } from '@/lib/forgewing/runtime/modelConfig';
 import { offeredAction } from '@/lib/resolution/resolutionActionRequest';
 import { getActorContext } from '@/lib/server/getActorContext';
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // these run only for a request every gate has admitted (B4.5). An
       // unqualified model is no provider: the engine records it as not configured.
       provider: isValueReadingProviderConfigured() && isForgewingModelQualified(valueReadingProviderModel(), process.env, 'value_reading')
-        ? createClaudeValueReadingProvider({ model: valueReadingProviderModel() }) : null,
+        ? createValueReadingProvider({ model: valueReadingProviderModel() }) : null,
       renderRegionImage: createValueReadingRegionRenderer((spec) =>
         loadVerifiedValueReadingSource(admin as unknown as ValueReadingSourceClient, spec)),
     });

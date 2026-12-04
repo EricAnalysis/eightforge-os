@@ -372,17 +372,26 @@ describe('POST /api/projects/[id]/ask', () => {
     expect(askProjectWithClaudeMock).not.toHaveBeenCalled();
   });
 
-  it('an Ask-specific rollback pin runs Ask on Sonnet 4.6, ignoring the shared model', async () => {
+  it('an Ask-specific pin runs Ask on Opus 5.5, ignoring the shared model', async () => {
     process.env.ANTHROPIC_API_KEY = 'sk-test';
     process.env.ANTHROPIC_MODEL = 'claude-unqualified-9';
-    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-sonnet-4-6';
+    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-opus-5-5';
     mockActor();
     mockAdmin();
     buildAskProjectContextMock.mockResolvedValue({ project: { id: 'project-1' }, scope: { projectId: 'project-1' } });
-    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-sonnet-4-6',
-      observation: { returnedModel: 'claude-sonnet-4-6', stopReason: 'end_turn', latencyMs: 1 } });
+    askProjectWithClaudeMock.mockResolvedValue({ answer: 'ok', model: 'claude-opus-5-5',
+      observation: { returnedModel: 'claude-opus-5-5', stopReason: 'end_turn', latencyMs: 1 } });
     assert.equal((await ask()).status, 200);
-    expect(askProjectWithClaudeMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-4-6' }));
+    expect(askProjectWithClaudeMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-opus-5-5' }));
+  });
+
+  it('an Ask pin to the retired Sonnet 4.6 is refused, never replaced', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-sonnet-4-6';
+    mockActor();
+    mockAdmin();
+    assert.equal((await ask()).status, 503);
+    expect(askProjectWithClaudeMock).not.toHaveBeenCalled();
   });
 
   it('an Ask-specific pin to an unqualified model is refused, never replaced', async () => {

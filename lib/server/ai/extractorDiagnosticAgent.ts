@@ -1,5 +1,6 @@
 // Server-only extractor diagnostic assistant. Generates diagnostic metadata and repair prompts only.
 
+import { isForgewingModelSuspendedOrRetired } from '@/lib/server/ai/forgewingModelAvailability';
 import {
   getClaudeClient,
   getClaudeExtractorModel,
@@ -278,6 +279,9 @@ export async function generateExtractorDiagnostic(
 ): Promise<ExtractorDiagnosticResult> {
   const client = getClaudeClient();
   const model = getClaudeExtractorModel();
+  if (isForgewingModelSuspendedOrRetired(model)) {
+    throw new Error('extractor_model_suspended_or_retired');
+  }
 
   const message = await client.messages.create({
     model,

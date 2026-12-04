@@ -148,8 +148,12 @@ describe('B4.2 value-reading authority boundaries', () => {
 
   it('constructs the provider and renderer only in the authenticated Ask route (B4.5)', () => {
     const files = productionFiles();
+    // The frozen B4.5 client keeps its own factory for evaluation; production
+    // constructs the registry-shaped adapter (2026-12-04 migration) in the route only.
     expect(files.filter((file) => /createClaudeValueReadingProvider\(/.test(read(file)))
-      .filter((file) => file !== 'lib/forgewing/runtime/valueReadingClient.ts'))
+      .filter((file) => file !== 'lib/forgewing/runtime/valueReadingClient.ts')).toEqual([]);
+    expect(files.filter((file) => /createValueReadingProvider\(/.test(read(file)))
+      .filter((file) => file !== 'lib/forgewing/runtime/valueReadingProviderClient.ts'))
       .toEqual(['app/api/projects/[id]/resolution-cases/value-reading/route.ts']);
     expect(files.filter((file) => /createValueReadingRegionRenderer\(|loadVerifiedValueReadingSource\(/.test(read(file)))
       .filter((file) => file !== 'lib/server/valueReadingRegionRenderer.ts'))

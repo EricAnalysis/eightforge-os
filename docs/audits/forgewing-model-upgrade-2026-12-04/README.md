@@ -1,5 +1,7 @@
 # ForgeWing production model upgrade: Sonnet 5.5 default, Opus 5.5 selectable
 
+> **Superseded 2026-12-04 by the owner migration directive** (`docs/audits/forgewing-model-migration-2026-12-04/README.md`): Sonnet 4.6 is retired, and every capability below now defaults to Sonnet 5.5 with Opus 5.5 as the alternative. This record is kept as written.
+
 Date: 2026-12-04. Branch `claude/forgewing-sonnet-55-production`, built on Codex's `codex/forgewing-v1-model-integration` at `075c79b`. Local and unpushed. Hosted deployment needs final human approval; the deployment sequence, production environment and rollback are in [`docs/runbooks/forgewing-sonnet-55-cutover.md`](../../runbooks/forgewing-sonnet-55-cutover.md).
 
 ## Outcome

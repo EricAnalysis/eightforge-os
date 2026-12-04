@@ -72,24 +72,34 @@ describe('B4.4 request and review routes', () => {
 
   it('injects the Claude provider and the verified-source renderer only through the engine (B4.5)', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
-    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-4-6');
+    vi.stubEnv('FORGEWING_MODEL', 'claude-sonnet-5-5');
     await requestReading(request({ caseId: CASE, requestKey: 'click2' }), params);
     const dependencies = vi.mocked(runValueReading).mock.calls.at(-1)![2]!;
-    expect(dependencies.provider?.providerModel).toBe('claude-sonnet-4-6');
+    expect(dependencies.provider?.providerModel).toBe('claude-sonnet-5-5');
     expect(typeof dependencies.renderRegionImage).toBe('function');
     // The route never calls either itself; the engine gates first.
     expect(admin.rpc).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   });
 
-  it('constructs no provider for a model outside the Forgewing qualified list (S2)', async () => {
+  it('constructs no provider for a retired, suspended or unlisted model (S2)', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
-    for (const [forgewingModel, sharedModel] of [['claude-sonnet-5-5', ''], ['', 'claude-sonnet-5-5']]) {
+    for (const [forgewingModel, suspended] of [['claude-sonnet-4-6', ''], ['claude-haiku-9-9', ''],
+      ['', 'claude-sonnet-5-5']]) {
       vi.stubEnv('FORGEWING_MODEL', forgewingModel);
-      vi.stubEnv('ANTHROPIC_MODEL', sharedModel);
+      vi.stubEnv('FORGEWING_SUSPENDED_MODELS', suspended);
       await requestReading(request({ caseId: CASE, requestKey: 'click3' }), params);
       expect(vi.mocked(runValueReading).mock.calls.at(-1)![2]!.provider).toBeNull();
     }
+    vi.unstubAllEnvs();
+  });
+
+  it('defaults to Sonnet 5.5 and ignores the shared ANTHROPIC_MODEL', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    vi.stubEnv('FORGEWING_MODEL', '');
+    vi.stubEnv('ANTHROPIC_MODEL', 'claude-sonnet-4-6');
+    await requestReading(request({ caseId: CASE, requestKey: 'click4' }), params);
+    expect(vi.mocked(runValueReading).mock.calls.at(-1)![2]!.provider?.providerModel).toBe('claude-sonnet-5-5');
     vi.unstubAllEnvs();
   });
 

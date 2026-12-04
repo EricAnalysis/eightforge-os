@@ -10,7 +10,7 @@ Date: 2026-12-04. Branch `claude/forgewing-sonnet-55-production`, built on Codex
 | Opus 5.5 selectable where qualified | **Done for Project Ask.** The operator picks it in the ForgeWing Ask bar; it is not approved for structured tasks |
 | Executes through the real app in an authorized local environment | **Done, up to the provider boundary** (see "Local application acceptance"). The paid Sonnet 5.5 run is prepared and frozen, and waits for an API key in the process environment |
 | Integrity and security boundaries enforced | **Done.** Entitlement, data policy, daily cap, reservation, returned-model identity and the complete-response check are unchanged. An unapproved model is refused before any reservation |
-| Committed, ready for controlled deployment | **Done.** Commits listed below |
+| Committed, ready for controlled deployment | **Blocked.** The model branch is based on an integration line with 78 migrations absent from production main; review the release range first. |
 | Restrictions identified and isolated | **Done.** See "Isolated capabilities" |
 
 ## How model approval works now
@@ -67,13 +67,15 @@ The shared `FORGEWING_MODEL` pin no longer moves the isolated capabilities. That
 | Dummy key, default | One reservation and one observation with `model = claude-sonnet-5-5`, `provider_failed` |
 | Browser traffic | Only `localhost:3109`, `127.0.0.1:54711` and Google Fonts |
 
-**Paid Sonnet 5.5 verification (prepared, not run).** It needs `ANTHROPIC_API_KEY` in the process environment, which this session may not read.
+**Paid Sonnet 5.5 functional verification (run and accepted).** The original result is preserved in `live-verification-result.json` at commit `1ed8a91087c17c27cc3b59d384cf683bd370c45e`.
 - Harness: `scripts/evaluation/model-upgrade/liveVerification.ts`.
 - Frozen manifest: `live-verification-manifest.json`, sha256 `db81f46c2c350408da721d61dd4d8f4a34a4986d101f9ff998d2948c7ec5a036`.
 - Probes: 4 Sonnet 5.5 calls, two through the observed structured-task provider and two through Project Ask, on synthetic input.
 - Limits: conservative reservation $0.068, inside the standing $2.00 and 30-attempt Sonnet 5.5 authorization. Zero retries; it stops on the first failure.
 - Each probe checks the returned model, stop reason and the structured or answer validation.
-- Preflight: ready, 0 provider calls, source digests match.
+- Preflight: ready, 0 provider calls, source digests matched.
+- Execution: four attempts passed with matching requested and returned `claude-sonnet-5-5`, `end_turn`, and $0.023364 recorded cost. The result records manifest SHA-256 `db81f46c2c350408da721d61dd4d8f4a34a4986d101f9ff998d2948c7ec5a036`.
+- The later observed-provider completion repair changes a pinned source file. The four-call result remains valid historical evidence for its original implementation, not proof of a new exact-source candidate. See `CODEX-REVIEW.md`.
 - No Opus 5.5 paid call is authorized, so none is prepared.
 
 ```powershell

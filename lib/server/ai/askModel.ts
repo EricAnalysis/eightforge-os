@@ -67,3 +67,30 @@ export function resolveProjectAskModel(env: Readonly<Record<string, string | und
     qualified: isForgewingModelAvailable(model, PROJECT_ASK_QUALIFIED_MODELS, env),
   };
 }
+
+/**
+ * Operator Guidance's own model set. Guidance is a different request contract
+ * (`project_ask_operator_guidance_v1`) and was approved only on the model Ask
+ * allowed before 2026-12-04, Sonnet 4.6, which is also the model its
+ * qualification harness targets (GUIDANCE_QUALIFICATION_MODEL). Widening Ask to
+ * Sonnet 5.5 and Opus 5.5 does not widen guidance: a model joins this list only
+ * with guidance's own qualification evidence.
+ */
+export const OPERATOR_GUIDANCE_DEFAULT_MODEL = 'claude-sonnet-4-6';
+export const OPERATOR_GUIDANCE_QUALIFIED_MODELS: readonly string[] = Object.freeze(['claude-sonnet-4-6']);
+
+/**
+ * Guidance's model: the operator's explicit selection, else its own default.
+ * The Ask pin and Ask's default never move it. An explicit selection outside
+ * the guidance set resolves unqualified and is refused, never swapped.
+ */
+export function resolveOperatorGuidanceModel(env: Readonly<Record<string, string | undefined>> = process.env,
+  requestedModel?: string): ProjectAskModelResolution {
+  const requested = requestedModel?.trim();
+  const model = requested || OPERATOR_GUIDANCE_DEFAULT_MODEL;
+  return {
+    model,
+    source: requested ? 'requested' : 'default',
+    qualified: isForgewingModelAvailable(model, OPERATOR_GUIDANCE_QUALIFIED_MODELS, env),
+  };
+}

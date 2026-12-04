@@ -30,7 +30,7 @@ Date: 2026-12-04. Branch `claude/forgewing-sonnet-55-production`, built on Codex
 | Priced Value Reading | Sonnet 4.6; disabled | Not every class qualified on Sonnet 5.5 |
 | General conversation | Unchanged: empty model list, ceiling `disabled` | Needs its own replay qualification |
 | Extraction Investigator | Sonnet 5.5 when enabled | Code ceiling stays `disabled` |
-| Operator Guidance | Ask's model when its switch is on | `FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED` stays off (4.6 v2 failed 14/24) |
+| Operator Guidance | its own set, Sonnet 4.6 only (`resolveOperatorGuidanceModel`); the Ask pin and default never move it, and an explicit 5.5/Opus selection is refused | `FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED` stays off (4.6 v2 failed 14/24) |
 
 The shared `FORGEWING_MODEL` pin no longer moves the isolated capabilities. That is what lets the default change without touching the paths that failed qualification.
 

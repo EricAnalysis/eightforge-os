@@ -7,7 +7,7 @@ Status: implemented on `claude/forgewing-sonnet-55-production` (on Codex's `code
 | Capability (entry point) | Model after cutover | Restriction kept |
 |---|---|---|
 | Project Ask (`POST /api/projects/[id]/ask`) | **Sonnet 5.5 default**. **Opus 5.5** when the operator selects it in the ForgeWing Ask bar | All Ask gates: entitlement, data policy, daily cap, reservation, returned-model identity, complete-response check |
-| Operator Guidance (Ask `operator_guidance` mode) | Ask's model when its provider switch is on | `FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED` stays off. The 4.6 v2 run failed 14/24, and the deterministic answer stays the default |
+| Operator Guidance (Ask `operator_guidance` mode) | Its own set, Sonnet 4.6 only (`resolveOperatorGuidanceModel`). The Ask pin and default never move it; an explicit 5.5/Opus selection is refused | `FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED` stays off. The 4.6 v2 run failed 14/24, and the deterministic answer stays the default |
 | Shadow structured tasks: region classification, table continuation, column mapping, observation arbitration, pricing interpretation, pricing rate-cluster recovery | **Sonnet 5.5 default** | Master and per-task switches; output stays non-authoritative shadow evidence |
 | Workflow Assessment (FDE) | **Sonnet 5.5 default** | Activation, entitlement, cap, reviewer approval. Its 26,000-token and 600 s contract was calibrated on 4.6 (see "Watch") |
 | Engineering Planning (repository-plan worker) | **Sonnet 5.5 default** once the worker host runs this commit | Platform review, disclosure and job gates |

@@ -79,7 +79,7 @@ function modelOutput(overrides: Record<string, unknown> = {}) {
 
 function answered(raw: string, stopReason = 'end_turn') {
   return { raw, truncated: stopReason === 'max_tokens', refused: stopReason === 'refusal',
-    observation: { returnedModel: 'claude-sonnet-5-5', providerRequestId: 'req-1', stopReason, inputTokens: 100, outputTokens: 50, latencyMs: 10 } };
+    observation: { returnedModel: 'claude-sonnet-4-6', providerRequestId: 'req-1', stopReason, inputTokens: 100, outputTokens: 50, latencyMs: 10 } };
 }
 
 function ask(body: Record<string, unknown> = {}) {
@@ -100,6 +100,7 @@ beforeEach(() => {
   process.env = { ...ORIGINAL_ENV, ANTHROPIC_API_KEY: 'sk-test', FORGEWING_PROJECT_ASK_GUIDANCE_ENABLED: '1' };
   delete process.env.ANTHROPIC_MODEL;
   delete process.env.FORGEWING_PROJECT_ASK_MODEL;
+  delete process.env.FORGEWING_SUSPENDED_MODELS;
   getActorContextMock.mockResolvedValue({ ok: true, actor: { actorId: 'user-1', organizationId: 'org-1', displayName: 'Op', role: 'member' } });
   const query = {
     select: vi.fn(() => query),
@@ -177,11 +178,27 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
       .not.toContain('case_investigation');
   });
 
-  it('refuses an unqualified model before any budget or provider call, and still answers', async () => {
-    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-unqualified-9';
+  it('refuses an unavailable model before any budget or provider call, and still answers', async () => {
+    process.env.FORGEWING_SUSPENDED_MODELS = 'claude-sonnet-4-6';
     const response = await ask();
     expect(response.status).toBe(200);
     expect((await response.json()).recommendation.method).toBe('deterministic');
+    expect(reserveMock).not.toHaveBeenCalled();
+    expect(askOperatorGuidanceMock).not.toHaveBeenCalled();
+  });
+
+  it('stays on its own qualified model when Ask is pinned or defaulted elsewhere', async () => {
+    process.env.FORGEWING_PROJECT_ASK_MODEL = 'claude-sonnet-5-5';
+    askOperatorGuidanceMock.mockResolvedValue(answered(modelOutput()));
+    const body = await (await ask()).json();
+    expect(body.model).toBe('claude-sonnet-4-6');
+    expect(askOperatorGuidanceMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-4-6' }));
+  });
+
+  it.each(['claude-sonnet-5-5', 'claude-opus-5-5'])('refuses an explicit %s selection, which guidance is not qualified on', async (requestedModel) => {
+    const response = await ask({ requestedModel });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'ai_model_unqualified' });
     expect(reserveMock).not.toHaveBeenCalled();
     expect(askOperatorGuidanceMock).not.toHaveBeenCalled();
   });
@@ -197,13 +214,13 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
   it('accepts a valid answer, citing resolved records, on the qualified model', async () => {
     askOperatorGuidanceMock.mockResolvedValue(answered(modelOutput()));
     const body = await (await ask()).json();
-    expect(body.model).toBe('claude-sonnet-5-5');
+    expect(body.model).toBe('claude-sonnet-4-6');
     expect(body.recommendation.method).toBe('model_reasoned');
     expect(body.recommendation.authority).toBe('non_authoritative');
     expect(body.recommendation.needsHumanReview).toBe(true);
     expect(body.recommendation.evidenceRefs.length).toBeGreaterThan(0);
     expect(askOperatorGuidanceMock).toHaveBeenCalledWith(expect.objectContaining({
-      model: 'claude-sonnet-5-5', intent: 'need_document',
+      model: 'claude-sonnet-4-6', intent: 'need_document',
       allowedNextSteps: ['link_existing_document', 'review_existing_document', 'operator_judgment_required'],
     }));
     expect(ledger).toEqual([expect.objectContaining({ workflow: 'project_ask', outcome: 'succeeded', reservation_id: 'r-1' })]);
@@ -257,7 +274,7 @@ describe('POST /api/projects/[id]/ask in operator_guidance mode', () => {
     await ask();
     const [, record] = logged[0] as [string, Record<string, unknown>];
     expect(record).toMatchObject({
-      intent: 'need_document', providerStatus: 'accepted', validationStatus: 'passed', model: 'claude-sonnet-5-5',
+      intent: 'need_document', providerStatus: 'accepted', validationStatus: 'passed', model: 'claude-sonnet-4-6',
       evidenceState: 'source_present_relationship_unresolved', inputTokens: 100, outputTokens: 50,
       signalCategories: ['relationship_precedence'],
     });

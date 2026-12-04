@@ -25,7 +25,7 @@ import { operatorGuidanceTelemetry, type GuidanceProviderStatus } from '@/lib/pr
 import { primaryFindingActionContext, readProjectIntelligenceSources } from '@/lib/server/projectIntelligenceRead';
 import { recordGuidanceAnswer } from '@/lib/server/projectIntelligenceRecords';
 import { recordForgewingProviderCallObservation } from '@/lib/server/forgewingProviderTelemetry';
-import { isProjectAskGuidanceProviderEnabled, resolveProjectAskModel } from '@/lib/server/ai/askModel';
+import { isProjectAskGuidanceProviderEnabled, resolveOperatorGuidanceModel, resolveProjectAskModel } from '@/lib/server/ai/askModel';
 import { buildAskProjectContext } from '@/lib/server/ai/askProjectContext';
 import { getActorContext } from '@/lib/server/getActorContext';
 import {
@@ -91,7 +91,7 @@ async function handleOperatorGuidance(params: {
   requestedModel?: string;
 }): Promise<Response> {
   const { admin, actor, project, question, focusFindingId, requestedModel } = params;
-  const selectedModel = resolveProjectAskModel(process.env, requestedModel);
+  const selectedModel = resolveOperatorGuidanceModel(process.env, requestedModel);
   if (requestedModel && !selectedModel.qualified) {
     return NextResponse.json({ error: `The selected model is not approved for Operator Guidance: ${selectedModel.model}.`,
       code: AI_MODEL_UNQUALIFIED_CODE }, { status: 503 });

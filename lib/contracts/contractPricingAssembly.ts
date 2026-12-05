@@ -1862,6 +1862,19 @@ function authoredEquivalenceGrainKey(row: ContractPricingAssemblyRow): string | 
  * also what decides whether an authored equivalence assertion was actually
  * load-bearing for a given merge, which keeps the merge diagnostic honest.
  */
+/**
+ * The size or diameter bands a row's own text states. Rows priced for different
+ * bands are different variants even when rate and description agree.
+ */
+function statedSizeBands(row: ContractPricingAssemblyRow): string {
+  const bands = `${row.sourceDescription ?? ''} ${row.rawText ?? ''}`.matchAll(
+    /\b(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)?\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)|\b(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)\s*(?:and\s+(?:greater|larger|above|over|up)\b|or\s+(?:greater|larger|more)\b|\+)/gi,
+  );
+  return [...new Set([...bands].map((band) => (band[3] ? `${band[3]}+` : `${band[1]}-${band[2]}`)))]
+    .sort()
+    .join(',');
+}
+
 function sourceObservationKey(row: ContractPricingAssemblyRow): string {
   const head = [
     grainDocumentScope(row),
@@ -1869,6 +1882,7 @@ function sourceObservationKey(row: ContractPricingAssemblyRow): string {
     `unit:${normalizeDedupeText(row.unit)}`,
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
+    `band:${statedSizeBands(row)}`,
   ];
   // Route and distance are themselves source-derived structural dimensions, and
   // they discriminate at least as well as the description does. This branch
@@ -1907,8 +1921,12 @@ function coverageKey(row: ContractPricingAssemblyRow): string {
   return [
     grainDocumentScope(row),
     row.rate == null ? 'rate:null' : `rate:${row.rate.toFixed(4)}`,
+    `unit:${normalizeDedupeText(row.unit)}`,
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
+    `route:${normalizeDedupeText(row.route)}`,
+    `distance:${normalizeDedupeText(row.distanceBand)}`,
+    `band:${statedSizeBands(row)}`,
     `sourceDescription:${normalizeDedupeText(row.sourceDescription)}`,
   ].join('|');
 }

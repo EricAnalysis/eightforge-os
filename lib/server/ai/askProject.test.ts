@@ -50,7 +50,7 @@ describe('askOperatorGuidanceWithClaude', () => {
     expect(JSON.parse(body.messages[0].content)).toEqual({
       question: params.question, intent: params.intent, allowed_next_steps: params.allowedNextSteps, context: params.context,
     });
-    expect(options).toEqual({ timeout: 45_000, maxRetries: 0 });
+    expect(options).toEqual({ timeout: 180_000, maxRetries: 0 });
     expect(result).toMatchObject({ raw: '{"answer":"x"}', truncated: false, refused: false,
       observation: { providerRequestId: 'req-1', inputTokens: 12, outputTokens: 3, stopReason: 'end_turn' } });
   });
@@ -129,7 +129,7 @@ describe('askProjectWithClaude', () => {
       temperature: 0,
       max_tokens: 1200,
       system: expect.stringContaining('Answer only from the provided EightForge project context.'),
-    }), { timeout: 45_000, maxRetries: 0 });
+    }), { timeout: 180_000, maxRetries: 0 });
     const call = createMock.mock.calls[0][0];
     assert.match(call.system, /Do not invent facts/);
     assert.match(call.system, /Do not mutate, approve, override, resolve/);
@@ -157,7 +157,7 @@ describe('askProjectWithClaude', () => {
       model: 'claude-sonnet-5-5',
     });
 
-    expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5-5' }), { timeout: 45_000, maxRetries: 0 });
+    expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-sonnet-5-5' }), { timeout: 180_000, maxRetries: 0 });
     expect(createMock.mock.calls[0][0]).not.toHaveProperty('temperature');
     expect(result.answer).toBe('Read-only answer.');
     expect(result.observation).toMatchObject({

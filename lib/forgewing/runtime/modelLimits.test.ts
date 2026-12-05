@@ -24,8 +24,8 @@ describe('Forgewing runtime limits and task gates', () => {
     for (const model of ['claude-sonnet-5-5', 'claude-opus-5-5']) {
       vi.stubEnv('FORGEWING_MODEL', model);
       vi.stubEnv('FORGEWING_RECOVERY_V2_MODEL', model);
-      expect(getForgewingRuntimeConfig('structured_tasks')).toMatchObject({ maxOutputTokens: 2_000, timeoutMs: 8_000 });
-      expect(getForgewingRuntimeConfig('recovery_candidate_v2')).toMatchObject({ maxOutputTokens: 600, timeoutMs: 8_000 });
+      expect(getForgewingRuntimeConfig('structured_tasks')).toMatchObject({ maxOutputTokens: 2_000, timeoutMs: 180_000 });
+      expect(getForgewingRuntimeConfig('recovery_candidate_v2')).toMatchObject({ maxOutputTokens: 600, timeoutMs: 180_000 });
     }
     expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-5-5', 400)).toBe(2_000);
     expect(forgewingStructuredTaskOutputCeiling('claude-sonnet-4-6', 800)).toBe(800);

@@ -1,5 +1,5 @@
 import {
-  FORGEWING_ACTIVE_MODELS, forgewingModelProfile, type RegisteredModelProfile,
+  FORGEWING_ACTIVE_MODELS, forgewingAiRequestTimeoutMs, forgewingModelProfile, type RegisteredModelProfile,
 } from '@/lib/server/ai/forgewingModelRegistry';
 import { readRecoveryOperationalConfig, type RecoveryConfigWarning }
   from '@/lib/extraction/recovery/recoveryOperationalPolicy';
@@ -15,7 +15,7 @@ import { readRecoveryOperationalConfig, type RecoveryConfigWarning }
  * (2026-12-04 corrective directive; Codex audit F2). One rule, for output
  * tokens and timeouts alike:
  *   1. Hard safety bound. The operational policy accepts an operator value
- *      only inside its bounds (timeout 100-8000 ms, output 128-2000 tokens);
+ *      only inside its bounds (timeout 100-180000 ms, output 128-2000 tokens);
  *      every registry default sits inside them (modelConfig.test.ts asserts it).
  *   2. A valid operator value (FORGEWING_TIMEOUT_MS, FORGEWING_MAX_OUTPUT_TOKENS)
  *      is a cap. It can lower the limit below the model default; a model
@@ -75,8 +75,9 @@ export function forgewingRecoveryCandidateV2OutputCeiling(model: string, legacyC
 export function forgewingStructuredTaskTimeoutMs(model: string, operationalTimeoutMs: number,
   env: Readonly<Record<string, string | undefined>> = process.env): number {
   const warnings = readRecoveryOperationalConfig(env, { emitWarnings: false }).warnings;
-  return forgewingEffectiveLimit(registryLimit(model, (profile) => profile.timeouts.structuredTaskMs),
-    operationalTimeoutMs, operatorConfigured(env.FORGEWING_TIMEOUT_MS, 'timeout', warnings));
+  return Math.min(forgewingAiRequestTimeoutMs(env), forgewingEffectiveLimit(
+    registryLimit(model, (profile) => profile.timeouts.structuredTaskMs),
+    operationalTimeoutMs, operatorConfigured(env.FORGEWING_TIMEOUT_MS, 'timeout', warnings)));
 }
 
 /**

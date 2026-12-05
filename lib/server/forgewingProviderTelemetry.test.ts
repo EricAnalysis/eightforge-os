@@ -32,6 +32,7 @@ describe('Forgewing provider telemetry (S7)', () => {
       request_digest_sha256: 'a'.repeat(64), model: 'claude-sonnet-4-6',
       returned_model: 'claude-sonnet-4-6-20260101', provider_request_id: 'req_123',
       outcome: 'succeeded', stop_reason: 'end_turn', input_tokens: 1200, output_tokens: 300, latency_ms: 1235,
+      cost_usd_micros: 8100,
     });
     // Nothing that could carry content.
     expect(Object.keys(row).some((key) => /prompt|answer|question|excerpt|text|content|rationale/.test(key))).toBe(false);

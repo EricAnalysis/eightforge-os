@@ -1,5 +1,6 @@
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import {
+  FORGEWING_AI_REQUEST_TIMEOUT_MS, forgewingAiRequestTimeoutMs,
   forgewingSamplingParameters, forgewingStructuredEffort, forgewingThinkingParameter, type ClaudeAdaptiveThinking,
 } from '@/lib/server/ai/forgewingModelRegistry';
 import {
@@ -40,7 +41,8 @@ function caseInvestigationModelParameters(model: string) {
 }
 
 export const CASE_INVESTIGATION_EXECUTION = Object.freeze({
-  timeoutMs: 30_000,
+  /** The central V1 ceiling; the request options take the operator's lower value. */
+  timeoutMs: FORGEWING_AI_REQUEST_TIMEOUT_MS,
   maxOutputTokens: 1_500,
 });
 
@@ -84,7 +86,7 @@ export function buildCaseInvestigationMessagesRequest(model: string, request: Ca
         format: { type: 'json_schema' as const, schema: CASE_INVESTIGATION_OUTPUT_JSON_SCHEMA },
       },
     },
-    options: { timeout: CASE_INVESTIGATION_EXECUTION.timeoutMs, maxRetries: 0 },
+    options: { timeout: forgewingAiRequestTimeoutMs(), maxRetries: 0 },
   };
 }
 

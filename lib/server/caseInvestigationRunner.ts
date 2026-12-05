@@ -213,7 +213,7 @@ export async function runProviderCaseInvestigation(
   ])).digest('hex');
   const reservation = await (dependencies.reserve ?? reserveForgewingProviderCall)(dependencies.admin as never, {
     organizationId: query.organizationId, requestDigestSha256, reservedBy: query.requestedBy,
-    dailyCap: eligibility.dailyCap, workflow: 'case_investigation',
+    dailyCap: eligibility.dailyCap, workflow: 'case_investigation', model: provider.providerModel,
   });
   if (reservation.status === 'budget_exhausted') return { status: 'budget_exhausted' };
   if (reservation.status !== 'reserved') return { status: 'reservation_failed' };

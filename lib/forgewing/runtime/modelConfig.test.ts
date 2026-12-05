@@ -25,8 +25,8 @@ describe('Forgewing runtime configuration', () => {
     expect(getForgewingRuntimeConfig()).toMatchObject({
       enabled: false,
       model: 'claude-sonnet-5-5',
-      // The model's registry timeout: Sonnet 5.5 timed out at the old 3000 ms default.
-      timeoutMs: 8_000,
+      // The central V1 ceiling (2026-12-04 directive).
+      timeoutMs: 180_000,
       maxCalls: 1,
       // Sonnet 5.5 structured tasks get the per-model allowance (adaptive thinking).
       maxOutputTokens: 2_000,
@@ -38,7 +38,7 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('FORGEWING_TIMEOUT_MS', '5000');
     expect(getForgewingRuntimeConfig().timeoutMs).toBe(5_000);
     vi.stubEnv('FORGEWING_TIMEOUT_MS', '999999');
-    expect(getForgewingRuntimeConfig().timeoutMs).toBe(8_000);
+    expect(getForgewingRuntimeConfig().timeoutMs).toBe(180_000);
     vi.stubEnv('FORGEWING_TIMEOUT_MS', '3000');
     expect(getForgewingRuntimeConfig().timeoutMs).toBe(3_000);
   });
@@ -53,7 +53,7 @@ describe('Forgewing runtime configuration', () => {
       enabled: true,
       disabledReason: null,
       model: 'claude-opus-5-5',
-      timeoutMs: 8_000,
+      timeoutMs: 180_000,
       maxCalls: 1,
       maxOutputTokens: 2_000,
     });
@@ -189,7 +189,7 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_TIMEOUT_MS', '');
     vi.stubEnv('FORGEWING_WORKFLOW_ASSESSMENT_MAX_OUTPUT_TOKENS', '');
     // Unrelated Forgewing workflows keep their own limits.
-    expect(getForgewingRepositoryPlanRuntimeConfig()).toMatchObject({ timeoutMs: 60_000, maxOutputTokens: 8_000 });
+    expect(getForgewingRepositoryPlanRuntimeConfig()).toMatchObject({ timeoutMs: 180_000, maxOutputTokens: 8_000 });
 
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.stubEnv('FORGEWING_MODEL', '');
@@ -226,15 +226,15 @@ describe('Forgewing runtime configuration', () => {
     vi.stubEnv('FORGEWING_SHADOW_ENABLED', '1');
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED', '');
     expect(getForgewingRepositoryPlanRuntimeConfig()).toMatchObject({ enabled: false,
-      timeoutMs: 60_000, maxOutputTokens: 8_000 });
+      timeoutMs: 180_000, maxOutputTokens: 8_000 });
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_GUIDANCE_ENABLED', '1');
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_TIMEOUT_MS', '120000');
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_MAX_OUTPUT_TOKENS', '16000');
     expect(getForgewingRepositoryPlanRuntimeConfig()).toMatchObject({ enabled: true,
       timeoutMs: 120_000, maxOutputTokens: 16_000 });
-    vi.stubEnv('FORGEWING_REPOSITORY_PLAN_TIMEOUT_MS', '120001');
+    vi.stubEnv('FORGEWING_REPOSITORY_PLAN_TIMEOUT_MS', '180001');
     vi.stubEnv('FORGEWING_REPOSITORY_PLAN_MAX_OUTPUT_TOKENS', '16001');
     expect(getForgewingRepositoryPlanRuntimeConfig()).toMatchObject({
-      timeoutMs: 60_000, maxOutputTokens: 8_000 });
+      timeoutMs: 180_000, maxOutputTokens: 8_000 });
   });
 });

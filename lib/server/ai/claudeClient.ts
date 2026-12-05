@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Agent } from 'undici';
 
-import { FORGEWING_DEFAULT_MODEL_ID } from '@/lib/server/ai/forgewingModelRegistry';
+import { forgewingAiRequestTimeoutMs, FORGEWING_DEFAULT_MODEL_ID } from '@/lib/server/ai/forgewingModelRegistry';
 
 /** Shared default for non-ForgeWing callers (extractor diagnostics, internal orchestrator): the registry default. */
 export const DEFAULT_CLAUDE_MODEL = FORGEWING_DEFAULT_MODEL_ID;
@@ -51,7 +51,7 @@ export function getClaudeClient(): Anthropic {
   if (!cachedClient) {
     // Backstop only: every call passes its own bounds (Forgewing request
     // contracts or CLAUDE_REQUEST_OPTIONS). Never the SDK's 10-minute default.
-    cachedClient = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 0,
+    cachedClient = new Anthropic({ apiKey, timeout: forgewingAiRequestTimeoutMs(), maxRetries: 0,
       fetchOptions: { dispatcher: claudeTransport } });
   }
 

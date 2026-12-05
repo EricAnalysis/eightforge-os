@@ -34,6 +34,9 @@ import {
 } from '@/lib/server/forgewingGates';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 export const runtime = 'nodejs';
 
 const MAX_QUESTION_LENGTH = 1200;

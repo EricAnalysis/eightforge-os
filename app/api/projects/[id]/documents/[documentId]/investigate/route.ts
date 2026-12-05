@@ -8,6 +8,7 @@ import {
 } from '@/lib/documentInvestigation';
 import { resolveForgewingModel } from '@/lib/forgewing/runtime/modelConfig';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
+import { classifyProviderFailure, providerTransportErrorCode } from '@/lib/server/ai/providerFailure';
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { readDocumentInvestigationSource, type InvestigationSource } from '@/lib/server/documentInvestigationRead';
 import { extractionInvestigationActivation, resolveForgewingWorkflowEligibility, reserveForgewingProviderCall } from '@/lib/server/forgewingGates';
@@ -24,6 +25,9 @@ import {
   DOCUMENT_INVESTIGATION_SYSTEM_PROMPT as SYSTEM_PROMPT,
 } from '@/lib/server/documentInvestigationRequest';
 import { claudeResponseIncompleteness } from '@/lib/server/ai/claudeResponseCompleteness';
+
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
 
 function unavailable(fieldKey: string, reason: string, source?: InvestigationSource): DocumentInvestigationResult {
   return {
@@ -98,6 +102,7 @@ export async function POST(req: NextRequest, { params }: {
   const reservation = await reserveForgewingProviderCall(admin, {
     organizationId: actor.actor.organizationId, requestDigestSha256,
     reservedBy: actor.actor.actorId, dailyCap: eligibility.dailyCap, workflow: 'extraction_investigation',
+    model: model.model,
   });
   if (reservation.status !== 'reserved') {
     return response(unavailable(fieldKey, reservation.status === 'budget_exhausted'
@@ -146,10 +151,14 @@ export async function POST(req: NextRequest, { params }: {
       limitations: [result.coverage.limitations, boundedLimit].filter(Boolean).join(' ') || null,
     } });
   } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      console.warn('[forgewing] provider_call_failed', { workflow: 'extraction_investigation',
+        outcome: classifyProviderFailure(error), code: providerTransportErrorCode(error) });
+    }
     await recordForgewingProviderCallObservation(admin, {
       workflow: 'extraction_investigation', organizationId: actor.actor.organizationId,
       reservationId: reservation.reservationId, requestDigestSha256, model: model.model,
-      outcome: error instanceof SyntaxError ? 'output_invalid' : 'provider_failed',
+      outcome: error instanceof SyntaxError ? 'output_invalid' : classifyProviderFailure(error),
       latencyMs: performance.now() - started,
     });
     return response(unavailable(fieldKey, 'The investigation could not be completed. Use manual review.', source));

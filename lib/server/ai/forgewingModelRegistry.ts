@@ -81,17 +81,32 @@ const THINKING_OFF: ModelShapeReasoning = Object.freeze({
  * Recovery V2 (2026-12-04 corrective directive). The answer is one supplied
  * candidate id, a confidence and a short code: complete v13 answers were
  * 110-124 output tokens. With adaptive thinking, reasoning ran past 400 tokens
- * on 40 of 48 calls, and at the measured ~90 tokens/s a reasoning-sized
- * allowance (2,000) cannot finish inside the 8,000 ms operational bound, which
- * is a protection and is not raised. So Recovery V2 gets its own shape:
+ * on 40 of 48 calls. So Recovery V2 gets its own shape:
  *   - Sonnet 5.5: thinking off (between_tools). 600 tokens is about five times
- *     the largest complete answer and finishes inside 8 s at the measured rate.
+ *     the largest complete answer.
  *   - Opus 5.5: thinking cannot be turned off, so adaptive at low effort, with
  *     the same 600-token allowance and 8 s bound. Unmeasured: the migration
  *     live check measures both before any activation decision.
  */
 export const RECOVERY_V2_OUTPUT_TOKENS = 600;
-export const RECOVERY_V2_TIMEOUT_MS = 8_000;
+
+/**
+ * V1 execution ceiling for one ordinary ForgeWing provider request (2026-12-04
+ * owner directive: correctness and completeness before speed). It only stops a
+ * stalled request; a completed answer is never failed for being slow. Longer
+ * workflow contracts (Workflow Assessment) keep their own bounds, and a host's
+ * function duration still applies.
+ */
+export const FORGEWING_AI_REQUEST_TIMEOUT_MS = 180_000;
+export const RECOVERY_V2_TIMEOUT_MS = FORGEWING_AI_REQUEST_TIMEOUT_MS;
+
+/** The ceiling, which FORGEWING_AI_REQUEST_TIMEOUT_MS may lower (1,000 ms or more). */
+export function forgewingAiRequestTimeoutMs(
+  env: Readonly<Record<string, string | undefined>> = process.env): number {
+  const configured = Number(env.FORGEWING_AI_REQUEST_TIMEOUT_MS);
+  return Number.isSafeInteger(configured) && configured >= 1_000 && configured <= FORGEWING_AI_REQUEST_TIMEOUT_MS
+    ? configured : FORGEWING_AI_REQUEST_TIMEOUT_MS;
+}
 
 export const FORGEWING_REGISTERED_MODELS: Readonly<Record<string, RegisteredModelProfile>> = Object.freeze({
   'claude-sonnet-5-5': Object.freeze({
@@ -105,8 +120,7 @@ export const FORGEWING_REGISTERED_MODELS: Readonly<Record<string, RegisteredMode
       imageReading: THINKING_OFF,
     }),
     outputTokens: Object.freeze({ structuredTask: 2_000, recoveryCandidateV2: RECOVERY_V2_OUTPUT_TOKENS, imageReading: 500 }),
-    // The operational policy bounds shadow-task timeouts at 8000 ms; 3000 timed out Sonnet 5.5.
-    timeouts: Object.freeze({ structuredTaskMs: 8_000, recoveryCandidateV2Ms: RECOVERY_V2_TIMEOUT_MS }),
+    timeouts: Object.freeze({ structuredTaskMs: FORGEWING_AI_REQUEST_TIMEOUT_MS, recoveryCandidateV2Ms: RECOVERY_V2_TIMEOUT_MS }),
     pricing: Object.freeze({ inputUsdPerMtok: 2, outputUsdPerMtok: 10 }),
   }),
   'claude-opus-5-5': Object.freeze({
@@ -122,7 +136,7 @@ export const FORGEWING_REGISTERED_MODELS: Readonly<Record<string, RegisteredMode
     }),
     // Image reading reasons on Opus, so its allowance covers reasoning plus the answer.
     outputTokens: Object.freeze({ structuredTask: 2_000, recoveryCandidateV2: RECOVERY_V2_OUTPUT_TOKENS, imageReading: 1_200 }),
-    timeouts: Object.freeze({ structuredTaskMs: 8_000, recoveryCandidateV2Ms: RECOVERY_V2_TIMEOUT_MS }),
+    timeouts: Object.freeze({ structuredTaskMs: FORGEWING_AI_REQUEST_TIMEOUT_MS, recoveryCandidateV2Ms: RECOVERY_V2_TIMEOUT_MS }),
     pricing: Object.freeze({ inputUsdPerMtok: 4, outputUsdPerMtok: 20 }),
   }),
   // Retired 2026-12-04. Kept so historical evidence still resolves; refused for execution.

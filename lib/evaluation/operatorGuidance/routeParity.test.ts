@@ -103,7 +103,8 @@ describe('the Project Ask route sends what the qualification tests', () => {
     expect(routeBody).toMatchObject({ model: OPERATOR_GUIDANCE_DEFAULT_MODEL, max_tokens: OPERATOR_GUIDANCE_MAX_OUTPUT_TOKENS, system: OPERATOR_GUIDANCE_SYSTEM_PROMPT,
       output_config: { format: { type: 'json_schema', schema: OPERATOR_GUIDANCE_OUTPUT_JSON_SCHEMA } } });
     expect(routeBody).not.toHaveProperty('temperature');
-    expect(routeOptions).toEqual({ timeout: 45_000, maxRetries: 0 });
+    // The frozen terms keep 45 s; the route now runs under the 180 s V1 ceiling.
+    expect(routeOptions).toEqual({ timeout: 180_000, maxRetries: 0 });
 
     // A rejected answer gives the operator the same floor the qualification froze.
     expect(payload.recommendation).toEqual(JSON.parse(JSON.stringify(built.floor)));

@@ -9,6 +9,9 @@ import { getActorContext } from '@/lib/server/getActorContext';
 import { resolveForgewingWorkflowEligibility } from '@/lib/server/forgewingGates';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 export const runtime = 'nodejs';
 
 function validHistory(value: unknown): ForgewingTurn[] | null {

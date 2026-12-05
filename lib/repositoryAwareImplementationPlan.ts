@@ -45,7 +45,7 @@ export type RepositoryAwareImplementationPlanV2Artifact = Readonly<{
 export const RepositoryPlanProviderProvenanceSchema = z.object({
   provider: z.literal(PROVIDER), model: z.string().min(1).max(200), promptId: z.literal(PROMPT_ID),
   promptVersion: z.literal(PROMPT_VERSION), promptSha256: sha256, schemaVersion: z.literal(OUTPUT_SCHEMA_VERSION),
-  timeoutMs: z.number().int().min(1_000).max(120_000), maxOutputTokens: z.number().int().min(1_024).max(16_000),
+  timeoutMs: z.number().int().min(1_000).max(180_000), maxOutputTokens: z.number().int().min(1_024).max(16_000),
   callCount: z.union([z.literal(0), z.literal(1)]), temperature: z.literal(0), maxRetries: z.literal(0),
   repositoryCommitSha: sha1, foundationDigestSha256: sha256, contentBundleDigestSha256: sha256,
   guidanceInputDigestSha256: sha256, rawOutputSha256: sha256.nullable(), validatedOutputSha256: sha256.nullable(),

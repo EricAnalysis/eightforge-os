@@ -1631,6 +1631,7 @@ async function reserveShadowProviderSlot(
   dependencies: ShadowReservationDependencies,
   /** performance.now() by which the task's own timeout has fired; never call a provider after it. */
   deadline: number,
+  model: string,
 ): Promise<string> {
   const refuse = (code: ShadowBudgetRefusal['code']): never => {
     dependencies.onRefused?.(code);
@@ -1643,6 +1644,7 @@ async function reserveShadowProviderSlot(
     reservedBy: null,
     dailyCap: readForgewingShadowDailyCap(budget, dependencies.env ?? process.env),
     workflow: budget,
+    model,
   });
   if (reservation.status !== 'reserved') {
     return refuse(reservation.status === 'budget_exhausted' ? 'budget_exhausted' : 'reservation_failed');
@@ -1670,7 +1672,7 @@ export function reservedShadowProvider(
     const deadline = performance.now() + request.timeoutMs;
     const admin = dependencies.admin === undefined ? getSupabaseAdmin() : dependencies.admin;
     await reserveShadowProviderSlot(budget, organizationId,
-      hashCanonical({ budget, request }), admin, dependencies, deadline);
+      hashCanonical({ budget, request }), admin, dependencies, deadline, request.model);
     return base(request);
   };
 }
@@ -1697,7 +1699,7 @@ export async function withShadowProviderTelemetry<T>(
     const deadline = performance.now() + request.timeoutMs;
     requestDigestSha256 = hashCanonical({ task, request });
     reservationId = await reserveShadowProviderSlot(shadowTaskBudget(task), organizationId, requestDigestSha256,
-      admin, dependencies, deadline);
+      admin, dependencies, deadline, request.model);
     invokedModel = request.model;
     callPending = true;
     try {

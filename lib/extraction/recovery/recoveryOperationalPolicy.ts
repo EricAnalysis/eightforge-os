@@ -1,4 +1,5 @@
 import { hashCanonical } from '@/lib/extraction/domain/hash';
+import { FORGEWING_AI_REQUEST_TIMEOUT_MS } from '@/lib/server/ai/forgewingModelRegistry';
 
 export const RECOVERY_OPERATIONAL_POLICY_VERSION = 'phase-16-v1' as const;
 
@@ -110,7 +111,7 @@ export type RecoveryOperationalConfig = Readonly<{
 const EMITTED_WARNING_SIGNATURES = new Set<string>();
 
 const DEFAULT_MAX_CALLS = 1;
-const DEFAULT_TIMEOUT_MS = 3_000;
+const DEFAULT_TIMEOUT_MS = FORGEWING_AI_REQUEST_TIMEOUT_MS;
 const DEFAULT_MAX_OUTPUT_TOKENS = 800;
 
 function strictBoolean(
@@ -233,7 +234,7 @@ export function readRecoveryOperationalConfig(
       'timeout',
       DEFAULT_TIMEOUT_MS,
       100,
-      8_000,
+      FORGEWING_AI_REQUEST_TIMEOUT_MS,
       warnings,
     ),
     maxOutputTokens: boundedInteger(

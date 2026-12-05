@@ -165,6 +165,8 @@ describe('Phase 17 evaluation boundaries', () => {
       `${PHASE17_LIB}/phase17Execution.ts`,
       PRODUCTION_V13_RUN,
       'lib/forgewing/runtime/client.ts',
+      // Owner-run migration live check (evaluation script, no production import path).
+      'scripts/evaluation/model-upgrade/migrationLiveCheck.ts',
     ]);
   }, 30_000);
 

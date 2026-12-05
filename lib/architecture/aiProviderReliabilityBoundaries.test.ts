@@ -53,7 +53,7 @@ describe('AI provider reliability (S6)', () => {
     expect(CLAUDE_REQUEST_OPTIONS.budgeted.maxRetries).toBe(0);
     for (const bound of Object.values(CLAUDE_REQUEST_OPTIONS)) {
       expect(bound.timeout).toBeGreaterThan(0);
-      expect(bound.timeout).toBeLessThanOrEqual(120_000);
+      expect(bound.timeout).toBeLessThanOrEqual(180_000);
     }
   });
 

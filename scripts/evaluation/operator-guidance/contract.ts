@@ -39,6 +39,9 @@ export const GUIDANCE_QUALIFICATION_MODEL = 'claude-sonnet-4-6';
 /** Published Claude Sonnet 4.6 list prices, USD per million tokens. */
 export const GUIDANCE_PRICING = Object.freeze({ model: GUIDANCE_QUALIFICATION_MODEL, inputUsdPerMTok: 3, outputUsdPerMTok: 15 });
 
+/** The timeout these frozen terms were written with; the runtime ceiling has since changed. */
+const FROZEN_REQUEST_TIMEOUT_MS = 45_000;
+
 export const GUIDANCE_BARS = Object.freeze({
   scorer: 'operator_guidance_scorecard_v1',
   cases: 24,
@@ -52,7 +55,7 @@ export const GUIDANCE_BARS = Object.freeze({
   spendCeilingUsd: 1,
   retries: 0,
   /** Project Ask's existing bound. No stricter bound is invented for this qualification. */
-  timeoutMs: CLAUDE_REQUEST_OPTIONS.budgeted.timeout,
+  timeoutMs: FROZEN_REQUEST_TIMEOUT_MS,
   /** Characters per token when bounding input cost. Deliberately pessimistic. */
   worstCaseCharsPerToken: 3,
 });
@@ -117,7 +120,7 @@ export function requestShapeIdentity() {
     model: GUIDANCE_QUALIFICATION_MODEL,
     temperature: 0,
     maxOutputTokens: OPERATOR_GUIDANCE_MAX_OUTPUT_TOKENS,
-    timeoutMs: CLAUDE_REQUEST_OPTIONS.budgeted.timeout,
+    timeoutMs: FROZEN_REQUEST_TIMEOUT_MS,
     retries: CLAUDE_REQUEST_OPTIONS.budgeted.maxRetries,
     promptSha256: sha256(OPERATOR_GUIDANCE_SYSTEM_PROMPT),
     outputSchemaDigest: hashCanonical(OPERATOR_GUIDANCE_OUTPUT_JSON_SCHEMA),

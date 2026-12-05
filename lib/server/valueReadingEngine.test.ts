@@ -197,7 +197,7 @@ describe('value-reading engine (B4.3)', () => {
       } });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ image: IMAGE, textExcerpts: null, renderDigestSha256: IMAGE_DIGEST,
-      timeoutMs: VALUE_READING_EXECUTION.timeoutMs, maxOutputTokens: VALUE_READING_EXECUTION.maxOutputTokens });
+      timeoutMs: 180_000, maxOutputTokens: VALUE_READING_EXECUTION.maxOutputTokens });
     expect(d.reserve).toHaveBeenCalledWith(client, expect.objectContaining({
       organizationId: ORG, reservedBy: 'actor-1', dailyCap: 5, requestDigestSha256: calls[0]!.requestDigestSha256 }));
     expect(d.eligibility).toHaveBeenCalledWith({ organizationId: ORG, contentClasses: ['page_region_images'] });
@@ -345,7 +345,7 @@ describe('value-reading engine (B4.3)', () => {
     const { client, store } = fake();
     const { port } = provider(() => new Promise<string>(() => {}));
     const pending = runValueReading(client, input(), deps({ provider: port }).value);
-    await vi.advanceTimersByTimeAsync(VALUE_READING_EXECUTION.timeoutMs + 1);
+    await vi.advanceTimersByTimeAsync(180_000 + 1);
     expect(await pending).toMatchObject({ outcome: { code: 'provider_failed', reason: 'provider_timeout', providerInvoked: true } });
     expect(store.outcomes[0]).toMatchObject({ p_outcome_code: 'provider_failed', p_provider_invoked: true });
     expect(store.proposals).toHaveLength(0);

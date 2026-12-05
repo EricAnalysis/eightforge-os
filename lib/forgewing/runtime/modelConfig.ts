@@ -1,6 +1,7 @@
 import { isForgewingModelAvailable } from '@/lib/server/ai/forgewingModelAvailability';
 import {
   FORGEWING_ACTIVE_MODELS, FORGEWING_ALTERNATIVE_MODEL_ID, FORGEWING_DEFAULT_MODEL_ID,
+  FORGEWING_AI_REQUEST_TIMEOUT_MS, forgewingAiRequestTimeoutMs,
 } from '@/lib/server/ai/forgewingModelRegistry';
 import { readRecoveryOperationalConfig } from '@/lib/extraction/recovery/recoveryOperationalPolicy';
 import {
@@ -250,7 +251,8 @@ export function getForgewingRepositoryPlanRuntimeConfig(): ForgewingRepositoryPl
     enabled,
     disabledReason: enabled ? null : resolution.qualified ? 'gate_off' : 'model_unqualified',
     model: resolution.model,
-    timeoutMs: boundedInteger(process.env.FORGEWING_REPOSITORY_PLAN_TIMEOUT_MS, 60_000, 1_000, 120_000),
+    timeoutMs: boundedInteger(process.env.FORGEWING_REPOSITORY_PLAN_TIMEOUT_MS,
+      forgewingAiRequestTimeoutMs(), 1_000, FORGEWING_AI_REQUEST_TIMEOUT_MS),
     maxOutputTokens: boundedInteger(process.env.FORGEWING_REPOSITORY_PLAN_MAX_OUTPUT_TOKENS, 8_000, 1_024, 16_000),
   };
 }
@@ -288,10 +290,10 @@ export function getForgewingRuntimeConfig(
     enabled,
     disabledReason: enabled ? null : !operational.masterEnabled ? 'gate_off' : 'model_unqualified',
     model: resolution.model,
-    timeoutMs: forgewingEffectiveLimit(
+    timeoutMs: Math.min(forgewingAiRequestTimeoutMs(), forgewingEffectiveLimit(
       registryLimit(resolution.model, (profile) => profile.timeouts[timeoutShape]),
       operational.timeoutMs,
-      operatorConfigured(process.env.FORGEWING_TIMEOUT_MS, 'timeout', operational.warnings)),
+      operatorConfigured(process.env.FORGEWING_TIMEOUT_MS, 'timeout', operational.warnings))),
     maxCalls: operational.maxCalls,
     maxOutputTokens: forgewingEffectiveLimit(
       registryLimit(resolution.model, (profile) => profile.outputTokens[outputShape]),

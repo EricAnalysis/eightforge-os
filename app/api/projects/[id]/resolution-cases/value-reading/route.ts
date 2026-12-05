@@ -17,6 +17,9 @@ import {
   type ValueReadingSourceClient,
 } from '@/lib/server/valueReadingRegionRenderer';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 /** Operator request only. Evidence and capability are re-derived on the server. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getActorContext(req);

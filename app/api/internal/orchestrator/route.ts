@@ -10,6 +10,9 @@ import {
   type OrchestratorRootCauseCategoryKey,
 } from '@/lib/shared/orchestratorTaxonomy';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 const MAX_QUESTION_CHARACTERS = 20_000;
 const AI_NOT_CONFIGURED_CODE = 'ai_not_configured';
 const AI_NOT_CONFIGURED_MESSAGE = 'AI assistance is not configured.';

@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { classifyProviderFailure } from '@/lib/server/ai/providerFailure';
+import { forgewingCostMicros } from '@/lib/server/forgewingSpend';
+
 /**
  * Forgewing S7: durable, content-free telemetry for production provider calls
  * (`forgewing_provider_call_observations`).
@@ -23,7 +26,8 @@ export const PROVIDER_TELEMETRY_WORKFLOWS = [
 export type ProviderTelemetryWorkflow = typeof PROVIDER_TELEMETRY_WORKFLOWS[number];
 
 export type ProviderCallOutcome =
-  | 'succeeded' | 'provider_failed' | 'provider_timeout' | 'output_truncated' | 'output_invalid';
+  | 'succeeded' | 'provider_failed' | 'provider_timeout' | 'provider_connection_failed'
+  | 'output_truncated' | 'output_invalid';
 
 export type ProviderCallObservationInput = Readonly<{
   /** A ledger workflow (CHECK-enforced); server seams use ProviderTelemetryWorkflow. */
@@ -63,6 +67,9 @@ export function forgewingProviderCallObservationRow(input: ProviderCallObservati
     input_tokens: count(input.inputTokens),
     output_tokens: count(input.outputTokens),
     latency_ms: Math.max(0, Math.round(Number.isFinite(input.latencyMs) ? input.latencyMs : 0)),
+    // Settles the reservation: actual cost when usage is known, else null.
+    cost_usd_micros: count(input.inputTokens) === null || count(input.outputTokens) === null ? null
+      : forgewingCostMicros(input.model, input.inputTokens!, input.outputTokens!),
   };
 }
 
@@ -87,7 +94,6 @@ export async function recordForgewingProviderCallObservation(
 
 /** Maps a provider failure reason to its observation outcome. */
 export function providerFailureOutcome(reason: string | null | undefined): ProviderCallOutcome {
-  if (reason === 'provider_timeout') return 'provider_timeout';
   if (reason === 'provider_truncated_output') return 'output_truncated';
-  return 'provider_failed';
+  return classifyProviderFailure(reason);
 }

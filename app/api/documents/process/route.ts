@@ -13,6 +13,9 @@ import {
 } from '@/lib/server/documentProcessingHold';
 import { runWithDocumentProcessingAdmission } from '@/lib/server/documentProcessingAdmissionContext';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 function jsonError(
   message: string,
   code: string,

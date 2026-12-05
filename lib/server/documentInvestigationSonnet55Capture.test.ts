@@ -39,7 +39,9 @@ describe('Sonnet 5.5 Investigator route request reuse', () => {
     h.create.mockRejectedValue(new Error('mock_no_provider_call'));
   });
 
-  it.each(manifest.cases)('$id has the exact previously measured Sonnet request bytes', async (item) => {
+  // Contract v5 states the value's type, so the preserved v4 measurement no
+  // longer describes the current request. The digests stay as that record.
+  it.each(manifest.cases)('$id no longer sends the previously measured v4 request bytes', async (item) => {
     const context = JSON.parse(item.body.messages[0].content) as Record<string, unknown>;
     h.source.mockResolvedValue({ status: 'ok', source: {
       ...context, extractionId: 'frozen-capture-extraction',
@@ -51,7 +53,7 @@ describe('Sonnet 5.5 Investigator route request reuse', () => {
     expect(h.create).toHaveBeenCalledOnce();
     const body = h.create.mock.calls[0][0];
     const digest = createHash('sha256').update(JSON.stringify(body)).digest('hex');
-    expect(digest).toBe(HISTORICAL_SONNET_55_REQUEST_SHA256[item.id]);
+    expect(digest).not.toBe(HISTORICAL_SONNET_55_REQUEST_SHA256[item.id]);
     expect(body.model).toBe('claude-sonnet-5-5');
     expect(body.thinking).toEqual({ type: 'between_tools' });
     expect(body).not.toHaveProperty('temperature');

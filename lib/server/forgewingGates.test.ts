@@ -146,9 +146,11 @@ describe('durable call budget (B4.1)', () => {
     await expect(reserveForgewingProviderCall(client as never, {
       organizationId: ORG, requestDigestSha256: 'a'.repeat(64), reservedBy: 'user-1', dailyCap: 10,
     })).resolves.toEqual({ status: 'reserved', reservationId: 'r-1', usedInWindow: 3 });
-    expect(client.rpc).toHaveBeenCalledWith('reserve_forgewing_provider_call', {
+    expect(client.rpc).toHaveBeenCalledWith('reserve_forgewing_provider_spend', {
       p_organization_id: ORG, p_recovery_type: 'priced_value_reading', p_request_digest_sha256: 'a'.repeat(64),
       p_reserved_by: 'user-1', p_daily_cap: 10,
+      // No model named: held at the dearest active model's price, under the default cap.
+      p_model: null, p_reserved_cost_usd_micros: 44_000, p_daily_spend_cap_usd_micros: 10_000_000,
     });
   });
 
@@ -227,10 +229,10 @@ describe('one gate module for every Forgewing workflow (generalization, phase 3)
     const client = { rpc: vi.fn(async () => ({ data: [{ reserved: true, reservation_id: 'r', used_in_window: 1 }], error: null })) };
     await reserveForgewingProviderCall(client as never, { organizationId: ORG, requestDigestSha256: 'b'.repeat(64),
       reservedBy: null, dailyCap: 2, workflow: 'project_ask' });
-    expect(client.rpc).toHaveBeenCalledWith('reserve_forgewing_provider_call', expect.objectContaining({ p_recovery_type: 'project_ask' }));
+    expect(client.rpc).toHaveBeenCalledWith('reserve_forgewing_provider_spend', expect.objectContaining({ p_recovery_type: 'project_ask' }));
     await reserveForgewingProviderCall(client as never, { organizationId: ORG, requestDigestSha256: 'c'.repeat(64),
       reservedBy: null, dailyCap: 2, workflow: 'extraction_investigation' });
-    expect(client.rpc).toHaveBeenLastCalledWith('reserve_forgewing_provider_call',
+    expect(client.rpc).toHaveBeenLastCalledWith('reserve_forgewing_provider_spend',
       expect.objectContaining({ p_recovery_type: 'extraction_investigation' }));
   });
 });

@@ -78,13 +78,13 @@ describe('ForgeWing model registry', () => {
     expect(forgewingOutputTokens('claude-sonnet-4-6', 'structuredTask', 800)).toBe(800);
     expect(forgewingOutputTokens('claude-unknown-9', 'imageReading', 300)).toBe(300);
     for (const model of FORGEWING_ACTIVE_MODELS) {
-      expect(forgewingModelProfile(model)!.timeouts.structuredTaskMs).toBe(8_000);
+      expect(forgewingModelProfile(model)!.timeouts.structuredTaskMs).toBe(180_000);
       // Recovery V2 has its own limits, not the structured-task ones.
       expect(forgewingOutputTokens(model, 'recoveryCandidateV2', 400)).toBe(RECOVERY_V2_OUTPUT_TOKENS);
       expect(forgewingTimeoutMs(model, 'recoveryCandidateV2Ms', 3_000)).toBe(RECOVERY_V2_TIMEOUT_MS);
     }
     expect(RECOVERY_V2_OUTPUT_TOKENS).toBe(600);
-    expect(RECOVERY_V2_TIMEOUT_MS).toBe(8_000);
+    expect(RECOVERY_V2_TIMEOUT_MS).toBe(180_000);
     expect(forgewingOutputTokens('claude-sonnet-4-6', 'recoveryCandidateV2', 400)).toBe(400);
   });
 

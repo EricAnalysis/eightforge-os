@@ -1,3 +1,5 @@
+import { forgewingAiRequestTimeoutMs } from '@/lib/server/ai/forgewingModelRegistry';
+
 /**
  * Explicit reliability bounds for every Claude call outside the Forgewing
  * request contracts (which pin their own: timeout from runtime config, zero
@@ -8,6 +10,6 @@
  * - `internal`: operator diagnostics with no reservation; one bounded retry.
  */
 export const CLAUDE_REQUEST_OPTIONS = Object.freeze({
-  budgeted: Object.freeze({ timeout: 45_000, maxRetries: 0 }),
-  internal: Object.freeze({ timeout: 90_000, maxRetries: 1 }),
+  budgeted: Object.freeze({ get timeout() { return forgewingAiRequestTimeoutMs(); }, maxRetries: 0 }),
+  internal: Object.freeze({ get timeout() { return forgewingAiRequestTimeoutMs(); }, maxRetries: 1 }),
 });

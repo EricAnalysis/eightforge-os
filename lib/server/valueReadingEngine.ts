@@ -48,7 +48,7 @@ import {
   type ValueReadingTextExcerpts,
 } from '@/lib/valueReadingContract';
 import { loadCurrentSourceIdentityByDocumentId } from '@/lib/server/currentSourceIdentity';
-import { forgewingOutputTokens } from '@/lib/server/ai/forgewingModelRegistry';
+import { forgewingAiRequestTimeoutMs, forgewingOutputTokens } from '@/lib/server/ai/forgewingModelRegistry';
 
 export {
   VALUE_READING_EXECUTION,
@@ -622,6 +622,7 @@ export async function runValueReading(
     requestDigestSha256: request.requestDigestSha256,
     reservedBy: input.requestedBy,
     dailyCap: eligibility.dailyCap,
+    model: request.model,
   });
   if (reservation.status === 'budget_exhausted') return finish('budget_exhausted', 'budget_exhausted', false);
   if (reservation.status !== 'reserved') return finish('system_error', 'reservation_failed', false);
@@ -630,7 +631,8 @@ export async function runValueReading(
     requestDigestSha256: request.requestDigestSha256,
     renderDigestSha256,
     model: request.model,
-    timeoutMs: VALUE_READING_EXECUTION.timeoutMs,
+    // The central ceiling; the contract's 8 s stays only as the historical record.
+    timeoutMs: forgewingAiRequestTimeoutMs(),
     // The model's image-reading allowance: reasoning shares max_tokens on Claude 5.
     maxOutputTokens: forgewingOutputTokens(request.model ?? '', 'imageReading', VALUE_READING_EXECUTION.maxOutputTokens),
     promptTemplateId: VALUE_READING_EXECUTION.promptTemplateId,

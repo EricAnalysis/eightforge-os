@@ -9,6 +9,9 @@ import {
 } from '@/lib/server/ai/extractorDiagnosticAgent';
 import { getActorContext } from '@/lib/server/getActorContext';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 export const runtime = 'nodejs';
 
 const MAX_PAYLOAD_CHARACTERS = 60_000;

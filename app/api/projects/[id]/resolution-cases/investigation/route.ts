@@ -7,6 +7,9 @@ import { runProviderCaseInvestigation } from '@/lib/server/caseInvestigationRunn
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
+// Hosting limit for one AI request under the 180 s ForgeWing ceiling.
+export const maxDuration = 300;
+
 /**
  * Operator-invoked Forgewing investigation of one Validator finding (P3b).
  *

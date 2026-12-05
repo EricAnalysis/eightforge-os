@@ -6,6 +6,7 @@ import {
   type RecoveryActivation,
   type RecoveryQualification,
 } from '@/lib/extraction/recovery/recoveryOperationalPolicy';
+import { forgewingReservationCostMicros, readForgewingDailySpendCapMicros } from '@/lib/server/forgewingSpend';
 import {
   resolveForgewingEntitlement,
   type OrganizationForgewingEntitlementResolver,
@@ -184,7 +185,7 @@ export function valueReadingActivation(
 }
 
 export const FORGEWING_DATA_POLICY_EVENTS_TABLE = 'organization_forgewing_data_policy_events';
-export const RESERVE_FORGEWING_PROVIDER_CALL_RPC = 'reserve_forgewing_provider_call';
+export const RESERVE_FORGEWING_PROVIDER_CALL_RPC = 'reserve_forgewing_provider_spend';
 
 export const FORGEWING_PROVIDERS = ['anthropic'] as const;
 export type AiProviderName = typeof FORGEWING_PROVIDERS[number];
@@ -433,7 +434,11 @@ export type ProviderCallReservation =
   | Readonly<{ status: 'budget_exhausted'; usedInWindow: number }>
   | Readonly<{ status: 'failed' }>;
 
-/** Spends one slot of the organization's durable daily budget. Call immediately before a provider call. */
+/**
+ * Spends one slot of the organization's durable daily budget and holds the
+ * call's estimated cost against its daily spend cap. Call immediately before a
+ * provider call. Without a model the dearest active model's price is held.
+ */
 export async function reserveForgewingProviderCall(
   admin: SupabaseClient,
   params: Readonly<{
@@ -443,6 +448,8 @@ export async function reserveForgewingProviderCall(
     dailyCap: number;
     /** Each workflow spends its own budget. */
     workflow?: GatedWorkflow | ShadowCallBudget;
+    /** The model about to be called; prices the reservation. */
+    model?: string | null;
   }>,
 ): Promise<ProviderCallReservation> {
   try {
@@ -452,6 +459,10 @@ export async function reserveForgewingProviderCall(
       p_request_digest_sha256: params.requestDigestSha256,
       p_reserved_by: params.reservedBy,
       p_daily_cap: params.dailyCap,
+      p_model: params.model ?? null,
+      p_reserved_cost_usd_micros: forgewingReservationCostMicros(
+        params.workflow ?? 'priced_value_reading', params.model),
+      p_daily_spend_cap_usd_micros: readForgewingDailySpendCapMicros(),
     });
     const row = Array.isArray(data) ? data[0] as { reserved?: unknown; reservation_id?: unknown; used_in_window?: unknown } : null;
     if (error || !row || typeof row.reserved !== 'boolean' || typeof row.used_in_window !== 'number') {

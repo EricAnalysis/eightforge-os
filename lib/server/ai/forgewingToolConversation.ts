@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
+import { classifyProviderFailure, providerTransportErrorCode } from '@/lib/server/ai/providerFailure';
 import { CLAUDE_REQUEST_OPTIONS } from '@/lib/server/ai/claudeRequestOptions';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 import { assertClaudeReturnedModel } from '@/lib/server/ai/claudeReturnedModelIdentity';
@@ -46,6 +47,8 @@ export type ForgewingToolConversationParams = Readonly<{
   maxTokens?: number;
 }>;
 
+const CONVERSATION_BUDGET_MS = 280_000;
+
 export async function runForgewingToolConversation(
   params: ForgewingToolConversationParams,
 ): Promise<{ answer: string; model: string }> {
@@ -56,13 +59,19 @@ export async function runForgewingToolConversation(
     role: 'user', content: params.initialUserContent,
   }];
   const client = getClaudeClient();
+  // The rounds share one request inside a 300 s host function: each call gets the
+  // central ceiling or what is left of the conversation, whichever is smaller.
+  const deadline = performance.now() + CONVERSATION_BUDGET_MS;
   for (let round = 0; round <= maxToolRounds; round += 1) {
     const requestDigestSha256 = createHash('sha256').update(JSON.stringify([
       params.requestContract, params.model, params.systemPrompt, params.tools, messages,
     ])).digest('hex');
+    const remainingMs = Math.floor(deadline - performance.now());
+    if (remainingMs < 1_000) throw new ForgewingConversationUnavailable('provider_failed');
     const reservation = await reserveForgewingProviderCall(params.admin, {
       organizationId: params.organizationId, requestDigestSha256,
       reservedBy: params.actorId, dailyCap: params.dailyCap, workflow: params.workflow,
+      model: params.model,
     });
     if (reservation.status !== 'reserved') throw new ForgewingConversationUnavailable(
       reservation.status === 'budget_exhausted' ? 'budget_exhausted' : 'reservation_failed');
@@ -74,14 +83,16 @@ export async function runForgewingToolConversation(
         system: params.systemPrompt,
         tools: params.tools as never,
         messages: messages as never,
-      }, { ...CLAUDE_REQUEST_OPTIONS.budgeted });
+      }, { ...CLAUDE_REQUEST_OPTIONS.budgeted,
+        timeout: Math.min(CLAUDE_REQUEST_OPTIONS.budgeted.timeout, remainingMs) });
     } catch (error) {
       await recordForgewingProviderCallObservation(params.admin, {
         workflow: params.workflow, organizationId: params.organizationId,
         reservationId: reservation.reservationId, requestDigestSha256, model: params.model,
-        outcome: error instanceof Error && /timed? ?out|abort/i.test(error.name + error.message)
-          ? 'provider_timeout' : 'provider_failed', latencyMs: performance.now() - startedAt,
+        outcome: classifyProviderFailure(error), latencyMs: performance.now() - startedAt,
       });
+      console.warn('[forgewing] provider_call_failed', { workflow: params.workflow,
+        outcome: classifyProviderFailure(error), code: providerTransportErrorCode(error) });
       throw new ForgewingConversationUnavailable('provider_failed');
     }
     await recordForgewingProviderCallObservation(params.admin, {

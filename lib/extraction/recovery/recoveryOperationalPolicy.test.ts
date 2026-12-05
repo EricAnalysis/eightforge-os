@@ -151,7 +151,7 @@ describe('recovery operational policy', () => {
       FORGEWING_TIMEOUT_MS: 'NaN',
       FORGEWING_MAX_OUTPUT_TOKENS: '127',
     });
-    expect(config).toMatchObject({ maxCalls: 1, timeoutMs: 3_000, maxOutputTokens: 800 });
+    expect(config).toMatchObject({ maxCalls: 1, timeoutMs: 180_000, maxOutputTokens: 800 });
     expect(config.warnings.filter((warning) => warning.reason === 'out_of_range_integer'))
       .toHaveLength(3);
   });

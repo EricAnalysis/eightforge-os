@@ -417,20 +417,9 @@ export function selectBestRateScheduleItemForInvoiceLine<T extends RateScheduleM
   if (rawCandidates.length === 0) return null;
   if (rawCandidates.length === 1) return rawCandidates[0] ?? null;
 
+  // The billed rate never takes part: it is what the selected row is compared
+  // against, so it cannot also choose that row.
   let candidates = [...rawCandidates];
-  const billedRate = line.unit_price;
-  if (billedRate != null) {
-    const exactRateMatches = candidates.filter((candidate) => (
-      candidate.rate_amount != null
-      && Math.abs(candidate.rate_amount - billedRate) <= 0.01
-    ));
-    if (exactRateMatches.length === 1) {
-      return exactRateMatches[0] ?? null;
-    }
-    if (exactRateMatches.length > 1) {
-      candidates = exactRateMatches;
-    }
-  }
 
   const lineDescriptionKey =
     line.description_match_key ?? deriveDescriptionMatchKey(line.description);
@@ -465,6 +454,12 @@ export function selectBestRateScheduleItemForInvoiceLine<T extends RateScheduleM
       candidates = descriptionMatches;
     }
   }
+
+  // Rows that price the line differently cannot be separated here: ambiguous.
+  const statedRates = new Set(candidates.map((candidate) => (
+    candidate.rate_amount == null ? 'unstated' : candidate.rate_amount.toFixed(2)
+  )));
+  if (statedRates.size > 1) return null;
 
   return candidates.sort((left, right) => (
     left.record_id.localeCompare(right.record_id, 'en-US')
@@ -766,8 +761,8 @@ function scoreOperationalCandidate<T extends RateScheduleMatchable>(
     line.unit_price != null && item.rate_amount != null
       ? Math.abs(line.unit_price - item.rate_amount)
       : null;
+  // Reported for diagnostics only; it neither admits nor ranks a row.
   const rateMatches = rateDelta != null && rateDelta <= OPERATIONAL_RATE_TOLERANCE;
-  if (!rateMatches) return null;
 
   if (item.source_quality === 'junk') return null;
   const minimumDescriptionScore =
@@ -776,14 +771,9 @@ function scoreOperationalCandidate<T extends RateScheduleMatchable>(
       : MIN_OPERATIONAL_DESCRIPTION_SCORE;
   if (descriptionScore < minimumDescriptionScore) return null;
 
-  const score =
-    descriptionScore
-    + (rateMatches ? 0.2 : 0)
-    + (rateDelta != null ? Math.max(0, 0.05 - Math.min(rateDelta, 0.05)) : 0);
-
   return {
     item,
-    score,
+    score: descriptionScore,
     descriptionScore,
     rateMatches,
     rateDelta,
@@ -845,13 +835,7 @@ function exactDescriptionCandidateStillFitsInvoiceLine(
 ): boolean {
   if (item.source_quality === 'junk') return false;
   if (!categoriesCompatible(line, item)) return false;
-  if (!unitsCompatible(line, item)) return false;
-
-  if (line.unit_price != null && item.rate_amount != null) {
-    return Math.abs(line.unit_price - item.rate_amount) <= OPERATIONAL_RATE_TOLERANCE;
-  }
-
-  return true;
+  return unitsCompatible(line, item);
 }
 
 export function findOperationalRateScheduleCandidatesForInvoiceLine<T extends RateScheduleMatchable>(
@@ -900,7 +884,7 @@ export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatcha
         candidates: exact.candidates,
         match: null,
         candidate_count: exact.candidates.length,
-        ambiguous: false,
+        ambiguous: exactMatch == null && exact.candidates.length > 1,
         match_reason: exact.reason,
       };
     }
@@ -909,7 +893,7 @@ export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatcha
       candidates: exact.candidates,
       match: exactMatch,
       candidate_count: exact.candidates.length,
-      ambiguous: false,
+      ambiguous: exactMatch == null && exact.candidates.length > 1,
       match_reason: exact.reason,
     };
   }

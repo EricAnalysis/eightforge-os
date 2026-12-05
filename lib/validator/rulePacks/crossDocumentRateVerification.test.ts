@@ -426,7 +426,7 @@ describe('cross document rate verification', () => {
     assert.equal(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
   });
 
-  it('does not use an operational fallback row when the invoice rate differs from contract truth', () => {
+  it('reports a variance on an operational fallback row when the invoice rate differs', () => {
     const input = buildInput({
       rateScheduleItems: [
         makeRateItem({
@@ -459,12 +459,14 @@ describe('cross document rate verification', () => {
 
     const result = evaluateCrossDocumentRateVerification(input);
 
-    assert.equal(result.summary.rate_mismatch_units, 0);
-    assert.equal(result.summary.missing_contract_rate_units, 1);
-    assert.equal(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    // Overbilling against a found row is a variance, never a missing rate.
+    assert.equal(result.summary.rate_mismatch_units, 1);
+    assert.equal(result.summary.missing_contract_rate_units, 0);
+    assert.notEqual(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.ok(result.findings.length > 0);
   });
 
-  it('does not clear contract-rate existence when the invoice rate differs from a same-description row', () => {
+  it('reports a variance when the invoice rate differs from a same-description row', () => {
     const input = buildInput({
       rateScheduleItems: [
         makeRateItem({
@@ -495,10 +497,12 @@ describe('cross document rate verification', () => {
 
     const result = evaluateCrossDocumentRateVerification(input);
 
-    assert.equal(result.summary.rate_mismatch_units, 0);
-    assert.equal(result.summary.missing_contract_rate_units, 1);
+    // Overbilling against a found row is a variance, never a missing rate.
+    assert.equal(result.summary.rate_mismatch_units, 1);
+    assert.equal(result.summary.missing_contract_rate_units, 0);
     assert.equal(result.summary.validation_units[0]?.support_families[0], 'mobile_unit_ticket');
-    assert.equal(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.notEqual(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.ok(result.findings.length > 0);
   });
 
   it('does not create category mismatch when support confirms line category and contract rate aligns', () => {

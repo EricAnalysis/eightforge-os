@@ -1161,7 +1161,8 @@ export function evaluateContractInvoiceReconciliation(
       const { candidates: scheduleCandidates, match: scheduleItem } =
         matchRateScheduleItemForInvoiceLine(line, scheduleIndex);
 
-      if (scheduleCandidates.length > 0) {
+      // Only a selected row is a match; unseparated candidates are not.
+      if (scheduleItem) {
         matchedInvoiceLines += 1;
       } else {
         unmatchedInvoiceLines += 1;

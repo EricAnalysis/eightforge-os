@@ -436,6 +436,8 @@ function configureFixture(scenario: OperatorScenario, pricingBranch: PricingBran
   mocks.structuralRowsOverride.mockImplementation((rows: readonly Record<string, unknown>[]) =>
     rows.map((row) => ({
       ...row,
+      // A structural row has an established rate column.
+      rate_authority: undefined,
       row_id: 'rate_row:1',
       description: 'Vegetative debris removal',
       category: 'Vegetative',

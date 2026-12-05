@@ -2013,7 +2013,7 @@ function hasUsefulPricingClue(row: ContractPricingAssemblyRow): boolean {
   return Boolean(
     row.page != null &&
     row.sourceAnchor &&
-    (row.rate != null || isPassThroughAssemblyRow(row)) &&
+    (row.rate != null || isPassThroughAssemblyRow(row) || row.rateAuthority?.status === 'review_required') &&
     (row.category || row.unit || row.description !== 'Raw row needs review'),
   );
 }

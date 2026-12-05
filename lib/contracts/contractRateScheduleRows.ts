@@ -906,7 +906,21 @@ function recoverMissingExhibitATextRows(params: {
     existingKeys.add(candidateKey);
   }
 
-  return recoveredRows;
+  // Recovery locates a row; the amount written here is repository data, not a
+  // reading of this document, so it is neither published nor offered.
+  return recoveredRows.map((row) => ({
+    ...row,
+    rate: null,
+    rate_amount: null,
+    rate_raw: '',
+    confidence: 'needs_review' as const,
+    rate_authority: {
+      status: 'review_required' as const,
+      basis: 'column_roles_unverified' as const,
+      candidate_rate: null,
+      candidate_rate_raw: '',
+    },
+  }));
 }
 
 /**

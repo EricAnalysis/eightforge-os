@@ -8,7 +8,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { triggerProjectValidation } from '@/lib/validator/triggerProjectValidation';
+import { requestFactReviewRevalidation } from '@/lib/validator/revalidationRequests';
 import type { ValidationTriggerSource } from '@/types/validator';
 
 function jsonError(message: string, status: number) {
@@ -201,11 +201,11 @@ export async function POST(
 
   if (projectId && !result.replayed) {
     // Revalidation is requested only after the review and its journal committed.
-    void triggerProjectValidation(
+    void requestFactReviewRevalidation({
       projectId,
-      validationTriggerSourceForReviewStatus(reviewStatus),
       actorId,
-    );
+      triggerSource: validationTriggerSourceForReviewStatus(reviewStatus),
+    });
   }
 
   return NextResponse.json({

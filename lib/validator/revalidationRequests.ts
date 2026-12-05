@@ -84,6 +84,25 @@ export async function requestFactOverrideRevalidation(params: {
   ));
 }
 
+/**
+ * Project truth review item 7 (2026-12-04): a fact review (confirmed,
+ * missing confirmed, needs follow-up, corrected) requests revalidation the
+ * same way a correction does: retained in the request lifecycle and logged
+ * when it does not start. The review route previously fired it unretained.
+ */
+export async function requestFactReviewRevalidation(params: {
+  projectId: string | null;
+  actorId?: string;
+  triggerSource: ValidationTriggerSource;
+}): Promise<TriggerProjectValidationResult | null> {
+  if (!params.projectId) return null;
+  return retainRevalidationRequest('fact_review', params.projectId, triggerProjectValidation(
+    params.projectId,
+    params.triggerSource,
+    params.actorId,
+  ));
+}
+
 export async function requestDocumentPrecedenceRevalidation(params: {
   projectId: string | null;
   actorId?: string;

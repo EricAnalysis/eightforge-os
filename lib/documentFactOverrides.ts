@@ -106,12 +106,36 @@ export function selectCurrentCeilingCorrection<T extends { readonly fieldKey: st
   return { status: 'conflict', entries: ceiling };
 }
 
-function isCalendarIsoDate(value: string): boolean {
+export function isCalendarIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+const MONTH_NAMES = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+];
+
+/**
+ * The ISO calendar date a value deterministically states, or null: already ISO
+ * (optionally with a time part), or "Month D, YYYY". No locale or time-zone
+ * parsing. Shared by the date editor's prefill (D-3) and the correction
+ * disagreement check (G-7), so both read a date the same way.
+ */
+export function deterministicIsoDate(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const isoPrefix = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(trimmed)?.[1];
+  if (isoPrefix && isCalendarIsoDate(isoPrefix)) return isoPrefix;
+  const longForm = /^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(trimmed);
+  if (!longForm) return null;
+  const month = MONTH_NAMES.indexOf(longForm[1].toLowerCase()) + 1;
+  if (month === 0) return null;
+  const iso = `${longForm[3]}-${String(month).padStart(2, '0')}-${longForm[2].padStart(2, '0')}`;
+  return isCalendarIsoDate(iso) ? iso : null;
 }
 
 export type CorrectionValueCheck = { ok: true } | { ok: false; error: string };

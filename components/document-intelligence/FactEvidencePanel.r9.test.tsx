@@ -69,3 +69,29 @@ describe('correction input and preview (R-9)', () => {
       .toMatchObject({ ok: true, magnitudeWarning: false });
   });
 });
+
+describe('D-3: date corrections use the calendar-date form the server accepts', () => {
+  const dateFact = (machineValue: unknown) => fact({
+    id: 'fact-date', fieldKey: 'executed_date', valueType: 'date', machineValue, machineDisplay: String(machineValue),
+  });
+
+  it('prefills the date editor in ISO form, or empty when the value is not deterministically a date', async () => {
+    const { isoDatePrefill } = await import('./FactEvidencePanel');
+    expect(isoDatePrefill('March 1, 2026')).toBe('2026-03-01');
+    expect(isoDatePrefill('Sept. 30, 2026')).toBe('');
+    expect(isoDatePrefill('September 30 2026')).toBe('2026-09-30');
+    expect(isoDatePrefill('2027-02-28')).toBe('2027-02-28');
+    expect(isoDatePrefill('2027-02-28T00:00:00Z')).toBe('2027-02-28');
+    expect(isoDatePrefill('February 30, 2026')).toBe('');
+    expect(isoDatePrefill('03/01/2026')).toBe('');
+    expect(isoDatePrefill(20260301)).toBe('');
+  });
+
+  it('refuses a non-ISO date in the editor rather than at the server', () => {
+    expect(parseOverrideValue(dateFact('March 1, 2026'), 'March 1, 2026'))
+      .toEqual({ ok: false, error: 'Pick a calendar date (YYYY-MM-DD)' });
+    expect(parseOverrideValue(dateFact('March 1, 2026'), '2026-02-30').ok).toBe(false);
+    expect(correctionPreview(dateFact('March 1, 2026'), '2026-03-01'))
+      .toMatchObject({ ok: true, display: '2026-03-01', value: '2026-03-01' });
+  });
+});

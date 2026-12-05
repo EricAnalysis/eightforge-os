@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { DocumentFact, DocumentFactOverrideHistoryItem } from '@/lib/documentIntelligenceViewModel';
-import { comparableCorrectionValue, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
+import { comparableCorrectionValue, comparableFactValue, resolveCorrectionContinuity } from '@/lib/documentFactCorrectionContinuity';
 import { missingExtractionGuidance } from '@/lib/missingExtractionGuidance';
 import { buildDocumentFieldCorrectionHref } from '@/lib/documentNavigation';
 import { FactEvidencePanel } from './FactEvidencePanel';
@@ -78,6 +78,35 @@ describe('C-5: machine output that disagrees with a current correction', () => {
   });
 });
 
+describe('G-7: a date correction equal to the machine date is not a disagreement', () => {
+  const dateFact = (machineValue: unknown, machineDisplay: string, valueJson: unknown, valueDisplay: string) => fact({
+    id: 'fact-executed', fieldKey: 'executed_date', fieldLabel: 'Executed Date', valueType: 'date',
+    machineValue, machineDisplay, displayValue: valueDisplay,
+    overrideHistory: [correction({ fieldKey: 'executed_date', valueJson, valueDisplay })],
+  });
+  it('reads the long-form machine date as the same calendar date as the ISO correction', () => {
+    const html = render(dateFact('March 1, 2026', '2026-03-01', '2026-03-01', '2026-03-01'));
+    expect(html).toContain('Current correction');
+    expect(html).not.toContain('correction-disagreement');
+    expect(html).not.toContain('The machine extraction reads 2026-03-01; your correction 2026-03-01');
+  });
+  it('still raises a real date difference', () => {
+    const html = render(dateFact('March 1, 2026', '2026-03-01', '2026-04-01', '2026-04-01'));
+    expect(html).toContain('data-testid="correction-disagreement"');
+    expect(html).toContain('The machine extraction reads 2026-03-01; your correction 2026-04-01 stays effective');
+  });
+  it('falls back to text for a date it cannot read deterministically, so a difference is never hidden', () => {
+    expect(comparableFactValue('03/01/2026', 'date')).toBe(comparableCorrectionValue('03/01/2026'));
+    expect(resolveCorrectionContinuity(dateFact('03/01/2026', '2026-03-01', '2026-03-01', '2026-03-01')))
+      .toMatchObject({ kind: 'current', disagreement: { machineDisplay: '2026-03-01' } });
+  });
+  it('compares only date facts as dates', () => {
+    expect(comparableFactValue('March 1, 2026', 'date')).toBe(comparableFactValue('2026-03-01T00:00:00Z', 'date'));
+    expect(comparableFactValue('March 1, 2026', 'text')).not.toBe(comparableFactValue('2026-03-01', 'text'));
+    expect(comparableFactValue('$1,250.00', 'currency')).toBe(comparableCorrectionValue(1250));
+  });
+});
+
 describe('Phase 4: missing-extraction guidance', () => {
   it('explains a missing value with the recorded reasons and next steps, without claiming absence', () => {
     const html = render(fact({ machineValue: null, machineDisplay: 'Missing', displayValue: 'Missing',
@@ -125,5 +154,17 @@ describe('C-2: a field link resolves aliases and never opens the editor on a fal
     const noDefault = { ...(model as object), defaultFactId: null } as never;
     expect(resolveRequestedFactId({ model: noDefault, fieldKey: 'unknown_field' })).toBeNull();
     // The workspace module pulls in the PDF viewer; its first import is slow under load.
+  }, 30_000);
+});
+
+describe('D-2: the requested-fact check behind the operator note', () => {
+  it('is true only for a fact the document lists, never for the fallback fact', async () => {
+    const { isRequestedFactPresent } = await import('./DocumentIntelligenceWorkspace');
+    const facts = [{ id: 'f-date', fieldKey: 'executed_date' }, { id: 'f-ceiling', fieldKey: 'contract_ceiling' }];
+    const model = { facts, factById: new Map(facts.map((f) => [f.id, f])), defaultFactId: 'f-date' } as never;
+    expect(isRequestedFactPresent({ model, fieldKey: 'nte_amount' })).toBe(true);
+    expect(isRequestedFactPresent({ model, factId: 'f-ceiling' })).toBe(true);
+    expect(isRequestedFactPresent({ model, fieldKey: 'contractor_name_source' })).toBe(false);
+    expect(isRequestedFactPresent({ model, factId: 'missing-fact' })).toBe(false);
   }, 30_000);
 });

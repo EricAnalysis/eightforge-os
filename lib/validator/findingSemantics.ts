@@ -547,6 +547,18 @@ function buildEvidenceRefs(finding: ValidationFinding): string[] {
   return [];
 }
 
+const PERSISTED_FINDING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Browser acceptance D-4 (2026-12-01): issue objects built from a legacy
+ * decision carry a synthetic finding id (`decision:<uuid>`) that names no
+ * project_validation_findings row, so it has no stored evidence to load.
+ * Only a persisted finding id (a UUID) can key project_validation_evidence.
+ */
+export function isPersistedValidationFindingId(id: string | null | undefined): id is string {
+  return typeof id === 'string' && PERSISTED_FINDING_ID.test(id);
+}
+
 export function normalizeValidationFinding(
   finding: ValidationFinding,
 ): ValidationFinding {

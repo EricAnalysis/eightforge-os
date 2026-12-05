@@ -399,6 +399,22 @@ export type ValidatorFactLookups = {
   humanReviewFallbackWithheldRows?: readonly HumanReviewWithheldRow[];
 };
 
+/**
+ * F-3: one withheld field an admitted document leaves without a value because
+ * the operator confirmed it missing, with the review's source and provenance.
+ */
+export type OperatorConfirmedMissingField = Readonly<{
+  documentId: string;
+  /** Business-field key (provenance and alias keys resolved; a ceiling is `nte_amount`). */
+  fieldKey: string;
+  reviewId: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  reviewedSourceSha256: string | null;
+  publicationId: string | null;
+  generationId: string | null;
+}>;
+
 /** Human-review authority diagnostics for one execution (B3.1). */
 export type HumanReviewDiagnostics = {
   /** Machine rows withheld from the pricing that governs this run. */
@@ -444,6 +460,12 @@ export type ProjectValidatorInput = {
   humanReviewDiagnostics?: HumanReviewDiagnostics;
   /** Machine rate rows withheld by guarded rate-row authority (Gate 3); absent when guarded serving is off. */
   guardedRateRowWithheld?: readonly GuardedRateRowWithheld[];
+  /**
+   * F-3: withheld fields an operator confirmed missing on a document admitted to
+   * this run. No value exists for them; checks needing them keep their own
+   * semantics, and each is reported as an open finding (never a clean result).
+   */
+  operatorConfirmedMissing?: readonly OperatorConfirmedMissingField[];
   /**
    * Page text per document, from the extraction this execution already loaded
    * (B7.1). Read only by the document-reference pack; absent when no page text

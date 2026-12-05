@@ -2018,8 +2018,11 @@ const FIELD_KEY_ALIASES: Record<DocumentFamily | 'generic', Record<string, strin
   contract: {
     vendor_name: 'contractor_name',
     contractor: 'contractor_name',
-    contract_date: 'executed_date',
-    effective_date: 'executed_date',
+    // D-1 (2026-12-01): contract_date and effective_date are distinct facts
+    // (the extractor reads them as the first and second dates in the text;
+    // A2 withholds and the Validator requires each under its own key), so
+    // they are listed and corrected under their own keys, never folded into
+    // executed_date. The executed_date raw-value fallback is unchanged.
     nte_amount: 'contract_ceiling',
     not_to_exceed_amount: 'contract_ceiling',
     contract_sum: 'contract_ceiling',
@@ -2519,6 +2522,9 @@ const FACT_FIELD_LABEL_OVERRIDES: Record<string, string> = {
   contractor_name: 'Contractor',
   client_name: 'Client',
   owner_name: 'Client',
+  // D-1: distinct contract dates must not all read "Date" (the last key segment).
+  contract_date: 'Contract Date',
+  effective_date: 'Effective Date',
   [RATE_SCHEDULE_KIND_FIELD_KEY]: 'Rate Schedule Kind',
 };
 
@@ -4125,7 +4131,7 @@ function buildAdditionalFacts(params: {
       id: factId,
       documentId: params.documentId,
       fieldKey: entry.key,
-      fieldLabel: entry.label,
+      fieldLabel: FACT_FIELD_LABEL_OVERRIDES[entry.key] ?? entry.label,
       schemaGroup: group.key,
       schemaGroupLabel: group.label,
       valueType,

@@ -5,7 +5,7 @@ import { duplicatesCurrentCorrection, resolveCorrectionContinuity } from '@/lib/
 import { missingExtractionGuidance } from '@/lib/missingExtractionGuidance';
 import type { DocumentAnchorCaptureMode } from '@/lib/documentFactAnchors';
 import type { DocumentFactReviewStatus } from '@/lib/documentFactReviews';
-import { isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
+import { deterministicIsoDate, isCalendarIsoDate, isContractCeilingFieldKey, type DocumentFactOverrideActionType } from '@/lib/documentFactOverrides';
 import type { DocumentEvidenceAnchor, DocumentFact } from '@/lib/documentIntelligenceViewModel';
 import { buildProjectDocumentHref } from '@/lib/documentNavigation';
 import { supabase } from '@/lib/supabaseClient';
@@ -310,9 +310,22 @@ function actorLabel(value: string): string {
   return value.length <= 10 ? value : `${value.slice(0, 8)}...`;
 }
 
+/**
+ * Browser acceptance D-3 (2026-12-01): the date editor is an
+ * <input type="date">, which only displays a YYYY-MM-DD value, and the server
+ * accepts only a calendar date in that form. Prefill it with the ISO form when
+ * the value deterministically is one: already ISO (optionally with a time
+ * part), or "Month D, YYYY". Anything else prefills empty, so the operator
+ * picks the date rather than the editor saving text the server refuses.
+ */
+export function isoDatePrefill(value: unknown): string {
+  return deterministicIsoDate(value) ?? '';
+}
+
 function editorValueForFact(fact: DocumentFact): string {
   const candidate = fact.humanValue ?? fact.machineValue;
   if (candidate == null) return '';
+  if (fact.valueType === 'date') return isoDatePrefill(candidate);
   if (Array.isArray(candidate)) {
     return candidate.map((item) => String(item)).join('\n');
   }
@@ -395,7 +408,11 @@ export function parseOverrideValue(fact: DocumentFact, value: string): {
           .filter(Boolean),
       };
     case 'date':
-      return { ok: true, value: trimmed };
+      // D-3: the same calendar-date rule the server applies, so the preview
+      // never promises a value the save will refuse.
+      return isCalendarIsoDate(trimmed)
+        ? { ok: true, value: trimmed }
+        : { ok: false, error: 'Pick a calendar date (YYYY-MM-DD)' };
     default:
       if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
         try {

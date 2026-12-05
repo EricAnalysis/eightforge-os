@@ -24,8 +24,15 @@ export function pausedValidationActionText(correctableFieldKeys: readonly string
   if (correctableFieldKeys === null) {
     return `Reprocess the document. ${RETIRE} Then revalidate. A correction alone does not release this document.`;
   }
-  const record = correctableFieldKeys.length === 0
-    ? 'On this document, use Correct value (or Add value) on a missing contract ceiling or contract date you can verify from the source'
-    : `On this document, use Correct value (or Add value) on each of these facts: ${correctableFieldKeys.map(correctableFieldLabel).join(', ')}`;
-  return `${record}, then revalidate. ${RETIRE}`;
+  if (correctableFieldKeys.length === 0) {
+    return 'On this document, use Correct value (or Add value) on a missing contract ceiling or contract date you can verify '
+      + `from the source, then revalidate. ${RETIRE}`;
+  }
+  // F-3 (founder decision, 2026-12-02): a listed field the source does not state
+  // is resolved by "Confirm missing" (review completion, never a value). The run
+  // then proceeds without it, and checks that need it stay unresolved.
+  return `On this document, use Correct value (or Add value) on each of these facts: ${correctableFieldKeys.map(correctableFieldLabel).join(', ')}, `
+    + 'then revalidate. Enter only values this source states. If it does not state one of them, use Confirm missing on that fact '
+    + 'instead of entering a value: validation then runs without it, and every check that needs it stays unresolved until a '
+    + `document that states it is added. ${RETIRE}`;
 }

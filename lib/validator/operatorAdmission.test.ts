@@ -113,6 +113,9 @@ describe('paused validation action text (D-4)', () => {
   it('names the fields to correct when corrections can release the run', () => {
     expect(pausedValidationActionText(['nte_amount', 'project_code'])).toBe(
       'On this document, use Correct value (or Add value) on each of these facts: contract ceiling (NTE), project code, then revalidate. '
+      + 'Enter only values this source states. If it does not state one of them, use Confirm missing on that fact '
+      + 'instead of entering a value: validation then runs without it, and every check that needs it stays unresolved until a '
+      + 'document that states it is added. '
       + 'If it does not govern this project, mark it superseded in Document precedence or remove it from the project.');
   });
   it('names the admissible authority facts when nothing specific is withheld', () => {
@@ -128,5 +131,50 @@ describe('paused validation action text (D-4)', () => {
     const text = pausedValidationActionText(null);
     expect(text).toMatch(/^Reprocess the document\./);
     expect(text).toMatch(/A correction alone does not release this document\./);
+  });
+});
+
+// D-1 field resolution (2026-12-01): the browser-accepted MSA withheld
+// contract_date, contractor_name_source, effective_date, executed_date,
+// expiration_date, insurance_requirements, owner_name and vendor_name.
+describe('D-1: every withheld field resolves to a field an operator can correct', () => {
+  const msa = ['contract_date', 'contractor_name_source', 'effective_date', 'executed_date', 'expiration_date',
+    'insurance_requirements', 'owner_name', 'vendor_name'];
+  const gap = (keys: string[], withheldKeys = msa) => operatorAdmissionGap({
+    refusal: refusal('evidence_qualified_partial'),
+    withheld: withheld('evidence_qualified_partial', withheldKeys),
+    currentCorrectionFieldKeys: keys,
+  });
+
+  it('names the contractor once, by its business field, never the provenance flag', () => {
+    expect(gap([])).toEqual(['contract_date', 'contractor_name', 'effective_date', 'executed_date', 'expiration_date',
+      'insurance_requirements', 'owner_name']);
+  });
+  it('a contractor correction (saved from the Contractor fact) covers vendor_name and its provenance', () => {
+    expect(gap(['contractor_name'], ['vendor_name', 'contractor_name_source'])).toEqual([]);
+    // The route keeps one active correction across these alias keys; either key covers it.
+    expect(gap(['vendor_name'], ['vendor_name', 'contractor_name_source'])).toEqual([]);
+  });
+  it('the provenance flag alone is never satisfied by an unrelated correction', () => {
+    expect(gap(['owner_name'], ['contractor_name_source'])).toEqual(['contractor_name']);
+  });
+  it('keeps contract, effective, executed and expiration dates distinct', () => {
+    expect(gap(['executed_date'], ['contract_date', 'effective_date', 'executed_date']))
+      .toEqual(['contract_date', 'effective_date']);
+    expect(gap(['effective_date'], ['contract_date', 'effective_date', 'executed_date']))
+      .toEqual(['contract_date', 'executed_date']);
+  });
+  it('admits the MSA only when every business field has a current correction', () => {
+    const all = ['contract_date', 'contractor_name', 'effective_date', 'executed_date', 'expiration_date',
+      'insurance_requirements', 'owner_name'];
+    expect(gap(all)).toEqual([]);
+    expect(admits(refusal('evidence_qualified_partial'), withheld('evidence_qualified_partial', msa), all)).toBe(true);
+    expect(admits(refusal('evidence_qualified_partial'), withheld('evidence_qualified_partial', msa),
+      all.filter((key) => key !== 'effective_date'))).toBe(false);
+  });
+  it('still binds to the refused publication and generation', () => {
+    expect(operatorAdmissionGap({ refusal: refusal('evidence_qualified_partial'),
+      withheld: withheld('evidence_qualified_partial', msa, { publicationId: 'pub-2' }),
+      currentCorrectionFieldKeys: ['contractor_name'] })).toBeNull();
   });
 });

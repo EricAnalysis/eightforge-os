@@ -67,6 +67,20 @@ export function resolveRequestedFactId(params: {
   );
 }
 
+/**
+ * True when the link named a fact (by id or field key) that this document
+ * actually lists — not the default fact the panel falls back to. Browser
+ * acceptance D-2: the page's operator note uses this so it never claims the
+ * requested fact is focused when it was not found.
+ */
+export function isRequestedFactPresent(params: {
+  model: DocumentIntelligenceViewModel;
+  factId?: string | null;
+  fieldKey?: string | null;
+}): boolean {
+  return resolveRequestedFactId({ ...params, model: { ...params.model, defaultFactId: null } }) != null;
+}
+
 function findAnchorIdForPage(
   fact: DocumentIntelligenceViewModel['facts'][number] | null,
   page: number | null,
@@ -172,8 +186,8 @@ export function DocumentIntelligenceWorkspace({
   }, [initialPage, model.factById, requestedFactId]);
 
   const requestedFactExplicit = useMemo(
-    () => requestedFactId != null && requestedFactId === resolveRequestedFactId({
-      model: { ...model, defaultFactId: null },
+    () => requestedFactId != null && isRequestedFactPresent({
+      model,
       factId: initialSelectedFactId,
       fieldKey: initialSelectedFieldKey,
     }),

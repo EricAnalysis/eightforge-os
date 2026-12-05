@@ -1214,7 +1214,9 @@ export async function syncValidatorDecisions(params: {
           last_detected_at: now,
           updated_at: now,
         })
-        .eq('id', existingRow.id);
+        .eq('id', existingRow.id)
+        // A person may have acted since the row was read; theirs wins.
+        .eq('status', existingRow.status);
 
       if (error) {
         throw new Error(`Failed to update validator decision ${existingRow.id}: ${error.message}`);

@@ -16,19 +16,19 @@ function evidenceHref(ref: OperatorRecommendation['evidenceRefs'][number]): stri
 export function OperatorGuidanceCard({ recommendation }: { recommendation: OperatorRecommendation }) {
   const { recommendedNextStep: step } = recommendation;
   return (
-    <div className="space-y-3 rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-4 py-3">
+    <div className="space-y-3 rounded-xl border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-4 py-3">
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#94A3B8]">What we found</p>
-        <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{recommendation.answer}</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">What we found</p>
+        <p className="mt-1 whitespace-pre-wrap text-[13px] leading-6 text-[var(--ef-text-primary)]">{recommendation.answer}</p>
       </div>
 
-      <div className="rounded-sm border border-[#3B82F6]/30 bg-[#3B82F6]/5 px-3 py-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#93C5FD]">
+      <div className="rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-2">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-purple-accent)]">
           What to do: {NEXT_STEP_LABELS[step.kind]}
         </p>
-        <p className="mt-1 text-sm leading-6 text-[#DCE6F2]">{step.instruction}</p>
+        <p className="mt-1 text-[13px] leading-6 text-[var(--ef-text-primary)]">{step.instruction}</p>
         {step.actionHref ? (
-          <a href={step.actionHref} className="mt-1 inline-block text-[11px] font-semibold text-[#93C5FD] underline underline-offset-2">
+          <a href={step.actionHref} className="mt-1 inline-block text-[11.5px] font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2">
             Go there
           </a>
         ) : null}
@@ -36,8 +36,8 @@ export function OperatorGuidanceCard({ recommendation }: { recommendation: Opera
 
       {recommendation.missingInformation.length > 0 ? (
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#94A3B8]">Still uncertain</p>
-          <ul className="mt-1 list-disc space-y-1 pl-4 text-[12px] leading-5 text-[#CBD5E1]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">Still uncertain</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4 text-[12px] leading-5 text-[var(--ef-text-secondary)]">
             {recommendation.missingInformation.map((entry) => <li key={entry}>{entry}</li>)}
           </ul>
         </div>
@@ -45,8 +45,8 @@ export function OperatorGuidanceCard({ recommendation }: { recommendation: Opera
 
       {recommendation.evidenceRefs.length > 0 ? (
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#94A3B8]">Based on</p>
-          <ul className="mt-1 space-y-1 text-[12px] leading-5 text-[#CBD5E1]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">Based on</p>
+          <ul className="mt-1 space-y-1 text-[12px] leading-5 text-[var(--ef-text-secondary)]">
             {recommendation.evidenceRefs.map((ref) => {
               const href = evidenceHref(ref);
               return (
@@ -60,7 +60,7 @@ export function OperatorGuidanceCard({ recommendation }: { recommendation: Opera
         </div>
       ) : null}
 
-      <p className="border-t border-[#2F3B52]/50 pt-2 text-[11px] leading-5 text-[#94A3B8]">
+      <p className="border-t border-[var(--ef-border-subtle-a80)] pt-2 text-[11px] leading-5 text-[var(--ef-text-muted)]">
         {CONFIDENCE_LABELS[recommendation.confidence]}.{' '}
         {recommendation.needsHumanReview ? 'A suggestion for you to review. Nothing has been changed.' : 'Nothing has been changed.'}
       </p>

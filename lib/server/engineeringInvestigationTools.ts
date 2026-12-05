@@ -13,7 +13,7 @@ import {
   type InvestigationEvidenceRecord,
   type InvestigationObservations,
 } from '@/lib/server/engineeringInvestigationFinding';
-import { IMPROVEMENT_ENGINEERING_EVIDENCE_TABLE } from '@/lib/server/improvementEngineeringEvidence';
+import { findImprovementEngineeringEvidenceOccurrences } from '@/lib/server/improvementEngineeringEvidence';
 import { IMPROVEMENT_SIGNAL_TRIAGE_TABLE } from '@/lib/server/improvementSignalTriage';
 import { buildQualificationEvidenceRef, type QualificationEvidenceIdentity,
   type QualificationEvidenceRef } from '@/lib/server/qualificationEvidenceRef';
@@ -260,20 +260,10 @@ async function findPriorOccurrences(scope: EngineeringInvestigationScope, ledger
   const digests = refs.map((ref) => ref.refDigestSha256);
   const failureClasses = [...new Set(refs.filter((ref) => ref.kind === 'verifier_assertion')
     .map((ref) => (ref.identity as QualificationEvidenceIdentity<'verifier_assertion'>).failClosedReason))];
-  const columns = 'submission_id, kind, ref_digest_sha256, identity, attached_at, signal_kind';
-  const reads: Array<PromiseLike<Rows>> = [];
-  if (digests.length > 0) {
-    reads.push(scope.admin.from(IMPROVEMENT_ENGINEERING_EVIDENCE_TABLE).select(columns)
-      .in('ref_digest_sha256', digests).limit(PRIOR_OCCURRENCE_LIMIT) as unknown as PromiseLike<Rows>);
-  }
-  for (const failClosedReason of failureClasses) {
-    reads.push(scope.admin.from(IMPROVEMENT_ENGINEERING_EVIDENCE_TABLE).select(columns)
-      .eq('kind', 'verifier_assertion').eq('identity->>failClosedReason', failClosedReason)
-      .limit(PRIOR_OCCURRENCE_LIMIT) as unknown as PromiseLike<Rows>);
-  }
-  const results = await Promise.all(reads);
-  if (results.some((result) => result.error)) return { status: 'read_failed' };
-  const rows = results.flatMap((result) => (Array.isArray(result.data) ? result.data : []) as Array<Record<string, unknown>>);
+  const found = await findImprovementEngineeringEvidenceOccurrences(
+    { digests, failureClasses, limit: PRIOR_OCCURRENCE_LIMIT }, scope.actor, { admin: scope.admin });
+  if (found.status !== 'ok') return { status: found.status === 'not_platform_owner' ? 'not_platform_owner' : 'read_failed' };
+  const rows = found.rows;
   const bySubmission = new Map<string, { submissionId: string; signalKind: string; matchedOn: Set<string>; firstAttachedAt: string }>();
   for (const row of rows) {
     if (typeof row.submission_id !== 'string') continue;
@@ -310,7 +300,7 @@ async function findPriorOccurrences(scope: EngineeringInvestigationScope, ledger
     }),
     searchedFailureClasses: failureClasses,
     limit: PRIOR_OCCURRENCE_LIMIT,
-    complete: rows.length < PRIOR_OCCURRENCE_LIMIT * Math.max(1, reads.length),
+    complete: rows.length < PRIOR_OCCURRENCE_LIMIT * Math.max(1, found.queries),
   };
 }
 

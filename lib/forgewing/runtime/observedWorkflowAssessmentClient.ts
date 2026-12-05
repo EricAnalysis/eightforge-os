@@ -52,7 +52,7 @@ async function callObservedStructured(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
   const startedAt = performance.now();
-  const built = buildForgewingStructuredOutputRequest(request, prompt, schema);
+  const built = buildForgewingStructuredOutputRequest(request, prompt, schema, 'structured');
   try {
     const message = await getClaudeClient().messages.create(built.body, {
       signal: controller.signal,

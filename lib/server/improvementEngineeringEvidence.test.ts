@@ -145,9 +145,20 @@ describe('engineering evidence stays out of canonical truth', () => {
     expect(readers).toEqual(['lib/server/improvementEngineeringEvidence.ts']);
   });
 
-  it('only the platform route and panel use the service', () => {
+  it('only platform-owner surfaces use the service, and none of them takes its table name', () => {
     const users = ['app', 'lib', 'components'].flatMap(files).filter((file) =>
       code(file).includes('improvementEngineeringEvidence')).map((file) => file.replaceAll('\\', '/'));
-    expect(users.sort()).toEqual(['app/api/internal/improvement-signals/evidence-refs/route.ts']);
+    // The platform evidence route, and the platform-owner engineering
+    // investigation (bound-submission read, prior-occurrence lookup and the
+    // human-confirmed attach). Each goes through the service's own owner check.
+    expect(users.sort()).toEqual([
+      'app/api/internal/improvement-signals/evidence-refs/route.ts',
+      'lib/server/ai/forgewingEngineeringInvestigation.ts',
+      'lib/server/engineeringImprovementProposalConfirmation.ts',
+      'lib/server/engineeringInvestigationTools.ts',
+    ]);
+    for (const file of users) {
+      expect(code(file), file).not.toContain('IMPROVEMENT_ENGINEERING_EVIDENCE_TABLE');
+    }
   });
 });

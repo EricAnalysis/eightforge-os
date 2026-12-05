@@ -150,4 +150,42 @@ export async function readImprovementEngineeringEvidence(
   return { status: 'ok', submissionId: id.data, refs: Object.freeze(refs) };
 }
 
+export type EngineeringEvidenceOccurrenceRows =
+  | Readonly<{ status: 'ok'; rows: ReadonlyArray<Record<string, unknown>>; queries: number }>
+  | Readonly<{ status: 'not_platform_owner' | 'not_configured' | 'read_failed' }>;
+
+type OccurrenceQuery = {
+  from(table: string): { select(columns: string): {
+    in(column: string, values: readonly string[]): { limit(count: number): Rows };
+    eq(column: string, value: string): { eq(column: string, value: string): { limit(count: number): Rows } };
+  } };
+};
+
+/**
+ * Platform-only cross-submission lookup: rows referencing the same artifact
+ * digest, or the same verifier fail-closed reason. This service is the only
+ * reader of the evidence table; callers receive rows and never query it.
+ */
+export async function findImprovementEngineeringEvidenceOccurrences(
+  query: Readonly<{ digests: readonly string[]; failureClasses: readonly string[]; limit: number }>,
+  reviewer: Reviewer,
+  dependencies: Readonly<{ admin?: unknown }> = {},
+): Promise<EngineeringEvidenceOccurrenceRows> {
+  if (!resolveWorkflowPlatformReviewAccess(reviewer).allowed) return { status: 'not_platform_owner' };
+  const admin = (dependencies.admin === undefined ? getSupabaseAdmin() : dependencies.admin) as OccurrenceQuery | null;
+  if (!admin) return { status: 'not_configured' };
+  const columns = 'submission_id, kind, ref_digest_sha256, identity, attached_at, signal_kind';
+  const table = () => admin.from(IMPROVEMENT_ENGINEERING_EVIDENCE_TABLE).select(columns);
+  const reads: Rows[] = [];
+  if (query.digests.length > 0) reads.push(table().in('ref_digest_sha256', query.digests).limit(query.limit));
+  for (const failClosedReason of query.failureClasses) {
+    reads.push(table().eq('kind', 'verifier_assertion').eq('identity->>failClosedReason', failClosedReason)
+      .limit(query.limit));
+  }
+  const results = await Promise.all(reads);
+  if (results.some((result) => result.error)) return { status: 'read_failed' };
+  return { status: 'ok', queries: reads.length,
+    rows: results.flatMap((result) => (Array.isArray(result.data) ? result.data : []) as Array<Record<string, unknown>>) };
+}
+
 export { QUALIFICATION_EVIDENCE_REF_VERSION };

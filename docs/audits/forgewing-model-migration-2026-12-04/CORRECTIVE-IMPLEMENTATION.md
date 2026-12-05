@@ -25,12 +25,20 @@ Each changed expectation either moves a fixture off the retired model, adds a co
 - Targeted vitest: `lib/forgewing`, `lib/server/ai`, the worker preflight, Phase 17, Operator Guidance parity, the document Investigator route, `lib/extraction` and `importBoundaries.test.ts` all pass except the one Phase 17 test below. A wider run over `lib/server`, `app`, `lib/evaluation`, `scripts` and `components` left only the pre-existing failures listed below and two files that fail under parallel load but pass alone.
 - Not run: full suite, `npm run build`, browser, any paid call.
 
+## Follow-up corrections (second commit)
+
+Owner directive: complete the remaining confirmed corrections. This closes the first two blockers the first corrective commit recorded.
+
+- **Phase 17 freeze integrity.** `phase17Pins.ts` is byte-identical to `ca47f3f` again; nothing was repinned. `client.ts` declares typed call forms for the request builder above the marked request-contract region: a 4-argument runtime form and the 3-argument historical qualification form the frozen file uses. The marked region is unchanged. The whole-file digest of `client.ts` is new (`2c974083...`); the three tests that pin it still assert the previous one is not current. The observed Workflow Assessment client now names its request shape.
+- **Engineering evidence integration.** The investigation tools queried the evidence table directly through the service's exported table name. The service now owns that read (`findImprovementEngineeringEvidenceOccurrences`, platform-owner gated) and the tools call it. The boundary test names the allowed consumers and asserts none takes the table name.
+- **Model configuration size.** Limits moved to `modelLimits.ts` and resolution-free gates to `modelGates.ts`; `modelConfig.ts` re-exports both, so importers are unchanged. Limit tests moved to `modelLimits.test.ts`. The catalog limit is unchanged and no configuration is duplicated; the model registry stays the only model source. The live checks bind the two new files.
+
+Verification: `npx tsc --noEmit` clean; 93 test files / 959 tests pass over `lib/forgewing`, Phase 17, `lib/server/ai`, the engineering evidence and investigation tools tests, the evidence catalog loader, and the import and qualification boundary tests. Full suite and build not run. No provider call.
+
 ## Remaining blockers
 
-1. **`phase17Pins.ts` frozen digest (one test).** `f921343` changed the shared builder's temperature to optional and added `temperature: body.temperature!` to the frozen file. Without the `!` the file does not type-check against the current builder, so it cannot return to its frozen bytes. Owner decision: approve a documented re-record of that file's frozen digest, or leave the test failing as the record of the drift. Not silently repinned.
-2. **Pre-existing at `939f159`, out of scope:** `improvementEngineeringEvidence.test.ts` (engineering investigation files import the evidence service) and `repositoryPlanEvidenceCatalogLoader.test.ts` (`modelConfig.ts` / its test exceed the 16 KiB RECOVER evidence budget, 16,676 bytes at `939f159`; the loader fails closed with `evidence_budget_exceeded`). This change made `modelConfig.ts` larger; a fix needs a module split or a catalog decision.
-3. **Spend reservations are count-based**, not model-priced. Opus 5.5 costs twice Sonnet 5.5 per token under the same daily slot cap. A model-aware dollar reservation needs a ledger schema change, which this directive did not scope.
-4. **No live evidence for the corrected shapes.** Recovery V2 at 600 tokens with thinking off (Sonnet) or adaptive low (Opus), and every Opus 5.5 path, are unmeasured until the owner's live checks run.
+1. **Spend reservations are count-based**, not model-priced. Opus 5.5 costs twice Sonnet 5.5 per token under the same daily slot cap. A model-aware dollar reservation needs a ledger schema change, which this directive did not scope.
+2. **No live evidence for the corrected shapes.** Recovery V2 at 600 tokens with thinking off (Sonnet) or adaptive low (Opus), and every Opus 5.5 path, are unmeasured until the owner's live checks run.
 
 ## Live checks (owner-run, paid)
 
@@ -38,7 +46,7 @@ Re-frozen on this source. Each run is separate, sequential, zero retries, refuse
 
 | Run | Manifest | sha256 | Planned calls | Reservation | Cap |
 |---|---|---|---|---|---|
-| Sonnet 5.5 | `live-check-sonnet-5-5-manifest.json` | `117461708b4a54153764fd393f4d3776e2afaad098d56c3c81b758fb013b07f8` | 17 | $0.745 | $1.25 |
-| Opus 5.5 | `live-check-opus-5-5-manifest.json` | `a186e8b2d881a139f3e5d51ed6f7d75059702d32fe68f5a5603e8c7fdaf904dc` | 17 | $1.505 | $2.50 |
+| Sonnet 5.5 | `live-check-sonnet-5-5-manifest.json` | `078459bb233eddc20680a7bae530bdbccfd28b9706fc41b6909d1604345ad67f` | 17 | $0.745 | $1.25 |
+| Opus 5.5 | `live-check-opus-5-5-manifest.json` | `fc730b0b081bc40f4e447e77219849e9d6414e46a585e4b9f5fc6ff7ceac4d12` | 17 | $1.505 | $2.50 |
 
 Both manifests record Recovery V2 at 600 tokens and the shadow structured tasks at 2,000.

@@ -414,9 +414,11 @@
     "lib/server/ai/askModel.ts": "dfa1804da9f5f229230951c42d6cd16eceaf592214e8b9bff52fc943702e5769",
     "lib/server/ai/askProject.ts": "519fbce77862851c9940c271673378c9432c1c6c06a0efa63ac988aa5ba3a7e3",
     "lib/server/ai/forgewingModelAvailability.ts": "ee6b37b39ddc6931385117407e76cce90f963dfbb38fd18bca0216473e9e40e8",
-    "lib/forgewing/runtime/client.ts": "60015b5ddce8fb2beaa45cf8910288097466b5834b6ce821672d61d0aa51baa1",
+    "lib/forgewing/runtime/client.ts": "2c9740831778fdca5dfb4d8428e0619d5b5269cd3511f2c3eb591f1c2d95c15d",
     "lib/forgewing/runtime/observedProviders.ts": "e9cba1fefd10b96842fbff36e9e34028eaaf1c9bce43839f952e1f025ceed8a5",
-    "lib/forgewing/runtime/modelConfig.ts": "8b16573d9225fdc7fe00edfed1e2eb96445b0640911161eac3b7bdee0b79cd6c",
+    "lib/forgewing/runtime/modelConfig.ts": "05280b1c9d08fb4881bd0a6073c9d4f20306538d785fe9e8af47c527e749c567",
+    "lib/forgewing/runtime/modelLimits.ts": "0b31b1124f8ab8b999321cc1be3e8337be8959bb19d242df4a69553bdec26bc7",
+    "lib/forgewing/runtime/modelGates.ts": "3d904fe330f532b50a49995e7cc681578531ab47243e3fd5f567d997816c0041",
     "lib/forgewing/runtime/structuredOutput.ts": "d5988ae2a76e322088324bef7014d3e75099da45cf8f7b13542d35c0d36b8928",
     "lib/forgewing/runtime/caseInvestigationClient.ts": "57ef268a7bfaf1d823bef08996a239cb8d4aaa198aea5aa5a5e0443e571eb337",
     "lib/forgewing/runtime/valueReadingClient.ts": "d1a40e0a229871b53e0024929d73f58be4dc0a7818eb31c575f63862797db098",
@@ -437,6 +439,6 @@
     "lib/extraction/persistence/complianceShadow.ts": "7b2fed9a480e6ccfaf27a288777d0792ef10737e174a2210c1ed5df567623bf3",
     "lib/extraction/recovery/recoveryOperationalPolicy.ts": "eabccacd3a3ad4b0426c9892c931e96e088357e0d544348956e49a6cf74227ed",
     "scripts/evaluation/runForgewingPricingCorpus.ts": "dfcff0b09a4b76d3c9c4fb31207f57b2d58e66d899d399516a6e8aef36e95313",
-    "scripts/evaluation/model-upgrade/migrationLiveCheck.ts": "500bfd005ca9a6426e714e9e5100c5b514c60a0aebc757b4931d25f160ff9e7a"
+    "scripts/evaluation/model-upgrade/migrationLiveCheck.ts": "9bebf9fd6fa027aabc1d06d7ae9b629a1b237911ff69965ca8b5e520e7d6afbc"
   }
 }

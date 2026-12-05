@@ -115,6 +115,9 @@ describe('additive Phase 17 Sonnet 5.5 qualification path', () => {
     const candidateClientDigest = createHash('sha256')
       .update(readFileSync('lib/forgewing/runtime/client.ts', 'utf8').replace(/\r\n/g, '\n')).digest('hex');
     expect(candidateClientDigest).not.toBe(historicalClientDigest);
-    expect(candidateClientDigest).toBe('60015b5ddce8fb2beaa45cf8910288097466b5834b6ce821672d61d0aa51baa1');
+    // Typed call forms for the request builder (frozen Phase 17 pins type-check unchanged);
+    // the marked request region is byte-identical to the previous candidate's.
+    expect(candidateClientDigest).not.toBe('60015b5ddce8fb2beaa45cf8910288097466b5834b6ce821672d61d0aa51baa1');
+    expect(candidateClientDigest).toBe('2c9740831778fdca5dfb4d8428e0619d5b5269cd3511f2c3eb591f1c2d95c15d');
   });
 });

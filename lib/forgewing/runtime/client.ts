@@ -4,7 +4,7 @@ import { sha256Hex } from '@/lib/extraction/domain/hash';
 import { getClaudeClient } from '@/lib/server/ai/claudeClient';
 import { getClaudeSamplingParameters } from '@/lib/server/ai/claudeSampling';
 import {
-  forgewingEffort, forgewingThinkingParameter, type ClaudeAdaptiveThinking,
+  forgewingEffort, forgewingThinkingParameter, type ClaudeAdaptiveThinking, type ClaudeEffort,
 } from '@/lib/server/ai/forgewingModelRegistry';
 import { claudeResponseIncompleteness } from '@/lib/server/ai/claudeResponseCompleteness';
 import { assertForgewingReturnedModel } from '@/lib/forgewing/runtime/returnedModelIdentity';
@@ -178,6 +178,35 @@ export type ForgewingStructuredOutputSchema = typeof REGION_CLASSIFICATION_OUTPU
  */
 export type ForgewingStructuredRequestShape = 'structured' | 'recoveryCandidateV2';
 
+type ForgewingStructuredBuiltRequest<Temperature> = {
+  body: Temperature & {
+    model: string;
+    thinking?: ClaudeAdaptiveThinking;
+    max_tokens: number;
+    system: string;
+    messages: { role: 'user'; content: string }[];
+    output_config: { effort?: ClaudeEffort; format: { type: 'json_schema'; schema: ForgewingStructuredOutputSchema } };
+  };
+  options: { timeout: number; maxRetries: number };
+};
+
+/** Runtime form: the shape is named, and sampling is present only if the model takes it. */
+export function buildForgewingStructuredOutputRequest(
+  request: ForgewingProviderRequest,
+  prompt: string,
+  schema: ForgewingStructuredOutputSchema,
+  shape: ForgewingStructuredRequestShape,
+): ForgewingStructuredBuiltRequest<{ temperature?: 0 }>;
+/**
+ * Historical qualification form (compatibility signature): the three-argument
+ * call that frozen Phase 17 sources make with a probe model that takes
+ * `temperature: 0`. Runtime callers name the shape and use the form above.
+ */
+export function buildForgewingStructuredOutputRequest(
+  request: ForgewingProviderRequest,
+  prompt: string,
+  schema: ForgewingStructuredOutputSchema,
+): ForgewingStructuredBuiltRequest<{ temperature: 0 }>;
 // forgewing-request-contract:begin
 /**
  * The single definition of a Forgewing structured-output Claude request: body

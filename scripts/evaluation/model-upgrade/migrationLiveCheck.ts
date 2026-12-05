@@ -151,6 +151,8 @@ const BOUND_SOURCES = [
   'lib/forgewing/runtime/client.ts',
   'lib/forgewing/runtime/observedProviders.ts',
   'lib/forgewing/runtime/modelConfig.ts',
+  'lib/forgewing/runtime/modelLimits.ts',
+  'lib/forgewing/runtime/modelGates.ts',
   'lib/forgewing/runtime/structuredOutput.ts',
   'lib/forgewing/runtime/caseInvestigationClient.ts',
   'lib/forgewing/runtime/valueReadingClient.ts',

@@ -172,7 +172,7 @@ export function derivePhase17RequestContract(prompt: string): Phase17RequestCont
   const { body, options } = buildForgewingStructuredOutputRequest(
     probe, prompt, RECOVERY_CANDIDATE_V2_OUTPUT_JSON_SCHEMA);
   return {
-    temperature: body.temperature!,
+    temperature: body.temperature,
     maxRetries: options.maxRetries,
     bodyKeys: Object.keys(body).sort(),
     optionKeys: Object.keys(options).sort(),

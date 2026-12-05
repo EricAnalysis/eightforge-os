@@ -390,6 +390,8 @@ export type PricingObservationEligibilityDiagnostic = Readonly<{
  */
 export type PricingCanonicalOutcome =
   | 'canonical_rows_present'
+  /** Rows exist, but no reader established that any amount sits in a rate column. */
+  | 'candidate_rows_role_unproven'
   | 'zero_rows_scope_absent'
   | 'zero_rows_scope_provisional'
   | 'zero_rows_scope_blocked'
@@ -424,8 +426,14 @@ export function resolvePricingCanonicalOutcome(params: {
   readonly scope: PricingSourceScopeResult;
   readonly observationReasons: readonly PricingPageEligibilityReason[];
   readonly rowCount: number;
+  /** Rows whose rate column was established. Omitted: every row counts. */
+  readonly roleProvenRowCount?: number;
 }): PricingCanonicalOutcome {
-  if (params.rowCount > 0) return 'canonical_rows_present';
+  if (params.rowCount > 0) {
+    return (params.roleProvenRowCount ?? params.rowCount) > 0
+      ? 'canonical_rows_present'
+      : 'candidate_rows_role_unproven';
+  }
   if (params.captureState === 'capture_failed') return 'zero_rows_capture_failed';
   if (params.observationReasons.length === 0) return 'zero_rows_no_observations';
   if (params.scope.kind === 'blocked') return 'zero_rows_scope_blocked';

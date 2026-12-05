@@ -91,8 +91,15 @@ export function rateWithheldByAuthority(authority: ContractRateAuthority | null 
  */
 const AUTHORED_AMOUNT = /^-?[$£€¥]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2,4})?$/u;
 
+/**
+ * A unit written onto the amount itself ("$165/Hr", "$148.50/ Hr"). Only a
+ * recognized unit is removed, and only after a slash, so the amount rule still
+ * judges the whole number that remains.
+ */
+const PER_UNIT_SUFFIX = /\s*\/\s*(?:hr|hrs|hour|day|week|month|cy|cyd|yd|ton|each|ea|unit|tree|stump|load|mile|lb|lbs|pound|lf|sf)\b\.?/giu;
+
 export function readAuthoredAmount(rawText: string): number | null {
-  const numeric = rawText.split(/\s+/u).filter((token) => /\d/u.test(token));
+  const numeric = rawText.replace(PER_UNIT_SUFFIX, ' ').split(/\s+/u).filter((token) => /\d/u.test(token));
   if (numeric.length !== 1 || !AUTHORED_AMOUNT.test(numeric[0]!)) return null;
   const parsed = Number.parseFloat(numeric[0]!.replace(/[^\d.-]/gu, ''));
   return Number.isFinite(parsed) ? parsed : null;

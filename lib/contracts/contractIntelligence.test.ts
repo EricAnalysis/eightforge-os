@@ -1067,7 +1067,10 @@ describe('contract intelligence analysis', () => {
     assert.equal(analysis.rate_schedule_rows?.[0]?.source_category, 'Vegetative');
     assert.equal(analysis.rate_schedule_rows?.[0]?.canonical_category, 'vegetative_removal');
     assert.equal(analysis.rate_schedule_rows?.[0]?.unit, 'per cubic yard');
-    assert.equal(analysis.rate_schedule_rows?.[0]?.rate, 6.9);
+    // No rate column was established: the amount is a review candidate, never a rate.
+    assert.equal(analysis.rate_schedule_rows?.[0]?.rate, null);
+    const authority = analysis.rate_schedule_rows?.[0]?.rate_authority;
+    assert.equal(authority?.status === 'review_required' ? authority.candidate_rate : null, 6.9);
     assert.equal(analysis.rate_schedule_rows?.[0]?.page, 2);
     assert.ok((analysis.rate_schedule_rows?.[0]?.source_anchor_ids.length ?? 0) > 0);
   });

@@ -662,7 +662,10 @@ describe('extractExhibitARateTableRows', () => {
 
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.row_id, 'rate_row:fallback:1');
-    assert.equal(rows[0]?.rate, 6.9);
+    // No rate column was established: the amount is a review candidate, never a rate.
+    assert.equal(rows[0]?.rate, null);
+    const authority = rows[0]?.rate_authority;
+    assert.equal(authority?.status === 'review_required' ? authority.candidate_rate : null, 6.9);
   });
 
   it('recovers the MDOT Section 905 bid schedule before OCR fallback can misread item numbers as prices', () => {
@@ -1011,7 +1014,10 @@ describe('extractExhibitARateTableRows', () => {
     });
 
     assert.deepEqual(rows.map((row) => row.page), [2, 9]);
-    assert.deepEqual(rows.map((row) => row.rate), [6.9, 135]);
+    // No rate column was established: the amount is a review candidate, never a rate.
+    assert.deepEqual(rows.map((row) => row.rate), [null, null]);
+    assert.deepEqual(rows.map((row) => (row.rate_authority?.status === 'review_required'
+      ? row.rate_authority.candidate_rate : null)), [6.9, 135]);
   });
 
   it('builds canonical rows from a clean structural page table in the Goodlettsville price sheet', async () => {

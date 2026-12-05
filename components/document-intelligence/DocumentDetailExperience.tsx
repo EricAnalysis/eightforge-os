@@ -41,26 +41,26 @@ type ContractRateRow = NonNullable<DocumentIntelligenceViewModel['contractPricin
 function statusClass(status: string): string {
   switch (status) {
     case 'processing':
-      return 'bg-[var(--ef-warning-a20)] text-[var(--ef-warning-soft)] border border-[var(--ef-warning-a40)]';
+      return 'bg-[var(--ef-warning-bg)] text-[var(--ef-warning)] border border-[var(--ef-warning-a30)]';
     case 'ready':
-      return 'bg-white/[0.03] text-[var(--ef-text-secondary)] border border-[var(--ef-border-white-10)]';
+      return 'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)] border border-[var(--ef-border-strong)]';
     case 'needs_review':
-      return 'bg-[var(--ef-warning-a20)] text-[var(--ef-warning-soft)] border border-[var(--ef-warning-a40)]';
+      return 'bg-[var(--ef-warning-bg)] text-[var(--ef-warning)] border border-[var(--ef-warning-a30)]';
     case 'extracted':
-      return 'bg-white/[0.03] text-[var(--ef-text-secondary)] border border-[var(--ef-border-white-10)]';
+      return 'bg-[var(--ef-rel-bg)] text-[var(--ef-rel-accent)] border border-[var(--ef-rel-border)]';
     case 'decisioned':
-      return 'bg-[var(--ef-success-a20)] text-[var(--ef-success-soft)] border border-[var(--ef-success-a40)]';
+      return 'bg-[var(--ef-success-bg)] text-[var(--ef-success)] border border-[var(--ef-success-a30)]';
     case 'failed':
-      return 'bg-[var(--ef-critical-a20)] text-[var(--ef-critical-soft)] border border-[var(--ef-critical-a40)]';
+      return 'bg-[var(--ef-critical-bg)] text-[var(--ef-critical)] border border-[var(--ef-critical-a30)]';
     default:
-      return 'bg-white/[0.05] text-[var(--ef-text-secondary)] border border-[var(--ef-border-white-10)]';
+      return 'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)] border border-[var(--ef-border-strong)]';
   }
 }
 
 function StatusPill({ status }: { status: string }) {
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${statusClass(status)}`}>
-      {status}
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${statusClass(status)}`}>
+      {status.replace(/_/g, ' ')}
     </span>
   );
 }
@@ -101,10 +101,10 @@ function ExperienceTabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${
+      className={`rounded-lg border px-3 py-1.5 text-[12px] font-medium transition ${
         active
-          ? 'border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a10)] text-[var(--ef-purple-glow)]'
-          : 'border-[var(--ef-border-white-10)] bg-white/[0.03] text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+          ? 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] font-semibold text-[var(--ef-purple-accent)] shadow-[var(--ef-rim-light)]'
+          : 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)] hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-primary)]'
       }`}
     >
       {label}

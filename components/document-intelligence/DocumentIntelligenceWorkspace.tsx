@@ -18,6 +18,7 @@ import {
   FactLedger,
 } from '@/components/document-intelligence/FactLedger';
 import { DocumentSourceViewer } from '@/components/document-intelligence/DocumentSourceViewer';
+import { ResizableSplitPane } from '@/components/ui/ResizableSplitPane';
 
 const RATE_SCHEDULE_FIELD_KEYS = new Set([
   'rate_schedule_present',
@@ -280,8 +281,8 @@ export function DocumentIntelligenceWorkspace({
   if (isWorkspace) {
     return (
       <section className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--ef-background-primary)]">
-        <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[minmax(15rem,28%)_minmax(0,48%)_minmax(14rem,24%)]">
-          <aside className="min-h-0 border-r border-white/8 bg-[var(--ef-background-primary)]">
+        <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[minmax(16rem,28%)_minmax(0,47%)_minmax(15rem,25%)]">
+          <aside className="min-h-0 border-r border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
             <FactLedger
               groups={model.groups}
               documentFamily={model.family}
@@ -296,7 +297,7 @@ export function DocumentIntelligenceWorkspace({
             />
           </aside>
 
-          <div className="min-h-0 min-w-0 border-r border-white/8 bg-[var(--ef-background-primary)]">
+          <div className="min-h-0 min-w-0 border-r border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)]">
             <DocumentSourceViewer
               signedUrl={signedUrl}
               fileExt={fileExt}
@@ -319,7 +320,7 @@ export function DocumentIntelligenceWorkspace({
             />
           </div>
 
-          <aside className="min-h-0 bg-[var(--ef-background-primary)]">
+          <aside className="min-h-0 bg-[var(--ef-background-secondary)]">
             <FactEvidencePanel
               projectId={projectId}
               key={selectedFact?.id ?? 'no-fact-selected'}
@@ -346,89 +347,94 @@ export function DocumentIntelligenceWorkspace({
   }
 
   return (
-    <section className="overflow-hidden rounded-3xl border border-[var(--ef-surface-hover)] bg-[var(--ef-background-primary)]">
-      <div className="border-b border-white/8 px-5 py-4">
+    <section className="ef-precision-card overflow-hidden">
+      <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--ef-purple-accent)]">
-              Fact Workspace
+            <p className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
+              Analytical Workbench · Fact &amp; Evidence Verification
             </p>
-            <h3 className="mt-2 text-lg font-semibold text-[var(--ef-text-primary)]">
-              Structured facts with inspectable provenance
+            <h3 className="ef-display mt-1 text-[17px] font-semibold text-[var(--ef-text-primary)]">
+              Structured facts with inspectable source provenance
             </h3>
-            <p className="mt-1 text-[12px] text-[var(--ef-text-soft)]">
-              The left pane is the machine-usable ledger. The right pane is the proof surface.
+            <p className="mt-1 text-[12.5px] text-[var(--ef-text-muted)]">
+              Drag the center divider to resize the ledger against the anchored source viewer.
             </p>
           </div>
-          <div className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.03] px-4 py-3 text-right">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-[var(--ef-text-soft)]">Coverage</p>
-            <p className="mt-1 text-sm font-semibold text-[var(--ef-text-primary)]">
-              {model.counts.totalFacts} facts across {model.groups.length} groups
+          <div className="rounded-xl border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-4 py-2.5 text-right shadow-[var(--ef-rim-light)]">
+            <p className="text-[11px] font-semibold text-[var(--ef-text-muted)]">Coverage</p>
+            <p className="ef-tabular mt-0.5 text-[13.5px] font-semibold text-[var(--ef-text-primary)]">
+              {model.counts.totalFacts} facts · {model.groups.length} groups
             </p>
             {model.rateSchedulePages ? (
-              <p className="mt-1 text-[11px] text-[var(--ef-text-soft)]">
+              <p className="mt-0.5 text-[11.5px] text-[var(--ef-text-muted)]">
                 Rate schedule: {model.rateSchedulePages}
-                {model.rateScheduleSource === 'human' ? ' | human' : ''}
+                {model.rateScheduleSource === 'human' ? ' · human' : ''}
               </p>
             ) : null}
           </div>
         </div>
       </div>
 
-      <div
-        className="grid items-start gap-0 xl:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)]"
-      >
-        <div className="flex min-h-0 min-w-0 flex-col border-r border-white/8">
-          <FactLedger
-            groups={model.groups}
-            documentFamily={model.family}
-            selectedFactId={resolvedSelectedFactId}
-            onSelectFact={handleSelectFact}
-          />
-          <div className="shrink-0">
-            <FactEvidencePanel
-              projectId={projectId}
-              key={selectedFact?.id ?? 'no-fact-selected'}
+      <ResizableSplitPane
+        storageKey="ef-doc-intel-split"
+        initialLeftPercent={44}
+        minLeftPercent={30}
+        maxLeftPercent={64}
+        left={(
+          <div className="flex min-h-0 min-w-0 flex-col bg-[var(--ef-background-secondary)]">
+            <FactLedger
+              groups={model.groups}
+              documentFamily={model.family}
+              selectedFactId={resolvedSelectedFactId}
+              onSelectFact={handleSelectFact}
+            />
+            <div className="shrink-0 border-t border-[var(--ef-border-subtle-a80)]">
+              <FactEvidencePanel
+                projectId={projectId}
+                key={selectedFact?.id ?? 'no-fact-selected'}
+                fact={selectedFact}
+                activeAnchorId={activeAnchorId}
+                onSelectAnchor={handleSelectAnchor}
+                onSaveFactOverride={onSaveFactOverride}
+                onSaveFactReview={onSaveFactReview}
+                captureMode={captureMode}
+                canAttachAnchors={fileExt === 'pdf' && Boolean(signedUrl)}
+                canMarkRateSchedule={canMarkRateSchedule}
+                onStartAnchorCapture={setCaptureMode}
+                onCancelAnchorCapture={() => setCaptureMode(null)}
+                authorityHref={authorityHref}
+                openCorrectionOnMount={correctionRequestPending && requestedFactExplicit
+                  && resolvedSelectedFactId === requestedFactId}
+                onCorrectionRequestHandled={() => setCorrectionRequestPending(false)}
+              />
+            </div>
+          </div>
+        )}
+        right={(
+          <div className="min-w-0 bg-[var(--ef-background-inset)]">
+            <DocumentSourceViewer
+              signedUrl={signedUrl}
+              fileExt={fileExt}
+              filename={filename}
+              sourceTextPages={model.sourceTextPages}
               fact={selectedFact}
-              activeAnchorId={activeAnchorId}
-              onSelectAnchor={handleSelectAnchor}
-              onSaveFactOverride={onSaveFactOverride}
-              onSaveFactReview={onSaveFactReview}
+              anchors={selectedFact?.anchors ?? []}
+              activeAnchor={activeAnchor}
+              pageMarkerCounts={model.pageMarkerCounts}
+              focusToken={focusToken}
               captureMode={captureMode}
-              canAttachAnchors={fileExt === 'pdf' && Boolean(signedUrl)}
-              canMarkRateSchedule={canMarkRateSchedule}
-              onStartAnchorCapture={setCaptureMode}
-              onCancelAnchorCapture={() => setCaptureMode(null)}
-              authorityHref={authorityHref}
-              openCorrectionOnMount={correctionRequestPending && requestedFactExplicit
-                && resolvedSelectedFactId === requestedFactId}
-              onCorrectionRequestHandled={() => setCorrectionRequestPending(false)}
+              initialPage={initialPage ?? null}
+              navigationKey={navigationKey ?? null}
+              rateScheduleAnchor={model.rateScheduleAnchor}
+              rateSchedulePages={model.rateSchedulePages}
+              onCancelCapture={() => setCaptureMode(null)}
+              onCreateAnchor={handleCreateAnchor}
+              onCreateRateScheduleAnchor={handleCreateRateScheduleAnchor}
             />
           </div>
-        </div>
-
-        <div className="min-w-0">
-          <DocumentSourceViewer
-            signedUrl={signedUrl}
-            fileExt={fileExt}
-            filename={filename}
-            sourceTextPages={model.sourceTextPages}
-            fact={selectedFact}
-            anchors={selectedFact?.anchors ?? []}
-            activeAnchor={activeAnchor}
-            pageMarkerCounts={model.pageMarkerCounts}
-            focusToken={focusToken}
-            captureMode={captureMode}
-            initialPage={initialPage ?? null}
-            navigationKey={navigationKey ?? null}
-            rateScheduleAnchor={model.rateScheduleAnchor}
-            rateSchedulePages={model.rateSchedulePages}
-            onCancelCapture={() => setCaptureMode(null)}
-            onCreateAnchor={handleCreateAnchor}
-            onCreateRateScheduleAnchor={handleCreateRateScheduleAnchor}
-          />
-        </div>
-      </div>
+        )}
+      />
     </section>
   );
 }

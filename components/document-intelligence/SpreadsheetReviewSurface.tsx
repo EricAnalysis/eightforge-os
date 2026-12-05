@@ -74,7 +74,7 @@ function reviewLabelValueRows(rows: Array<{ label: string; value: string }>) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.label} className="border-t border-white/8">
+            <tr key={row.label} className="border-t border-[var(--ef-border-subtle-a60)] transition hover:bg-[var(--ef-surface-hover)]">
               <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.label}</td>
               <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.value}</td>
             </tr>
@@ -250,18 +250,19 @@ function kpiCards(params: {
           : EM_DASH
       );
 
-  const cards = [
-    { label: PROJECT_TERM_UNIQUE_TICKET_NUMBERS, value: formatInteger(kpis.totalTickets, '0') },
-    { label: PROJECT_TERM_TOTAL_TRANSACTION_ROWS, value: formatInteger(totalTransactions, '0') },
+  const cards: Array<{ label: string; value: string; grain?: 'Ticket-grain' | 'Row-grain' }> = [
+    { label: PROJECT_TERM_UNIQUE_TICKET_NUMBERS, value: formatInteger(kpis.totalTickets, '0'), grain: 'Ticket-grain' },
+    { label: PROJECT_TERM_TOTAL_TRANSACTION_ROWS, value: formatInteger(totalTransactions, '0'), grain: 'Row-grain' },
     {
       label: dataset.volumeBasis.unitLabel ? `Project ${dataset.volumeBasis.headerLabel}` : 'Project Volume',
       value: volumeValue,
+      grain: 'Ticket-grain',
     },
     { label: 'Invoice Count', value: formatInteger(kpis.totalInvoices, '0') },
-    { label: PROJECT_TERM_WORKBOOK_INVOICED_AMOUNT, value: formatCurrency(dataset.totalExtendedCost, '$0.00') },
-    { label: PROJECT_TERM_INVOICED_TRANSACTION_ROWS, value: formatInteger(invoicedTransactions, '0') },
-    { label: PROJECT_TERM_ELIGIBLE_TICKET_NUMBERS, value: formatInteger(kpis.eligible, '0') },
-    { label: PROJECT_TERM_INELIGIBLE_TICKET_NUMBERS, value: formatInteger(kpis.ineligible, '0') },
+    { label: PROJECT_TERM_WORKBOOK_INVOICED_AMOUNT, value: formatCurrency(dataset.totalExtendedCost, '$0.00'), grain: 'Row-grain' },
+    { label: PROJECT_TERM_INVOICED_TRANSACTION_ROWS, value: formatInteger(invoicedTransactions, '0'), grain: 'Row-grain' },
+    { label: PROJECT_TERM_ELIGIBLE_TICKET_NUMBERS, value: formatInteger(kpis.eligible, '0'), grain: 'Ticket-grain' },
+    { label: PROJECT_TERM_INELIGIBLE_TICKET_NUMBERS, value: formatInteger(kpis.ineligible, '0'), grain: 'Ticket-grain' },
     {
       label: 'Invoice Set',
       value: formatReadinessStatus(dataset.invoiceReadinessSummary?.status ?? null),
@@ -271,9 +272,27 @@ function kpiCards(params: {
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       {cards.map((card) => (
-        <div key={card.label} className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.03] px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-soft)]">{card.label}</p>
-          <p className="mt-2 text-base font-semibold text-[var(--ef-text-primary)]">{card.value}</p>
+        <div
+          key={card.label}
+          className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3.5 shadow-[var(--ef-rim-light)]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11.5px] font-medium text-[var(--ef-text-muted)]">{card.label}</p>
+            {card.grain ? (
+              <span
+                className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  card.grain === 'Ticket-grain'
+                    ? 'border-[var(--ef-rel-border)] bg-[var(--ef-rel-bg)] text-[var(--ef-rel-accent)]'
+                    : 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]'
+                }`}
+              >
+                {card.grain}
+              </span>
+            ) : null}
+          </div>
+          <p className="ef-display ef-tabular mt-2 text-[19px] font-semibold text-[var(--ef-text-primary)]">
+            {card.value}
+          </p>
         </div>
       ))}
     </div>
@@ -287,11 +306,11 @@ function ReviewSection(props: {
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-3xl border border-[var(--ef-surface-hover)] bg-[var(--ef-background-primary)]">
-      <div className="border-b border-white/8 px-5 py-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--ef-purple-accent)]">{props.eyebrow}</p>
-        <h3 className="mt-2 text-lg font-semibold text-[var(--ef-text-primary)]">{props.title}</h3>
-        <p className="mt-1 text-[12px] text-[var(--ef-text-soft)]">{props.description}</p>
+    <section className="ef-precision-card overflow-hidden">
+      <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-5 py-4">
+        <p className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">{props.eyebrow}</p>
+        <h3 className="ef-display mt-0.5 text-[16px] font-semibold text-[var(--ef-text-primary)]">{props.title}</h3>
+        <p className="mt-1 text-[12.5px] text-[var(--ef-text-muted)]">{props.description}</p>
       </div>
       <div className="space-y-4 px-5 py-4">
         {props.children}
@@ -380,9 +399,9 @@ export function SpreadsheetReviewSurface({
         description="Shows where debris moved, what site types received it, which materials drove project volume and cost, and what service work shaped the operational mix."
       >
         {dataset.disposalSiteRows.length > 0 ? (
-          <div className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.02]">
-            <div className="border-b border-white/8 px-4 py-3">
-              <h4 className="text-sm font-semibold text-[var(--ef-text-primary)]">By Disposal Site</h4>
+          <div className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
+            <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+              <h4 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">By Disposal Site</h4>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
@@ -400,7 +419,7 @@ export function SpreadsheetReviewSurface({
                 </thead>
                 <tbody>
                   {dataset.disposalSiteRows.map((row) => (
-                    <tr key={row.label} className="border-t border-white/8">
+                    <tr key={row.label} className="border-t border-[var(--ef-border-subtle-a60)] transition hover:bg-[var(--ef-surface-hover)]">
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.label}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.ticketCount, '0')}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.eligibleTickets)}</td>
@@ -418,9 +437,9 @@ export function SpreadsheetReviewSurface({
         ) : null}
 
         {dataset.siteTypeRows.length > 0 ? (
-          <div className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.02]">
-            <div className="border-b border-white/8 px-4 py-3">
-              <h4 className="text-sm font-semibold text-[var(--ef-text-primary)]">By Site Type</h4>
+          <div className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
+            <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+              <h4 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">By Site Type</h4>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
@@ -438,7 +457,7 @@ export function SpreadsheetReviewSurface({
                 </thead>
                 <tbody>
                   {dataset.siteTypeRows.map((row) => (
-                    <tr key={row.label} className="border-t border-white/8">
+                    <tr key={row.label} className="border-t border-[var(--ef-border-subtle-a60)] transition hover:bg-[var(--ef-surface-hover)]">
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.label}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.ticketCount, '0')}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.eligibleTickets)}</td>
@@ -456,9 +475,9 @@ export function SpreadsheetReviewSurface({
         ) : null}
 
         {dataset.materialRows.length > 0 ? (
-          <div className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.02]">
-            <div className="border-b border-white/8 px-4 py-3">
-              <h4 className="text-sm font-semibold text-[var(--ef-text-primary)]">By Material</h4>
+          <div className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
+            <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+              <h4 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">By Material</h4>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
@@ -476,7 +495,7 @@ export function SpreadsheetReviewSurface({
                 </thead>
                 <tbody>
                   {dataset.materialRows.map((row) => (
-                    <tr key={row.label} className="border-t border-white/8">
+                    <tr key={row.label} className="border-t border-[var(--ef-border-subtle-a60)] transition hover:bg-[var(--ef-surface-hover)]">
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.label}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.ticketCount, '0')}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.eligibleTickets)}</td>
@@ -494,9 +513,9 @@ export function SpreadsheetReviewSurface({
         ) : null}
 
         {dataset.serviceItemRows.length > 0 ? (
-          <div className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.02]">
-            <div className="border-b border-white/8 px-4 py-3">
-              <h4 className="text-sm font-semibold text-[var(--ef-text-primary)]">By Service Item</h4>
+          <div className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
+            <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+              <h4 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">By Service Item</h4>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
@@ -513,7 +532,7 @@ export function SpreadsheetReviewSurface({
                 </thead>
                 <tbody>
                   {dataset.serviceItemRows.map((row, index) => (
-                    <tr key={`${row.serviceItem}-${index}`} className="border-t border-white/8">
+                    <tr key={`${row.serviceItem}-${index}`} className="border-t border-[var(--ef-border-subtle-a60)] transition hover:bg-[var(--ef-surface-hover)]">
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.serviceItem}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.ticketCount, '0')}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.eligibleTickets)}</td>
@@ -536,9 +555,9 @@ export function SpreadsheetReviewSurface({
         description="Shows which rate codes are driving billed activity and project cost."
       >
         {dataset.rateCodeRows.length > 0 ? (
-          <div className="rounded-2xl border border-[var(--ef-border-white-10)] bg-white/[0.02]">
-            <div className="border-b border-white/8 px-4 py-3">
-              <h4 className="text-sm font-semibold text-[var(--ef-text-primary)]">By Rate Code / Description</h4>
+          <div className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
+            <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+              <h4 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">By Rate Code / Description</h4>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
@@ -552,7 +571,7 @@ export function SpreadsheetReviewSurface({
                 </thead>
                 <tbody>
                   {dataset.rateCodeRows.map((row, index) => (
-                    <tr key={`${row.rateCode ?? row.description ?? 'rate'}-${index}`} className="border-t border-white/8">
+                    <tr key={`${row.rateCode ?? row.description ?? 'rate'}-${index}`} className="border-t border-[var(--ef-border-subtle-a60)] transition hover:bg-[var(--ef-surface-hover)]">
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{row.rateCode ?? 'Unspecified'}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-secondary)]">{row.description ?? EM_DASH}</td>
                       <td className="px-4 py-3 text-[var(--ef-text-primary)]">{formatInteger(row.ticketCount, '0')}</td>

@@ -241,131 +241,188 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   }
 
   return (
-    <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F3B52]/70 px-4 py-3">
-        <div>
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#E5EDF7]">
-            Ask This Project
-          </h3>
-          <p className="mt-1 text-[11px] text-[#94A3B8]">
-            {generalMode ? 'Read-only, multi-step investigation. Qualification is pending.'
-              : 'Read-only Claude explanation from scoped canonical project context.'}
-          </p>
-        </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] text-[var(--ef-text-secondary)]">
+          {generalMode
+            ? 'Multi-step project investigation across accessible evidence. Qualification status follows server policy.'
+            : 'Scoped ForgeWing explanation, guidance, and next-action recommendations grounded in canonical project truth.'}
+        </p>
         {model ? (
-          <span className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
+          <span className="ef-evidence-chip">
             {model}
           </span>
         ) : null}
       </div>
 
-      <div className="space-y-3 px-4 py-4">
-        {approvedModels.length > 1 ? (
-          <div className="space-y-1">
-            <label htmlFor="forgewing-model" className="text-[11px] text-[#CBD5E1]">
-              Model
-            </label>
-            <select id="forgewing-model" value={requestedModel} onChange={(event) => setRequestedModel(event.target.value)}
-              disabled={pending} className="block rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-2 py-1 text-xs text-[#E5EDF7]">
-              <option value="">{defaultModel
-                ? `${approvedModels.find((option) => option.id === defaultModel)?.label ?? defaultModel} — default`
-                : 'Current configured model'}</option>
-              {approvedModels.filter((option) => option.id !== defaultModel)
-                .map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>
-          </div>
-        ) : null}
-        <div className="flex gap-2" role="group" aria-label="ForgeWing Ask mode">
-          <button type="button" onClick={() => { setGeneralMode(false); setError(null); }}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div
+          className="inline-flex rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5"
+          role="group"
+          aria-label="ForgeWing Ask mode"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setGeneralMode(false);
+              setError(null);
+            }}
             aria-pressed={!generalMode}
-            className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[11px] text-[#CBD5E1]">
+            className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition ${
+              !generalMode
+                ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+            }`}
+          >
             Project Ask
           </button>
-          <button type="button" onClick={() => { setGeneralMode(true); setError(null); }}
+          <button
+            type="button"
+            onClick={() => {
+              setGeneralMode(true);
+              setError(null);
+            }}
             aria-pressed={generalMode}
-            className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[11px] text-[#CBD5E1]">
+            className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition ${
+              generalMode
+                ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+            }`}
+          >
             General investigation
           </button>
         </div>
-        {generalMode ? (
-          <div className="space-y-2" aria-live="polite">
-            {investigationTurns.map((turn, index) => (
-              <div key={index} className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-3 py-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#94A3B8]">
-                  {turn.role === 'user' ? 'You' : 'ForgeWing'}
-                </p>
-                <p className="whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{turn.text}</p>
-              </div>
-            ))}
-            <p className="text-[11px] text-[#94A3B8]">
-              General investigation is unavailable until its new request contract is qualified.
-            </p>
+
+        {approvedModels.length > 1 ? (
+          <div className="flex items-center gap-2">
+            <label htmlFor="forgewing-model" className="text-[12px] font-medium text-[var(--ef-text-muted)]">
+              Model
+            </label>
+            <select
+              id="forgewing-model"
+              value={requestedModel}
+              onChange={(event) => setRequestedModel(event.target.value)}
+              disabled={pending}
+              className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            >
+              <option value="">
+                {defaultModel
+                  ? `${approvedModels.find((option) => option.id === defaultModel)?.label ?? defaultModel} — default`
+                  : 'Current configured model'}
+              </option>
+              {approvedModels
+                .filter((option) => option.id !== defaultModel)
+                .map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+            </select>
           </div>
         ) : null}
-        {focusFindingId ? (
-          <p className="text-[11px] text-[#94A3B8]">Asking about the finding you opened.</p>
-        ) : null}
-        {!generalMode ? <div className="flex flex-wrap gap-2">
+      </div>
+
+      {generalMode ? (
+        <div className="space-y-2" aria-live="polite">
+          {investigationTurns.map((turn, index) => (
+            <div
+              key={index}
+              className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3.5 py-2.5"
+            >
+              <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
+                {turn.role === 'user' ? 'Operator' : 'ForgeWing'}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-relaxed text-[var(--ef-text-primary)]">
+                {turn.text}
+              </p>
+            </div>
+          ))}
+          <p className="text-[12px] text-[var(--ef-text-muted)]">
+            General investigation is unavailable until its new request contract is qualified.
+          </p>
+        </div>
+      ) : null}
+
+      {focusFindingId ? (
+        <p className="text-[12px] font-medium text-[var(--ef-purple-accent)]">
+          Asking about the finding you opened.
+        </p>
+      ) : null}
+
+      {!generalMode ? (
+        <div className="flex flex-wrap gap-1.5">
           {SUGGESTED_OPERATOR_QUESTIONS.map((suggested) => (
             <button
               key={suggested}
               type="button"
               disabled={pending}
               onClick={() => askSuggested(suggested)}
-              className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[11px] text-[#CBD5E1] transition hover:border-[#3B82F6]/70 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2.5 py-1 text-[12px] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {suggested}
             </button>
           ))}
-        </div> : null}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
-          <input
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            maxLength={1200}
-            placeholder={generalMode ? 'Ask ForgeWing to investigate across accessible evidence'
-              : 'Ask for a read-only explanation of the current project truth'}
-            className="min-w-0 flex-1 rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-3 py-2 text-sm text-[#E5EDF7] outline-none placeholder:text-[#64748B] focus:border-[#3B82F6]/70"
-          />
-          <button
-            type="submit"
-            disabled={pending || question.trim().length === 0}
-            className="rounded-sm border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#93C5FD] transition hover:border-[#3B82F6]/70 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {pending ? 'Asking' : 'Ask'}
-          </button>
-        </form>
+        </div>
+      ) : null}
 
-        {error ? (
-          <div className="rounded-sm border border-[#EF4444]/40 bg-[#7F1D1D]/20 px-3 py-2 text-[11px] text-[#FCA5A5]">
-            {error}
-          </div>
-        ) : null}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
+        <input
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          maxLength={1200}
+          placeholder={
+            generalMode
+              ? 'Ask ForgeWing to investigate across accessible evidence...'
+              : 'Ask ForgeWing to explain blockers, contract authority, or next operator steps...'
+          }
+          className="min-w-0 flex-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-3.5 py-2 text-[13.5px] text-[var(--ef-text-primary)] outline-none placeholder:text-[var(--ef-text-muted)] focus:border-[var(--ef-purple-primary)]"
+        />
+        <button
+          type="submit"
+          disabled={pending || question.trim().length === 0}
+          className="ef-btn-primary rounded-lg px-4 py-2 text-[12.5px] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending ? 'Investigating…' : 'Ask ForgeWing'}
+        </button>
+      </form>
 
-        {decision && coordinationNoticeLabel(decision) ? (
-          <div role="status" className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-3 py-2 text-[11px] text-[#CBD5E1]">
-            <p className="font-semibold text-[#E5EDF7]">{coordinationNoticeLabel(decision)}</p>
-            <p>{decision.nextAction}</p>
-          </div>
-        ) : null}
+      {error ? (
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3.5 py-2.5 text-[12.5px] text-[var(--ef-critical)]">
+          {error}
+        </div>
+      ) : null}
 
-        {!generalMode && recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
+      {decision && coordinationNoticeLabel(decision) ? (
+        <div
+          role="status"
+          className="rounded-xl border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3.5 py-2.5 text-[12.5px] text-[var(--ef-text-secondary)]"
+        >
+          <p className="font-semibold text-[var(--ef-text-primary)]">{coordinationNoticeLabel(decision)}</p>
+          <p className="mt-0.5">{decision.nextAction}</p>
+        </div>
+      ) : null}
 
-        {improvementOffer(decision) === 'offer' ? (
-          <button type="button" onClick={() => draftImprovement(lastStatement, decision?.improvement ?? null)}
-            className="rounded-sm border border-[#2F3B52] px-2 py-1 text-[11px] text-[#C4B5FD]">
-            Report this as a product issue
-          </button>
-        ) : null}
+      {!generalMode && recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
 
-        {!generalMode && answer ? (
-          <div className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-4 py-3">
-            <p className="whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{answer}</p>
-          </div>
-        ) : null}
+      {improvementOffer(decision) === 'offer' ? (
+        <button
+          type="button"
+          onClick={() => draftImprovement(lastStatement, decision?.improvement ?? null)}
+          className="rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
+        >
+          Report this as a product issue
+        </button>
+      ) : null}
 
-        <ImprovementRequestPanel projectId={projectId} draft={improvementDraft} />
-      </div>
+      {!generalMode && answer ? (
+        <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-4 py-3.5">
+          <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-[var(--ef-text-primary)]">
+            {answer}
+          </p>
+        </div>
+      ) : null}
+
+      <ImprovementRequestPanel projectId={projectId} draft={improvementDraft} />
     </div>
   );
 }

@@ -260,113 +260,278 @@ function OperatorProposal({ row }: { row: QueueRow }) {
 export default function ImprovementSignalTriagePage() {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [selectedSubmissionId, setSelectedSubmissionId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ kind: 'loading' });
     const token = await accessToken();
-    if (!token) { router.replace('/login'); return; }
+    if (!token) {
+      router.replace('/login');
+      return;
+    }
     try {
       const response = await fetch('/api/internal/improvement-signals/triage-queue', {
         headers: { authorization: `Bearer ${token}` },
       });
       if (redirectIfUnauthorized(response, router.replace)) return;
-      if (response.status === 403) { setState({ kind: 'forbidden' }); return; }
-      if (!response.ok) { setState({ kind: 'error', message: `Queue unavailable (${response.status}).` }); return; }
-      const body = await response.json() as { rows?: QueueRow[] };
-      setState({ kind: 'ready', rows: body.rows ?? [], token });
+      if (response.status === 403) {
+        setState({ kind: 'forbidden' });
+        return;
+      }
+      if (!response.ok) {
+        setState({ kind: 'error', message: `Queue unavailable (${response.status}).` });
+        return;
+      }
+      const body = (await response.json()) as { rows?: QueueRow[] };
+      const rows = body.rows ?? [];
+      setState({ kind: 'ready', rows, token });
+      setSelectedSubmissionId((current) =>
+        current && rows.some((r) => r.submissionId === current)
+          ? current
+          : rows[0]?.submissionId ?? null,
+      );
     } catch {
       setState({ kind: 'error', message: 'Queue unavailable.' });
     }
   }, [router]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const activeRow =
+    state.kind === 'ready'
+      ? state.rows.find((r) => r.submissionId === selectedSubmissionId) ?? state.rows[0] ?? null
+      : null;
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="mx-auto max-w-[1480px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="space-y-2">
-        <h1 className="text-lg font-semibold text-[var(--ef-text-primary)]">Improvement signal triage</h1>
-        <p className="max-w-3xl text-sm text-[var(--ef-text-muted)]">
-          Friction signals organizations submitted, as allowlisted metadata only. Triage decides where each goes;
-          it executes nothing. Routing to engineering makes a signal eligible for repository planning and
-          engineering review.
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ef-text-secondary)]">
+            Platform Owner Only
+          </span>
+          <span className="inline-flex rounded-full border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ef-success)]">
+            Implemented: Triage &amp; Plan V2
+          </span>
+          <span className="inline-flex rounded-full border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ef-warning)]">
+            Controlled Investigation UI: Proposed Future
+          </span>
+        </div>
+        <h1 className="ef-display text-[24px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+          Engineering Intelligence &amp; Improvement Signal Triage
+        </h1>
+        <p className="max-w-3xl text-[13.5px] text-[var(--ef-text-secondary)]">
+          Friction signals organizations submitted as allowlisted metadata only. Triage decides where each signal routes without executing code automatically.
         </p>
       </header>
 
-      {state.kind === 'loading' && <p className="text-sm text-[var(--ef-text-muted)]">Loading queue…</p>}
-      {state.kind === 'forbidden' && (
-        <div className="rounded-md border border-[var(--ef-border-subtle)] bg-[var(--ef-background-panel)] p-4">
-          <p className="text-sm font-medium text-[var(--ef-text-primary)]">Review access required</p>
-          <p className="mt-1 text-xs text-[var(--ef-text-muted)]">Triage requires platform review access.</p>
+      {state.kind === 'loading' ? (
+        <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+          <div className="ef-precision-card space-y-3 p-4">
+            <div className="ef-skeleton h-14 w-full" />
+            <div className="ef-skeleton h-14 w-full" />
+            <div className="ef-skeleton h-14 w-full" />
+          </div>
+          <div className="ef-precision-card space-y-3 p-5">
+            <div className="ef-skeleton h-6 w-64" />
+            <div className="ef-skeleton h-32 w-full" />
+          </div>
         </div>
-      )}
-      {state.kind === 'error' && (
-        <div className="rounded-md border border-[var(--ef-critical-a)] bg-[var(--ef-critical-bg)] p-4">
-          <p className="text-sm text-[var(--ef-text-primary)]">{state.message}</p>
-          <button type="button" onClick={() => void load()}
-            className="mt-2 rounded border border-[var(--ef-border-subtle)] px-2 py-1 text-xs text-[var(--ef-text-secondary)]">
+      ) : null}
+
+      {state.kind === 'forbidden' ? (
+        <div className="ef-precision-card p-5">
+          <p className="text-[14px] font-semibold text-[var(--ef-text-primary)]">Review access required</p>
+          <p className="mt-1 text-[13px] text-[var(--ef-text-muted)]">
+            Improvement signal triage is restricted to allowlisted platform reviewers.
+          </p>
+        </div>
+      ) : null}
+
+      {state.kind === 'error' ? (
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] p-4">
+          <p className="text-[13.5px] font-medium text-[var(--ef-critical)]">{state.message}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-3 rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-critical)]"
+          >
             Retry
           </button>
         </div>
-      )}
-      {state.kind === 'ready' && state.rows.length === 0 && (
-        <div className="rounded-md border border-[var(--ef-border-subtle)] bg-[var(--ef-background-panel)] p-6">
-          <p className="text-sm text-[var(--ef-text-primary)]">No signals submitted.</p>
+      ) : null}
+
+      {state.kind === 'ready' && state.rows.length === 0 ? (
+        <div className="ef-precision-card p-6">
+          <p className="text-[14px] font-semibold text-[var(--ef-text-primary)]">No signals submitted.</p>
+          <p className="mt-1 text-[13px] text-[var(--ef-text-muted)]">
+            Allowlisted friction signals and customer-approved improvement proposals will appear here.
+          </p>
         </div>
-      )}
-      {state.kind === 'ready' && state.rows.length > 0 && (
-        <ul className="space-y-3">
-          {state.rows.map((row) => (
-            <li key={row.submissionId} className="rounded-md border border-[var(--ef-border-subtle)] bg-[var(--ef-background-panel)] p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--ef-text-primary)]">
-                    <span className="font-mono">{row.signalCode}</span>
-                    <span className="ml-2 text-xs font-normal text-[var(--ef-text-muted)]">{row.signalKind}</span>
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--ef-text-faint)]">
-                    Organization <span className="font-mono">{row.organizationId}</span> · Submitted {new Date(row.submittedAt).toLocaleString()}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded border border-[var(--ef-border-subtle)] px-2 py-0.5 text-[11px] text-[var(--ef-text-secondary)]">
-                  {row.latestTriage ? `${LABEL[row.latestTriage.disposition]} (v${row.latestTriage.triageVersion})` : 'Awaiting triage'}
-                </span>
-              </div>
-              {row.signalKind === OPERATOR_KIND ? <OperatorProposal row={row} /> : null}
-              <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-[var(--ef-text-muted)]" hidden={row.signalKind === OPERATOR_KIND}>
-                <span>{row.payload.counts?.occurrences ?? 0} occurrences</span>
-                <span>{row.payload.counts?.documents ?? 0} documents</span>
-                <span>{row.payload.counts?.projects ?? 0} projects</span>
-                <span>{row.payload.recordRefs?.length ?? 0} record refs</span>
-                {row.readBounds.projectsTruncated || row.readBounds.overridesTruncated
-                  ? <span className="text-[var(--ef-warning-soft)]">read truncated: counts may be low</span> : null}
-              </div>
-              {row.latestTriage ? (
-                <p className="mt-2 text-xs text-[var(--ef-text-secondary)]">
-                  {[row.latestTriage.capabilityScope, row.latestTriage.semanticsDefectClass]
-                    .filter(Boolean).map((value) => LABEL[value as string])
-                    .concat(row.latestTriage.planClassification ? [`Plan ${row.latestTriage.planClassification}`] : [])
-                    .join(' · ')}
-                  {row.latestTriage.capabilityScope || row.latestTriage.semanticsDefectClass ? ' — ' : ''}
-                  {row.latestTriage.rationale}
-                  {row.latestTriage.reviewedSummary ? <span className="mt-1 block">Reviewer summary: {row.latestTriage.reviewedSummary}</span> : null}
+      ) : null}
+
+      {/* Master-Detail Engineering Signal Workbench (Fixes F-18 5,000px inline scroll) */}
+      {state.kind === 'ready' && state.rows.length > 0 && activeRow ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(300px,370px)_minmax(0,1fr)]">
+          {/* Left Master Queue */}
+          <aside className="ef-precision-card overflow-hidden lg:sticky lg:top-5">
+            <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+              <p className="text-[13px] font-semibold text-[var(--ef-text-primary)]">
+                Signal Queue ({state.rows.length})
+              </p>
+              <p className="text-[11.5px] text-[var(--ef-text-muted)]">
+                Select a signal to inspect evidence, Plan V2 status, and triage controls.
+              </p>
+            </div>
+            <ul className="max-h-[calc(100vh-14rem)] divide-y divide-[var(--ef-border-subtle-a60)] overflow-y-auto">
+              {state.rows.map((row) => {
+                const selected = row.submissionId === activeRow.submissionId;
+                return (
+                  <li key={row.submissionId}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubmissionId(row.submissionId)}
+                      className={`w-full border-l-[3px] px-4 py-3 text-left transition ${
+                        selected
+                          ? 'border-l-[var(--ef-purple-primary)] bg-[var(--ef-purple-primary-a12)]'
+                          : 'border-l-transparent hover:bg-[var(--ef-surface-hover)]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="ef-tabular truncate text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
+                          {row.signalCode}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ef-text-secondary)]">
+                          {row.latestTriage
+                            ? `${LABEL[row.latestTriage.disposition]} (v${row.latestTriage.triageVersion})`
+                            : 'Awaiting triage'}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-[12px] text-[var(--ef-text-muted)]">
+                        {row.signalKind}
+                      </p>
+                      <p className="ef-tabular mt-1 text-[11px] text-[var(--ef-text-faint)]">
+                        {new Date(row.submittedAt).toLocaleString()}
+                      </p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+
+          {/* Right Detail Workbench */}
+          <section className="ef-precision-card space-y-5 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--ef-border-subtle-a80)] pb-4">
+              <div className="min-w-0">
+                <p className="ef-tabular text-[16px] font-bold text-[var(--ef-text-primary)]">
+                  {activeRow.signalCode}
+                  <span className="ml-2 font-sans text-[12.5px] font-normal text-[var(--ef-text-muted)]">
+                    {activeRow.signalKind}
+                  </span>
                 </p>
+                <p className="mt-1 text-[12px] text-[var(--ef-text-muted)]">
+                  Organization <span className="ef-tabular">{activeRow.organizationId}</span> · Submitted{' '}
+                  {new Date(activeRow.submittedAt).toLocaleString()}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] px-3 py-1 text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+                {activeRow.latestTriage
+                  ? `${LABEL[activeRow.latestTriage.disposition]} (v${activeRow.latestTriage.triageVersion})`
+                  : 'Awaiting triage'}
+              </span>
+            </div>
+
+            {activeRow.signalKind === OPERATOR_KIND ? <OperatorProposal row={activeRow} /> : null}
+
+            <div
+              className="flex flex-wrap gap-3 text-[12px] text-[var(--ef-text-secondary)]"
+              hidden={activeRow.signalKind === OPERATOR_KIND}
+            >
+              <span className="ef-evidence-chip">{activeRow.payload.counts?.occurrences ?? 0} occurrences</span>
+              <span className="ef-evidence-chip">{activeRow.payload.counts?.documents ?? 0} documents</span>
+              <span className="ef-evidence-chip">{activeRow.payload.counts?.projects ?? 0} projects</span>
+              <span className="ef-evidence-chip">{activeRow.payload.recordRefs?.length ?? 0} record refs</span>
+              {activeRow.readBounds.projectsTruncated || activeRow.readBounds.overridesTruncated ? (
+                <span className="rounded-full border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ef-warning)]">
+                  Read truncated: counts may be low
+                </span>
               ) : null}
-              {row.latestTriage?.disposition === 'route_to_engineering' && row.latestTriage.planClassification ? (
-                <div className="mt-3">
-                  <RepositoryPlanRunControl accessToken={state.token} request={{
-                    triageReviewId: row.latestTriage.triageReviewId,
-                    triageVersion: row.latestTriage.triageVersion,
-                    classification: row.latestTriage.planClassification,
-                  }} />
-                </div>
-              ) : null}
-              <ImprovementLifecyclePanel submissionId={row.submissionId} accessToken={state.token} />
-              <EngineeringEvidencePanel submissionId={row.submissionId} accessToken={state.token} />
-              <TriageForm row={row} onRecorded={() => void load()} />
-            </li>
-          ))}
-        </ul>
-      )}
+            </div>
+
+            {activeRow.latestTriage ? (
+              <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] p-3.5 text-[12.5px] text-[var(--ef-text-secondary)]">
+                <p className="font-semibold text-[var(--ef-text-primary)]">Latest Recorded Triage</p>
+                <p className="mt-1">
+                  {[activeRow.latestTriage.capabilityScope, activeRow.latestTriage.semanticsDefectClass]
+                    .filter(Boolean)
+                    .map((value) => LABEL[value as string])
+                    .concat(
+                      activeRow.latestTriage.planClassification
+                        ? [`Plan ${activeRow.latestTriage.planClassification}`]
+                        : [],
+                    )
+                    .join(' · ')}
+                  {activeRow.latestTriage.capabilityScope || activeRow.latestTriage.semanticsDefectClass
+                    ? ' — '
+                    : ''}
+                  {activeRow.latestTriage.rationale}
+                </p>
+                {activeRow.latestTriage.reviewedSummary ? (
+                  <p className="mt-1.5 text-[var(--ef-text-primary)]">
+                    Reviewer summary: {activeRow.latestTriage.reviewedSummary}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {activeRow.latestTriage?.disposition === 'route_to_engineering' &&
+            activeRow.latestTriage.planClassification ? (
+              <div className="ef-fw-surface p-4">
+                <RepositoryPlanRunControl
+                  accessToken={state.token}
+                  request={{
+                    triageReviewId: activeRow.latestTriage.triageReviewId,
+                    triageVersion: activeRow.latestTriage.triageVersion,
+                    classification: activeRow.latestTriage.planClassification,
+                  }}
+                />
+              </div>
+            ) : null}
+
+            <ImprovementLifecyclePanel
+              key={`lifecycle-${activeRow.submissionId}`}
+              submissionId={activeRow.submissionId}
+              accessToken={state.token}
+            />
+
+            <details className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] overflow-hidden" open>
+              <summary className="cursor-pointer list-none px-4 py-3 text-[12.5px] font-semibold text-[var(--ef-text-secondary)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]">
+                Content-Addressed Engineering Evidence &amp; SHA-256 Refs
+              </summary>
+              <div className="border-t border-[var(--ef-border-subtle-a80)] p-4">
+                <EngineeringEvidencePanel
+                  key={`evidence-${activeRow.submissionId}`}
+                  submissionId={activeRow.submissionId}
+                  accessToken={state.token}
+                />
+              </div>
+            </details>
+
+            <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-4">
+              <p className="mb-1 text-[13px] font-semibold text-[var(--ef-text-primary)]">
+                {activeRow.latestTriage ? 'Record Re-Triage' : 'Record Triage Disposition'}
+              </p>
+              <TriageForm
+                key={`triage-${activeRow.submissionId}`}
+                row={activeRow}
+                onRecorded={() => void load()}
+              />
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

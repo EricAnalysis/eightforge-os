@@ -16,6 +16,8 @@ export type InvoiceLineItem = {
   line_description: string | null;
   quantity: number | null;
   unit: string | null;
+  /** Origin/destination as the line states it ("From DMS to FDS"); never the unit. */
+  route?: string | null;
   unit_price: number | null;
   line_total: number | null;
   billing_rate_key: string | null;

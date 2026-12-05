@@ -19,9 +19,12 @@ import {
 import {
   DATE_CAPTURE,
   DATE_RANGE_RE,
+  INVOICE_CHECKS_PAYABLE_RE,
   INVOICE_NUMBER_RE,
+  INVOICE_VENDOR_LABEL_RE,
   THROUGH_ONLY_RE,
 } from '@/lib/extraction/claimEvidence/invoicePatterns';
+import { isPlausiblePartyName } from '@/lib/extraction/claimEvidence/partyNames';
 
 export { normalizeCanonicalInvoiceNumber };
 
@@ -119,7 +122,49 @@ const HEADER_DESCRIPTION_ALIASES = [
   'item',
 ];
 const HEADER_QUANTITY_ALIASES = ['qty', 'quantity', 'units', 'hours', 'tons', 'tonnage', 'cyd'];
-const HEADER_UNIT_ALIASES = ['unit', 'uom'];
+const HEADER_UNIT_ALIASES = ['unit', 'uom', 'u/m', 'unit of measure'];
+// Project truth review ENG-7 (2026-12-04): the unit column is matched whole
+// ("Unit", "U/M", "UOM", "Unit of Measure"), never by substring, so "Unit
+// Price" is not the unit and "Origin/Destination" is a route, not a unit.
+const UNIT_HEADER_LABELS = new Set(['unit', 'uom', 'u m', 'um', 'unit of measure', 'units of measure', 'unit measure', 'measure']);
+const ROUTE_HEADER_LABELS = new Set([
+  'origin destination', 'origin to destination', 'route', 'haul route', 'from to', 'origin', 'destination', 'haul from to',
+]);
+// A route reads "<place> to <place>", optionally led by "From".
+const ROUTE_VALUE_RE = /^(?:from\s+)?[A-Za-z0-9][A-Za-z0-9 .&'\/-]{0,60}?\s+to\s+[A-Za-z0-9][A-Za-z0-9 .&'\/-]{0,60}$/i;
+const UNIT_OF_MEASURE_TOKENS = new Set([
+  'CY', 'CYD', 'YD', 'YDS', 'EA', 'EACH', 'TON', 'TONS', 'TN', 'LS', 'HR', 'HRS', 'HOUR', 'HOURS', 'LF', 'SF', 'SY',
+  'DOL', 'AC', 'ACRE', 'ACRES', 'LB', 'LBS', 'UNIT', 'UNITS', 'MI', 'MILE', 'MILES', 'DAY', 'DAYS', 'GAL', 'LOAD', 'LOADS',
+]);
+
+/** True when the value is only a unit of measure ("CY", "EA", "Ton"), never a code. */
+export function isUnitOfMeasureToken(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return UNIT_OF_MEASURE_TOKENS.has(value.trim().replace(/\.$/, '').toUpperCase());
+}
+
+function unitHeaderIndex(headers: readonly string[]): number | null {
+  const index = headers.findIndex((header) => {
+    const label = normalizeLabel(header);
+    return UNIT_HEADER_LABELS.has(label)
+      || (label.startsWith('unit ') && !/\b(?:price|rate|cost|total|amount|value)\b/.test(label));
+  });
+  return index >= 0 ? index : null;
+}
+
+function routeHeaderIndex(headers: readonly string[]): number | null {
+  const index = headers.findIndex((header) => ROUTE_HEADER_LABELS.has(normalizeLabel(header)));
+  return index >= 0 ? index : null;
+}
+
+const LEGAL_ENTITY_LINE_RE =
+  /^[A-Z][A-Za-z0-9 &.,'-]{1,80}?,?\s+(?:Inc\.?|INC\.?|LLC|L\.L\.C\.|Corp\.?|CORP\.?|Corporation|CORPORATION|Company|COMPANY|Co\.|CO\.|LP|LLP|Ltd\.?|LTD\.?)$/;
+
+/** The first of the opening lines that is only a legal-entity name (an invoice letterhead). */
+function letterheadEntityLine(text: string): string | null {
+  const lines = text.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8);
+  return lines.find((line) => LEGAL_ENTITY_LINE_RE.test(line)) ?? null;
+}
 const HEADER_UNIT_PRICE_ALIASES = ['unit price', 'price', 'rate', 'unit rate', 'billed rate'];
 const HEADER_TOTAL_ALIASES = ['line total', 'amount', 'total', 'extended', 'extended amount', 'line amount'];
 const LINE_TABLE_SIGNAL_ALIASES = [
@@ -426,6 +471,8 @@ function lineCodeLikeValue(value: string | null | undefined): string | null {
   const trimmed = restoreOcrWordSpacing(value);
   if (!trimmed) return null;
   if (!/[A-Za-z]/.test(trimmed)) return null;
+  // ENG-7: a bare unit of measure is the billing unit, not a line code.
+  if (isUnitOfMeasureToken(trimmed)) return null;
   return /^[A-Za-z0-9][A-Za-z0-9 .\-\/]{0,20}$/.test(trimmed)
     ? trimmed
     : null;
@@ -440,7 +487,7 @@ export type InvoiceLineCodeResolution = {
   rejectedCandidates: Array<{
     sourceField: string;
     value: string;
-    reason: 'matches_quantity' | 'missing_alpha_character' | 'invalid_format';
+    reason: 'matches_quantity' | 'missing_alpha_character' | 'invalid_format' | 'unit_of_measure';
   }>;
 };
 
@@ -518,7 +565,9 @@ export function resolveInvoiceLineCode(record: Record<string, unknown>): Invoice
     rejectedCandidates.push({
       sourceField,
       value,
-      reason: /[A-Za-z]/.test(value) ? 'invalid_format' : 'missing_alpha_character',
+      reason: isUnitOfMeasureToken(value)
+        ? 'unit_of_measure'
+        : /[A-Za-z]/.test(value) ? 'invalid_format' : 'missing_alpha_character',
     });
   }
 
@@ -1536,7 +1585,8 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
   const codeIdx = headerIndex(headers, HEADER_CODE_ALIASES);
   const descriptionIdx = headerIndex(headers, HEADER_DESCRIPTION_ALIASES);
   const quantityIdx = headerIndex(headers, HEADER_QUANTITY_ALIASES);
-  const unitIdx = headerIndex(headers, HEADER_UNIT_ALIASES);
+  const unitIdx = unitHeaderIndex(headers);
+  const routeIdx = routeHeaderIndex(headers);
   const unitPriceIdx = headerIndex(headers, HEADER_UNIT_PRICE_ALIASES);
   const totalIdx = headerIndex(headers, HEADER_TOTAL_ALIASES);
 
@@ -1557,7 +1607,17 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
       .find((cell) => cell.value != null && !usedIndexes.has(cell.index))
       ?.value
     ?? null;
-  const unit = cellText(row, unitIdx);
+  // ENG-7: the unit is the unit column; route text ("From DMS to FDS") is the
+  // route, never the unit. Without a unit column, a cell holding only a unit
+  // of measure is the unit.
+  const rawUnit = cellText(row, unitIdx);
+  const unitIsRoute = rawUnit != null && ROUTE_VALUE_RE.test(rawUnit) && !isUnitOfMeasureToken(rawUnit);
+  const unit = unitIsRoute
+    ? null
+    : rawUnit ?? (unitIdx == null
+      ? row.cells.map((cell) => normalizeWhitespace(cell.text)).find((text) => isUnitOfMeasureToken(text)) ?? null
+      : null);
+  const route = cellText(row, routeIdx) ?? (unitIsRoute ? rawUnit : null);
 
   const amountCells = row.cells
     .map((cell) => toAmount(cell.text))
@@ -1592,6 +1652,7 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
     line_description,
     quantity,
     unit,
+    ...(route ? { route } : {}),
     unit_price,
     line_total,
     billing_rate_key: billingKeys.billing_rate_key,
@@ -2030,35 +2091,38 @@ export function extractInvoiceTypedFields(params: {
     })(),
   ]);
 
+  // Project truth review ENG-2 (2026-12-04): a vendor comes from a labeled
+  // field (delimiter required, case-sensitive capture) or the remit line, and
+  // every candidate must be a plausible party name: a line-item fragment such
+  // as "ROW to DMS 46,615.00 27.00 1,258,605.00" is never a vendor. An
+  // unlabeled letterhead naming a legal entity is the lowest-ranked candidate
+  // (its claim stays withheld for operator confirmation).
+  const plausibleVendor = (value: string | null | undefined): string | null => {
+    const cleaned = cleanPartyName(value ?? null);
+    return isPlausiblePartyName(cleaned) ? cleaned : null;
+  };
   const vendorCandidate = bestStringCandidate([
-    formCandidate(context.forms, VENDOR_LABELS, cleanPartyName, 102),
-    evidenceCandidateByRegex(
-      context.evidence,
-      /(?:vendor|contractor|from|seller|payee)\s*[:\-]?\s*([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      86,
-      cleanPartyName,
-    ),
-    evidenceCandidateByRegex(
-      context.evidence,
-      /make all checks payable to\s+([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      84,
-      cleanPartyName,
-    ),
+    formCandidate(context.forms, VENDOR_LABELS, plausibleVendor, 102),
+    evidenceCandidateByRegex(context.evidence, INVOICE_VENDOR_LABEL_RE, 86, plausibleVendor),
+    evidenceCandidateByRegex(context.evidence, INVOICE_CHECKS_PAYABLE_RE, 84, plausibleVendor),
     (() => {
-      const match = text.match(
-        /(?:vendor|contractor|from|seller|payee)\s*[:\-]?\s*([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      );
-      const value = cleanPartyName(match?.[1] ?? null);
+      const match = text.match(INVOICE_VENDOR_LABEL_RE);
+      const value = plausibleVendor(match?.[1] ?? null);
       return value
         ? { value, raw_text: match?.[0] ?? value, evidence_refs: [], score: 68 }
         : null;
     })(),
     (() => {
-      const match = text.match(/make all checks payable to\s+([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i);
-      const value = cleanPartyName(match?.[1] ?? null);
+      const match = text.match(INVOICE_CHECKS_PAYABLE_RE);
+      const value = plausibleVendor(match?.[1] ?? null);
       return value
         ? { value, raw_text: match?.[0] ?? value, evidence_refs: [], score: 66 }
         : null;
+    })(),
+    (() => {
+      const line = letterheadEntityLine(text);
+      const value = plausibleVendor(line);
+      return value ? { value, raw_text: line ?? value, evidence_refs: [], score: 58 } : null;
     })(),
   ]);
 

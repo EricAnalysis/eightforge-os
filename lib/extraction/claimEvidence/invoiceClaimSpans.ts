@@ -1,7 +1,9 @@
 import {
   DATE_CAPTURE as INVOICE_DATE_CAPTURE,
   DATE_RANGE_RE,
+  INVOICE_CHECKS_PAYABLE_RE,
   INVOICE_NUMBER_RE,
+  INVOICE_VENDOR_LABEL_RE,
   THROUGH_ONLY_RE,
 } from './invoicePatterns';
 import { anyDateToIso } from './dateTransforms';
@@ -170,8 +172,8 @@ function proveInvoiceNumber(out: Proof, typed: Record<string, unknown>, pages: r
 
 const INVOICE_DATE_RE = new RegExp(`(?<![A-Za-z])invoice[ \\t]+date[^0-9A-Za-z\\n]{0,16}(${INVOICE_DATE_CAPTURE})`, 'i');
 const STATUS_RE = /(?<![A-Za-z])(?:invoice[ \t]+)?status[ \t]*[:-]?[ \t]*(paid|open|pending|draft|void|unpaid|final)(?![A-Za-z])/i;
-const VENDOR_RE = /(?<![A-Za-z])(?:vendor|contractor|seller|payee)\s*[:-]?\s*([A-Z][A-Za-z0-9 &.,'()/-]{2,180})/i;
-const CHECKS_PAYABLE_RE = /(?<![A-Za-z])make all checks payable to\s+([A-Z][A-Za-z0-9 &.,'()/-]{2,180})/i;
+const VENDOR_RE = INVOICE_VENDOR_LABEL_RE;
+const CHECKS_PAYABLE_RE = INVOICE_CHECKS_PAYABLE_RE;
 const CLIENT_RE = /(?<![A-Za-z])(?:bill\s+to|client|customer|owner|invoice\s+to)\s*[:-]?\s*([A-Z][A-Za-z0-9 &.,'()/-]{2,180})/i;
 
 /** The first labelled match (in page order) proves the stored value or nothing. */

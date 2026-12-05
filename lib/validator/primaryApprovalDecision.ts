@@ -196,16 +196,41 @@ function comparePrimaryApprovalDecisions(
   return rightTimestamp - leftTimestamp;
 }
 
+/**
+ * One decision per approval context. An earlier human disposition stays on
+ * record beside the review that followed it; only the live one speaks for the
+ * context.
+ */
+function currentPerContext(
+  decisions: readonly ParsedPrimaryApprovalDecision[],
+): ParsedPrimaryApprovalDecision[] {
+  const time = (value: string | null) => (value ? new Date(value).getTime() : 0);
+  const current = new Map<string, ParsedPrimaryApprovalDecision>();
+  const unkeyed: ParsedPrimaryApprovalDecision[] = [];
+  for (const decision of decisions) {
+    const key = decision.approval_context_key;
+    if (!key) {
+      unkeyed.push(decision);
+      continue;
+    }
+    const held = current.get(key);
+    const rank = held ? primaryDecisionOpenRank(decision.status) - primaryDecisionOpenRank(held.status) : -1;
+    if (!held || rank < 0 || (rank === 0 && time(decision.updated_at) > time(held.updated_at))) {
+      current.set(key, decision);
+    }
+  }
+  return [...current.values(), ...unkeyed];
+}
+
 export function resolvePrimaryApprovalDecisions(
   decisions: readonly PrimaryApprovalDecisionInput[] | null | undefined,
 ): ParsedPrimaryApprovalDecision[] {
   if (!Array.isArray(decisions)) return [];
-  return decisions
-    .flatMap((decision) => {
-      const parsed = parsePrimaryApprovalDecision(decision);
-      return parsed ? [parsed] : [];
-    })
-    .sort(comparePrimaryApprovalDecisions);
+  const parsedDecisions = decisions.flatMap((decision) => {
+    const parsed = parsePrimaryApprovalDecision(decision);
+    return parsed ? [parsed] : [];
+  });
+  return currentPerContext(parsedDecisions).sort(comparePrimaryApprovalDecisions);
 }
 
 export function resolveProjectPrimaryApprovalDecision(

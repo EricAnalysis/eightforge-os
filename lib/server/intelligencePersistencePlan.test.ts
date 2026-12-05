@@ -65,19 +65,30 @@ describe('canonical intelligence persistence plans', () => {
       incoming: [decision(), decision({ local_id: 'd-2', identity_key: 'd-2' })],
       existing: [old], allowLegacyTypeFallback: true, now: NOW,
     });
-    expect(ambiguous.map((operation) => operation.kind)).toEqual(['insert', 'insert', 'delete']);
+    expect(ambiguous.map((operation) => operation.kind)).toEqual(['insert', 'insert', 'retire']);
   });
 
-  it('preserves unmatched human decisions and deletes only untouched generated decisions', () => {
+  it('preserves unmatched human decisions and retires, never deletes, untouched generated decisions', () => {
     const human = existingDecision({ id: 'human', assigned_to: 'operator-1', details: { identity_key: 'old' } });
     const generated = existingDecision({ id: 'generated', details: { identity_key: 'older' } });
     const archived = existingDecision({ id: 'archived', details: { superseded_at: '2026-10-01T00:00:00Z' } });
     const plan = planIntelligenceDecisionPersistence({
       incoming: [], existing: [human, generated, archived], allowLegacyTypeFallback: false, now: NOW,
     });
-    expect(plan.map((operation) => operation.kind)).toEqual(['preserve', 'delete', 'already_superseded']);
+    expect(plan.map((operation) => operation.kind)).toEqual(['preserve', 'retire', 'already_superseded']);
     expect(plan[0]).toMatchObject({ kind: 'preserve', details: { identity_key: 'old', superseded_at: NOW } });
     expect(human.details).toEqual({ identity_key: 'old' });
+  });
+
+  it('honors a human closure of unchanged circumstances and asks again when they change', () => {
+    const closed = existingDecision({ status: 'dismissed', details: { identity_key: 'd-key', observed_value: 1 } });
+    const plan = (observed: number) => planIntelligenceDecisionPersistence({
+      incoming: [decision({ details: { identity_key: 'd-key', observed_value: observed } })],
+      existing: [closed], allowLegacyTypeFallback: false, now: NOW, humanClosedIds: new Set([closed.id]),
+    });
+    expect(plan(1).map((operation) => operation.kind)).toEqual(['honor']);
+    expect(plan(2)[0]).toMatchObject({ kind: 'insert', recurrenceOf: { humanClosed: true } });
+    expect(plan(2)[1]).toMatchObject({ kind: 'preserve' });
   });
 
   it('hashes observed decision state independently of JSON key order and detects human changes', () => {

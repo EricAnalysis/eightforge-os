@@ -1,3 +1,7 @@
+import {
+  INTELLIGENCE_CIRCUMSTANCE_KEYS,
+  sameDecisionCircumstances,
+} from '@/lib/decisions/decisionCircumstances';
 import { hashCanonical } from '@/lib/extraction/domain/hash';
 import {
   INTELLIGENCE_PERSISTENCE_GENERATOR,
@@ -14,6 +18,7 @@ export type ExistingIntelligenceDecision = {
   assigned_at: string | null;
   due_at: string | null;
   details: Record<string, unknown> | null;
+  resolved_at?: string | null;
 };
 
 export type ExistingIntelligenceTask = {
@@ -28,17 +33,24 @@ export type ExistingIntelligenceTask = {
 
 type Expected<T> = { readonly existing: T; readonly expectedStateSha256: string };
 
+/** `retire` takes a stale row out of the active queue. Nothing is ever deleted. */
 export type DecisionPersistenceOperation =
   | ({ readonly kind: 'update'; readonly incoming: IntelligenceDecisionInsert } & Expected<ExistingIntelligenceDecision>)
-  | { readonly kind: 'insert'; readonly incoming: IntelligenceDecisionInsert }
-  | ({ readonly kind: 'preserve'; readonly details: Record<string, unknown> } & Expected<ExistingIntelligenceDecision>)
-  | ({ readonly kind: 'delete' | 'already_superseded' } & Expected<ExistingIntelligenceDecision>);
+  | {
+      readonly kind: 'insert';
+      readonly incoming: IntelligenceDecisionInsert;
+      readonly recurrenceOf?: { readonly existing: ExistingIntelligenceDecision; readonly humanClosed: boolean };
+    }
+  /** A person already decided these exact circumstances: write nothing. */
+  | ({ readonly kind: 'honor'; readonly incoming: IntelligenceDecisionInsert } & Expected<ExistingIntelligenceDecision>)
+  | ({ readonly kind: 'preserve' | 'retire'; readonly details: Record<string, unknown> } & Expected<ExistingIntelligenceDecision>)
+  | ({ readonly kind: 'already_superseded' } & Expected<ExistingIntelligenceDecision>);
 
 export type TaskPersistenceOperation =
   | ({ readonly kind: 'update'; readonly incoming: IntelligenceTaskInsert } & Expected<ExistingIntelligenceTask>)
   | { readonly kind: 'insert'; readonly incoming: IntelligenceTaskInsert }
-  | ({ readonly kind: 'preserve'; readonly details: Record<string, unknown> } & Expected<ExistingIntelligenceTask>)
-  | ({ readonly kind: 'delete' | 'already_superseded' } & Expected<ExistingIntelligenceTask>);
+  | ({ readonly kind: 'preserve' | 'retire'; readonly details: Record<string, unknown> } & Expected<ExistingIntelligenceTask>)
+  | ({ readonly kind: 'already_superseded' } & Expected<ExistingIntelligenceTask>);
 
 function identityKey(details: Record<string, unknown> | null | undefined): string | null {
   const key = details?.identity_key;
@@ -73,6 +85,8 @@ export function planIntelligenceDecisionPersistence(params: {
   readonly existing: readonly ExistingIntelligenceDecision[];
   readonly allowLegacyTypeFallback: boolean;
   readonly now: string;
+  /** Rows a person closed (decisionSystemDisposition.isHumanClosed). */
+  readonly humanClosedIds?: ReadonlySet<string>;
 }): readonly DecisionPersistenceOperation[] {
   const reusable = params.existing.filter((row) => !superseded(row.details) && ['open', 'in_review'].includes(row.status));
   const byIdentity = new Map(reusable.map((row) => [identityKey(row.details), row] as const)
@@ -96,15 +110,35 @@ export function planIntelligenceDecisionPersistence(params: {
     if (row) {
       operations.push({ kind: 'update', incoming, ...expected(row) });
       matched.add(row.id);
-    } else {
-      operations.push({ kind: 'insert', incoming });
+      continue;
     }
+
+    const prior = params.existing.filter((candidate) => identityKey(candidate.details) === incoming.identity_key);
+    const closedByPerson = prior.filter((candidate) => params.humanClosedIds?.has(candidate.id));
+    const unchanged = closedByPerson.find((candidate) =>
+      sameDecisionCircumstances(candidate.details, incoming.details, INTELLIGENCE_CIRCUMSTANCE_KEYS));
+    if (unchanged) {
+      operations.push({ kind: 'honor', incoming, ...expected(unchanged) });
+      matched.add(unchanged.id);
+      continue;
+    }
+    const previous = closedByPerson.at(-1) ?? prior.at(-1);
+    operations.push({
+      kind: 'insert',
+      incoming,
+      ...(previous
+        ? { recurrenceOf: { existing: previous, humanClosed: closedByPerson.includes(previous) } }
+        : {}),
+    });
   }
   for (const row of params.existing) {
     if (matched.has(row.id)) continue;
     if (superseded(row.details)) operations.push({ kind: 'already_superseded', ...expected(row) });
-    else if (operatorManaged(row)) operations.push({ kind: 'preserve', details: supersededDetails(row.details, params.now), ...expected(row) });
-    else operations.push({ kind: 'delete', ...expected(row) });
+    else operations.push({
+      kind: operatorManaged(row) ? 'preserve' : 'retire',
+      details: supersededDetails(row.details, params.now),
+      ...expected(row),
+    });
   }
   return operations;
 }
@@ -145,8 +179,11 @@ export function planIntelligenceTaskPersistence(params: {
   for (const row of params.existing) {
     if (matched.has(row.id)) continue;
     if (superseded(row.details)) operations.push({ kind: 'already_superseded', ...expected(row) });
-    else if (operatorManaged(row)) operations.push({ kind: 'preserve', details: supersededDetails(row.details, params.now), ...expected(row) });
-    else operations.push({ kind: 'delete', ...expected(row) });
+    else operations.push({
+      kind: operatorManaged(row) ? 'preserve' : 'retire',
+      details: supersededDetails(row.details, params.now),
+      ...expected(row),
+    });
   }
   return operations;
 }

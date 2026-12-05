@@ -604,6 +604,10 @@ type ResolveProcessStateParams = {
   feedbackCount?: number;
   /** What the system recorded about this decision (details.system_disposition). */
   systemDispositionReason?: string | null;
+  /** Validation resolved it; no person approved it. */
+  resolvedBySystem?: boolean;
+  /** The status a person gave the decision this one follows. */
+  priorHumanStatus?: string | null;
 };
 
 export function resolveDecisionProcessState(
@@ -616,6 +620,8 @@ export function resolveDecisionProcessState(
     relatedTaskCount = 0,
     feedbackCount = 0,
     systemDispositionReason = null,
+    resolvedBySystem = false,
+    priorHumanStatus = null,
   } = params;
 
   const validationFailed = documentProcessingStatus === 'failed';
@@ -718,6 +724,15 @@ export function resolveDecisionProcessState(
   if (systemDispositionReason && (decisionStatus === 'open' || decisionStatus === 'in_review')) {
     headline = 'Awaiting your decision';
     detail = `The system no longer raises this issue, but only a person can close it. ${systemDispositionReason}`;
+  }
+
+  if (resolvedBySystem && decisionStatus === 'resolved') {
+    headline = 'Resolved by validation';
+    detail = 'Current validator truth supports it. No person approved this decision.';
+  }
+
+  if (priorHumanStatus) {
+    detail = `${detail} An earlier decision a person ${priorHumanStatus} is kept; the circumstances have changed since.`;
   }
 
   return { headline, detail, steps };

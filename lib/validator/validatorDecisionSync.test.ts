@@ -236,11 +236,23 @@ function createAdminMock(params: {
     })) as MockFindingRow[],
   };
   let nextDecisionId = state.decisions.length + 1;
+  /** Attributed status events: what only human paths write. */
+  const statusEvents: Array<{ entity_id: string; changed_by: string; new_value: { status: string }; created_at: string }> = [];
 
   return {
     state,
+    statusEvents,
     admin: {
       from(table: string) {
+        if (table === 'activity_events' || table === 'decision_feedback') {
+          const query = {
+            select: () => query,
+            eq: () => query,
+            in: () => Promise.resolve({ data: table === 'activity_events' ? statusEvents : [], error: null }),
+          };
+          return query;
+        }
+
         if (table === 'decisions') {
           return {
             select(columns: string) {
@@ -1020,5 +1032,69 @@ describe('buildValidatorDecisionRecords', () => {
     );
     const projectDecision = adminMock.state.decisions.find((row) => row.decision_type === 'validator_project_approval');
     assert.ok(projectDecision?.details?.project_context, 'project_context should be embedded for legacy linkage');
+  });
+});
+
+describe('human decision finality', () => {
+  const finding = (id: string) => makeFinding({
+    id,
+    subject_id: '2026-003',
+    check_key: `invoice:2026-003:${id}`,
+    approval_gate_effect: 'blocks_approval',
+    evidence: [makeEvidence({ finding_id: id, record_id: 'line-1' })],
+  });
+  const exposure = (billed: number) => makeExposure([
+    makeInvoiceExposure({ invoice_number: '2026-003', billed_amount: billed }),
+  ]);
+  const run = (mock: ReturnType<typeof createAdminMock>, findings: TestFinding[], billed = 100) =>
+    syncValidatorDecisions({
+      admin: mock.admin as never,
+      projectId: 'project-1',
+      organizationId: 'org-1',
+      runId: 'run-1',
+      result: makeResult({ findings, exposure: exposure(billed) }),
+      findings,
+    });
+  const invoiceRows = (mock: ReturnType<typeof createAdminMock>) =>
+    mock.state.decisions.filter((row) => row.decision_type === 'validator_invoice_approval');
+  const dismissEverything = (mock: ReturnType<typeof createAdminMock>) => {
+    for (const row of mock.state.decisions) {
+      row.status = 'dismissed';
+      mock.statusEvents.push({
+        entity_id: row.id,
+        changed_by: 'user-1',
+        new_value: { status: 'dismissed' },
+        created_at: TS,
+      });
+    }
+  };
+
+  it('leaves a dismissed decision alone while nothing material changed', async () => {
+    const mock = createAdminMock({ findingIds: ['a'] });
+    await run(mock, [finding('a')]);
+    dismissEverything(mock);
+    const before = JSON.stringify(mock.state.decisions);
+
+    // The cleared finding does not return; the amounts are the same.
+    const rerun = await run(mock, []);
+
+    assert.equal(JSON.stringify(mock.state.decisions), before);
+    assert.equal(rerun.created, 0);
+  });
+
+  it('opens a new review beside the disposition when the circumstances change', async () => {
+    const mock = createAdminMock({ findingIds: ['a', 'b'] });
+    await run(mock, [finding('a')]);
+    dismissEverything(mock);
+    const original = { ...invoiceRows(mock)[0]! };
+
+    await run(mock, [finding('b')], 250);
+
+    const [kept, review] = invoiceRows(mock);
+    assert.equal(kept!.status, 'dismissed');
+    assert.deepEqual(kept!.details, original.details);
+    assert.notEqual(review!.status, 'dismissed');
+    assert.equal(review!.details?.recurrence_of, kept!.id);
+    assert.deepEqual(review!.details?.prior_human_disposition, { decision_id: kept!.id, status: 'dismissed' });
   });
 });

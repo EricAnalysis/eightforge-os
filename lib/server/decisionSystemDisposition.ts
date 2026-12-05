@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { terminalStatusOfFeedbackRecord, type DecisionFeedbackRecord } from '@/lib/decisions/feedbackTerminalStatus';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 
 /**
@@ -35,6 +36,106 @@ export type SystemDispositionDecision = {
   status: string;
   details: Record<string, unknown> | null;
 };
+
+const HUMAN_RECORD_BATCH_SIZE = 100;
+
+/**
+ * The status a person last set on each decision, read from the records only
+ * human paths write: attributed status events and decision feedback. Closures a
+ * validation run once logged under its initiator ("Suppressed ...") are not a
+ * person's. Throws when the records cannot be read, so nothing is overwritten
+ * on a guess.
+ */
+export async function loadHumanStatuses(
+  admin: SupabaseClient,
+  decisionIds: readonly string[],
+): Promise<Map<string, string>> {
+  const latest = new Map<string, { status: string; at: string }>();
+  const record = (id: string, status: string, at: string | null | undefined) => {
+    const current = latest.get(id);
+    if (!current || (at ?? '') >= current.at) latest.set(id, { status, at: at ?? '' });
+  };
+
+  for (let index = 0; index < decisionIds.length; index += HUMAN_RECORD_BATCH_SIZE) {
+    const batch = decisionIds.slice(index, index + HUMAN_RECORD_BATCH_SIZE);
+    const events = await admin
+      .from('activity_events')
+      .select('entity_id, changed_by, new_value, created_at')
+      .eq('entity_type', 'decision')
+      .eq('event_type', 'status_changed')
+      .in('entity_id', batch);
+    if (events.error) throw new Error(`Failed to read decision status history: ${events.error.message}`);
+    for (const event of (events.data ?? []) as Array<{
+      entity_id: string;
+      changed_by: string | null;
+      new_value: Record<string, unknown> | null;
+      created_at: string | null;
+    }>) {
+      const status = event.new_value?.status;
+      const action = event.new_value?.operator_action;
+      if (!event.changed_by || typeof status !== 'string') continue;
+      if (typeof action === 'string' && action.startsWith('Suppressed')) continue;
+      record(event.entity_id, status, event.created_at);
+    }
+
+    const feedback = await admin
+      .from('decision_feedback')
+      .select('decision_id, created_by, created_at, decision_status_at_feedback, disposition, is_correct, feedback_type')
+      .in('decision_id', batch);
+    if (feedback.error) throw new Error(`Failed to read decision feedback: ${feedback.error.message}`);
+    for (const row of (feedback.data ?? []) as Array<DecisionFeedbackRecord & { created_at: string | null }>) {
+      if (!row.created_by) continue;
+      const status = terminalStatusOfFeedbackRecord(row);
+      if (status) record(row.decision_id, status, row.created_at);
+    }
+  }
+
+  return new Map([...latest].map(([id, value]) => [id, value.status]));
+}
+
+/** A person closed it and that is still its status. `resolved_at` is set only by human closure. */
+export function isHumanClosed(
+  decision: { id: string; status: string; resolved_at?: string | null },
+  humanStatuses: ReadonlyMap<string, string>,
+): boolean {
+  if (decision.status !== 'resolved' && decision.status !== 'dismissed') return false;
+  if (decision.status === 'resolved' && decision.resolved_at) return true;
+  return humanStatuses.get(decision.id) === decision.status;
+}
+
+/** A document's human-closed decisions for one generator key, newest first. */
+export async function loadHumanClosedDecisions(
+  admin: SupabaseClient,
+  params: { documentId: string; column: 'decision_type' | 'decision_rule_id'; value: string },
+): Promise<Array<{ id: string; status: string; details: Record<string, unknown> | null }>> {
+  const { data, error } = await admin
+    .from('decisions')
+    .select('id, status, details, resolved_at')
+    .eq('document_id', params.documentId)
+    .eq(params.column, params.value)
+    .in('status', ['resolved', 'dismissed'])
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`Failed to read closed decisions: ${error.message}`);
+
+  const rows = (data ?? []) as Array<{
+    id: string;
+    status: string;
+    details: Record<string, unknown> | null;
+    resolved_at: string | null;
+  }>;
+  const humanStatuses = await loadHumanStatuses(admin, rows.map((row) => row.id));
+  return rows.filter((row) => isHumanClosed(row, humanStatuses));
+}
+
+export async function hasOpenLinkedFindings(admin: SupabaseClient, decisionId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from('project_validation_findings')
+    .select('id')
+    .eq('linked_decision_id', decisionId)
+    .eq('status', 'open');
+  if (error) throw new Error(`Failed to read findings linked to decision ${decisionId}: ${error.message}`);
+  return (data ?? []).length > 0;
+}
 
 export function systemDispositionOf(
   details: Record<string, unknown> | null | undefined,

@@ -65,3 +65,15 @@ The SQL D1 verifier and all claim transforms are untouched. New observations are
 3. **Owner fallback.** When only a role-defined owner ("State of Tennessee … (the "State")") exists with clause words in the capture, `owner_name` stays null for operator supply rather than guessing.
 4. **No hosted correction applied.** The packet's per-project proposals (vendor headers, GOD-T01, #89633 effectivity) remain for operators through the corrected workflows.
 5. **Browser and manual.** The new decision item and anchor flows were not exercised in a browser.
+
+## Decision lifecycle integrity (after this report)
+
+- A person's closure is recognised from attributed status events, decision feedback or `resolved_at`
+  (`loadHumanStatuses` / `isHumanClosed`, lib/server/decisionSystemDisposition.ts) and is never rewritten.
+- Unchanged circumstances: nothing is written and no duplicate is raised. Materially changed: a new decision
+  carries `recurrence_of` and `prior_human_disposition`; the original is left intact.
+- Material change, validator approvals: an open finding the decision would own, a higher approval status, a new
+  reason code, a changed billed amount or a larger exposure amount. Generated decisions: the evidence-bearing
+  fields in lib/decisions/decisionCircumstances.ts.
+- Reprocessing deletes nothing. Stale decisions become `suppressed` (or stay open, annotated, when a person or
+  an open finding is attached); stale tasks become `cancelled`. Project and document deletion are unchanged.

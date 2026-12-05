@@ -13,6 +13,13 @@
 //   - source = 'rule_engine', confidence = 1.0
 //   - details jsonb stores full evidence: rule context, matched conditions, fact snapshot
 
+import {
+  RULE_ENGINE_CIRCUMSTANCE_KEYS,
+  carriedRecurrenceDetails,
+  recurrenceDetails,
+  sameDecisionCircumstances,
+} from '@/lib/decisions/decisionCircumstances';
+import { loadHumanClosedDecisions } from '@/lib/server/decisionSystemDisposition';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import type { RuleEvalResult, ActionJson } from '@/lib/types/rules';
 
@@ -116,15 +123,15 @@ export async function createDecisionsFromRules(params: {
   // ── Load existing open/in_review decisions for this document ─────────
   const { data: existingRows } = await admin
     .from('decisions')
-    .select('id, decision_rule_id')
+    .select('id, decision_rule_id, details')
     .eq('document_id', documentId)
     .in('status', ['open', 'in_review'])
     .not('decision_rule_id', 'is', null);
 
-  const existingByRuleId = new Map<string, string>();
+  const existingByRuleId = new Map<string, { id: string; details: Record<string, unknown> | null }>();
   for (const row of existingRows ?? []) {
-    const r = row as { id: string; decision_rule_id: string };
-    existingByRuleId.set(r.decision_rule_id, r.id);
+    const r = row as { id: string; decision_rule_id: string; details?: Record<string, unknown> | null };
+    existingByRuleId.set(r.decision_rule_id, { id: r.id, details: r.details ?? null });
   }
 
   // ── Process each matched rule ───────────────────────────────────────
@@ -136,7 +143,7 @@ export async function createDecisionsFromRules(params: {
   for (const result of matchedResults) {
     const { rule } = result;
     const details = buildDetails(result, facts);
-    const existingDecisionId = existingByRuleId.get(rule.id);
+    const existingDecisionId = existingByRuleId.get(rule.id)?.id;
 
     if (existingDecisionId) {
       // ── Re-detection: update last_detected_at and details ─────────
@@ -144,7 +151,7 @@ export async function createDecisionsFromRules(params: {
         .from('decisions')
         .update({
           last_detected_at: now,
-          details,
+          details: { ...details, ...carriedRecurrenceDetails(existingByRuleId.get(rule.id)?.details) },
           confidence: 1.0,
         })
         .eq('id', existingDecisionId);
@@ -167,6 +174,13 @@ export async function createDecisionsFromRules(params: {
         is_new: false,
       });
     } else {
+      // A person's closure stands while the matched conditions are unchanged.
+      const closed = (await loadHumanClosedDecisions(admin, { documentId, column: 'decision_rule_id', value: rule.id }));
+      if (closed.some((row) => sameDecisionCircumstances(row.details, details, RULE_ENGINE_CIRCUMSTANCE_KEYS))) {
+        skipped++;
+        continue;
+      }
+
       // ── New detection: insert ─────────────────────────────────────
       const { data: inserted, error: insertError } = await admin
         .from('decisions')
@@ -183,7 +197,7 @@ export async function createDecisionsFromRules(params: {
           confidence: 1.0,
           title: rule.name,
           summary: rule.description ?? null,
-          details,
+          details: { ...details, ...(closed[0] ? recurrenceDetails(closed[0], true) : {}) },
           rule_key: toRuleKey(rule.name),
           first_detected_at: now,
           last_detected_at: now,

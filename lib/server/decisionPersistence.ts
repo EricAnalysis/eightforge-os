@@ -2,6 +2,13 @@
 // Persists evaluated decision findings into public.decisions with upsert and rule lookup.
 // Server-only; use getSupabaseAdmin().
 
+import {
+  DOCUMENT_DECISION_CIRCUMSTANCE_KEYS,
+  carriedRecurrenceDetails,
+  recurrenceDetails,
+  sameDecisionCircumstances,
+} from '@/lib/decisions/decisionCircumstances';
+import { loadHumanClosedDecisions } from '@/lib/server/decisionSystemDisposition';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DocumentDecision } from '@/lib/types/decisions';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
@@ -137,10 +144,10 @@ async function findExistingActive(
   organizationId: string,
   documentId: string,
   decisionType: string
-): Promise<{ id: string } | null> {
+): Promise<{ id: string; details: Record<string, unknown> | null } | null> {
   const { data, error } = await admin
     .from('decisions')
-    .select('id')
+    .select('id, details')
     .eq('organization_id', organizationId)
     .eq('document_id', documentId)
     .eq('decision_type', decisionType)
@@ -149,8 +156,8 @@ async function findExistingActive(
     .limit(1);
 
   if (error || !data?.length) return null;
-  const row = data[0] as { id: string };
-  return row?.id ? { id: row.id } : null;
+  const row = data[0] as { id: string; details?: Record<string, unknown> | null };
+  return row?.id ? { id: row.id, details: row.details ?? null } : null;
 }
 
 /** Persist decisions to public.decisions: upsert by (org, document, decision_type), link decision_rule_id when rule_key matches. */
@@ -184,7 +191,7 @@ export async function persistDecisions(
           summary: d.summary,
           severity: d.severity,
           confidence: d.confidence,
-          details: d.details,
+          details: { ...d.details, ...carriedRecurrenceDetails(existing.details) },
           last_detected_at: now,
           updated_at: now,
           ...(decision_rule_id != null && { decision_rule_id }),
@@ -197,6 +204,16 @@ export async function persistDecisions(
       }
       persisted += 1;
     } else {
+      // A person's closure stands while the detected value is unchanged.
+      const closed = await loadHumanClosedDecisions(admin, {
+        documentId: params.document_id,
+        column: 'decision_type',
+        value: d.decision_type,
+      });
+      if (closed.some((row) => sameDecisionCircumstances(row.details, d.details, DOCUMENT_DECISION_CIRCUMSTANCE_KEYS))) {
+        continue;
+      }
+
       const { data: inserted, error } = await admin
         .from('decisions')
         .insert({
@@ -210,7 +227,7 @@ export async function persistDecisions(
           severity: d.severity,
           status: 'open',
           confidence: d.confidence,
-          details: d.details,
+          details: { ...d.details, ...(closed[0] ? recurrenceDetails(closed[0], true) : {}) },
           source,
           first_detected_at: now,
           last_detected_at: now,

@@ -1,4 +1,10 @@
-import { applySystemDisposition } from '@/lib/server/decisionSystemDisposition';
+import { carriedRecurrenceDetails, recurrenceDetails } from '@/lib/decisions/decisionCircumstances';
+import {
+  applySystemDisposition,
+  isHumanClosed,
+  loadHumanStatuses,
+  systemDispositionOf,
+} from '@/lib/server/decisionSystemDisposition';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { evaluateApprovalGate } from '@/lib/validator/approvalGate';
@@ -37,6 +43,8 @@ type ExistingValidatorDecisionRow = {
   assigned_at: string | null;
   due_at: string | null;
   details: Record<string, unknown> | null;
+  resolved_at?: string | null;
+  created_at?: string | null;
 };
 
 type PersistedDecisionSeverity = 'low' | 'medium' | 'high' | 'critical';
@@ -60,6 +68,8 @@ export type SyncValidatorDecisionsResult = {
   created: number;
   updated: number;
   suppressed: number;
+  /** Human dispositions left as they were because nothing material changed. */
+  preserved: number;
   decisionIdsByIdentityKey: Map<string, string>;
 };
 
@@ -905,12 +915,8 @@ export function buildValidatorDecisionRecords(params: {
   return records;
 }
 
-function isOperatorManagedDecision(row: ExistingValidatorDecisionRow): boolean {
-  return row.status !== 'open'
-    && row.status !== 'in_review'
-    || row.assigned_to != null
-    || row.assigned_at != null
-    || row.due_at != null;
+function isOperatorManagedAssignment(row: ExistingValidatorDecisionRow): boolean {
+  return row.assigned_to != null || row.assigned_at != null || row.due_at != null;
 }
 
 async function loadExistingValidatorDecisions(
@@ -922,7 +928,7 @@ async function loadExistingValidatorDecisions(
 ): Promise<ExistingValidatorDecisionRow[]> {
   const { data, error } = await admin
     .from('decisions')
-    .select('id, decision_type, document_id, title, summary, severity, status, assigned_to, assigned_at, due_at, details')
+    .select('id, decision_type, document_id, title, summary, severity, status, assigned_to, assigned_at, due_at, details, resolved_at, created_at')
     .eq('project_id', params.projectId)
     .eq('source', 'project_validator');
 
@@ -938,7 +944,7 @@ async function loadExistingValidatorDecisions(
 
   const fallback = await admin
     .from('decisions')
-    .select('id, organization_id, decision_type, document_id, title, summary, severity, status, assigned_to, assigned_at, due_at, details')
+    .select('id, organization_id, decision_type, document_id, title, summary, severity, status, assigned_to, assigned_at, due_at, details, resolved_at, created_at')
     .eq('organization_id', params.organizationId)
     .eq('source', 'project_validator');
 
@@ -1002,6 +1008,64 @@ async function updateFindingDecisionLinks(
   }
 }
 
+const APPROVAL_STATUS_RANK: Record<string, number> = { approved: 0, requires_review: 1, blocked: 2 };
+const EXPOSURE_AMOUNT_KEYS = [
+  'blocked_amount',
+  'at_risk_amount',
+  'unsupported_amount',
+  'requires_verification_amount',
+] as const;
+
+/**
+ * Whether the circumstances a person decided on have materially changed. An
+ * open finding the record would own is by itself material: an identical
+ * recurrence of a finding a person cleared is never open here (see
+ * persistedFindingProjection), so what is open is new or different.
+ */
+export function materiallyChangedSinceDisposition(
+  record: ValidatorDecisionRecord,
+  previous: Record<string, unknown> | null,
+): boolean {
+  if (record.status === 'resolved') return false;
+  if (record.link_finding_ids.length > 0) return true;
+
+  const next = record.details;
+  const rank = (value: unknown) => APPROVAL_STATUS_RANK[String(value)] ?? 0;
+  if (rank(next.approval_status) > rank(previous?.approval_status)) return true;
+
+  const codes = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+  const known = new Set(codes(previous?.blocking_reason_codes));
+  if (codes(next.blocking_reason_codes).some((code) => !known.has(code))) return true;
+
+  const amount = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+  const billedBefore = amount(previous?.total_billed_amount);
+  const billedNow = amount(next.total_billed_amount);
+  if (billedBefore != null && billedNow != null && Math.abs(billedNow - billedBefore) > 0.005) return true;
+
+  return EXPOSURE_AMOUNT_KEYS.some((key) => (amount(next[key]) ?? 0) > (amount(previous?.[key]) ?? 0) + 0.005);
+}
+
+/** The row a generation applies to: the active one, otherwise the newest. */
+function currentDecisionRows(
+  rows: readonly ExistingValidatorDecisionRow[],
+): Map<string, ExistingValidatorDecisionRow> {
+  const active = (row: ExistingValidatorDecisionRow) => (row.status === 'open' || row.status === 'in_review' ? 1 : 0);
+  const current = new Map<string, ExistingValidatorDecisionRow>();
+  for (const row of rows) {
+    const key = getIdentityKey(row.details);
+    if (key == null) continue;
+    const held = current.get(key);
+    if (
+      !held
+      || active(row) > active(held)
+      || (active(row) === active(held) && (row.created_at ?? '') >= (held.created_at ?? ''))
+    ) {
+      current.set(key, row);
+    }
+  }
+  return current;
+}
+
 function hasMeaningfulDecisionChange(
   existingRow: ExistingValidatorDecisionRow,
   record: ValidatorDecisionRecord,
@@ -1046,6 +1110,7 @@ async function logValidatorDecisionActivity(params: {
         }
       : null,
     new_value: {
+      actor_kind: 'system',
       decision_type: params.record.decision_type,
       title: params.record.title,
       status: params.record.status,
@@ -1090,21 +1155,51 @@ export async function syncValidatorDecisions(params: {
     details: withProjectContextDetails({ details: record.details, projectContext }),
   }));
   const existing = await loadExistingValidatorDecisions(admin, { projectId, organizationId });
-  const existingByIdentityKey = new Map(
-    existing
-      .map((row) => [getIdentityKey(row.details), row] as const)
-      .filter((entry): entry is [string, ExistingValidatorDecisionRow] => entry[0] != null),
-  );
+  const existingByIdentityKey = currentDecisionRows(existing);
+  const humanStatuses = await loadHumanStatuses(admin, existing.map((row) => row.id));
   const matchedIds = new Set<string>();
   const decisionIdsByIdentityKey = new Map<string, string>();
   const now = new Date().toISOString();
 
   let created = 0;
   let updated = 0;
+  let preserved = 0;
 
   for (const record of records) {
     const existingRow = existingByIdentityKey.get(record.identity_key);
-    if (existingRow) {
+    const humanClosed = existingRow != null && isHumanClosed(existingRow, humanStatuses);
+
+    if (existingRow && humanClosed) {
+      matchedIds.add(existingRow.id);
+      // A person's disposition is never rewritten. Unchanged circumstances need
+      // nothing; changed ones get their own review below.
+      if (!materiallyChangedSinceDisposition(record, existingRow.details)) {
+        preserved += 1;
+        continue;
+      }
+    }
+
+    if (existingRow && !humanClosed) {
+      const engaged = existingRow.assigned_to != null
+        || existingRow.assigned_at != null
+        || existingRow.due_at != null;
+      const systemWouldClose = record.status === 'resolved';
+      // The system does not close what a person has touched, and does not move
+      // a status a person set.
+      const keepStatus = humanStatuses.get(existingRow.id) === existingRow.status
+        || (systemWouldClose && (engaged || humanStatuses.has(existingRow.id)));
+      const status = keepStatus ? existingRow.status : record.status;
+      const awaitingHuman = systemWouldClose
+        && keepStatus
+        && (status === 'open' || status === 'in_review');
+      const disposition = awaitingHuman ? systemDispositionOf(existingRow.details) : null;
+      const details: Record<string, unknown> = {
+        ...record.details,
+        ...carriedRecurrenceDetails(existingRow.details),
+        ...(systemWouldClose && !keepStatus ? { resolution_origin: 'system' } : {}),
+        ...(disposition ? { system_disposition: disposition } : {}),
+      };
+
       const { error } = await admin
         .from('decisions')
         .update({
@@ -1114,8 +1209,8 @@ export async function syncValidatorDecisions(params: {
           title: record.title,
           summary: record.summary,
           severity: record.severity,
-          status: record.status,
-          details: record.details,
+          status,
+          details,
           last_detected_at: now,
           updated_at: now,
         })
@@ -1125,14 +1220,33 @@ export async function syncValidatorDecisions(params: {
         throw new Error(`Failed to update validator decision ${existingRow.id}: ${error.message}`);
       }
 
-      if (hasMeaningfulDecisionChange(existingRow, record)) {
+      const applied = { ...record, status: status as PersistedDecisionStatus, details };
+      if (hasMeaningfulDecisionChange(existingRow, applied)) {
         await logValidatorDecisionActivity({
           organizationId,
           projectId,
           decisionId: existingRow.id,
           eventType: 'updated',
           previousRow: existingRow,
-          record,
+          record: applied,
+        });
+      }
+
+      if (awaitingHuman) {
+        await applySystemDisposition({
+          admin,
+          decision: {
+            id: existingRow.id,
+            organization_id: organizationId,
+            project_id: projectId,
+            status,
+            details,
+          },
+          kind: 'issue_suppressed',
+          reason: 'The latest validation run no longer requires review.',
+          awaitingHuman: true,
+          runId,
+          now,
         });
       }
 
@@ -1141,6 +1255,12 @@ export async function syncValidatorDecisions(params: {
       updated += 1;
       continue;
     }
+
+    const insertDetails: Record<string, unknown> = {
+      ...record.details,
+      ...(existingRow ? recurrenceDetails(existingRow, true) : {}),
+      ...(record.status === 'resolved' ? { resolution_origin: 'system' } : {}),
+    };
 
     const { data, error } = await admin
         .from('decisions')
@@ -1154,7 +1274,7 @@ export async function syncValidatorDecisions(params: {
         severity: record.severity,
         status: record.status,
         confidence: 1,
-        details: record.details,
+        details: insertDetails,
         source: 'project_validator',
         first_detected_at: now,
         last_detected_at: now,
@@ -1178,7 +1298,7 @@ export async function syncValidatorDecisions(params: {
             severity: record.severity,
             status: record.status,
             confidence: 1,
-            details: record.details,
+            details: insertDetails,
             source: 'project_validator',
             first_detected_at: now,
             last_detected_at: now,
@@ -1225,20 +1345,21 @@ export async function syncValidatorDecisions(params: {
   let suppressed = 0;
   for (const row of existing) {
     if (matchedIds.has(row.id)) continue;
-    if (isOperatorManagedDecision(row)) continue;
+    if (row.status !== 'open' && row.status !== 'in_review') continue;
+    const awaitingHuman = isOperatorManagedAssignment(row) || humanStatuses.has(row.id);
 
     await applySystemDisposition({
       admin,
       decision: { ...row, organization_id: organizationId, project_id: projectId },
       kind: 'superseded',
       reason: 'The latest validation run no longer raises this decision.',
-      awaitingHuman: false,
-      extraDetails: withSupersededDetails(row.details, now),
+      awaitingHuman,
+      extraDetails: awaitingHuman ? undefined : withSupersededDetails(row.details, now),
       runId,
       now,
     });
 
-    suppressed += 1;
+    if (!awaitingHuman) suppressed += 1;
   }
 
   await updateFindingDecisionLinks(admin, runId, decisionIdsByIdentityKey, records);
@@ -1247,6 +1368,7 @@ export async function syncValidatorDecisions(params: {
     created,
     updated,
     suppressed,
+    preserved,
     decisionIdsByIdentityKey,
   };
 }

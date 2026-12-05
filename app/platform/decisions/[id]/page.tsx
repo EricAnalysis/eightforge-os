@@ -77,6 +77,11 @@ type WorkflowOutcomesResponse = {
 // 'suppressed' is a system outcome, so it is not offered as a choice.
 const STATUS_OPTIONS = ['open', 'in_review', 'resolved', 'dismissed'] as const;
 
+function priorHumanStatus(details: unknown): string | null {
+  const prior = (details as { prior_human_disposition?: { status?: unknown } } | null | undefined)?.prior_human_disposition;
+  return typeof prior?.status === 'string' ? prior.status : null;
+}
+
 function systemDispositionReason(details: unknown): string | null {
   const disposition = (details as { system_disposition?: { reason?: unknown } } | null | undefined)?.system_disposition;
   return typeof disposition?.reason === 'string' ? disposition.reason : null;
@@ -600,6 +605,8 @@ export default function DecisionDetailPage({
     relatedTaskCount: openTaskCount,
     feedbackCount: feedback.length,
     systemDispositionReason: systemDispositionReason(decision.details),
+    resolvedBySystem: decision.details?.resolution_origin === 'system',
+    priorHumanStatus: priorHumanStatus(decision.details),
   });
 
   const metrics = resolveDecisionMetrics({

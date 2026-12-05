@@ -1,4 +1,11 @@
-import { applySystemDisposition } from '@/lib/server/decisionSystemDisposition';
+import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
+import { carriedRecurrenceDetails, recurrenceDetails } from '@/lib/decisions/decisionCircumstances';
+import {
+  applySystemDisposition,
+  hasOpenLinkedFindings,
+  isHumanClosed,
+  loadHumanStatuses,
+} from '@/lib/server/decisionSystemDisposition';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSupportedPricedScheduleVersion } from '@/lib/extraction/pdf/pricedScheduleVersion';
 import {
@@ -122,11 +129,11 @@ export type PersistCanonicalIntelligenceResult = {
   canonical_persistence_error: string | null;
   decisions_created: number;
   decisions_updated: number;
-  decisions_deleted: number;
+  decisions_retired: number;
   decisions_preserved: number;
   tasks_created: number;
   tasks_updated: number;
-  tasks_deleted: number;
+  tasks_retired: number;
   tasks_preserved: number;
   legacy_decisions_suppressed: number;
   legacy_tasks_cancelled: number;
@@ -943,7 +950,7 @@ async function loadExistingV2Decisions(
 ): Promise<ExistingDecisionRow[]> {
   const { data, error } = await admin
     .from('decisions')
-    .select('id, decision_type, status, assigned_to, assigned_at, due_at, details')
+    .select('id, decision_type, status, assigned_to, assigned_at, due_at, details, resolved_at')
     .eq('document_id', documentId)
     .eq('organization_id', organizationId)
     .contains('details', {
@@ -993,11 +1000,12 @@ async function suppressLegacyGeneratedDecisions(
   );
   if (candidates.length === 0) return 0;
 
+  const humanStatuses = await loadHumanStatuses(admin, candidates.map((row) => row.id));
   const now = new Date().toISOString();
   let suppressed = 0;
 
   for (const row of candidates) {
-    if (isOperatorManagedDecision(row)) continue;
+    if (isOperatorManagedDecision(row) || humanStatuses.has(row.id)) continue;
 
     try {
       await applySystemDisposition({
@@ -1088,22 +1096,27 @@ async function upsertV2Decisions(
   decisionIdsByLocalId: Map<string, string>;
   created: number;
   updated: number;
-  deleted: number;
+  retired: number;
   preserved: number;
+  /** Local ids a person's earlier disposition already answers. */
+  honoredLocalIds: Set<string>;
 }> {
   const { documentId, organizationId, projectId, decisions, allowLegacyTypeFallback } = params;
   const now = new Date().toISOString();
   const existing = await loadExistingV2Decisions(admin, documentId, organizationId);
+  const humanStatuses = await loadHumanStatuses(admin, existing.map((row) => row.id));
   const operations = planIntelligenceDecisionPersistence({
     incoming: decisions,
     existing,
     allowLegacyTypeFallback,
     now,
+    humanClosedIds: new Set(existing.filter((row) => isHumanClosed(row, humanStatuses)).map((row) => row.id)),
   });
   const decisionIdsByLocalId = new Map<string, string>();
+  const honoredLocalIds = new Set<string>();
   let created = 0;
   let updated = 0;
-  let deleted = 0;
+  let retired = 0;
   let preserved = 0;
 
   for (const operation of operations) {
@@ -1116,7 +1129,7 @@ async function upsertV2Decisions(
           summary: decision.summary,
           severity: decision.severity,
           confidence: decision.confidence,
-          details: decision.details,
+          details: { ...decision.details, ...carriedRecurrenceDetails(existingRow.details) },
           source: decision.source,
           last_detected_at: now,
           updated_at: now,
@@ -1144,7 +1157,12 @@ async function upsertV2Decisions(
           severity: decision.severity,
           status: decision.lifecycle_status,
           confidence: decision.confidence,
-          details: decision.details,
+          details: {
+            ...decision.details,
+            ...(operation.recurrenceOf
+              ? recurrenceDetails(operation.recurrenceOf.existing, operation.recurrenceOf.humanClosed)
+              : {}),
+          },
           source: decision.source,
           first_detected_at: now,
           last_detected_at: now,
@@ -1161,29 +1179,49 @@ async function upsertV2Decisions(
       continue;
     }
 
+    if (operation.kind === 'honor') {
+      decisionIdsByLocalId.set(operation.incoming.local_id, operation.existing.id);
+      honoredLocalIds.add(operation.incoming.local_id);
+      preserved += 1;
+      continue;
+    }
     if (operation.kind === 'already_superseded') {
       preserved += 1;
       continue;
     }
-    if (operation.kind === 'preserve') {
+
+    const row = operation.existing;
+    const active = row.status === 'open' || row.status === 'in_review';
+    if (!active) {
+      // Closed already: only note that this generation no longer produces it.
       const { error } = await admin
         .from('decisions')
         .update({ details: operation.details, updated_at: now })
-        .eq('id', operation.existing.id);
+        .eq('id', row.id);
       if (error) {
-        throw new Error(`Failed to preserve stale v2 decision ${operation.existing.id}: ${error.message}`);
+        throw new Error(`Failed to preserve stale v2 decision ${row.id}: ${error.message}`);
       }
       preserved += 1;
       continue;
     }
-    const { error } = await admin.from('decisions').delete().eq('id', operation.existing.id);
-    if (error) {
-      throw new Error(`Failed to delete stale v2 decision ${operation.existing.id}: ${error.message}`);
-    }
-    deleted += 1;
+
+    const awaitingHuman = operation.kind === 'preserve'
+      || humanStatuses.has(row.id)
+      || await hasOpenLinkedFindings(admin, row.id);
+    await applySystemDisposition({
+      admin,
+      decision: { ...row, organization_id: organizationId, project_id: projectId ?? null },
+      kind: 'superseded',
+      reason: 'Reprocessing the document no longer produces this decision.',
+      awaitingHuman,
+      extraDetails: awaitingHuman ? undefined : operation.details,
+      now,
+    });
+    if (awaitingHuman) preserved += 1;
+    else retired += 1;
   }
 
-  return { decisionIdsByLocalId, created, updated, deleted, preserved };
+  return { decisionIdsByLocalId, created, updated, retired, preserved, honoredLocalIds };
 }
 async function upsertV2Tasks(
   admin: SupabaseClient,
@@ -1199,7 +1237,7 @@ async function upsertV2Tasks(
   taskIdsByLocalId: Map<string, string>;
   created: number;
   updated: number;
-  deleted: number;
+  retired: number;
   preserved: number;
 }> {
   const { documentId, organizationId, projectId, tasks, decisionIdsByLocalId, allowLegacyTypeFallback } = params;
@@ -1214,7 +1252,7 @@ async function upsertV2Tasks(
   const taskIdsByLocalId = new Map<string, string>();
   let created = 0;
   let updated = 0;
-  let deleted = 0;
+  let retired = 0;
   let preserved = 0;
 
   for (const operation of operations) {
@@ -1292,14 +1330,31 @@ async function upsertV2Tasks(
       preserved += 1;
       continue;
     }
-    const { error } = await admin.from('workflow_tasks').delete().eq('id', operation.existing.id);
+    const { error } = await admin
+      .from('workflow_tasks')
+      .update({ status: 'cancelled', details: operation.details, updated_at: now })
+      .eq('id', operation.existing.id)
+      .eq('status', operation.existing.status);
     if (error) {
-      throw new Error(`Failed to delete stale v2 workflow task ${operation.existing.id}: ${error.message}`);
+      throw new Error(`Failed to retire stale v2 workflow task ${operation.existing.id}: ${error.message}`);
     }
-    deleted += 1;
+    const activity = await logActivityEvent({
+      organization_id: organizationId,
+      project_id: projectId ?? null,
+      entity_type: 'workflow_task',
+      entity_id: operation.existing.id,
+      event_type: 'status_changed',
+      changed_by: null,
+      old_value: { status: operation.existing.status },
+      new_value: { status: 'cancelled', actor_kind: 'system', reason: 'superseded_by_reprocessing' },
+    });
+    if (!activity.ok) {
+      console.error('[upsertV2Tasks] failed to log task retirement', { taskId: operation.existing.id });
+    }
+    retired += 1;
   }
 
-  return { taskIdsByLocalId, created, updated, deleted, preserved };
+  return { taskIdsByLocalId, created, updated, retired, preserved };
 }
 export async function generateAndPersistCanonicalIntelligence(params: {
   admin: SupabaseClient;
@@ -1333,11 +1388,11 @@ export async function generateAndPersistCanonicalIntelligence(params: {
       canonical_persistence_error: null,
       decisions_created: 0,
       decisions_updated: 0,
-      decisions_deleted: 0,
+      decisions_retired: 0,
       decisions_preserved: 0,
       tasks_created: 0,
       tasks_updated: 0,
-      tasks_deleted: 0,
+      tasks_retired: 0,
       tasks_preserved: 0,
       legacy_decisions_suppressed: 0,
       legacy_tasks_cancelled: 0,
@@ -1618,11 +1673,11 @@ export async function generateAndPersistCanonicalIntelligence(params: {
       canonical_persistence_error: canonicalPersistenceError ?? executionTraceResult.error,
       decisions_created: 0,
       decisions_updated: 0,
-      decisions_deleted: 0,
+      decisions_retired: 0,
       decisions_preserved: 0,
       tasks_created: 0,
       tasks_updated: 0,
-      tasks_deleted: 0,
+      tasks_retired: 0,
       tasks_preserved: 0,
       legacy_decisions_suppressed: 0,
       legacy_tasks_cancelled: 0,
@@ -1640,42 +1695,23 @@ export async function generateAndPersistCanonicalIntelligence(params: {
   const intelligenceOnlyDecisions = mapped.decisions.filter((decision) =>
     !VALIDATOR_MANAGED_DECISION_TYPES.has(decision.decision_type),
   );
-  type UpsertV2DecisionsResult = Awaited<ReturnType<typeof upsertV2Decisions>>;
-  let decisionResult: UpsertV2DecisionsResult;
-
-  if (validatorManagedPrimaryFamily) {
-    // Persist intelligence-only decisions that have no other persistence path.
-    // Skip validator-managed decisions because the validator pipeline owns them.
-    decisionResult = intelligenceOnlyDecisions.length > 0
-      ? await upsertV2Decisions(params.admin, {
-          documentId: params.documentId,
-          organizationId: params.organizationId,
-          projectId: params.projectId ?? null,
-          decisions: intelligenceOnlyDecisions,
-          allowLegacyTypeFallback: false,
-        })
-      : {
-          decisionIdsByLocalId: new Map<string, string>(),
-          created: 0,
-          updated: 0,
-          deleted: 0,
-          preserved: 0,
-        };
-  } else {
-    decisionResult = await upsertV2Decisions(params.admin, {
-        documentId: params.documentId,
-        organizationId: params.organizationId,
-        projectId: params.projectId ?? null,
-        decisions: mapped.decisions,
-        allowLegacyTypeFallback: !isContractInvoicePrimaryFamily(family),
-      });
-  }
+  // Validator-managed families persist only the intelligence-only decisions; the
+  // validator owns the rest. An empty set still retires what no longer applies.
+  const decisionResult = await upsertV2Decisions(params.admin, {
+    documentId: params.documentId,
+    organizationId: params.organizationId,
+    projectId: params.projectId ?? null,
+    decisions: validatorManagedPrimaryFamily ? intelligenceOnlyDecisions : mapped.decisions,
+    allowLegacyTypeFallback: !validatorManagedPrimaryFamily && !isContractInvoicePrimaryFamily(family),
+  });
 
   const taskResult = await upsertV2Tasks(params.admin, {
     documentId: params.documentId,
     organizationId: params.organizationId,
     projectId: params.projectId ?? null,
-    tasks: mapped.tasks,
+    // No new work for a decision a person already answered.
+    tasks: mapped.tasks.filter((task) => task.related_decision_local_id == null
+      || !decisionResult.honoredLocalIds.has(task.related_decision_local_id)),
     decisionIdsByLocalId: decisionResult.decisionIdsByLocalId,
     allowLegacyTypeFallback: !isContractInvoicePrimaryFamily(family),
   });
@@ -1711,11 +1747,11 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     canonical_persistence_error: canonicalPersistenceError ?? executionTraceResult.error,
     decisions_created: decisionResult.created,
     decisions_updated: decisionResult.updated,
-    decisions_deleted: decisionResult.deleted,
+    decisions_retired: decisionResult.retired,
     decisions_preserved: decisionResult.preserved,
     tasks_created: taskResult.created,
     tasks_updated: taskResult.updated,
-    tasks_deleted: taskResult.deleted,
+    tasks_retired: taskResult.retired,
     tasks_preserved: taskResult.preserved,
     legacy_decisions_suppressed: legacyDecisionsSuppressed,
     legacy_tasks_cancelled: legacyTasksCancelled,

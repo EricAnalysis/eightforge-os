@@ -11,6 +11,8 @@ import { validationAttemptFailureRecord } from '@/lib/validator/latestValidation
 import {
   applySystemDisposition,
   clearSystemDisposition,
+  hasOpenLinkedFindings,
+  loadHumanStatuses,
   systemDispositionOf,
 } from '@/lib/server/decisionSystemDisposition';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
@@ -658,6 +660,8 @@ async function reconcileSuppressedContractDecisions(params: {
   // Raised again: bring back what an earlier run suppressed or annotated.
   for (const decision of decisions) {
     if (systemDispositionOf(decision.details)?.kind !== 'issue_suppressed') continue;
+    // Replaced by a later generation since: its successor is the live one.
+    if (decision.details?.superseded_at) continue;
     const issueId = [...emitted].find((id) => contractDecisionMatchesSuppressedIssue(decision, { issue_id: id, reason: '' }));
     if (!issueId) continue;
     handled.add(decision.id);
@@ -672,6 +676,8 @@ async function reconcileSuppressedContractDecisions(params: {
     }
   }
 
+  const humanStatuses = await loadHumanStatuses(admin, decisions.map((row) => row.id));
+
   for (const issue of relevantIssues) {
     const decision = decisions.find((row) =>
       !handled.has(row.id)
@@ -682,14 +688,6 @@ async function reconcileSuppressedContractDecisions(params: {
     handled.add(decision.id);
 
     try {
-      const { data: openFindings, error: findingError } = await admin
-        .from('project_validation_findings')
-        .select('id')
-        .eq('project_id', params.projectId)
-        .eq('linked_decision_id', decision.id)
-        .eq('status', 'open');
-      if (findingError) throw new Error(findingError.message);
-
       await applySystemDisposition({
         ...context,
         decision,
@@ -700,7 +698,8 @@ async function reconcileSuppressedContractDecisions(params: {
           || decision.assigned_to != null
           || decision.assigned_at != null
           || decision.due_at != null
-          || (openFindings ?? []).length > 0,
+          || humanStatuses.has(decision.id)
+          || await hasOpenLinkedFindings(admin, decision.id),
       });
     } catch (err) {
       console.error('[reconcileSuppressedContractDecisions] failed to record suppression', {

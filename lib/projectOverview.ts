@@ -2070,7 +2070,9 @@ function lifecycleFromDecision(
   const statusAfterFeedback = extractStringValue(next, 'status_after_feedback');
   const latestStatus = extractStatus(next);
 
-  if (operatorAction === 'override' || feedbackType === 'override' || decision.status === 'suppressed' || decision.status === 'dismissed') return 'overridden';
+  // A system suppression is closed, but it is nobody's override.
+  if (decision.status === 'suppressed') return 'resolved';
+  if (operatorAction === 'override' || feedbackType === 'override' || decision.status === 'dismissed') return 'overridden';
   if (operatorAction === 'escalate' || disposition === 'escalate') return 'escalated';
   if (decision.status === 'resolved' || latestStatus === 'resolved') return 'resolved';
   if (operatorAction === 'confirm' || feedbackType === 'correct') return 'ready_for_authorization';
@@ -2441,7 +2443,7 @@ export function resolveProjectDecisionSummary(
       operator_status: decision.status,
       assigned_operator: assigneeLabel,
       last_operator_action: lastOperatorAction,
-      resolution_status: lifecycleState === 'resolved' ? 'Resolved' : DECISION_STATUS_LABELS[decision.status] ?? titleize(decision.status),
+      resolution_status: lifecycleState === 'resolved' && decision.status !== 'suppressed' ? 'Resolved' : DECISION_STATUS_LABELS[decision.status] ?? titleize(decision.status),
       escalation_state: lifecycleState === 'escalated' ? 'Escalated' : null,
       audit_summary: latestActivity
         ? `${operatorActionFromActivity(latestActivity) ?? titleize(latestActivity.event_type)} recorded ${relativeTime(latestActivity.created_at)}.`

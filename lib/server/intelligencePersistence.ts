@@ -1,3 +1,4 @@
+import { applySystemDisposition } from '@/lib/server/decisionSystemDisposition';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSupportedPricedScheduleVersion } from '@/lib/extraction/pdf/pricedScheduleVersion';
 import {
@@ -998,21 +999,22 @@ async function suppressLegacyGeneratedDecisions(
   for (const row of candidates) {
     if (isOperatorManagedDecision(row)) continue;
 
-    const { error: updateError } = await admin
-      .from('decisions')
-      .update({
-        status: 'dismissed',
-        updated_at: now,
-        details: withSupersededDetails(row.details, now),
-      })
-      .eq('id', row.id);
-
-    if (updateError) {
+    try {
+      await applySystemDisposition({
+        admin,
+        decision: { ...row, organization_id: organizationId, project_id: null },
+        kind: 'superseded',
+        reason: 'Replaced by current document intelligence decisions.',
+        awaitingHuman: false,
+        extraDetails: withSupersededDetails(row.details, now),
+        now,
+      });
+    } catch (updateError) {
       console.error('[generateAndPersistCanonicalIntelligence] suppress legacy decision failed', {
         documentId,
         organizationId,
         decisionId: row.id,
-        error: updateError.message,
+        error: updateError instanceof Error ? updateError.message : String(updateError),
       });
       continue;
     }

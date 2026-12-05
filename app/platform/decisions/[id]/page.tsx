@@ -74,7 +74,13 @@ type WorkflowOutcomesResponse = {
   }>;
 };
 
+// 'suppressed' is a system outcome, so it is not offered as a choice.
 const STATUS_OPTIONS = ['open', 'in_review', 'resolved', 'dismissed'] as const;
+
+function systemDispositionReason(details: unknown): string | null {
+  const disposition = (details as { system_disposition?: { reason?: unknown } } | null | undefined)?.system_disposition;
+  return typeof disposition?.reason === 'string' ? disposition.reason : null;
+}
 
 function documentRefFromDecision(
   documentValue: DecisionDetail['documents'],
@@ -593,6 +599,7 @@ export default function DecisionDetailPage({
     hasDocument: Boolean(documentRef),
     relatedTaskCount: openTaskCount,
     feedbackCount: feedback.length,
+    systemDispositionReason: systemDispositionReason(decision.details),
   });
 
   const metrics = resolveDecisionMetrics({

@@ -818,151 +818,97 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(resolvedEvent?.entity_id, 'stale-finding');
   });
 
-  it('closes a suppressed pricing applicability contract decision through finalizeDecision', async () => {
+  const PRICING_REASON = 'Suppressed: operator-confirmed disposal fee treatment resolves pricing applicability ambiguity.';
+  const runWithContract = (summary: Record<string, unknown>) =>
+    persistValidationRun(PROJECT_ID, validatorResult([], summary), 'override_applied', 'user-1');
+  const pricingSuppressed = () => contractValidationSummary({
+    suppressedIssues: [{ issue_id: 'pricing_applicability_requires_context', reason: PRICING_REASON }],
+  });
+  const decisionEvents = () => vi.mocked(logActivityEvent).mock.calls
+    .map(([event]) => event)
+    .filter((event) => event.entity_type === 'decision');
+  const dispositionOf = (row: Record<string, unknown>) =>
+    (row.details as { system_disposition?: Record<string, unknown> }).system_disposition;
+  const freshContractDb = (...decisions: Record<string, unknown>[]) => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(contractDecision({
-      id: 'pricing-decision',
-      status: 'in_review',
-    }));
-    const reason = 'Suppressed: operator-confirmed disposal fee treatment resolves pricing applicability ambiguity.';
+    db.decisions.push(...decisions);
+    return db;
+  };
 
-    await persistValidationRun(
-      PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [{
-          issue_id: 'pricing_applicability_requires_context',
-          reason,
-        }],
-      })),
-      'override_applied',
-      'user-1',
-    );
+  it('records an untouched suppressed decision as a system outcome, never a human dismissal', async () => {
+    const db = freshContractDb(contractDecision({ id: 'pricing-decision', status: 'open' }));
 
-    assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 1);
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[0]?.[0].decision.id, 'pricing-decision');
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[0]?.[0].status, 'dismissed');
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[0]?.[0].operatorAction, reason);
+    await runWithContract(pricingSuppressed());
+
+    assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 0);
+    assert.equal(db.decisions[0].status, 'suppressed');
+    assert.equal(dispositionOf(db.decisions[0])?.reason, PRICING_REASON);
+    assert.equal(dispositionOf(db.decisions[0])?.previous_status, 'open');
+    const [event] = decisionEvents();
+    assert.equal(event?.changed_by, null);
+    assert.equal(event?.new_value?.actor_kind, 'system');
+    assert.equal(event?.new_value?.initiated_by_user_id, 'user-1');
   });
 
-  it('closes another suppressible contract issue type without pricing-specific handling', async () => {
-    const db = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(contractDecision({
-      id: 'fema-decision',
-      issue_id: 'fema_gate_ambiguous',
-      issue_type: 'fema_gate_ambiguous',
-      decision_type: 'contract_intelligence:fema_gate_ambiguous',
-      details: {
-        rule_id: 'contract_intelligence:fema_gate_ambiguous',
-        normalized_decision: {
-          id: 'contract:intelligence:fema_gate_ambiguous',
-        },
-      },
-    }));
+  it('keeps a decision awaiting a person open and annotates it once', async () => {
+    const db = freshContractDb(contractDecision({ id: 'pricing-decision', status: 'in_review' }));
 
-    await persistValidationRun(
-      PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [{
-          issue_id: 'fema_gate_ambiguous',
-          reason: 'Suppressed because FEMA context is not an operational gate.',
-        }],
-      })),
-      'override_applied',
-      'user-1',
-    );
+    await runWithContract(pricingSuppressed());
+    await runWithContract(pricingSuppressed());
 
-    assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 1);
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[0]?.[0].decision.id, 'fema-decision');
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[0]?.[0].status, 'dismissed');
-  });
-
-  it('leaves non-matching contract decisions untouched', async () => {
-    const db = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(contractDecision({
-      id: 'pricing-decision',
-      status: 'open',
-    }));
-
-    await persistValidationRun(
-      PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [{
-          issue_id: 'fema_gate_ambiguous',
-          reason: 'Suppressed because FEMA context is not an operational gate.',
-        }],
-      })),
-      'override_applied',
-      'user-1',
-    );
-
+    assert.equal(db.decisions[0].status, 'in_review');
+    assert.equal(dispositionOf(db.decisions[0])?.outcome, 'awaiting_human_decision');
+    assert.equal(decisionEvents().length, 1);
     assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 0);
   });
 
-  it('scopes suppressed decision closure to the current project and document', async () => {
-    const db = new MockDatabase();
+  it('keeps a decision open while a linked finding is still open', async () => {
+    const db = freshContractDb(contractDecision({ id: 'pricing-decision', status: 'open' }));
+    db.findings.push({ id: 'linked', project_id: PROJECT_ID, linked_decision_id: 'pricing-decision', status: 'open', check_key: 'X:y' });
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(
-      contractDecision({
-        id: 'other-document-decision',
-        document_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      }),
-      contractDecision({
-        id: 'current-document-decision',
-      }),
-    );
 
     await persistValidationRun(
       PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [{
-          issue_id: 'pricing_applicability_requires_context',
-          reason: 'Suppressed: operator-confirmed disposal fee treatment resolves pricing applicability ambiguity.',
-        }],
-      })),
-      'override_applied',
+      validatorResult([validationFinding({ id: 'linked', check_key: 'X:y' })], pricingSuppressed()),
+      'manual',
       'user-1',
     );
 
-    assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 1);
-    const closureInput = vi.mocked(finalizeDecision).mock.calls[0]?.[0];
-    assert.equal(closureInput?.decision.id, 'current-document-decision');
-    assert.equal(closureInput?.decision.project_id, PROJECT_ID);
-    assert.equal(closureInput?.decision.document_id, DOCUMENT_ID);
+    assert.equal(db.decisions[0].status, 'open');
+    assert.equal(dispositionOf(db.decisions[0])?.outcome, 'awaiting_human_decision');
   });
 
-  it('delegates scoped linked-work cascade inputs to finalizeDecision', async () => {
-    const db = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(contractDecision({
-      id: 'decision-with-linked-work',
-      project_id: PROJECT_ID,
-      document_id: DOCUMENT_ID,
-      status: 'open',
-      severity: 'critical',
-    }));
+  it('reactivates a system-suppressed decision when the issue is raised again', async () => {
+    const db = freshContractDb(contractDecision({ id: 'pricing-decision', status: 'open' }));
+    await runWithContract(pricingSuppressed());
 
-    await persistValidationRun(
-      PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [{
-          issue_id: 'pricing_applicability_requires_context',
-          reason: 'Suppressed: operator-confirmed disposal fee treatment resolves pricing applicability ambiguity.',
-        }],
-      })),
-      'override_applied',
-      'user-1',
+    await runWithContract({
+      contract_validation_context: {
+        document_id: DOCUMENT_ID,
+        analysis: { trace_summary: { suppressed_issues: [], emitted_issue_ids: ['pricing_applicability_requires_context'] } },
+      },
+    });
+
+    assert.equal(db.decisions[0].status, 'open');
+    assert.equal(dispositionOf(db.decisions[0]), undefined);
+  });
+
+  it('leaves non-matching and other-document decisions untouched', async () => {
+    const db = freshContractDb(
+      contractDecision({ id: 'other-document', status: 'open', document_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
+      contractDecision({
+        id: 'fema-decision',
+        status: 'open',
+        issue_id: 'fema_gate_ambiguous',
+        issue_type: 'fema_gate_ambiguous',
+      }),
     );
 
-    const closureInput = vi.mocked(finalizeDecision).mock.calls[0]?.[0];
-    assert.equal(closureInput?.decision.id, 'decision-with-linked-work');
-    assert.equal(closureInput?.decision.project_id, PROJECT_ID);
-    assert.equal(closureInput?.decision.document_id, DOCUMENT_ID);
-    assert.equal(closureInput?.organizationId, 'org-1');
-    assert.equal(closureInput?.actorId, 'user-1');
-    assert.equal(closureInput?.status, 'dismissed');
+    await runWithContract(pricingSuppressed());
+
+    assert.deepEqual(db.decisions.map((row) => row.status), ['open', 'open']);
+    assert.equal(decisionEvents().length, 0);
   });
 
   it('suppresses financial missing-rate findings when cross-document missing-rate exists for the same subject', async () => {
@@ -1242,68 +1188,6 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(db.runs[0].status, 'complete');
     assert.equal(db.runs[0].findings_count, 1);
     assert.ok(db.runs[0].completed_at);
-  });
-
-  it('continues closing remaining decisions when one closure throws a constraint error', async () => {
-    const db = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(
-      contractDecision({ id: 'decision-pricing', status: 'in_review' }),
-      contractDecision({
-        id: 'decision-fema',
-        issue_id: 'fema_gate_ambiguous',
-        issue_type: 'fema_gate_ambiguous',
-        decision_type: 'contract_intelligence:fema_gate_ambiguous',
-        details: {
-          rule_id: 'contract_intelligence:fema_gate_ambiguous',
-          normalized_decision: { id: 'contract:intelligence:fema_gate_ambiguous' },
-        },
-      }),
-    );
-
-    vi.mocked(finalizeDecision)
-      .mockRejectedValueOnce(new Error('new row for relation decisions violates check constraint decisions_status_check'))
-      .mockResolvedValueOnce({
-        decision: { id: 'decision-fema', status: 'dismissed' },
-        linkedFindingIds: [],
-        linkedClosure: { closedFindingIds: [], closedWorkflowTaskIds: [], closedExecutionItemIds: [], recomputedDocumentStatus: false, errors: [] },
-      });
-
-    await persistValidationRun(
-      PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [
-          { issue_id: 'pricing_applicability_requires_context', reason: 'pricing suppressed' },
-          { issue_id: 'fema_gate_ambiguous', reason: 'fema suppressed' },
-        ],
-      })),
-      'override_applied',
-      'user-1',
-    );
-
-    assert.equal(db.runs[0].status, 'complete');
-    assert.equal(vi.mocked(finalizeDecision).mock.calls.length, 2);
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[1]?.[0].decision.id, 'decision-fema');
-    assert.equal(vi.mocked(finalizeDecision).mock.calls[1]?.[0].status, 'dismissed');
-  });
-
-  it('writes status dismissed (not suppressed) for suppressed contract decisions', async () => {
-    const db = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    db.decisions.push(contractDecision({ id: 'pricing-decision', status: 'open' }));
-
-    await persistValidationRun(
-      PROJECT_ID,
-      validatorResult([], contractValidationSummary({
-        suppressedIssues: [{ issue_id: 'pricing_applicability_requires_context', reason: 'operator confirmed' }],
-      })),
-      'override_applied',
-      'user-1',
-    );
-
-    const call = vi.mocked(finalizeDecision).mock.calls[0]?.[0];
-    assert.equal(call?.status, 'dismissed');
-    assert.notEqual(call?.status, 'suppressed');
   });
 
   it('does not affect resolved-status closure path when no suppressed issues are present', async () => {
@@ -1653,9 +1537,9 @@ describe('V1 R-3: validation completion is bound to the inputs revision', () => 
     const events = attemptFailureEvents();
     assert.equal(events.length, 1);
     assert.equal(events[0]!.entity_id, db.runs[0].id);
-    assert.equal(events[0]!.changed_by, 'user-1');
+    assert.equal(events[0]!.changed_by, null);
     assert.deepEqual(events[0]!.old_value, { status: 'running' });
-    assert.deepEqual(events[0]!.new_value, { status: 'failed', reason_code: 'inputs_changed', reason: null });
+    assert.deepEqual(events[0]!.new_value, { status: 'failed', initiated_by_user_id: 'user-1', reason_code: 'inputs_changed', reason: null });
     assert.equal(db.runs[0].status, 'failed');
   });
 

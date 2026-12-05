@@ -60,7 +60,7 @@ The SQL D1 verifier and all claim transforms are untouched. New observations are
 
 ## Open items (genuine)
 
-1. **Owner decision: suppressed contract decisions are auto-dismissed.** `closeSuppressedContractDecisions` (lib/validator/persistValidationRun.ts) finalizes them as `dismissed`, attributed to the user who triggered the run, and the linked work cascades with them. This is deliberate and tested, and recurrence logic already treats it as non-operator clearance, but it conflicts with "never auto-dismiss findings". Not changed here.
+1. **Resolved after this report (validator decision lifecycle correction).** Validation runs no longer dismiss decisions. They record a system `suppressed` disposition with no human actor; decisions a person engaged with, or with an open finding, stay open and annotated (lib/server/decisionSystemDisposition.ts, migration 20261205020000).
 2. **GD-04 Goodlettsville correspondence.** The review classes this as a human business decision: keep correspondence supporting and obtain authority and tipping evidence. No engineering defect was confirmed; operator role correction is the path.
 3. **Owner fallback.** When only a role-defined owner ("State of Tennessee … (the "State")") exists with clause words in the capture, `owner_name` stays null for operator supply rather than guessing.
 4. **No hosted correction applied.** The packet's per-project proposals (vendor headers, GOD-T01, #89633 effectivity) remain for operators through the corrected workflows.

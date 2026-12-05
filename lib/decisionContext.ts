@@ -498,6 +498,7 @@ function gateImpactForApprovalLabel(label: OperatorApprovalLabel): string {
 function decisionStateLabel(decisionStatus: string): string {
   if (decisionStatus === 'resolved') return 'Approved';
   if (decisionStatus === 'dismissed') return 'Not Evaluated';
+  if (decisionStatus === 'suppressed') return 'Not Raised';
   return 'Needs Review';
 }
 
@@ -506,6 +507,7 @@ function decisionStepState(
 ): DecisionCausalChainStepState {
   if (decisionStatus === 'resolved') return 'complete';
   if (decisionStatus === 'dismissed') return 'attention';
+  if (decisionStatus === 'suppressed') return 'complete';
   return 'current';
 }
 

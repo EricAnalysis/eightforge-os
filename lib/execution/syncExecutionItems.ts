@@ -232,9 +232,10 @@ async function logExecutionItemCreated(params: {
     entity_type: 'execution_item',
     entity_id: params.executionItemId,
     event_type: 'execution_item_created',
-    changed_by: params.actorId ?? null,
+    changed_by: null,
     old_value: null,
     new_value: {
+      ...(params.actorId ? { initiated_by_user_id: params.actorId } : {}),
       source_type: params.record.source_type,
       source_id: params.record.source_id,
       source_key: params.record.source_key,
@@ -267,7 +268,7 @@ async function logExecutionItemSuperseded(params: {
     entity_type: 'execution_item',
     entity_id: params.executionItem.id,
     event_type: 'status_changed',
-    changed_by: params.actorId ?? null,
+    changed_by: null,
     old_value: {
       status: params.executionItem.status,
       outcome: params.executionItem.outcome,
@@ -280,6 +281,7 @@ async function logExecutionItemSuperseded(params: {
       source_key: params.executionItem.source_key,
       validator_rule_key: params.executionItem.validator_rule_key,
       superseded_by_run_id: params.runId,
+      ...(params.actorId ? { initiated_by_user_id: params.actorId } : {}),
     },
   });
 

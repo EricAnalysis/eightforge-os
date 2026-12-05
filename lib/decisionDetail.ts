@@ -602,6 +602,8 @@ type ResolveProcessStateParams = {
   hasDocument?: boolean;
   relatedTaskCount?: number;
   feedbackCount?: number;
+  /** What the system recorded about this decision (details.system_disposition). */
+  systemDispositionReason?: string | null;
 };
 
 export function resolveDecisionProcessState(
@@ -613,6 +615,7 @@ export function resolveDecisionProcessState(
     hasDocument = true,
     relatedTaskCount = 0,
     feedbackCount = 0,
+    systemDispositionReason = null,
   } = params;
 
   const validationFailed = documentProcessingStatus === 'failed';
@@ -662,7 +665,7 @@ export function resolveDecisionProcessState(
       state:
         decisionStatus === 'open' || decisionStatus === 'in_review'
           ? 'current'
-          : decisionStatus === 'resolved' || decisionStatus === 'dismissed'
+          : decisionStatus === 'resolved' || decisionStatus === 'dismissed' || decisionStatus === 'suppressed'
             ? 'complete'
             : 'upcoming',
     },
@@ -698,12 +701,23 @@ export function resolveDecisionProcessState(
   } else if (decisionStatus === 'resolved') {
     headline = 'Resolved';
     detail = 'The decision has been marked resolved and can move downstream.';
+  } else if (decisionStatus === 'suppressed') {
+    headline = 'Not currently raised';
+    detail = [
+      'The system no longer raises this decision. Nobody approved or dismissed it.',
+      systemDispositionReason,
+    ].filter(Boolean).join(' ');
   } else if (decisionStatus === 'dismissed') {
     headline = 'Dismissed';
     detail = 'The decision has been intentionally removed from the active queue.';
   } else if (validationFailed) {
     headline = 'Validation failure needs remediation';
     detail = 'Processing error and operator review both need attention.';
+  }
+
+  if (systemDispositionReason && (decisionStatus === 'open' || decisionStatus === 'in_review')) {
+    headline = 'Awaiting your decision';
+    detail = `The system no longer raises this issue, but only a person can close it. ${systemDispositionReason}`;
   }
 
   return { headline, detail, steps };

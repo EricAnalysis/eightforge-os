@@ -14,7 +14,9 @@ type ValidationFindingActivityContext = {
   organizationId: string;
   projectId: string;
   findingId: string;
+  /** A person who made this change. Never the user who merely started a run. */
   changedBy?: string;
+  initiatedByUserId?: string;
   previousFinding: ValidationFinding;
   currentFinding: ValidationFinding;
   runId?: string;
@@ -87,6 +89,7 @@ export async function emitValidationFindingLifecycleActivity(
       new_value: {
         ...lifecycleValue(context.currentFinding),
         ...(context.runId ? { run_id: context.runId } : {}),
+        ...(context.initiatedByUserId ? { initiated_by_user_id: context.initiatedByUserId } : {}),
         ...(eventType === 'validation_finding_resolved' && context.triggerSource
           ? { trigger_source: context.triggerSource }
           : {}),

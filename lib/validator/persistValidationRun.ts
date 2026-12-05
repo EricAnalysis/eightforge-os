@@ -8,7 +8,11 @@ import { observeDeploymentIdentity } from '@/lib/server/deploymentIdentity';
 import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { validationAttemptFailureRecord } from '@/lib/validator/latestValidationAttempt';
-import { finalizeDecision } from '@/lib/server/decisionClosure';
+import {
+  applySystemDisposition,
+  clearSystemDisposition,
+  systemDispositionOf,
+} from '@/lib/server/decisionSystemDisposition';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
 import {
   asRecord,
@@ -101,9 +105,12 @@ type ExistingContractDecisionRow = {
   project_id: string | null;
   document_id: string | null;
   decision_type: string;
-  status: string | null;
+  status: string;
   severity: string | null;
   details: Record<string, unknown> | null;
+  assigned_to?: string | null;
+  assigned_at?: string | null;
+  due_at?: string | null;
 };
 
 type HistoricalFindingIdentityRow = Pick<
@@ -484,7 +491,7 @@ async function markStaleOpenFindingsResolved(params: {
   project: ProjectValidationActivityContext;
   projectId: string;
   currentOpenCheckKeys: Set<string>;
-  actorId?: string;
+  initiatedByUserId?: string;
   runId: string;
   triggerSource: ValidationTriggerSource;
 }) {
@@ -535,6 +542,7 @@ async function markStaleOpenFindingsResolved(params: {
       runId: params.runId,
       triggerSource: params.triggerSource,
       closureKind: 'not_observed',
+      initiatedByUserId: params.initiatedByUserId,
     });
     if (!activityResult.ok) {
       console.error('[persistValidationRun] failed to log validation finding lifecycle event', {
@@ -603,75 +611,105 @@ function contractDecisionMatchesSuppressedIssue(
   return decision.decision_type === expectedDecisionType || detailsRuleId === expectedDecisionType;
 }
 
-async function closeSuppressedContractDecisions(params: {
+function emittedContractIssueIds(result: ValidatorResult): Set<string> {
+  const context = asRecord(result.summary.contract_validation_context);
+  const traceSummary = asRecord(asRecord(context?.analysis)?.trace_summary);
+  const emitted = Array.isArray(traceSummary?.emitted_issue_ids) ? traceSummary.emitted_issue_ids : [];
+  return new Set(emitted.map((id) => asString(id)).filter((id): id is string => id != null));
+}
+
+/**
+ * Records what this run found about contract decisions whose issue the analysis
+ * suppressed or raised again. A run never resolves or dismisses a decision and
+ * never records a person as having done so (lib/server/decisionSystemDisposition).
+ */
+async function reconcileSuppressedContractDecisions(params: {
   project: ProjectValidationActivityContext;
   projectId: string;
   result: ValidatorResult;
-  actorId?: string;
-}): Promise<number> {
-  const actorId = params.actorId;
-  if (!actorId) return 0;
-
+  runId: string;
+  initiatedByUserId?: string;
+}): Promise<void> {
   const { documentId, suppressedIssues } = suppressedContractIssuesFromResult(params.result);
-  if (!documentId || suppressedIssues.length === 0) return 0;
-
+  if (!documentId) return;
+  const emitted = emittedContractIssueIds(params.result);
   const relevantIssues = suppressedIssues.filter((issue) =>
-    decisionTypeForSuppressedIssue(issue.issue_id) != null,
+    decisionTypeForSuppressedIssue(issue.issue_id) != null && !emitted.has(issue.issue_id),
   );
-  if (relevantIssues.length === 0) return 0;
+  if (relevantIssues.length === 0 && emitted.size === 0) return;
 
   const admin = requireAdminClient();
   const { data, error } = await admin
     .from('decisions')
-    .select('id, organization_id, project_id, document_id, decision_type, status, severity, details')
+    .select('id, organization_id, project_id, document_id, decision_type, status, severity, details, assigned_to, assigned_at, due_at')
     .eq('organization_id', params.project.organization_id)
     .eq('project_id', params.projectId)
     .eq('document_id', documentId)
-    .in('status', [...ACTIVE_CONTRACT_DECISION_STATUSES]);
+    .in('status', [...ACTIVE_CONTRACT_DECISION_STATUSES, 'suppressed']);
 
   if (error) {
-    throw new Error(`Failed to load active contract intelligence decisions for ${documentId}: ${error.message}`);
+    throw new Error(`Failed to load contract intelligence decisions for ${documentId}: ${error.message}`);
   }
 
   const decisions = (data ?? []) as ExistingContractDecisionRow[];
-  const closedDecisionIds = new Set<string>();
-  let closed = 0;
+  const context = { admin, runId: params.runId, initiatedByUserId: params.initiatedByUserId ?? null };
+  const handled = new Set<string>();
+
+  // Raised again: bring back what an earlier run suppressed or annotated.
+  for (const decision of decisions) {
+    if (systemDispositionOf(decision.details)?.kind !== 'issue_suppressed') continue;
+    const issueId = [...emitted].find((id) => contractDecisionMatchesSuppressedIssue(decision, { issue_id: id, reason: '' }));
+    if (!issueId) continue;
+    handled.add(decision.id);
+    try {
+      await clearSystemDisposition({ ...context, decision });
+    } catch (err) {
+      console.error('[reconcileSuppressedContractDecisions] failed to reactivate decision', {
+        decisionId: decision.id,
+        issueId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   for (const issue of relevantIssues) {
     const decision = decisions.find((row) =>
-      !closedDecisionIds.has(row.id) && contractDecisionMatchesSuppressedIssue(row, issue),
+      !handled.has(row.id)
+      && row.status !== 'suppressed'
+      && contractDecisionMatchesSuppressedIssue(row, issue),
     );
     if (!decision) continue;
+    handled.add(decision.id);
 
     try {
-      await finalizeDecision({
-        admin,
-        decision: {
-          id: decision.id,
-          organization_id: decision.organization_id,
-          project_id: decision.project_id,
-          document_id: decision.document_id,
-          status: decision.status,
-          severity: decision.severity,
-        },
-        organizationId: params.project.organization_id,
-        actorId,
-        status: 'dismissed',
-        operatorAction: issue.reason,
-        writeLegacyFeedback: false,
+      const { data: openFindings, error: findingError } = await admin
+        .from('project_validation_findings')
+        .select('id')
+        .eq('project_id', params.projectId)
+        .eq('linked_decision_id', decision.id)
+        .eq('status', 'open');
+      if (findingError) throw new Error(findingError.message);
+
+      await applySystemDisposition({
+        ...context,
+        decision,
+        kind: 'issue_suppressed',
+        reason: issue.reason,
+        awaitingHuman:
+          decision.status !== 'open'
+          || decision.assigned_to != null
+          || decision.assigned_at != null
+          || decision.due_at != null
+          || (openFindings ?? []).length > 0,
       });
-      closedDecisionIds.add(decision.id);
-      closed += 1;
     } catch (err) {
-      console.error('[closeSuppressedContractDecisions] failed to close decision', {
+      console.error('[reconcileSuppressedContractDecisions] failed to record suppression', {
         decisionId: decision.id,
         issueId: issue.issue_id,
         error: err instanceof Error ? err.message : String(err),
       });
     }
   }
-
-  return closed;
 }
 
 async function createValidationRunActivityEvent(params: {
@@ -713,7 +751,7 @@ async function createValidationFindingGeneratedActivityEvent(params: {
   project: ProjectValidationActivityContext;
   findingId: string;
   finding: PersistableValidationFinding;
-  changedBy: string | undefined;
+  initiatedByUserId: string | undefined;
   runId: string;
 }) {
   const normalized = normalizeValidationFinding(params.finding);
@@ -723,9 +761,11 @@ async function createValidationFindingGeneratedActivityEvent(params: {
     entity_type: 'project_validation_finding',
     entity_id: params.findingId,
     event_type: 'validation_finding_generated',
-    changed_by: params.changedBy ?? null,
+    // Deterministic output: whoever started the run did not make it.
+    changed_by: null,
     old_value: null,
     new_value: {
+      ...(params.initiatedByUserId ? { initiated_by_user_id: params.initiatedByUserId } : {}),
       check_key: params.finding.check_key,
       rule_id: params.finding.rule_id,
       severity: params.finding.severity,
@@ -940,9 +980,13 @@ async function recordValidationAttemptFailure(
       entity_type: 'project_validation_run',
       entity_id: runId,
       event_type: 'status_changed',
-      changed_by: changedBy ?? null,
+      changed_by: null,
       old_value: { status: 'running' },
-      new_value: { status: 'failed', ...validationAttemptFailureRecord(error) },
+      new_value: {
+        status: 'failed',
+        ...(changedBy ? { initiated_by_user_id: changedBy } : {}),
+        ...validationAttemptFailureRecord(error),
+      },
     });
     if (!result.ok) {
       console.error('[persistValidationRun] failed to record the validation attempt failure', { runId, error: result.error });
@@ -1120,7 +1164,7 @@ export async function persistValidationRun(
             project,
             findingId: persistedFindingId,
             finding,
-            changedBy: triggeredByUserId,
+            initiatedByUserId: triggeredByUserId,
             runId,
           });
         }
@@ -1130,7 +1174,7 @@ export async function persistValidationRun(
             organizationId: project.organization_id,
             projectId,
             findingId: persistedFindingId,
-            changedBy: triggeredByUserId,
+            initiatedByUserId: triggeredByUserId,
             runId,
             previousFinding: existingOpenFinding,
             currentFinding: finding,
@@ -1177,15 +1221,16 @@ export async function persistValidationRun(
       project,
       projectId,
       currentOpenCheckKeys,
-      actorId: triggeredByUserId,
+      initiatedByUserId: triggeredByUserId,
       runId,
       triggerSource,
     });
-    await closeSuppressedContractDecisions({
+    await reconcileSuppressedContractDecisions({
       project,
       projectId,
       result: effectiveResult,
-      actorId: triggeredByUserId,
+      runId,
+      initiatedByUserId: triggeredByUserId,
     });
 
     // V1 R-3: completion, the bound inputs revision and the project validation

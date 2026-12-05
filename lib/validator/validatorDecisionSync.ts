@@ -1,3 +1,4 @@
+import { applySystemDisposition } from '@/lib/server/decisionSystemDisposition';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { evaluateApprovalGate } from '@/lib/validator/approvalGate';
@@ -1226,18 +1227,16 @@ export async function syncValidatorDecisions(params: {
     if (matchedIds.has(row.id)) continue;
     if (isOperatorManagedDecision(row)) continue;
 
-    const { error } = await admin
-      .from('decisions')
-      .update({
-        status: 'dismissed',
-        details: withSupersededDetails(row.details, now),
-        updated_at: now,
-      })
-      .eq('id', row.id);
-
-    if (error) {
-      throw new Error(`Failed to suppress stale validator decision ${row.id}: ${error.message}`);
-    }
+    await applySystemDisposition({
+      admin,
+      decision: { ...row, organization_id: organizationId, project_id: projectId },
+      kind: 'superseded',
+      reason: 'The latest validation run no longer raises this decision.',
+      awaitingHuman: false,
+      extraDetails: withSupersededDetails(row.details, now),
+      runId,
+      now,
+    });
 
     suppressed += 1;
   }

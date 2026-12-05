@@ -79,6 +79,32 @@ export type ContractExtraction = {
   fema_reference: boolean;
   insurance_requirements: string | null;
   bonding_requirements: string | null;
+  /**
+   * Every role-labeled date in the source (lib/extraction/contractDateRoles.ts):
+   * agreement/execution, effective, notice to proceed, contract-time start,
+   * expiration, scheduled completion, letting, award, amendment. Observations
+   * only; never A2 candidates (objects are not flattened into fact rows).
+   */
+  date_roles?: ContractDateRoleObservation[];
+  /** Source-backed duration, renewal and conditional-effectiveness statements, as written. */
+  term_observations?: ContractTermStatement[];
+};
+
+export type ContractDateRoleObservation = {
+  role: 'executed' | 'effective' | 'notice_to_proceed' | 'contract_time_start' | 'expiration'
+    | 'scheduled_completion' | 'letting' | 'award' | 'amendment';
+  value: string;
+  iso: string | null;
+  label: string;
+  qualifier: 'subject_to_extension' | 'conditional_on_approval' | null;
+};
+
+export type ContractTermStatement = {
+  kind: 'duration' | 'renewal' | 'conditional_effectiveness';
+  text: string;
+  amount: number | null;
+  unit: 'day' | 'month' | 'year' | null;
+  anchor: 'execution' | 'effective_date' | 'notice_to_proceed' | 'award' | null;
 };
 
 export type InvoiceExtraction = {

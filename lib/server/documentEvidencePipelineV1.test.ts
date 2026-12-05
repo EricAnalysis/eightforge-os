@@ -341,6 +341,42 @@ describe('document evidence pipeline v1', () => {
     assert.equal(result.structured_fields.nte_amount, 30000000);
   });
 
+  it('never stores a clause fragment or a county option list as a party (project truth ENG-2)', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        {
+          page_number: 1,
+          text: [
+            'STATEWIDE CONTRACT',
+            'Eligible counties: Houston County, Stewart County, Montgomery County',
+            'This contract is between the State of Tennessee, acting by and through the Department of General Services (the "State") and Phillips Heavy, Inc. (hereinafter "Contractor").',
+            'The Contractor may be asked to add lines that are needed for a disaster.',
+          ].join('\n'),
+          source_method: 'pdf_text',
+        },
+      ],
+    });
+    assert.equal(result.structured_fields.contractor_name, 'Phillips Heavy, Inc.');
+    assert.equal(result.structured_fields.contractor_name_source, 'explicit_definition');
+    const owner = result.structured_fields.owner_name ?? '';
+    assert.equal(/County/.test(owner), false);
+    assert.equal(/acting|through/i.test(owner), false);
+  });
+
+  it('leaves a party unknown when every candidate is a fragment', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        {
+          page_number: 1,
+          text: 'Contractor: to add lines that are needed as directed.\nOwner: acting by and through its agent.',
+          source_method: 'pdf_text',
+        },
+      ],
+    });
+    assert.equal(result.structured_fields.contractor_name ?? null, null);
+    assert.equal(result.structured_fields.owner_name ?? null, null);
+  });
+
   it('keeps a proved aggregate ceiling with separate warranty and optional service limits', () => {
     const result = parseContractEvidenceV1({
       pages: [

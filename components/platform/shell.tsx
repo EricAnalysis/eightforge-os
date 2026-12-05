@@ -2,8 +2,31 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import {
+  Activity,
+  Bell,
+  ChevronRight,
+  Compass,
+  FileText,
+  FolderKanban,
+  Gavel,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Upload,
+  Workflow,
+  X,
+} from 'lucide-react';
 import { EightForgeLogo } from '@/components/ui/EightForgeLogo';
-import { AskEightForgeCommandBar } from '@/components/platform/AskEightForgeCommandBar';
+import { useUiPreferences } from '@/components/platform/UiPreferencesContext';
 
 type PlatformTopNavProps = {
   workspaceName: string;
@@ -15,72 +38,76 @@ type PlatformSideRailProps = {
   onSignOut: () => void;
 };
 
-type IconName =
-  | 'terminal'
-  | 'gavel'
-  | 'checklist'
-  | 'spark'
-  | 'archive'
-  | 'bell'
-  | 'history'
-  | 'user'
-  | 'search'
-  | 'upload'
-  | 'portfolio';
+type NavKey =
+  | 'command'
+  | 'portfolio'
+  | 'projects'
+  | 'decisions'
+  | 'actions'
+  | 'intelligence'
+  | 'documents'
+  | 'workflows'
+  | 'signals'
+  | 'audit'
+  | 'settings';
 
-type NavKey = 'command' | 'decisions' | 'actions' | 'intelligence' | 'documents' | 'portfolio';
-
-const TOP_NAV_ITEMS = [
-  { href: '/platform/portfolio', label: 'Portfolio', key: 'portfolio' },
-  { href: '/platform', label: 'Command Center', key: 'commandCenter' },
-  { href: '/platform/projects', label: 'Projects', key: 'projects' },
-  { href: '/platform/reviews', label: 'Intelligence', key: 'intelligence' },
-] as const;
-
-const SIDE_NAV_ITEMS: Array<{
-  href: string;
+type SideNavGroup = {
   label: string;
-  icon: IconName;
-  key: NavKey;
-}> = [
-  { href: '/platform', label: 'Command Center', icon: 'terminal', key: 'command' },
-  { href: '/platform/portfolio', label: 'Portfolio', icon: 'portfolio', key: 'portfolio' },
-  { href: '/platform/decisions', label: 'Decision Queue', icon: 'gavel', key: 'decisions' },
-  { href: '/platform/reviews', label: 'Intelligence', icon: 'spark', key: 'intelligence' },
-  { href: '/platform/documents', label: 'Documents', icon: 'archive', key: 'documents' },
-] as const;
+  items: Array<{
+    href: string;
+    label: string;
+    key: NavKey;
+    icon: React.ComponentType<{ className?: string }>;
+    aiAccent?: boolean;
+  }>;
+};
+
+const SIDE_NAV_GROUPS: SideNavGroup[] = [
+  {
+    label: 'Executive',
+    items: [
+      { href: '/platform', label: 'Command Center', key: 'command', icon: LayoutDashboard },
+      { href: '/platform/portfolio', label: 'Portfolio', key: 'portfolio', icon: Compass },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
+      { href: '/platform/projects', label: 'Projects', key: 'projects', icon: FolderKanban },
+      { href: '/platform/decisions', label: 'Decision Queue', key: 'decisions', icon: Gavel },
+      { href: '/platform/documents', label: 'Documents', key: 'documents', icon: FileText },
+    ],
+  },
+  {
+    label: 'ForgeWing & Platform',
+    items: [
+      { href: '/platform/reviews', label: 'Intelligence', key: 'intelligence', icon: Sparkles, aiAccent: true },
+      { href: '/platform/workflows', label: 'Workflows & FDE', key: 'workflows', icon: Workflow, aiAccent: true },
+      { href: '/platform/workflows/improvement-signals', label: 'Eng. Signals', key: 'signals', icon: Activity },
+      { href: '/platform/agents', label: 'Audit History', key: 'audit', icon: History },
+      { href: '/platform/settings', label: 'Settings', key: 'settings', icon: Settings },
+    ],
+  },
+];
 
 function normalizeWorkspaceName(workspaceName: string): string {
   const trimmed = workspaceName.trim();
   return trimmed.length > 0 ? trimmed : 'Operational Workspace';
 }
 
-function isTopNavActive(pathname: string, key: (typeof TOP_NAV_ITEMS)[number]['key']): boolean {
-  if (key === 'portfolio') return pathname.startsWith('/platform/portfolio');
-  if (key === 'commandCenter') return pathname === '/platform';
-  if (key === 'projects') {
-    return pathname === '/platform/projects' || pathname.startsWith('/platform/projects/');
-  }
-  if (key === 'intelligence') {
-    return (
-      pathname.startsWith('/platform/reviews') ||
-      pathname.startsWith('/platform/issues') ||
-      pathname.startsWith('/platform/agents')
-    );
-  }
-
-  return false;
-}
-
 export function getActiveSideNavKey(pathname: string): NavKey | null {
-  if (pathname === '/platform') return 'command';
+  if (pathname === '/platform' || pathname === '/platform/dashboard') return 'command';
   if (pathname.startsWith('/platform/portfolio')) return 'portfolio';
+  if (pathname.startsWith('/platform/projects') || pathname.startsWith('/platform/workspace')) return 'projects';
   if (pathname.startsWith('/platform/decisions')) return 'decisions';
   if (pathname.startsWith('/platform/documents')) return 'documents';
+  if (pathname.startsWith('/platform/workflows/improvement-signals')) return 'signals';
+  if (pathname.startsWith('/platform/workflows')) return 'workflows';
+  if (pathname.startsWith('/platform/agents')) return 'audit';
+  if (pathname.startsWith('/platform/settings')) return 'settings';
   if (
     pathname.startsWith('/platform/reviews') ||
     pathname.startsWith('/platform/issues') ||
-    pathname.startsWith('/platform/agents') ||
     pathname.startsWith('/platform/rules')
   ) {
     return 'intelligence';
@@ -88,8 +115,59 @@ export function getActiveSideNavKey(pathname: string): NavKey | null {
   return null;
 }
 
-function isSideNavActive(pathname: string, key: NavKey): boolean {
-  return getActiveSideNavKey(pathname) === key;
+function getRouteContextLabel(pathname: string): { section: string; page: string } {
+  if (pathname === '/platform' || pathname === '/platform/dashboard') {
+    return { section: 'Executive', page: 'Command Center' };
+  }
+  if (pathname.startsWith('/platform/portfolio')) {
+    return { section: 'Executive', page: 'Portfolio Risk & Exposure' };
+  }
+  if (pathname.startsWith('/platform/projects/') && pathname.endsWith('/resolve')) {
+    return { section: 'Project', page: 'Resolution Workspace' };
+  }
+  if (pathname.startsWith('/platform/projects/')) {
+    return { section: 'Projects', page: 'Project Operational Workspace' };
+  }
+  if (pathname === '/platform/projects') {
+    return { section: 'Operations', page: 'Projects Directory' };
+  }
+  if (pathname.startsWith('/platform/decisions/')) {
+    return { section: 'Decisions', page: 'Decision Detail' };
+  }
+  if (pathname.startsWith('/platform/decisions')) {
+    return { section: 'Operations', page: 'Decision Queue' };
+  }
+  if (pathname.startsWith('/platform/documents/')) {
+    return { section: 'Documents', page: 'Document Intelligence' };
+  }
+  if (pathname.startsWith('/platform/documents')) {
+    return { section: 'Operations', page: 'Document Corpus' };
+  }
+  if (pathname.startsWith('/platform/workflows/improvement-signals')) {
+    return { section: 'ForgeWing', page: 'Engineering Improvement Signals' };
+  }
+  if (pathname.startsWith('/platform/workflows/assessment')) {
+    return { section: 'ForgeWing FDE', page: 'Workflow Assessment' };
+  }
+  if (pathname.startsWith('/platform/workflows/fde-plans')) {
+    return { section: 'ForgeWing FDE', page: 'FDE Plan & Evidence Waivers' };
+  }
+  if (pathname.startsWith('/platform/workflows')) {
+    return { section: 'ForgeWing', page: 'Workflows & Discovery' };
+  }
+  if (pathname.startsWith('/platform/reviews')) {
+    return { section: 'ForgeWing', page: 'Operational Intelligence' };
+  }
+  if (pathname.startsWith('/platform/issues')) {
+    return { section: 'Intelligence', page: 'Signals & Issues' };
+  }
+  if (pathname.startsWith('/platform/agents')) {
+    return { section: 'Audit', page: 'Activity & Provenance History' };
+  }
+  if (pathname.startsWith('/platform/settings')) {
+    return { section: 'Platform', page: 'Workspace Settings' };
+  }
+  return { section: 'EightForge', page: 'Operational Intelligence' };
 }
 
 function initialsFromWorkspace(workspaceName: string): string {
@@ -101,182 +179,172 @@ function initialsFromWorkspace(workspaceName: string): string {
     .join('');
 }
 
-function PlatformIcon({ name, className }: { name: IconName; className?: string }) {
-  switch (name) {
-    case 'terminal':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M4 5.5L8 9.5L4 13.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M10.5 14H15.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'gavel':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M6 6L9.25 2.75L12.75 6.25L9.5 9.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M8.75 8.75L14.5 14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M3.25 11.5L6.5 8.25L10 11.75L6.75 15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M11.5 16.5H17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'checklist':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M6.25 5.75H15.25" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M6.25 10H15.25" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M6.25 14.25H15.25" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M3.5 5.5L4.25 6.25L5.75 4.75" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="4.5" cy="10" r="1.15" fill="currentColor" />
-          <circle cx="4.5" cy="14.25" r="1.15" fill="currentColor" />
-        </svg>
-      );
-    case 'spark':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M10 2.75L11.6 7.4L16.25 9L11.6 10.6L10 15.25L8.4 10.6L3.75 9L8.4 7.4L10 2.75Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-          <path d="M15.75 14.5L16.35 16.15L18 16.75L16.35 17.35L15.75 19L15.15 17.35L13.5 16.75L15.15 16.15L15.75 14.5Z" fill="currentColor" />
-        </svg>
-      );
-    case 'archive':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M3 5.5H17V8.25H3V5.5Z" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M4.5 8.25H15.5V15.75H4.5V8.25Z" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M8 11H12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'bell':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M10 3.25C7.93 3.25 6.25 4.93 6.25 7V8.75C6.25 9.7 5.88 10.61 5.22 11.28L4.5 12H15.5L14.78 11.28C14.12 10.61 13.75 9.7 13.75 8.75V7C13.75 4.93 12.07 3.25 10 3.25Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-          <path d="M8.5 14.5C8.76 15.19 9.32 15.75 10 15.75C10.68 15.75 11.24 15.19 11.5 14.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      );
-    case 'history':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M3.75 10A6.25 6.25 0 1 0 5.58 5.58" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M3.75 3.75V6.75H6.75" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M10 6.5V10L12.25 11.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case 'user':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <circle cx="10" cy="6.25" r="2.75" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M4.5 16C5.25 13.67 7.34 12.25 10 12.25C12.66 12.25 14.75 13.67 15.5 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'search':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <circle cx="8.75" cy="8.75" r="4.5" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M12.25 12.25L16 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'upload':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          <path d="M10 13.5V4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M6.75 7.5L10 4.25L13.25 7.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M4.5 15.75H15.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    case 'portfolio':
-      return (
-        <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-          {/* Vertical axis */}
-          <path d="M3.5 4V15.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          {/* Horizontal baseline */}
-          <path d="M3.5 15.5H16.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          {/* Risk-ranked project bars (horizontal, descending length) */}
-          <path d="M3.5 6H16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M3.5 9.5H12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M3.5 13H7.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      );
-    default:
-      return null;
-  }
-}
-
-function ShellActionIconLink({
-  href,
-  label,
-  icon,
-}: {
-  href: string;
-  label: string;
-  icon: IconName;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-primary-a60)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
-    >
-      <PlatformIcon name={icon} className="h-[18px] w-[18px]" />
-    </Link>
-  );
-}
-
 export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps) {
   const pathname = usePathname();
   const normalizedWorkspace = normalizeWorkspaceName(workspaceName);
+  const {
+    theme,
+    setTheme,
+    density,
+    setDensity,
+    setMobileNavOpen,
+    setCommandPaletteOpen,
+    isMac,
+  } = useUiPreferences();
+
+  const context = getRouteContextLabel(pathname);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-primary-a92)] backdrop-blur-xl">
-      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-center gap-5 lg:gap-8">
-          <Link href="/platform" className="flex min-w-0 items-center gap-3">
-            <EightForgeLogo size={24} />
-            <p className="truncate text-[13px] font-semibold uppercase tracking-[0.22em] text-[var(--ef-purple-primary)]">
+    <header className="fixed inset-x-0 top-0 z-50 h-14 border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary-a80)] backdrop-blur-xl">
+      <div className="flex h-full items-center justify-between gap-3 px-3.5 sm:px-5">
+        {/* Left: Mobile Drawer Button + Brand (Mobile) + Contextual Breadcrumb */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-primary)] transition hover:bg-[var(--ef-surface-hover)] lg:hidden"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+
+          <Link href="/platform" className="flex shrink-0 items-center gap-2.5 lg:hidden">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)]">
+              <EightForgeLogo size={17} />
+            </span>
+            <span className="ef-display text-[14px] font-bold tracking-tight text-[var(--ef-text-primary)]">
               EightForge
-            </p>
+            </span>
           </Link>
 
-          <nav className="hidden items-center gap-5 md:flex">
-            {TOP_NAV_ITEMS.map((item) => {
-              const active = isTopNavActive(pathname, item.key);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`border-b-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.2em] transition ${
-                    active
-                      ? 'border-[var(--ef-purple-primary)] text-[var(--ef-text-primary)]'
-                      : 'border-transparent text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+          <nav
+            aria-label="Current location"
+            className="hidden min-w-0 items-center gap-2 text-[13px] lg:flex"
+          >
+            <Link
+              href="/platform"
+              className="text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+            >
+              {context.section}
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ef-text-ghost)]" />
+            <span className="truncate font-semibold text-[var(--ef-text-primary)]">
+              {context.page}
+            </span>
           </nav>
         </div>
 
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="hidden items-center gap-2 rounded-full border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-3 py-1.5 lg:flex">
-            <span className="h-2 w-2 rounded-full bg-[var(--ef-success)] shadow-[0_0_10px_var(--ef-success-a40)]" />
-            <span className="max-w-[12rem] truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-secondary)]">
-              {normalizedWorkspace}
+        {/* Right: Command Palette / Ask Trigger + Density + Theme + Quick Links */}
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCommandPaletteOpen(true)}
+            aria-label="Open Command Palette or Ask ForgeWing"
+            className="inline-flex h-8.5 items-center justify-between gap-3 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-2.5 text-[12.5px] text-[var(--ef-text-muted)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-secondary)] sm:min-w-[200px] xl:min-w-[240px]"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 text-[var(--ef-purple-primary)]" />
+              <span className="hidden sm:inline">Jump or ask ForgeWing…</span>
             </span>
+            <kbd className="ef-tabular hidden rounded border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-1.5 py-0.5 text-[10.5px] text-[var(--ef-text-secondary)] sm:inline">
+              {isMac ? '⌘K' : 'Ctrl+K'}
+            </kbd>
+          </button>
+
+          {/* Comfort / Compact Density Toggle */}
+          <div
+            role="group"
+            aria-label="Workspace density"
+            className="hidden items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5 md:inline-flex"
+          >
+            <button
+              type="button"
+              onClick={() => setDensity('comfortable')}
+              aria-pressed={density === 'comfortable'}
+              className={`rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
+                density === 'comfortable'
+                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+              }`}
+            >
+              Comfort
+            </button>
+            <button
+              type="button"
+              onClick={() => setDensity('compact')}
+              aria-pressed={density === 'compact'}
+              className={`rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
+                density === 'compact'
+                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+              }`}
+            >
+              Compact
+            </button>
           </div>
 
-          <AskEightForgeCommandBar icon={<PlatformIcon name="search" className="h-4 w-4" />} />
-
-          <div className="flex items-center gap-2">
-            <ShellActionIconLink href="/platform/issues" label="Signals" icon="bell" />
-            <ShellActionIconLink href="/platform/agents" label="Audit history" icon="history" />
-            <ShellActionIconLink href="/platform/settings" label="Profile and settings" icon="user" />
+          {/* Dark / Light Polarity Toggle */}
+          <div
+            role="group"
+            aria-label="Color theme"
+            className="hidden items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5 sm:inline-flex"
+          >
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              aria-pressed={theme === 'dark'}
+              title="Signature Dark"
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
+                theme === 'dark'
+                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+              }`}
+            >
+              <Moon className="h-3 w-3" />
+              <span className="hidden xl:inline">Dark</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              aria-pressed={theme === 'light'}
+              title="Precision Light"
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
+                theme === 'light'
+                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+              }`}
+            >
+              <Sun className="h-3 w-3" />
+              <span className="hidden xl:inline">Light</span>
+            </button>
           </div>
+
+          <Link
+            href="/platform/issues"
+            aria-label="Signals and issues"
+            title="Signals & Issues"
+            className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]"
+          >
+            <Bell className="h-4 w-4" />
+          </Link>
+
+          <Link
+            href="/platform/documents"
+            className="ef-btn-primary hidden h-8.5 items-center gap-1.5 rounded-lg px-3 text-[12px] sm:inline-flex"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Upload</span>
+          </Link>
 
           <button
             type="button"
             onClick={onSignOut}
-            className="hidden rounded-full border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-primary-a60)] hover:bg-[var(--ef-surface-elevated)] lg:inline-flex"
+            title={`Sign out (${normalizedWorkspace})`}
+            aria-label="Sign out"
+            className="hidden h-8.5 items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-primary)] xl:inline-flex"
           >
-            Sign out
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
           </button>
         </div>
       </div>
@@ -284,93 +352,230 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
   );
 }
 
-export function PlatformSideRail({ workspaceName, onSignOut }: PlatformSideRailProps) {
+function RailNavContent({
+  workspaceName,
+  onSignOut,
+  collapsed,
+  onNavigate,
+  showCollapseToggle,
+  onToggleCollapse,
+}: {
+  workspaceName: string;
+  onSignOut: () => void;
+  collapsed: boolean;
+  onNavigate?: () => void;
+  showCollapseToggle?: boolean;
+  onToggleCollapse?: () => void;
+}) {
   const pathname = usePathname();
+  const activeKey = getActiveSideNavKey(pathname);
   const normalizedWorkspace = normalizeWorkspaceName(workspaceName);
 
   return (
-    <aside className="hidden shrink-0 border-r border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-primary-a95)] lg:flex lg:w-[17rem] xl:w-[18rem]">
-      <div className="sticky top-16 flex h-[calc(100vh-4rem)] w-full flex-col overflow-y-auto">
-        <div className="border-b border-[var(--ef-border-subtle-a80)] p-5">
-          <div className="rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[linear-gradient(180deg,var(--ef-surface-hover-a60),var(--ef-background-primary-a95))] p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--ef-purple-primary-a20)] bg-[var(--ef-purple-primary-a10)]">
-                <EightForgeLogo size={18} />
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[var(--ef-text-primary)]">
-                  Operational Intelligence
-                </p>
-                <div className="mt-1 flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-[var(--ef-text-muted)]">
-                  <span className="h-2 w-2 rounded-full bg-[var(--ef-success)] shadow-[0_0_8px_var(--ef-success-a50)]" />
-                  <span>System Active</span>
-                </div>
-              </div>
-            </div>
+    <div className="flex h-full flex-col px-2.5 py-3">
+      {/* Brand Lockup */}
+      <div className="mb-2 flex items-center justify-between gap-2 px-1.5 pb-2">
+        <Link
+          href="/platform"
+          onClick={onNavigate}
+          className="flex min-w-0 items-center gap-2.5"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] shadow-[var(--ef-rim-light)]">
+            <EightForgeLogo size={18} />
+          </span>
+          {!collapsed ? (
+            <span className="ef-display truncate text-[15px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+              EightForge
+            </span>
+          ) : null}
+        </Link>
 
-            <Link
-              href="/platform/documents"
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--ef-purple-primary)] px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-white transition hover:bg-[var(--ef-purple-glow)]"
-            >
-              <PlatformIcon name="upload" className="h-[18px] w-[18px]" />
-              Upload Document
-            </Link>
-          </div>
-        </div>
+        {showCollapseToggle && onToggleCollapse ? (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title={collapsed ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--ef-text-muted)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        ) : null}
+      </div>
 
-        <nav className="flex-1 px-4 py-5">
-          <div className="space-y-1">
-            {SIDE_NAV_ITEMS.map((item) => {
-              const active = isSideNavActive(pathname, item.key);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`group flex items-center gap-3 rounded-r-xl border-l-2 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.22em] transition ${
-                    active
-                      ? 'border-l-[var(--ef-purple-primary)] bg-[var(--ef-background-secondary)] text-[var(--ef-text-primary)]'
-                      : 'border-l-transparent text-[var(--ef-text-muted)] hover:bg-[var(--ef-background-secondary)] hover:text-[var(--ef-text-primary)]'
-                  }`}
-                >
-                  <PlatformIcon
-                    name={item.icon}
-                    className={`h-[18px] w-[18px] transition ${
-                      active ? 'text-[var(--ef-purple-primary)]' : 'text-[var(--ef-text-muted)] group-hover:text-[var(--ef-text-primary)]'
+      {/* Grouped Navigation */}
+      <nav aria-label="Primary navigation" className="flex-1 space-y-4 overflow-y-auto py-1">
+        {SIDE_NAV_GROUPS.map((group) => (
+          <div key={group.label}>
+            {!collapsed ? (
+              <p className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-[0.04em] text-[var(--ef-text-muted)]">
+                {group.label}
+              </p>
+            ) : (
+              <div className="mx-2 my-1.5 h-px bg-[var(--ef-border-subtle)]" />
+            )}
+
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active = activeKey === item.key;
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onNavigate}
+                    title={collapsed ? item.label : undefined}
+                    className={`group flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-[13px] font-medium transition ${
+                      collapsed ? 'justify-center px-0' : ''
+                    } ${
+                      active
+                        ? 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                        : 'border-transparent text-[var(--ef-text-secondary)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
                     }`}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 transition ${
+                        active
+                          ? 'text-[var(--ef-purple-primary)]'
+                          : item.aiAccent
+                            ? 'text-[var(--ef-purple-accent)] opacity-80 group-hover:opacity-100'
+                            : 'text-[var(--ef-text-muted)] group-hover:text-[var(--ef-text-primary)]'
+                      }`}
+                    />
+                    {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-        </nav>
+        ))}
+      </nav>
 
-        <div className="mt-auto border-t border-[var(--ef-border-subtle-a80)] p-4">
-          <div className="rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-hover)] text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-primary)]">
-                {initialsFromWorkspace(normalizedWorkspace) || 'EF'}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[11px] font-semibold text-[var(--ef-text-primary)]">
-                  {normalizedWorkspace}
-                </p>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
-                  Platform
-                </p>
+      {/* Workspace Footer */}
+      <div className="mt-auto border-t border-[var(--ef-border-subtle-a80)] pt-3">
+        <div
+          className={`flex items-center gap-2.5 rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-2 shadow-[var(--ef-rim-light)] ${
+            collapsed ? 'justify-center' : ''
+          }`}
+        >
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--ef-purple-grad)] text-[11px] font-bold text-white">
+            {initialsFromWorkspace(normalizedWorkspace) || 'EF'}
+          </div>
+          {!collapsed ? (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
+                {normalizedWorkspace}
+              </p>
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--ef-text-muted)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--ef-success)]" />
+                <span className="truncate">Active Workspace</span>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="mt-4 inline-flex w-full items-center justify-center rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-primary-a60)] hover:text-[var(--ef-text-primary)]"
-            >
-              Sign out
-            </button>
-          </div>
+          ) : null}
         </div>
+        {!collapsed ? (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-muted)] transition hover:border-[var(--ef-border-subtle-a80)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)] xl:hidden"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function PlatformSideRail({ workspaceName, onSignOut }: PlatformSideRailProps) {
+  const { railCollapsed, toggleRail } = useUiPreferences();
+
+  return (
+    <aside
+      className={`hidden shrink-0 border-r border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-rail)] transition-[width] duration-200 ease-out lg:flex ${
+        railCollapsed ? 'w-[62px]' : 'w-[228px]'
+      }`}
+    >
+      <div className="sticky top-14 h-[calc(100vh-3.5rem)] w-full">
+        <RailNavContent
+          workspaceName={workspaceName}
+          onSignOut={onSignOut}
+          collapsed={railCollapsed}
+          showCollapseToggle
+          onToggleCollapse={toggleRail}
+        />
       </div>
     </aside>
+  );
+}
+
+export function PlatformMobileNavDrawer({ workspaceName, onSignOut }: PlatformSideRailProps) {
+  const { mobileNavOpen, setMobileNavOpen, theme, setTheme, density, setDensity } =
+    useUiPreferences();
+
+  if (!mobileNavOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[75] flex lg:hidden">
+      <div
+        className="fixed inset-0 bg-[var(--ef-backdrop)] backdrop-blur-[3px]"
+        onClick={() => setMobileNavOpen(false)}
+        aria-hidden="true"
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile navigation"
+        className="relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col border-r border-[var(--ef-border-strong)] bg-[var(--ef-background-rail)] shadow-[0_24px_64px_var(--ef-shadow-overlay)]"
+      >
+        <div className="flex items-center justify-between border-b border-[var(--ef-border-subtle-a80)] px-4 py-3">
+          <span className="text-[12px] font-semibold text-[var(--ef-text-muted)]">
+            Navigation
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation menu"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ef-border-subtle-a80)] text-[var(--ef-text-secondary)] hover:bg-[var(--ef-surface-hover)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          <RailNavContent
+            workspaceName={workspaceName}
+            onSignOut={() => {
+              setMobileNavOpen(false);
+              onSignOut();
+            }}
+            collapsed={false}
+            onNavigate={() => setMobileNavOpen(false)}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-3 py-2.5">
+          <button
+            type="button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            className="flex-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-primary)]"
+          >
+            {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setDensity(density === 'comfortable' ? 'compact' : 'comfortable')}
+            className="flex-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-primary)]"
+          >
+            {density === 'comfortable' ? 'Compact' : 'Comfort'}
+          </button>
+        </div>
+      </aside>
+    </div>
   );
 }

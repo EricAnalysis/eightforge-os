@@ -2,7 +2,14 @@
 
 import type { ElementType, ReactNode } from 'react';
 
-type ForgeSectionSurface = 'primary' | 'secondary' | 'elevated' | 'critical' | 'warning';
+type ForgeSectionSurface =
+  | 'primary'
+  | 'secondary'
+  | 'elevated'
+  | 'critical'
+  | 'warning'
+  | 'intelligence'
+  | 'forgewing';
 type ForgeSectionRadius = 'sm' | 'lg' | 'xl';
 type ForgeSectionPadding = 'none' | 'sm' | 'md' | 'lg';
 
@@ -13,28 +20,32 @@ function joinClasses(...parts: Array<string | false | null | undefined>): string
 function surfaceClass(surface: ForgeSectionSurface): string {
   switch (surface) {
     case 'secondary':
-      return 'border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)]';
+      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] shadow-[var(--ef-rim-light),var(--ef-shadow-card)]';
     case 'elevated':
-      return 'border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)]';
+      return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] shadow-[var(--ef-rim-light),var(--ef-shadow-card)]';
     case 'critical':
-      return 'border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)]';
+      return 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)]';
     case 'warning':
       return 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)]';
+    case 'intelligence':
+      return 'ef-intel-hero';
+    case 'forgewing':
+      return 'ef-fw-surface';
     case 'primary':
     default:
-      return 'border-[var(--ef-border-subtle)] bg-[var(--ef-background-primary)]';
+      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] shadow-[var(--ef-rim-light),var(--ef-shadow-card)]';
   }
 }
 
 function radiusClass(radius: ForgeSectionRadius): string {
   switch (radius) {
     case 'sm':
-      return 'rounded-sm';
+      return 'rounded-xl';
     case 'xl':
-      return 'rounded-3xl';
+      return 'rounded-2xl';
     case 'lg':
     default:
-      return 'rounded-2xl';
+      return 'rounded-[13px]';
   }
 }
 
@@ -43,12 +54,12 @@ function paddingClass(padding: ForgeSectionPadding): string {
     case 'none':
       return '';
     case 'sm':
-      return 'p-3';
+      return 'p-3.5';
     case 'lg':
-      return 'p-5';
+      return 'p-5 sm:p-6';
     case 'md':
     default:
-      return 'p-4';
+      return 'p-4 sm:p-5';
   }
 }
 
@@ -74,7 +85,7 @@ export function ForgeSectionCard(props: {
   return (
     <Component
       className={joinClasses(
-        'border',
+        surface === 'intelligence' || surface === 'forgewing' ? '' : 'border',
         dashed && 'border-dashed',
         surfaceClass(surface),
         radiusClass(radius),

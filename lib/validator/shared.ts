@@ -1273,6 +1273,7 @@ export function buildValidationSummary(
     && options.crossDocumentRateVerification.comparable_units > 0
     && options.crossDocumentRateVerification.matched_units === options.crossDocumentRateVerification.comparable_units
     && options.crossDocumentRateVerification.missing_contract_rate_units === 0
+    && (options.crossDocumentRateVerification.ambiguous_contract_rate_units ?? 0) === 0
     && options.crossDocumentRateVerification.category_mismatch_units === 0
     && options.crossDocumentRateVerification.rate_mismatch_units === 0
     && options.crossDocumentRateVerification.unsupported_work_units === 0;

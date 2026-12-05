@@ -256,6 +256,9 @@ function semanticExpectedValue(finding: ValidationFinding): string | null {
 
 function semanticActualValue(finding: ValidationFinding): string | null {
   if (finding.rule_id === 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS') {
+    if (typeof finding.actual === 'string' && /contract rate rows fit this line and price it differently/.test(finding.actual)) {
+      return finding.actual;
+    }
     return finding.actual === 'Rate schedule exists but requires review before approval'
       ? finding.actual
       : 'No confident contract rate-row match found';

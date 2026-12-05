@@ -505,6 +505,59 @@ describe('cross document rate verification', () => {
     assert.ok(result.findings.length > 0);
   });
 
+  it('reports unseparated, differently priced contract rows as ambiguous, not as a missing rate', () => {
+    const input = buildInput({
+      rateScheduleItems: [
+        makeRateItem({
+          recordId: 'rate:tree-25-36:zone-a',
+          description: 'Hazardous Tree 25 36 in',
+          sourceCategory: 'Tree Operations',
+          rate: 315,
+        }),
+        makeRateItem({
+          recordId: 'rate:tree-25-36:zone-b',
+          description: 'Hazardous Tree 25 36 in',
+          sourceCategory: 'Tree Operations',
+          rate: 340,
+        }),
+      ],
+      invoiceLines: [{
+        id: 'line:tree-25-36',
+        source_document_id: INVOICE_DOCUMENT_ID,
+        invoice_number: 'INV-002',
+        description: 'Hazardous Tree 25 36 in',
+        unit_price: 340,
+        quantity: 1,
+        line_total: 340,
+      }],
+      loadTickets: [{
+        id: 'unit:1',
+        source_document_id: SUPPORT_DOCUMENT_ID,
+        invoice_number: 'INV-002',
+        service_item: 'Hazardous Tree 25 36 in',
+        unit: 'Each',
+        quantity: 1,
+      }],
+    });
+
+    const result = evaluateCrossDocumentRateVerification(input);
+    const unit = result.summary.validation_units[0];
+
+    assert.equal(result.summary.ambiguous_contract_rate_units, 1);
+    assert.equal(result.summary.missing_contract_rate_units, 0);
+    assert.equal(result.summary.matched_units, 0);
+    assert.equal(unit?.comparison_status, 'ambiguous_contract_rate');
+    assert.equal(unit?.contract_rate_found, false);
+    assert.deepEqual(
+      unit?.contract_candidates?.map((candidate) => candidate.rate).sort(),
+      [315, 340],
+    );
+    // The billed rate did not pick the 340 row.
+    assert.equal(unit?.contract_rate, null);
+    const finding = result.findings.find((entry) => entry.rule_id === 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.match(String(finding?.actual), /2 contract rate rows fit this line and price it differently/);
+  });
+
   it('does not create category mismatch when support confirms line category and contract rate aligns', () => {
     const input = buildInput({
       rateScheduleItems: [

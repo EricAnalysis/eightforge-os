@@ -627,6 +627,7 @@ function isCrossDocumentRateComparisonStatus(
     || value === 'rate_mismatch'
     || value === 'category_mismatch'
     || value === 'missing_contract_rate'
+    || value === 'ambiguous_contract_rate'
     || value === 'missing_support'
     || value === 'unsupported_work'
     || value === 'needs_review'
@@ -748,6 +749,9 @@ function readCrossDocumentRateVerificationSummary(
     rate_mismatch_units,
     category_mismatch_units,
     missing_contract_rate_units,
+    ...(readNumber(value.ambiguous_contract_rate_units) != null
+      ? { ambiguous_contract_rate_units: readNumber(value.ambiguous_contract_rate_units) as number }
+      : {}),
     missing_support_units,
     unsupported_work_units,
     needs_review_units,
@@ -4553,6 +4557,19 @@ function crossDocumentRateRelationshipBlock(
           expected_value: 'Every billed canonical category has a governing contract rate row.',
           actual_value: `${formatCount(verification.missing_contract_rate_units)} missing contract rate${verification.missing_contract_rate_units === 1 ? '' : 's'}`,
           impact: 'Unsupported rate truth blocks clean approval for the affected invoice lines.',
+          severity: 'critical',
+        }
+      : null,
+  );
+  pushMismatch(
+    mismatches,
+    (verification.ambiguous_contract_rate_units ?? 0) > 0
+      ? {
+          key: 'ambiguous_contract_rates',
+          label: 'Ambiguous contract rates',
+          expected_value: 'Every billed line resolves to one governing contract rate row.',
+          actual_value: `${formatCount(verification.ambiguous_contract_rate_units ?? 0)} line${verification.ambiguous_contract_rate_units === 1 ? '' : 's'} with several differently priced contract rows`,
+          impact: 'The billed rate cannot be checked until an operator links the governing row.',
           severity: 'critical',
         }
       : null,

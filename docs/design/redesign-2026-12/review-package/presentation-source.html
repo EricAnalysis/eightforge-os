@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>EightForge — UI/UX &amp; Product Experience Visual Review Package</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+  @page {
+    size: 13.333in 7.5in;
+    margin: 0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #08080B;
+    color: #F4F4F6;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+  .disp { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+
+  .slide {
+    width: 13.333in;
+    height: 7.5in;
+    padding: 0.42in 0.52in 0.36in;
+    background: #08080B;
+    color: #F4F4F6;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .slide.light-accent {
+    background: #F5F5F8;
+    color: #09090B;
+  }
+
+  /* Subtle top violet accent hairline on dark slides */
+  .slide::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, #8B5CFF 0%, #A855F7 35%, rgba(139,92,255,0.08) 100%);
+  }
+
+  /* Slide Header & Footer */
+  .s-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 14px; flex-shrink: 0;
+  }
+  .eyebrow {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.14em; color: #A78BFA; margin-bottom: 3px;
+  }
+  .light-accent .eyebrow { color: #6D3DF2; }
+  .s-title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: #F4F4F6;
+  }
+  .light-accent .s-title { color: #09090B; }
+  .s-sub { font-size: 12px; color: #9CA3AF; margin-top: 2px; }
+  .light-accent .s-sub { color: #52525B; }
+
+  .s-body { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 12px; }
+  .s-foot {
+    margin-top: 10px; padding-top: 7px;
+    border-top: 1px solid rgba(255,255,255,0.075);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 9.5px; color: #7C7C8E; flex-shrink: 0;
+  }
+  .light-accent .s-foot { border-top-color: rgba(9,9,11,0.1); color: #71717A; }
+
+  /* Layout helpers */
+  .row { display: flex; gap: 14px; flex: 1; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; min-height: 0; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+
+  .panel {
+    background: #0F0F14;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 13px 15px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .light-accent .panel {
+    background: #FFFFFF;
+    border-color: rgba(9,9,11,0.09);
+    box-shadow: 0 2px 8px rgba(9,9,11,0.04);
+  }
+  .panel-ai {
+    background: radial-gradient(circle at 0% 0%, rgba(139,92,255,0.12), #0F0F14 70%);
+    border: 1px dashed rgba(167,139,250,0.35);
+    border-left: 3px solid #8B5CFF;
+    border-radius: 10px;
+    padding: 13px 15px;
+  }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    font-size: 10px; font-weight: 600; white-space: nowrap;
+    border: 1px solid rgba(255,255,255,0.12); background: #16161E; color: #D4D4D8;
+  }
+  .tag-brand { background: rgba(139,92,255,0.15); border-color: rgba(139,92,255,0.4); color: #C4B5FD; }
+  .tag-ok { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.35); color: #34D399; }
+  .tag-warn { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: #FBBF24; }
+  .tag-crit { background: rgba(251,113,133,0.12); border-color: rgba(251,113,133,0.35); color: #FB7185; }
+  .tag-rel { background: rgba(96,165,250,0.12); border-color: rgba(96,165,250,0.35); color: #60A5FA; }
+  .tag-sys { background: transparent; border: 1px dashed rgba(255,255,255,0.25); color: #A1A1AA; }
+
+  /* Screenshot frames */
+  .shot-wrap {
+    flex: 1; min-height: 0;
+    display: flex; flex-direction: column;
+    background: #0D0D12;
+    border: 1px solid rgba(255,255,255,0.11);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .light-accent .shot-wrap {
+    background: #FFFFFF;
+    border-color: rgba(9,9,11,0.12);
+    box-shadow: 0 8px 24px rgba(9,9,11,0.08);
+  }
+  .shot-cap {
+    padding: 6px 11px;
+    background: #14141C;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; font-weight: 600; color: #E4E4E7; flex-shrink: 0;
+  }
+  .light-accent .shot-cap {
+    background: #F8F8FB; border-bottom-color: rgba(9,9,11,0.08); color: #18181B;
+  }
+  .shot-img-box {
+    flex: 1; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 6px; background: #07070A; overflow: hidden;
+  }
+  .light-accent .shot-img-box { background: #EDEDF2; }
+  .shot-img-box img {
+    max-width: 100%; max-height: 100%;
+    width: auto; height: auto;
+    object-fit: contain;
+    border-radius: 4px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  }
+
+  /* Tables */
+  table.ptbl { width: 100%; border-collapse: collapse; font-size: 10.8px; }
+  table.ptbl th {
+    text-align: left; padding: 6px 9px; font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: 0.06em; color: #9CA3AF; background: #14141B;
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+  }
+  table.ptbl td {
+    padding: 6.5px 9px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    color: #D4D4D8; vertical-align: top; line-height: 1.38;
+  }
+  table.ptbl tr:last-child td { border-bottom: none; }
+
+  ul.clean { padding-left: 15px; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: #D4D4D8; line-height: 1.42; }
+  .swatch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .swatch {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    border-radius: 7px; background: #14141B; border: 1px solid rgba(255,255,255,0.07);
+    font-size: 10px;
+  }
+  .sw-box { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.18); flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================================
+     SLIDE 1: COVER
+     ====================================================================== -->
+<section class="slide" style="justify-content:space-between;background:radial-gradient(circle at 82% 24%, rgba(139,92,255,0.18), transparent 42%), radial-gradient(circle at 12% 85%, rgba(96,165,250,0.08), transparent 36%), #08080B;">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <div style="display:flex;align-items:center;gap:11px">
+      <div style="width:36px;height:36px;border-radius:10px;background:rgba(139,92,255,0.14);border:1px solid rgba(139,92,255,0.4);display:flex;align-items:center;justify-content:center">
+        <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+          <defs><linearGradient id="cg" x1="4" y1="8" x2="28" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#8B5CFF"/><stop offset="100%" stop-color="#C084FC"/></linearGradient></defs>
+          <path d="M7.5 16c0-2.8 2.2-5 5-5 1.8 0 3.2 1 3.5 1.2.3-.2 1.7-1.2 3.5-1.2a5 5 0 0 1 0 10c-1.8 0-3.2-1-3.5-1.2-.3.2-1.7 1.2-3.5 1.2-2.8 0-5-2.2-5-5Zm5-2.7a2.7 2.7 0 0 0 0 5.4c1 0 1.9-.6 2.3-.9l1.2-.8 1.2.8c.4.3 1.3.9 2.3.9a2.7 2.7 0 0 0 0-5.4c-1 0-1.9.6-2.3.9l-1.2.8-1.2-.8c-.4-.3-1.3-.9-2.3-.9Z" fill="url(#cg)"/>
+        </svg>
+      </div>
+      <span class="disp" style="font-size:18px;font-weight:700;letter-spacing:-0.01em">EightForge</span>
+    </div>
+    <div style="display:flex;gap:8px">
+      <span class="tag tag-brand">Visual Review Package</span>
+      <span class="tag">Design Exploration Only · No Production Code Changed</span>
+    </div>
+  </div>
+
+  <div style="max-width:9.8in">
+    <div class="eyebrow" style="font-size:11px;margin-bottom:10px">UI/UX &amp; Product Experience Redesign · Product Owner &amp; AI Design Review</div>
+    <h1 class="disp" style="font-size:46px;font-weight:700;line-height:1.06;letter-spacing:-0.03em;margin-bottom:16px">
+      Turning messy contract data into<br/>
+      <span style="background:linear-gradient(90deg,#C4B5FD,#8B5CFF);-webkit-background-clip:text;-webkit-text-fill-color:transparent">project truth you can trust.</span>
+    </h1>
+    <p style="font-size:15px;color:#B4B4C2;line-height:1.58;max-width:8.2in">
+      Complete visual review deck synthesizing the UI/UX audit across 16 product surfaces, before-and-after evidence, three visual concepts (<strong>Obsidian</strong>, <strong>Horizon</strong>, <strong>Nexus</strong>), and the recommended <strong>Unified EightForge Flagship Direction</strong> in Dark &amp; Light modes—preserving canonical truth, human authority, and ForgeWing's broad operational intelligence.
+    </p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+    <div class="panel"><div class="eyebrow">Worktree &amp; Branch</div><div class="mono" style="font-size:11.5px;color:#F4F4F6">gemini/ui-ux-redesign</div><div style="font-size:10px;color:#7C7C8E;margin-top:2px">C:\Dev\eightforge-os-design</div></div>
+    <div class="panel"><div class="eyebrow">Baseline Commit</div><div class="mono" style="font-size:11.5px;color:#F4F4F6">76ae6ce</div><div style="font-size:10px;color:#7C7C8E;margin-top:2px">claude/project-truth-corrective</div></div>
+    <div class="panel"><div class="eyebrow">Visual Deliverables</div><div style="font-size:12px;font-weight:600;color:#F4F4F6">18 Retina Mockup Plates</div><div style="font-size:10px;color:#7C7C8E;margin-top:2px">3 Concepts + Flagship Dark &amp; Light</div></div>
+    <div class="panel"><div class="eyebrow">Decision Status</div><div style="font-size:12px;font-weight:600;color:#FBBF24">Awaiting PO Approval</div><div style="font-size:10px;color:#7C7C8E;margin-top:2px">No implementation started</div></div>
+  </div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 2: EXECUTIVE SUMMARY & FORGEWING CLARIFICATION
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">01 · Executive Overview</div>
+      <div class="s-title">Why Redesign Now — &amp; Preserving ForgeWing's True Operational Architecture</div>
+    </div>
+    <span class="tag tag-brand">Aligned to Core Invariants</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="panel col">
+        <div style="font-size:13.5px;font-weight:700;color:#F4F4F6">Core Problems Confirmed in Shipped UI (Commit <span class="mono">76ae6ce</span>)</div>
+        <ul class="clean">
+          <li><strong>Navigation Collision &amp; Clipping (P0):</strong> Dual top bar + left rail duplicate routes, truncate brand to <span class="mono">EIG...</span>, wrap <span class="mono">COMMAND CENTER</span> onto two lines, and clip right-side icons (<span class="mono">B3-05</span>, <span class="mono">B4-04</span>).</li>
+          <li><strong>Chrome Bloat Pushes Work Below the Fold (P0):</strong> Document headers stack 4 meta cards + 8 pills + 5 buttons before showing facts (<span class="mono">B1-01</span>); Validator duplicates status in giant Approval Gate cards (<span class="mono">B4-04</span>, <span class="mono">B7-11</span>).</li>
+          <li><strong>Broken Fact-Correction Context (P0):</strong> <span class="mono">ProjectDocumentsForge</span> is read-only while <span class="mono">FactEvidencePanel</span> lives only on <span class="mono">/platform/documents/[id]</span>, forcing 7+ full-page jumps when validation pauses (<span class="mono">B3-05</span>).</li>
+          <li><strong>419 Hardcoded Hex Colors &amp; Conflicting Palettes (P1):</strong> <span class="mono">ProjectOverview.tsx</span> (279), <span class="mono">ImprovementRequestPanel</span> (72), and <span class="mono">ProjectAskBar</span> (45) bypass <span class="mono">lib/theme/colors.ts</span>; blue tab underlines clash with electric purple nav.</li>
+          <li><strong>Invisible Relational Intelligence &amp; Ambiguous Dispositions (P1):</strong> Operators cannot trace <span class="mono">MSA → Amend 02 → Rate → Invoice → Tickets</span> in one glance; human <span class="mono">dismissed</span> and automated <span class="mono">suppressed</span> look identical in <span class="mono">decisions/page.tsx</span>.</li>
+        </ul>
+      </div>
+
+      <div class="col">
+        <div class="panel-ai" style="flex:1;display:flex;flex-direction:column;justify-content:space-between">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-size:13.5px;font-weight:700;color:#C4B5FD">ForgeWing Architectural Clarification</div>
+              <span class="tag tag-brand">Not a Passive Chatbot</span>
+            </div>
+            <p style="font-size:11.8px;color:#F4F4F6;line-height:1.5;margin-bottom:8px">
+              <strong>Broad intelligence, automatic investigation, narrow authority.</strong> ForgeWing is the embedded operational brain of EightForge—never a passive read-only chat widget bolted onto the corner.
+            </p>
+            <ul class="clean" style="font-size:11px">
+              <li><strong>Broad Intelligence &amp; Automatic Investigation:</strong> Pre-investigates findings, rate conflicts, missing documents, extraction ambiguity, and recurring operational friction before the operator even clicks.</li>
+              <li><strong>Recommendations &amp; Proposed Actions:</strong> Prepares concrete, context-bound proposals—prefilled relationship links (P3.2), visual value readings (B4.4), draft corrections, finding hold/approval pathways, and FDE adaptation plans.</li>
+              <li><strong>Controlled Execution Through Existing Gates:</strong> Executes downstream actions <em>only</em> through EightForge's existing authorization boundaries and typed human decision paths—preserving deterministic canonical truth, immutable audit, and human authority.</li>
+            </ul>
+          </div>
+          <div style="margin-top:8px;padding-top:7px;border-top:1px solid rgba(167,139,250,0.25);font-size:10.5px;color:#A78BFA">
+            Zero new backend functionality introduced for the visual prototype; all UI patterns map 1:1 to existing EightForge routes and resolvers.
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="font-size:12px;font-weight:700;margin-bottom:5px">Non-Negotiables Preserved 100%</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <span class="tag tag-ok">Canonical Project Truth</span>
+            <span class="tag tag-ok">B3 Human Assertions</span>
+            <span class="tag tag-ok">Ticket-Grain vs. Row-Grain</span>
+            <span class="tag tag-ok">Human vs. System Dispositions</span>
+            <span class="tag tag-ok">Evidence SHA-256 Anchors</span>
+            <span class="tag tag-ok">RLS &amp; Tenant Isolation</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>EightForge UI/UX Visual Review Package · Branch gemini/ui-ux-redesign (76ae6ce)</span><span>Slide 2 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 3: DESIGN RATIONALE & FIVE-PILLAR SYNTHESIS
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">02 · Design Philosophy</div>
+      <div class="s-title">Five World-Class Benchmarks Synthesized Into One Distinctive EightForge Identity</div>
+    </div>
+    <span class="tag tag-brand">Signature Infinity · Restrained Violet · Dark-First + Light</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-5" style="flex:1">
+      <div class="panel col">
+        <div class="eyebrow">Pillar 01</div>
+        <div style="font-size:15px;font-weight:700">Apple</div>
+        <div style="font-size:11px;color:#A78BFA;font-weight:600">Optical Precision &amp; Restraint</div>
+        <p style="font-size:11px;color:#B4B4C2;line-height:1.45">Refined typography, calm spacing, whisper-thin top specular rim highlights (<span class="mono">inset 0 1px 0</span>), and seamless daylight light-mode parity for long document reading shifts.</p>
+        <div style="margin-top:auto;font-size:10px;color:#7C7C8E;border-top:1px solid rgba(255,255,255,0.07);padding-top:6px"><strong>Rejected:</strong> Heavy frosted blur over dense financial tables.</div>
+      </div>
+      <div class="panel col">
+        <div class="eyebrow">Pillar 02</div>
+        <div style="font-size:15px;font-weight:700">Linear</div>
+        <div style="font-size:11px;color:#A78BFA;font-weight:600">Interaction Velocity &amp; Focus</div>
+        <p style="font-size:11px;color:#B4B4C2;line-height:1.45">Slim collapsible left rail (<span class="mono">[</span>), <span class="mono">⌘K</span> universal command palette, <span class="mono">J/K</span> keyboard queue triage, draggable 3-pane splitters, and crisp 1px hairlines.</p>
+        <div style="margin-top:auto;font-size:10px;color:#7C7C8E;border-top:1px solid rgba(255,255,255,0.07);padding-top:6px"><strong>Rejected:</strong> Over-minimalism that hides audit &amp; financial proof.</div>
+      </div>
+      <div class="panel col">
+        <div class="eyebrow">Pillar 03</div>
+        <div style="font-size:15px;font-weight:700">Palantir Foundry</div>
+        <div style="font-size:11px;color:#A78BFA;font-weight:600">Connected Operational Truth</div>
+        <p style="font-size:11px;color:#B4B4C2;line-height:1.45">Deterministic left-to-right governing lineage (<span class="mono">Contract → Amend → Rate → Invoice → Tickets</span>), explicit grain markers, and immutable provenance.</p>
+        <div style="margin-top:auto;font-size:10px;color:#7C7C8E;border-top:1px solid rgba(255,255,255,0.07);padding-top:6px"><strong>Rejected:</strong> Intimidating node-graph clutter &amp; cryptic schema keys.</div>
+      </div>
+      <div class="panel col">
+        <div class="eyebrow">Pillar 04</div>
+        <div style="font-size:15px;font-weight:700">Vercel</div>
+        <div style="font-size:11px;color:#A78BFA;font-weight:600">Monochromatic Technical Clarity</div>
+        <p style="font-size:11px;color:#B4B4C2;line-height:1.45">True neutral obsidian (<span class="mono">#08080B / #0F0F14 / #15151C</span>) replacing muddy navy, tabular monospace figures, and disciplined purple reserved for authority &amp; AI signals.</p>
+        <div style="margin-top:auto;font-size:10px;color:#7C7C8E;border-top:1px solid rgba(255,255,255,0.07);padding-top:6px"><strong>Rejected:</strong> Neon marketing gradients inside operational workflows.</div>
+      </div>
+      <div class="panel col">
+        <div class="eyebrow">Pillar 05</div>
+        <div style="font-size:15px;font-weight:700">Notion</div>
+        <div style="font-size:11px;color:#A78BFA;font-weight:600">Approachable Complexity</div>
+        <p style="font-size:11px;color:#B4B4C2;line-height:1.45">3-tier progressive disclosure (plain-English operational answer first, expandable technical trace on demand), inline Evidence Peek, and collaborative FDE discovery.</p>
+        <div style="margin-top:auto;font-size:10px;color:#7C7C8E;border-top:1px solid rgba(255,255,255,0.07);padding-top:6px"><strong>Rejected:</strong> Unstructured freeform pages lacking typed authority.</div>
+      </div>
+    </div>
+
+    <div class="panel" style="display:flex;align-items:center;justify-content:space-between;padding:11px 16px">
+      <div style="font-size:11.8px;color:#E4E4E7"><strong>Design Quality Gate:</strong> Every visual and workflow change advances measurable operator outcomes—never decorative restyling.</div>
+      <div style="display:flex;gap:6px">
+        <span class="tag tag-brand">Greater Usability</span>
+        <span class="tag tag-rel">Operational Clarity</span>
+        <span class="tag tag-ok">Reduced Effort</span>
+        <span class="tag">Evidence Accessibility</span>
+        <span class="tag tag-warn">Higher Trust</span>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>EightForge UI/UX Visual Review Package · Design Rationale</span><span>Slide 3 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 4: BEFORE & AFTER #1 — NAVIGATION, PROJECT OVERVIEW & VALIDATOR
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">03 · Before &amp; After Comparison</div>
+      <div class="s-title">Shell Navigation, Project Operating Frame &amp; Validator Workbench</div>
+    </div>
+    <span class="tag tag-crit">Real Dec 1 Captures vs. Flagship Direction</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="col" style="gap:8px">
+        <div class="shot-wrap">
+          <div class="shot-cap"><span>BEFORE · Live Acceptance Capture (B4-04 &amp; B7-11)</span><span class="tag tag-crit">Current UI</span></div>
+          <div class="shot-img-box" style="gap:6px">
+            <img src="../../../audits/v1-operator-browser-acceptance-2026-12-01/screenshots/B4-04-project1-not-ready-before-revalidate.jpg" style="max-width:49%" />
+            <img src="../../../audits/v1-operator-browser-acceptance-2026-12-01/screenshots/B7-11-completed-run.jpg" style="max-width:49%" />
+          </div>
+        </div>
+        <div class="panel" style="padding:9px 12px;font-size:10.8px;color:#FCA5A5">
+          <strong>Observed Deficiencies:</strong> Brand clips to <span class="mono">EIG...</span>; <span class="mono">COMMAND CENTER</span> wraps to 2 lines; <span class="mono">ARCHIVE / DELETE</span> sits directly above Forge tabs; blue tab underline clashes with purple top nav; Approval Gate repeats <span class="mono">Blocked</span> twice and pushes findings completely below the fold.
+        </div>
+      </div>
+
+      <div class="col" style="gap:8px">
+        <div class="shot-wrap">
+          <div class="shot-cap"><span>AFTER · Unified Flagship Validator &amp; Decision Workbench</span><span class="tag tag-ok">Flagship Dark</span></div>
+          <div class="shot-img-box">
+            <img src="../mockups/renders/flagship-dark-validator.png" />
+          </div>
+        </div>
+        <div class="panel" style="padding:9px 12px;font-size:10.8px;color:#6EE7B7">
+          <strong>Corrective Improvements:</strong> Single slim collapsible rail + crisp 46px header; destructive admin actions moved to settings menu; 3-pane <span class="mono">Queue | Causal Lineage &amp; ForgeWing | Human Decision</span> renders 100% above the fold; clear visual distinction between <span class="mono">Human Resolved</span> and dashed <span class="mono">System Suppressed</span>.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Before-and-After Comparison #1 · Grounded in v1-operator-browser-acceptance-2026-12-01</span><span>Slide 4 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 5: BEFORE & AFTER #2 — DOCUMENT INTELLIGENCE & FACT CORRECTION
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">04 · Before &amp; After Comparison</div>
+      <div class="s-title">Document Intelligence Workspace, Field Provenance &amp; Source-Bound Correction</div>
+    </div>
+    <span class="tag tag-crit">Real Dec 1 Captures vs. Flagship Direction</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="col" style="gap:8px">
+        <div class="shot-wrap">
+          <div class="shot-cap"><span>BEFORE · Document Header (B1-01) &amp; Fact Editor (B3-06)</span><span class="tag tag-crit">Current UI</span></div>
+          <div class="shot-img-box" style="gap:6px">
+            <img src="../../../audits/v1-operator-browser-acceptance-2026-12-01/screenshots/B1-01-document-header.jpg" style="max-width:49%" />
+            <img src="../../../audits/v1-operator-browser-acceptance-2026-12-01/screenshots/B3-06-exact-key-editor-open.jpg" style="max-width:49%" />
+          </div>
+        </div>
+        <div class="panel" style="padding:9px 12px;font-size:10.8px;color:#FCA5A5">
+          <strong>Observed Deficiencies:</strong> Entire viewport consumed by redundant meta cards &amp; 5 back/file buttons before seeing any fact; raw backend strings (<span class="mono">pipeline_value_fallback</span>, <span class="mono">needs_review</span>, <span class="mono">auto</span>) occupy 5 boxed cards while <span class="mono">EVIDENCE ANCHORS</span> collapses at the bottom.
+        </div>
+      </div>
+
+      <div class="col" style="gap:8px">
+        <div class="shot-wrap">
+          <div class="shot-cap"><span>AFTER · Flagship Resizable 3-Pane Document Intelligence Workspace</span><span class="tag tag-ok">Flagship Dark</span></div>
+          <div class="shot-img-box">
+            <img src="../mockups/renders/flagship-dark-documents.png" />
+          </div>
+        </div>
+        <div class="panel" style="padding:9px 12px;font-size:10.8px;color:#6EE7B7">
+          <strong>Corrective Improvements:</strong> Guided document/field checklist (left) + live PDF bounding-box anchors (center) + semantic role, relational links, ForgeWing verification &amp; inline correction (right), with raw derivation codes tucked cleanly into a collapsible disclosure.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Before-and-After Comparison #2 · Preserves existing /api/documents/[id]/facts/* write paths</span><span>Slide 5 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 6: NAVIGATION & INFORMATION ARCHITECTURE
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">05 · Information Architecture</div>
+      <div class="s-title">One Continuous Operational Spine — Preserving 100% of Existing Capabilities</div>
+    </div>
+    <span class="tag tag-rel">Zero Capabilities Removed</span>
+  </div>
+  <div class="s-body">
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+      <div class="panel" style="border-top:2px solid #8B5CFF">
+        <div class="eyebrow">Layer 0 · Shell</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px">Slim Rail + 46px Header</div>
+        <p style="font-size:10.8px;color:#B4B4C2;line-height:1.4">Single collapsible left rail (<span class="mono">Workspace</span>, <span class="mono">Intelligence</span>, role-gated <span class="mono">Platform Owner</span>) + contextual breadcrumb, <span class="mono">⌘K</span> palette, and live background job pill.</p>
+      </div>
+      <div class="panel" style="border-top:2px solid #60A5FA">
+        <div class="eyebrow">Layer 1 · Project Frame</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px">Persistent Project Scope</div>
+        <p style="font-size:10.8px;color:#B4B4C2;line-height:1.4">Pinned 44px bar keeps project code, approval posture, CYD/Billed/At-Risk pulse, and URL-synced views (<span class="mono">Overview · Documents · Validator · ForgeWing · Audit</span>) permanently visible.</p>
+      </div>
+      <div class="panel" style="border-top:2px solid #34D399">
+        <div class="eyebrow">Layer 2 · Contextual Inspection</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px">3-Pane Split + Slide-Over Peek</div>
+        <p style="font-size:10.8px;color:#B4B4C2;line-height:1.4">Clicking any evidence chip opens the highlighted PDF clause in place without leaving Validator or Overview. Full <span class="mono">/documents/[id]</span> &amp; <span class="mono">/decisions/[id]</span> remain live deep links.</p>
+      </div>
+      <div class="panel" style="border-top:2px solid #A855F7">
+        <div class="eyebrow">Layer 3 · Embedded ForgeWing</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px">Contextual Brain (<span class="mono">⌘I</span>)</div>
+        <p style="font-size:10.8px;color:#B4B4C2;line-height:1.4">Inline intelligence briefs on blockers, fields, and missing evidence + docked contextual workspace routing through existing coordination &amp; authorized action pathways.</p>
+      </div>
+    </div>
+
+    <div class="panel" style="padding:0;overflow:hidden;flex:1">
+      <table class="ptbl">
+        <thead>
+          <tr><th>Current Surface / Route</th><th>Redesigned IA Home</th><th>How Operational Capability Is Preserved &amp; Improved</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="mono">/platform</span> + <span class="mono">/platform/portfolio</span> + <span class="mono">/platform/projects</span></td><td><strong>Projects &amp; Operational Portfolio</strong></td><td>Risk-ranked project workbench merges Command Center blockers/exposure into the default landing while keeping Vendor Risk &amp; Issue Type views one click away.</td></tr>
+          <tr><td><span class="mono">/platform/projects/[id]</span> (Overview)</td><td><strong>Project → Overview &amp; Truth</strong></td><td>Compact 1-row Approval Gate, grain-explicit KPIs, Connected Authority Lineage Strip, and Canonical Project Truth ledger with inline hover diffs.</td></tr>
+          <tr><td><span class="mono">ProjectDocumentsForge</span> + <span class="mono">/platform/documents/[id]</span></td><td><strong>Project → Documents &amp; Fields</strong></td><td>Unifies Document Precedence, P3.2 ForgeWing relationship proposals, PDF Viewer, and <span class="mono">FactEvidencePanel</span> overrides inside one resizable 3-pane workspace.</td></tr>
+          <tr><td><span class="mono">ValidatorTab</span> + <span class="mono">/platform/projects/[id]/resolve</span></td><td><strong>Project → Validator &amp; Decisions / Resolve</strong></td><td>Seamless 3-pane progression from findings and extraction uncertainty to causal lineage, ForgeWing proposals, and typed human decisions.</td></tr>
+          <tr><td><span class="mono">/platform/decisions</span> (+ <span class="mono">[id]</span>) + <span class="mono">Audit</span></td><td><strong>Decision Queue + Project Audit</strong></td><td>Cross-project queue preserved in Workspace nav with crisp Human vs. System Suppressed attribution; chronological Decision Journey inside Project Audit.</td></tr>
+          <tr><td><span class="mono">/platform/workflows/*</span> + <span class="mono">improvement-signals</span> + <span class="mono">/rules</span></td><td><strong>ForgeWing &amp; FDE + Platform Owner</strong></td><td>Customer FDE workflow discovery clearly separated from role-gated Platform Owner governance (Assessment Reviews, Improvement Signals, Repository Plan V2, Linear).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="s-foot"><span>EightForge Information Architecture · Zero Parallel Truth Paths</span><span>Slide 6 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 7: DESIGN SYSTEM OVERVIEW
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">06 · Recommended Design System</div>
+      <div class="s-title">Dual-Mode Tokens, Typography, Provenance &amp; Human-Decision Integrity Grammar</div>
+    </div>
+    <span class="tag tag-brand">Built on lib/theme/colors.ts + Tailwind v4</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="panel col">
+        <div style="font-size:12.5px;font-weight:700">Semantic Surface &amp; Accent Tokens (Dark-First + Precision Light)</div>
+        <div class="swatch-grid">
+          <div class="swatch"><div class="sw-box" style="background:#08080B"></div><div><div class="mono">#08080B</div><div style="color:#7C7C8E">Dark Canvas</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:#0F0F14"></div><div><div class="mono">#0F0F14</div><div style="color:#7C7C8E">Dark Surface</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:#15151C"></div><div><div class="mono">#15151C</div><div style="color:#7C7C8E">Elevated</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:linear-gradient(135deg,#8B5CFF,#A855F7)"></div><div><div class="mono">#8B5CFF</div><div style="color:#7C7C8E">EF Violet</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:#F5F5F8"></div><div><div class="mono">#F5F5F8</div><div style="color:#7C7C8E">Light Canvas</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:#FFFFFF"></div><div><div class="mono">#FFFFFF</div><div style="color:#7C7C8E">Light Paper</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:#6D3DF2"></div><div><div class="mono">#6D3DF2</div><div style="color:#7C7C8E">Light Violet</div></div></div>
+          <div class="swatch"><div class="sw-box" style="background:#60A5FA"></div><div><div class="mono">#60A5FA</div><div style="color:#7C7C8E">Relational</div></div></div>
+        </div>
+
+        <div style="font-size:12.5px;font-weight:700;margin-top:6px">Typography Hierarchy (<span class="mono">next/font/google</span>)</div>
+        <div style="display:flex;flex-direction:column;gap:5px;font-size:11.5px;padding:9px 11px;border-radius:8px;background:#14141B;border:1px solid rgba(255,255,255,0.07)">
+          <div style="display:flex;justify-content:space-between"><span class="disp" style="font-size:15px;font-weight:700">Space Grotesk · Display &amp; KPI Figures</span><span class="mono" style="color:#9CA3AF">20–24px · -0.02em</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Inter · Primary Operational UI &amp; Tables</span><span class="mono" style="color:#9CA3AF">12.5–13.5px · AA+</span></div>
+          <div style="display:flex;justify-content:space-between"><span class="mono">JetBrains Mono · $815,559.35 · 74,617 CYD</span><span class="mono" style="color:#9CA3AF">tabular-nums mandatory</span></div>
+        </div>
+        <div style="font-size:10.5px;color:#9CA3AF">Retires all 419 hardcoded hex overrides, standardizes radii (<span class="mono">4 / 6 / 8 / 11px</span>), unifies icons on <span class="mono">lucide-react</span>, and enforces ≥4.5:1 WCAG AA contrast across Dark and Light modes.</div>
+      </div>
+
+      <div class="panel col">
+        <div style="font-size:12.5px;font-weight:700">Provenance &amp; Verification Badge Grammar (Field Intelligence)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px">
+          <span class="tag tag-ok">Authoritative</span>
+          <span class="tag tag-ok">Human Confirmed</span>
+          <span class="tag tag-ok">Human Corrected</span>
+          <span class="tag">Extracted · Auto</span>
+          <span class="tag tag-rel">Derived · Ticket-grain</span>
+          <span class="tag tag-brand" style="border-style:dashed">ForgeWing Proposed</span>
+          <span class="tag tag-warn">Conditional</span>
+          <span class="tag tag-crit">Conflicting</span>
+          <span class="tag tag-crit">Missing Evidence</span>
+        </div>
+
+        <div style="font-size:12.5px;font-weight:700;margin-top:8px">Human Decision Integrity vs. Automated System Dispositions</div>
+        <table class="ptbl">
+          <thead><tr><th>State</th><th>Visual Signature</th><th>Operational Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><span class="tag tag-crit">Blocker</span></td><td>Solid rose tint + dot</td><td>Blocks approval gate until resolved.</td></tr>
+            <tr><td><span class="tag tag-warn">Reopened</span></td><td>Amber tint + prior ref</td><td>Source materially changed; prior human closure preserved.</td></tr>
+            <tr><td><span class="tag tag-ok">Human Resolved</span></td><td>Solid emerald + actor name</td><td>Authorized human closure; protected from auto-overwrite.</td></tr>
+            <tr><td><span class="tag">Human Dismissed</span></td><td>Solid neutral + actor name</td><td>Explicit human dismissal with recorded rationale.</td></tr>
+            <tr><td><span class="tag tag-sys">System Suppressed</span></td><td><strong>Dashed border + null actor</strong></td><td>Automated rule suppression—never confused with human dismissal.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>EightForge Design System · Full 18-Dimension Spec in 03-design-concepts-and-system.md</span><span>Slide 7 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 8: REPRESENTATIVE OPERATOR JOURNEYS
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">07 · Operator Workflows</div>
+      <div class="s-title">Four End-to-End Operator Journeys — Coherent, Evidence-First, Zero Context Loss</div>
+    </div>
+    <span class="tag tag-ok">Verified Against Actual EightForge Flows</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="panel col">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:13px;font-weight:700">Journey 1 · Cross-Document Rate Discrepancy</div>
+          <span class="tag tag-crit">Invoice Reviewer</span>
+        </div>
+        <p style="font-size:11px;color:#A1A1AA">Base MSA ($18.50) + Amendment 02 ($21.25 if Haul &gt; 15mi) + Invoice #2026-002 Line 6A + Tickets Workbook.</p>
+        <ul class="clean" style="font-size:11px">
+          <li><strong>1. Triage:</strong> Enters from risk-ranked Portfolio directly into Blocked finding (<span class="mono">$3,905</span> delta).</li>
+          <li><strong>2. Understand:</strong> Relational Lineage Strip + ForgeWing Investigation immediately explain §2.2 GPS mileage gap across all 4 documents.</li>
+          <li><strong>3. Inspect:</strong> Clicks <span class="mono">Amend. 02 §2.2</span> → Slide-Over Evidence Peek highlights exact clause without leaving Validator.</li>
+          <li><strong>4. Authorize:</strong> Selects ForgeWing-recommended <em>Hold $3,905 &amp; Request Haul Log</em>, adds rationale, triggers non-blocking Revalidate; decision preserved in Audit.</li>
+        </ul>
+      </div>
+
+      <div class="panel col">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:13px;font-weight:700">Journey 2 · Paused Validation &amp; Field Correction</div>
+          <span class="tag tag-warn">Operations Analyst</span>
+        </div>
+        <p style="font-size:11px;color:#A1A1AA">Resolving multiple missing/partial authority fields without 7+ destructive route jumps.</p>
+        <ul class="clean" style="font-size:11px">
+          <li><strong>1. Guided Checklist:</strong> Paused banner opens resizable 3-pane Documents &amp; Fields workspace with sequential progress (<span class="mono">2 of 4 verified</span>).</li>
+          <li><strong>2. Verify In Place:</strong> PDF auto-scrolls to highlighted bounding box; ForgeWing flags letterhead match and clause context.</li>
+          <li><strong>3. Source-Bound Save:</strong> Operator confirms or overrides value (<span class="mono">document_fact_overrides</span>), preserving prior machine extraction in hover diff.</li>
+          <li><strong>4. Auto-Advance:</strong> One click advances to next open field and revalidates in place.</li>
+        </ul>
+      </div>
+
+      <div class="panel col">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:13px;font-weight:700">Journey 3 · Missing Document &amp; Precedence Linking</div>
+          <span class="tag tag-rel">Project Manager</span>
+        </div>
+        <p style="font-size:11px;color:#A1A1AA">Distinguishing an absent governing rate schedule from an uploaded-but-unlinked exhibit.</p>
+        <ul class="clean" style="font-size:11px">
+          <li><strong>1. Contextual Guidance (<span class="mono">⌘I</span>):</strong> ForgeWing inspects project graph and distinguishes missing document vs. unresolved relationship.</li>
+          <li><strong>2. Scoped Intake:</strong> Direct project-scoped upload ensures zero orphaned global documents.</li>
+          <li><strong>3. Human-Confirmed Precedence:</strong> ForgeWing's P3.2 <span class="mono">amends / attached_to</span> proposal appears inline on the visual family chain for one-click operator Save Link.</li>
+        </ul>
+      </div>
+
+      <div class="panel col">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-size:13px;font-weight:700">Journey 4 · FDE Discovery → Improvement Loop</div>
+          <span class="tag tag-brand">Ops + Platform Owner</span>
+        </div>
+        <p style="font-size:11px;color:#A1A1AA">Turning recurring operational friction into the safest adaptation under two human authorities.</p>
+        <ul class="clean" style="font-size:11px">
+          <li><strong>1. Pattern Detection:</strong> 14 operator assertions reveal recurring <span class="mono">OneWayMi → Haul_Miles</span> friction across 4 projects.</li>
+          <li><strong>2. 5-Rung Adaptation Ladder:</strong> Evaluates <em>Core → Org Config → Mapping → Det. Rule → Code</em>; proposes tenant-scoped Header Mapping.</li>
+          <li><strong>3. Two-Authority Governance:</strong> Customer operational review → Platform Owner triage → Repository Plan V2 → Linear projection.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>EightForge Representative Operator Journeys · Detailed Specs in 02-information-architecture-and-journeys.md</span><span>Slide 8 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 9: CONCEPT 1 — EIGHTFORGE OBSIDIAN
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">08 · Concept Exploration 1 of 3</div>
+      <div class="s-title">EightForge Obsidian — Premium Intelligence Command Center</div>
+      <div class="s-sub">Deep obsidian charcoal, high operational density, razor-sharp hairlines, and disciplined electric violet focus.</div>
+    </div>
+    <span class="tag tag-brand">Dark-First Command</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Obsidian · Project Overview &amp; Canonical Truth</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">obsidian-overview.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/obsidian-overview.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Obsidian · Validator &amp; Operator Decision Resolution</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">obsidian-validator.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/obsidian-validator.png" /></div>
+      </div>
+    </div>
+    <div class="panel" style="padding:9px 14px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#D4D4D8">
+      <span><strong>Strengths:</strong> Maximum command-center contrast for high-stakes financial triage; closest token lineage to existing <span class="mono">--ef-*</span>.</span>
+      <span style="color:#9CA3AF"><strong>Trade-off:</strong> Dark-only surround creates harsh contrast around white scanned PDFs during 6-hour review shifts.</span>
+    </div>
+  </div>
+  <div class="s-foot"><span>Concept 1 · EightForge Obsidian (Interactive in mockups/index.html?concept=obsidian)</span><span>Slide 9 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 10: CONCEPT 2 — EIGHTFORGE HORIZON
+     ====================================================================== -->
+<section class="slide light-accent">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">09 · Concept Exploration 2 of 3</div>
+      <div class="s-title">EightForge Horizon — Refined Modern Operational Workspace</div>
+      <div class="s-sub">Daylight-first alabaster canvas, crisp paper elevation, effortless editorial legibility, and seamless white-paper PDF integration.</div>
+    </div>
+    <span class="tag" style="background:#F3EFFE;border-color:#C4B5FD;color:#6D3DF2">Daylight Operational</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Horizon · Project Overview &amp; Canonical Truth</span><span class="mono" style="font-size:9.5px;color:#64748B">horizon-overview.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/horizon-overview.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Horizon · Document Intelligence &amp; Inline Fact Correction</span><span class="mono" style="font-size:9.5px;color:#64748B">horizon-documents.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/horizon-documents.png" /></div>
+      </div>
+    </div>
+    <div class="panel" style="padding:9px 14px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#3F3F46">
+      <span><strong>Strengths:</strong> Best ergonomics for prolonged contract/spreadsheet review and non-technical municipal/finance operators.</span>
+      <span style="color:#71717A"><strong>Trade-off:</strong> Less unmistakably "futuristic command center" on its own without a signature dark counterpart.</span>
+    </div>
+  </div>
+  <div class="s-foot"><span>Concept 2 · EightForge Horizon (Interactive in mockups/index.html?concept=horizon)</span><span>Slide 10 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 11: CONCEPT 3 — EIGHTFORGE NEXUS
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">10 · Concept Exploration 3 of 3</div>
+      <div class="s-title">EightForge Nexus — Connected Intelligence &amp; Relationship-Driven Workspace</div>
+      <div class="s-sub">Graphite-slate analytical canvas elevating deterministic governing chains, relational connectors, and ForgeWing reasoning.</div>
+    </div>
+    <span class="tag tag-rel">Relational-First</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Nexus · Connected Relational Validator Workbench</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">nexus-validator.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/nexus-validator.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Nexus · Contextual ForgeWing &amp; FDE Discovery Loop</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">nexus-forgewing.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/nexus-forgewing.png" /></div>
+      </div>
+    </div>
+    <div class="panel" style="padding:9px 14px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#D4D4D8">
+      <span><strong>Strengths:</strong> Immediately differentiates EightForge from CRUD SaaS by visualizing how contracts, amendments, rates, and tickets connect.</span>
+      <span style="color:#9CA3AF"><strong>Synthesis Insight:</strong> Adopt Nexus's deterministic Relational Lineage Strip inside a dual-mode Obsidian + Horizon shell.</span>
+    </div>
+  </div>
+  <div class="s-foot"><span>Concept 3 · EightForge Nexus (Interactive in mockups/index.html?concept=nexus)</span><span>Slide 11 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 12: UNIFIED FLAGSHIP — COMMAND CENTER / OPERATIONAL PORTFOLIO
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">11 · Recommended Unified Flagship Direction</div>
+      <div class="s-title">Command Center &amp; Operational Portfolio — Signature Dark &amp; Light Variants</div>
+      <div class="s-sub">Risk-ranked project workbench unifying Command Center triage, financial exposure, and ForgeWing pre-investigations into one default entry.</div>
+    </div>
+    <span class="tag tag-brand">Flagship · Dark + Light</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Dark · Operational Portfolio &amp; Command Center</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-portfolio.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-portfolio.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Light · Operational Portfolio &amp; Command Center</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-light-portfolio.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-light-portfolio.png" /></div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Unified Flagship · Command Center / Portfolio (mockups/flagship.html?view=portfolio)</span><span>Slide 12 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 13: UNIFIED FLAGSHIP — PROJECT OVERVIEW & TRUTH (DARK FULL-BLEED)
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">12 · Recommended Unified Flagship Direction · Signature Dark</div>
+      <div class="s-title">Project Overview, Canonical Project Truth &amp; Connected Relational Lineage</div>
+    </div>
+    <span class="tag tag-brand">Primary Dark-First Aesthetic</span>
+  </div>
+  <div class="s-body">
+    <div class="shot-wrap">
+      <div class="shot-cap">
+        <span>True Obsidian Surface · Non-Blocking Background Revalidation Pill · Connected Authority Chain · Embedded ForgeWing Brief</span>
+        <span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-overview.png</span>
+      </div>
+      <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-overview.png" /></div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Unified Flagship Dark · Project Overview &amp; Canonical Truth (mockups/flagship.html?theme=dark&amp;view=overview)</span><span>Slide 13 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 14: UNIFIED FLAGSHIP — PROJECT OVERVIEW & TRUTH (LIGHT FULL-BLEED)
+     ====================================================================== -->
+<section class="slide light-accent">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">13 · Recommended Unified Flagship Direction · Precision Light Alternative</div>
+      <div class="s-title">Project Overview &amp; Canonical Project Truth — Apple Cool Alabaster Daylight Mode</div>
+    </div>
+    <span class="tag" style="background:#F3EFFE;border-color:#C4B5FD;color:#6D3DF2">100% Semantic Token Parity</span>
+  </div>
+  <div class="s-body">
+    <div class="shot-wrap">
+      <div class="shot-cap">
+        <span>Instant Dark/Light Switching · Paper-Crisp Elevation · WCAG AA+ Contrast · Ideal for Multi-Hour Contract &amp; Invoice Review</span>
+        <span class="mono" style="font-size:9.5px;color:#64748B">flagship-light-overview.png</span>
+      </div>
+      <div class="shot-img-box"><img src="../mockups/renders/flagship-light-overview.png" /></div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Unified Flagship Light · Project Overview &amp; Canonical Truth (mockups/flagship.html?theme=light&amp;view=overview)</span><span>Slide 14 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 15: UNIFIED FLAGSHIP — DOCUMENT INTELLIGENCE WORKSPACE
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">14 · Recommended Unified Flagship Direction</div>
+      <div class="s-title">Document Intelligence, Field Roles &amp; Inline Source-Bound Correction (Dark + Light)</div>
+      <div class="s-sub">Resizable 3-pane workspace: Guided Document/Field Checklist · Highlighted PDF Bounding Boxes · Relational Links, ForgeWing Check &amp; Inline Overrides.</div>
+    </div>
+    <span class="tag tag-ok">Zero Context Loss Correction</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Dark · Document Intelligence Workspace</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-documents.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-documents.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Light · Document Intelligence Workspace</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-light-documents.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-light-documents.png" /></div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Unified Flagship · Document Intelligence Workspace (mockups/flagship.html?view=documents)</span><span>Slide 15 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 16: UNIFIED FLAGSHIP — VALIDATOR & RESOLUTION WORKBENCH
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">15 · Recommended Unified Flagship Direction</div>
+      <div class="s-title">Validator &amp; Operator Decision Resolution Workbench (Dark + Light)</div>
+      <div class="s-sub">Keyboard-driven J/K queue with distinct Human vs. System Dispositions, Causal Lineage, ForgeWing Investigation &amp; Typed Human Decision Controls.</div>
+    </div>
+    <span class="tag tag-crit">Primary Value Surface</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Dark · Validator &amp; Resolution Workbench</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-validator.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-validator.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Light · Validator &amp; Resolution Workbench</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-light-validator.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-light-validator.png" /></div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Unified Flagship · Validator &amp; Resolution Workbench (mockups/flagship.html?view=validator)</span><span>Slide 16 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 17: UNIFIED FLAGSHIP — FORGEWING & FDE DISCOVERY
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">16 · Recommended Unified Flagship Direction</div>
+      <div class="s-title">ForgeWing Contextual Intelligence &amp; FDE Operational Discovery (Dark + Light)</div>
+      <div class="s-sub">Broad investigation, proposed actions &amp; authorized handoffs paired with the 5-rung FDE Adaptation Ladder and two-authority governance gate.</div>
+    </div>
+    <span class="tag tag-brand">Broad Intelligence · Human-Gated Authority</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Dark · ForgeWing &amp; FDE Operational Loop</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-forgewing.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-forgewing.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Flagship Light · ForgeWing &amp; FDE Operational Loop</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-light-forgewing.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-light-forgewing.png" /></div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Unified Flagship · ForgeWing &amp; FDE Discovery (mockups/flagship.html?view=forgewing)</span><span>Slide 17 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 18: KEY INTERACTION PATTERNS
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">17 · Modern Interaction Philosophy</div>
+      <div class="s-title">Stay In Context: Inline Evidence Peek, ⌘K Command Palette &amp; Fluid Ergonomics</div>
+    </div>
+    <span class="tag tag-brand">Live in flagship.html</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Slide-Over Inline Evidence Peek (Zero Page Jumping)</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-peek.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-peek.png" /></div>
+      </div>
+      <div class="shot-wrap">
+        <div class="shot-cap"><span>Universal ⌘K Command Palette (Scoped to Active Project)</span><span class="mono" style="font-size:9.5px;color:#9CA3AF">flagship-dark-cmdk.png</span></div>
+        <div class="shot-img-box"><img src="../mockups/renders/flagship-dark-cmdk.png" /></div>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="panel" style="padding:9px 12px;font-size:10.8px"><strong style="color:#C4B5FD">Collapsible &amp; Resizable Panes:</strong> Drag hairline splitters between 3 panes; press <span class="mono">[</span> to collapse rail for wide spreadsheets.</div>
+      <div class="panel" style="padding:9px 12px;font-size:10.8px"><strong style="color:#60A5FA">Keyboard-First Velocity:</strong> <span class="mono">⌘K</span> jump, <span class="mono">⌘I</span> ForgeWing, <span class="mono">J/K</span> Validator triage, <span class="mono">Esc</span> dismiss drawer.</div>
+      <div class="panel" style="padding:9px 12px;font-size:10.8px"><strong style="color:#34D399">Non-Blocking Jobs &amp; Disclosure:</strong> Header pill tracks live revalidation; raw schema/digests stay cleanly expandable.</div>
+    </div>
+  </div>
+  <div class="s-foot"><span>Key Interaction Patterns · Fully interactive in review-package/interactive-prototype/flagship.html</span><span>Slide 18 of 19</span></div>
+</section>
+
+<!-- ======================================================================
+     SLIDE 19: COVERAGE MATRIX (MOCKED VS. NOT YET DESIGNED) & APPROVAL
+     ====================================================================== -->
+<section class="slide">
+  <div class="s-head">
+    <div>
+      <div class="eyebrow">18 · Transparency &amp; Next Step</div>
+      <div class="s-title">Screen Coverage Matrix (Mocked vs. Not Yet Designed) &amp; Approval Gate</div>
+    </div>
+    <span class="tag tag-warn">Awaiting Product Owner Selection</span>
+  </div>
+  <div class="s-body">
+    <div class="grid-2">
+      <div class="panel" style="padding:0;overflow:hidden">
+        <div style="padding:9px 12px;background:#14141B;border-bottom:1px solid rgba(255,255,255,0.08);font-size:11.5px;font-weight:700;color:#34D399">✓ High-Resolution Mockups Included in This Package (18 Plates)</div>
+        <table class="ptbl">
+          <thead><tr><th>Surface</th><th>Variants Included</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Obsidian Concept</strong></td><td>Overview &amp; Truth · Validator &amp; Decisions (Dark)</td></tr>
+            <tr><td><strong>Horizon Concept</strong></td><td>Overview &amp; Truth · Document Intelligence (Light)</td></tr>
+            <tr><td><strong>Nexus Concept</strong></td><td>Relational Validator · ForgeWing &amp; FDE (Dark)</td></tr>
+            <tr><td><strong>Command Center / Portfolio</strong></td><td>Flagship Dark + Flagship Light</td></tr>
+            <tr><td><strong>Project Overview, Truth &amp; Lineage</strong></td><td>Flagship Dark + Flagship Light</td></tr>
+            <tr><td><strong>Document Intelligence Workspace</strong></td><td>Flagship Dark + Flagship Light</td></tr>
+            <tr><td><strong>Validator &amp; Resolution Workbench</strong></td><td>Flagship Dark + Flagship Light</td></tr>
+            <tr><td><strong>ForgeWing Intelligence &amp; FDE Loop</strong></td><td>Flagship Dark + Flagship Light</td></tr>
+            <tr><td><strong>Core Interaction Overlays</strong></td><td>Inline Evidence Peek · <span class="mono">⌘K</span> Command Palette</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="col">
+        <div class="panel" style="padding:0;overflow:hidden;flex:1">
+          <div style="padding:9px 12px;background:#14141B;border-bottom:1px solid rgba(255,255,255,0.08);font-size:11.5px;font-weight:700;color:#FBBF24">○ Screens Not Yet Individually Mocked (Scoped for Post-Approval)</div>
+          <table class="ptbl">
+            <tbody>
+              <tr><td><strong>Standalone Resolution Workspace (<span class="mono">/resolve</span>)</strong></td><td>B4.4 visual-crop value reading &amp; manual rate-link panel (represented conceptually inside unified Validator).</td></tr>
+              <tr><td><strong>Spreadsheet Review Surface</strong></td><td>Multi-sheet Excel ticket ledger (<span class="mono">SpreadsheetReviewSurface.tsx</span>).</td></tr>
+              <tr><td><strong>Full-Page Project Audit &amp; Global Decisions</strong></td><td>Audit currently shown via Peek Drawer; standalone <span class="mono">/decisions/[id]</span> inherits flagship tokens.</td></tr>
+              <tr><td><strong>FDE Intake &amp; Evidence Waiver Forms</strong></td><td><span class="mono">/workflows/assessment</span> &amp; <span class="mono">/fde-plans/[id]</span> (FDE ladder is mocked; multi-step forms not yet mocked).</td></tr>
+              <tr><td><strong>Platform Owner Governance &amp; Config</strong></td><td><span class="mono">/workflows/reviews</span>, <span class="mono">/improvement-signals</span>, <span class="mono">/internal/orchestrator</span>, <span class="mono">/rules</span>, <span class="mono">/settings</span>, Mobile <span class="mono">390px</span>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="panel-ai" style="padding:11px 14px">
+          <div style="font-size:12px;font-weight:700;color:#C4B5FD;margin-bottom:4px">Consolidated Recommendation for Product Owner Sign-Off</div>
+          <div style="font-size:11px;color:#F4F4F6;line-height:1.45">
+            Approve the <strong>Unified EightForge Flagship Direction</strong> (True Obsidian Dark-First + Precision Light Alternative + Connected Relational Lineage + Embedded ForgeWing Action Handoffs). Upon approval, implementation executes in 4 architecture-safe phases in <span class="mono">C:\Dev\eightforge-os-design</span> without modifying backend truth, extraction, or security boundaries.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-foot"><span>EightForge Visual Review Package · Complete Archive: EightForge-UI-UX-Visual-Review-Package.zip</span><span>Slide 19 of 19</span></div>
+</section>
+
+</body>
+</html>

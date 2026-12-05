@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EightForge — Flagship Next-Generation Operational Intelligence Prototype</title>
+  <link rel="stylesheet" href="./flagship.css" />
+</head>
+<body data-theme="dark">
+
+  <div class="app-shell" id="app-shell">
+    <!-- SLIM COLLAPSIBLE NAVIGATION RAIL -->
+    <aside class="rail">
+      <div class="rail-brand">
+        <div class="brand-lockup">
+          <div class="brand-emblem" title="EightForge">
+            <svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="ef-flagship-grad" x1="4" y1="8" x2="28" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#8B5CFF"/>
+                  <stop offset="100%" stop-color="#C084FC"/>
+                </linearGradient>
+              </defs>
+              <path d="M7.5 16c0-2.8 2.2-5 5-5 1.8 0 3.2 1 3.5 1.2.3-.2 1.7-1.2 3.5-1.2a5 5 0 0 1 0 10c-1.8 0-3.2-1-3.5-1.2-.3.2-1.7 1.2-3.5 1.2-2.8 0-5-2.2-5-5Zm5-2.7a2.7 2.7 0 0 0 0 5.4c1 0 1.9-.6 2.3-.9l1.2-.8 1.2.8c.4.3 1.3.9 2.3.9a2.7 2.7 0 0 0 0-5.4c-1 0-1.9.6-2.3.9l-1.2.8-1.2-.8c-.4-.3-1.3-.9-2.3-.9Z" fill="url(#ef-flagship-grad)"/>
+            </svg>
+          </div>
+          <span class="brand-wordmark">EightForge</span>
+        </div>
+        <button class="rail-collapse-btn" id="btn-collapse-rail" title="Collapse sidebar ([)">
+          <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+        </button>
+      </div>
+
+      <div class="nav-label">Workspace</div>
+      <button class="nav-btn" data-view="portfolio">
+        <span class="nav-left">
+          <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="nav-text">Projects</span>
+        </span>
+        <span class="nav-count">5</span>
+      </button>
+      <button class="nav-btn active" data-view="overview">
+        <span class="nav-left">
+          <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span class="nav-text">Active Project</span>
+        </span>
+        <span class="nav-count crit">2</span>
+      </button>
+      <button class="nav-btn" data-view="validator">
+        <span class="nav-left">
+          <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span class="nav-text">Decision Queue</span>
+        </span>
+        <span class="nav-count crit">3</span>
+      </button>
+
+      <div class="nav-label">Intelligence</div>
+      <button class="nav-btn" data-view="forgewing">
+        <span class="nav-left">
+          <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+          <span class="nav-text">ForgeWing &amp; FDE</span>
+        </span>
+        <span class="nav-count ai">AI</span>
+      </button>
+      <button class="nav-btn" data-view="documents">
+        <span class="nav-left">
+          <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          <span class="nav-text">Document Corpus</span>
+        </span>
+        <span class="nav-count">6</span>
+      </button>
+
+      <div class="nav-label">Platform Owner</div>
+      <button class="nav-btn" data-view="forgewing">
+        <span class="nav-left">
+          <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span class="nav-text">Improvement Loop</span>
+        </span>
+        <span class="nav-count">2</span>
+      </button>
+
+      <div class="rail-footer">
+        <button class="nav-btn" id="btn-theme-toggle" style="padding:6px 9px">
+          <span class="nav-left">
+            <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+            <span class="nav-text" id="theme-label">Switch to Light</span>
+          </span>
+        </button>
+        <div class="org-card">
+          <div class="org-avatar">WC</div>
+          <div class="org-info">
+            <div class="org-title">Williamson Recovery</div>
+            <div class="org-sub">E. Martinez · Ops Lead</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <div class="main">
+      <!-- CONTEXTUAL TOP BAR -->
+      <header class="topbar">
+        <div class="crumb">
+          <span class="crumb-link" data-view="portfolio">Projects</span>
+          <span>/</span>
+          <span class="crumb-current" id="crumb-title">Williamson County Debris Recovery</span>
+          <span class="code-tag" id="crumb-code">WCD-2026</span>
+          <span class="pill pill-crit" id="crumb-gate"><span class="dot dot-crit"></span>Approval Blocked</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="job-pill" id="job-pill">
+            <span class="spinner" id="job-spin"></span>
+            <span id="job-text">Revalidating Invoice #2026-002…</span>
+          </div>
+          <button class="cmd-btn" id="btn-open-cmdk">
+            <span>Jump to truth, doc, finding…</span>
+            <span class="kbd">⌘K</span>
+          </button>
+          <button class="btn btn-ai" data-view="forgewing">
+            <svg class="ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+            ForgeWing <span class="kbd">⌘I</span>
+          </button>
+          <button class="btn btn-primary" id="btn-revalidate">Revalidate</button>
+        </div>
+      </header>
+
+      <!-- PINNED PROJECT OPERATING BAR -->
+      <div class="subbar" id="project-subbar">
+        <nav class="tabs" aria-label="Project surfaces">
+          <button class="tab active" data-view="overview">Overview &amp; Truth</button>
+          <button class="tab" data-view="documents">Documents &amp; Fields <span class="t-badge">6</span></button>
+          <button class="tab" data-view="validator">Validator &amp; Decisions <span class="t-badge crit">2</span></button>
+          <button class="tab" data-view="forgewing">ForgeWing &amp; FDE</button>
+          <button class="tab" data-open-peek="audit">Audit Trail</button>
+        </nav>
+        <div class="pulse-strip">
+          <span class="p-stat">CYD (Ticket): <strong class="mono">74,617</strong></span>
+          <span class="p-sep"></span>
+          <span class="p-stat">Billed: <strong class="mono">$815,559.35</strong></span>
+          <span class="p-sep"></span>
+          <span class="p-stat">At Risk: <strong class="mono" style="color:var(--crit-fg)">$3,905.00</strong></span>
+        </div>
+      </div>
+
+      <!-- ================================================================
+           VIEW 0: RISK-RANKED PROJECTS & PORTFOLIO COMMAND
+           ================================================================ -->
+      <section class="view" id="view-portfolio">
+        <div class="scroll-pad">
+          <div class="stack-14">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between">
+              <div>
+                <h1 style="font-family:var(--font-display);font-size:20px;font-weight:600;letter-spacing:-0.02em">Operational Portfolio</h1>
+                <p style="font-size:12.5px;color:var(--text-muted);margin-top:2px">Projects ranked by approval posture, unresolved financial exposure, and required human decisions.</p>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn btn-secondary">Vendor Exposure</button>
+                <button class="btn btn-primary">+ New Project</button>
+              </div>
+            </div>
+
+            <div class="grid-4">
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">Active Portfolio Billed</span><span class="pill pill-muted">5 Projects</span></div>
+                <div class="kpi-num mono">$3,412,840</div>
+                <div class="kpi-foot"><span>Across 14 governing agreements</span><span style="color:var(--ok-fg)">94.2% verified</span></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">At-Risk / Held Exposure</span><span class="pill pill-crit">Action Needed</span></div>
+                <div class="kpi-num mono" style="color:var(--crit-fg)">$46,285</div>
+                <div class="kpi-foot"><span>3 projects awaiting human decision</span><span class="mono">5 blockers</span></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">Pending Fact Corrections</span><span class="pill pill-warn">Evidence Gate</span></div>
+                <div class="kpi-num mono">9</div>
+                <div class="kpi-foot"><span>4 dates · 3 rates · 2 authorities</span><span class="ev-chip" data-view="documents">Review</span></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">ForgeWing Investigations</span><span class="pill pill-ai">Auto-Briefed</span></div>
+                <div class="kpi-num mono">12 <span style="font-size:12px;font-weight:500;color:var(--text-muted)">active</span></div>
+                <div class="kpi-foot"><span>Pre-investigated with proposed actions</span><span class="ev-chip" data-view="forgewing">Inspect</span></div>
+              </div>
+            </div>
+
+            <div class="card" style="padding:0;overflow:hidden">
+              <div class="card-head" style="padding:12px 16px;margin:0;border-bottom:1px solid var(--border-hairline)">
+                <div class="card-title">Prioritized Project Workbench</div>
+                <div style="display:flex;gap:6px">
+                  <span class="pill pill-crit">2 Blocked</span>
+                  <span class="pill pill-warn">1 Needs Review</span>
+                  <span class="pill pill-ok">2 Validated</span>
+                </div>
+              </div>
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Project &amp; Governing Scope</th>
+                    <th>Approval Posture</th>
+                    <th class="num">Billed Amount</th>
+                    <th class="num">At Risk</th>
+                    <th>Highest-Pressure Condition</th>
+                    <th class="num">Next Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="cursor:pointer" data-view="overview">
+                    <td>
+                      <div style="font-weight:600;color:var(--text-primary)">Williamson County Debris Recovery <span class="code-tag" style="margin-left:5px">WCD-2026</span></div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">6 docs · 74,617 CYD (ticket-grain) · Southern Recovery Services</div>
+                    </td>
+                    <td><span class="pill pill-crit"><span class="dot dot-crit"></span>Blocked · 2</span></td>
+                    <td class="num">$815,559.35</td>
+                    <td class="num" style="color:var(--crit-fg);font-weight:600">$3,905.00</td>
+                    <td>Line 6A bills conditional Amend. 02 rate without GPS haul miles</td>
+                    <td class="num"><button class="btn btn-primary" style="height:26px;font-size:11.5px" data-view="validator">Resolve →</button></td>
+                  </tr>
+                  <tr style="cursor:pointer" data-view="documents">
+                    <td>
+                      <div style="font-weight:600;color:var(--text-primary)">Merrow County Emergency Debris <span class="code-tag" style="margin-left:5px">MCD-014</span></div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">4 docs · MSA-SRS-2026-014 · Validation paused on partial authority</div>
+                    </td>
+                    <td><span class="pill pill-crit"><span class="dot dot-crit"></span>Paused · 3</span></td>
+                    <td class="num">$492,180.00</td>
+                    <td class="num" style="color:var(--crit-fg);font-weight:600">$31,420.00</td>
+                    <td>3 contract authority fields require source-bound confirmation</td>
+                    <td class="num"><button class="btn btn-secondary" style="height:26px;font-size:11.5px" data-view="documents">Verify Fields</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div style="font-weight:600;color:var(--text-primary)">Hillsdale Storm Recovery Phase II <span class="code-tag" style="margin-left:5px">HSR-2026</span></div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">9 docs · 46 rate schedule rows · 5 invoice lines awaiting category</div>
+                    </td>
+                    <td><span class="pill pill-warn"><span class="dot dot-warn"></span>Needs Review</span></td>
+                    <td class="num">$1,104,210.40</td>
+                    <td class="num" style="color:var(--warn-fg);font-weight:600">$10,960.00</td>
+                    <td>5 invoice lines need canonical category confirmation</td>
+                    <td class="num"><button class="btn btn-secondary" style="height:26px;font-size:11.5px">Open Queue</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div style="font-weight:600;color:var(--text-primary)">Gulf Coast Waterway Clearing <span class="code-tag" style="margin-left:5px">GCW-09</span></div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">7 docs · 3 invoices settled · Full audit journey sealed</div>
+                    </td>
+                    <td><span class="pill pill-ok"><span class="dot dot-ok"></span>Validated</span></td>
+                    <td class="num">$640,890.25</td>
+                    <td class="num" style="color:var(--text-muted)">$0.00</td>
+                    <td style="color:var(--ok-fg)">All governing terms and ticket rollups reconciled</td>
+                    <td class="num"><button class="btn btn-secondary" style="height:26px;font-size:11.5px">View Audit</button></td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div style="font-weight:600;color:var(--text-primary)">Cedar Ridge Infrastructure Stabilization <span class="code-tag" style="margin-left:5px">CRI-22</span></div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">5 docs · Base contract + Exhibit B verified</div>
+                    </td>
+                    <td><span class="pill pill-ok"><span class="dot dot-ok"></span>Validated</span></td>
+                    <td class="num">$360,000.00</td>
+                    <td class="num" style="color:var(--text-muted)">$0.00</td>
+                    <td style="color:var(--ok-fg)">Ready for disbursement export</td>
+                    <td class="num"><button class="btn btn-secondary" style="height:26px;font-size:11.5px">Open Project</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 1: PROJECT OVERVIEW & CANONICAL PROJECT TRUTH
+           ================================================================ -->
+      <section class="view active" id="view-overview">
+        <div class="scroll-pad">
+          <div class="stack-14">
+
+            <!-- Compact Single-Row Approval Gate -->
+            <div class="gate-strip">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                <span class="pill pill-crit"><span class="dot dot-crit"></span>Blocked</span>
+                <div>
+                  <div style="font-size:13.5px;font-weight:600;color:var(--text-primary)">Approval held on Invoice #2026-002 — 2 governing-authority items open</div>
+                  <div style="font-size:12px;color:var(--text-secondary)">Line 6A bills conditional Amendment 02 rate ($21.25/CYD) without haul-mileage evidence; Amendment 02 effective date has a cover-vs-signature conflict.</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:14px;flex-shrink:0">
+                <div style="text-align:right">
+                  <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted)">Last Validated</div>
+                  <div class="mono" style="font-size:12px;font-weight:600">Dec 4 · 22:14</div>
+                </div>
+                <button class="btn btn-primary" data-view="validator">Resolve 2 Blockers →</button>
+              </div>
+            </div>
+
+            <!-- 4 Precision KPI Cards -->
+            <div class="grid-4">
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">Governing Ceiling (NTE)</span><span class="pill pill-ok">Authoritative</span></div>
+                <div class="kpi-num mono">$2,450,000.00</div>
+                <div class="kpi-bar"><div style="width:33%;background:var(--ok-fg)"></div><div style="width:1.5%;background:var(--crit-fg)"></div></div>
+                <div class="kpi-foot"><span>33.3% utilized</span><span class="ev-chip" data-open-peek="msa">MSA p.4</span></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">Invoice Billed vs. Verified</span><span class="pill pill-warn">Row-grain</span></div>
+                <div class="kpi-num mono">$815,559.35</div>
+                <div class="kpi-bar"><div style="width:95.5%;background:var(--ok-fg)"></div><div style="width:4.5%;background:var(--crit-fg)"></div></div>
+                <div class="kpi-foot"><span style="color:var(--crit-fg);font-weight:600">$3,905.00 held delta</span><span class="ev-chip" data-open-peek="amend">Inv L6A</span></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">Substantiated Volume</span><span class="pill pill-rel">Ticket-grain</span></div>
+                <div class="kpi-num mono">74,617 <span style="font-size:12.5px;color:var(--text-muted)">CYD</span></div>
+                <div class="kpi-foot" style="margin-top:15px"><span>1,842 unique tickets · 0 dupes</span><span class="ev-chip" data-open-peek="tickets">Workbook</span></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-top"><span class="kpi-label">Decision Integrity</span><span class="pill pill-muted">Guarded</span></div>
+                <div class="kpi-num mono">11 <span style="font-size:12px;color:var(--text-muted)">settled · 2 open</span></div>
+                <div class="kpi-foot" style="margin-top:15px"><span>8 human · 3 system suppressed</span><span class="ev-chip" data-view="validator">Queue</span></div>
+              </div>
+            </div>
+
+            <!-- Connected Governing Authority Lineage Strip -->
+            <div class="lineage-box">
+              <div class="card-head" style="margin-bottom:8px">
+                <div class="card-title">
+                  <svg class="ic" style="color:var(--rel-accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.7 10.7l6.6-3.4M8.7 13.3l6.6 3.4"/></svg>
+                  Connected Authority &amp; Relational Lineage
+                  <span class="pill pill-rel">6 Linked Sources</span>
+                </div>
+                <span class="card-sub">Click any node for inline Evidence Peek — zero context loss</span>
+              </div>
+              <div class="lineage-row">
+                <div class="l-node" data-open-peek="msa">
+                  <div class="l-role"><span>Base Contract</span><span class="dot dot-ok"></span></div>
+                  <div class="l-name">MSA-SRS-2026-014</div>
+                  <div class="l-val mono">Line 6A Base: $18.50/CYD</div>
+                </div>
+                <div class="l-edge"><span class="l-tag warn">amends · cond.</span><div class="l-line warn"></div></div>
+                <div class="l-node warn" data-open-peek="amend">
+                  <div class="l-role"><span>Amendment 02</span><span class="dot dot-warn"></span></div>
+                  <div class="l-name">Long-Haul Tier §2.1</div>
+                  <div class="l-val mono">$21.25/CYD (&gt; 15 mi)</div>
+                </div>
+                <div class="l-edge"><span class="l-tag">governs</span><div class="l-line"></div></div>
+                <div class="l-node" data-open-peek="msa">
+                  <div class="l-role"><span>Exhibit A</span><span class="dot dot-ok"></span></div>
+                  <div class="l-name">42 Priced Line Items</div>
+                  <div class="l-val">40 verified · 2 review</div>
+                </div>
+                <div class="l-edge"><span class="l-tag crit">+$3,905 delta</span><div class="l-line warn"></div></div>
+                <div class="l-node crit focus" data-view="validator">
+                  <div class="l-role"><span>Invoice #2026-002</span><span class="dot dot-crit"></span></div>
+                  <div class="l-name">Line 6A · C&amp;D Haul</div>
+                  <div class="l-val mono">1,420 CYD @ $21.25</div>
+                </div>
+                <div class="l-edge"><span class="l-tag warn">mileage absent</span><div class="l-line warn"></div></div>
+                <div class="l-node warn" data-open-peek="tickets">
+                  <div class="l-role"><span>Tickets Workbook</span><span class="dot dot-warn"></span></div>
+                  <div class="l-name">Tickets_Nov2026.xlsx</div>
+                  <div class="l-val">CYD ok · Haul col missing</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Canonical Project Truth Ledger + Embedded ForgeWing Brief -->
+            <div class="grid-2-1">
+              <div class="card" style="padding:0;overflow:hidden">
+                <div class="card-head" style="padding:12px 15px;margin:0;border-bottom:1px solid var(--border-hairline)">
+                  <div class="card-title">Canonical Project Truth · Verified Governing Terms</div>
+                  <div style="display:flex;gap:6px">
+                    <span class="pill pill-ok">12 Authoritative</span>
+                    <span class="pill pill-warn">2 Open</span>
+                  </div>
+                </div>
+                <table class="tbl">
+                  <thead>
+                    <tr>
+                      <th>Semantic Field Role</th>
+                      <th>Effective Truth</th>
+                      <th>Provenance</th>
+                      <th>Evidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>
+                        <div style="font-weight:600;color:var(--text-primary)">Contracting Authority</div>
+                        <div style="font-size:11px;color:var(--text-muted)">Municipal buyer (distinct from contractor)</div>
+                      </td>
+                      <td style="color:var(--text-primary);font-weight:500">Williamson County, TN<span class="strike">SRS Debris LLC</span></td>
+                      <td><span class="pill pill-ok">Human Corrected</span></td>
+                      <td><span class="ev-chip" data-open-peek="msa">MSA p.1</span></td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <div style="font-weight:600;color:var(--text-primary)">Prime Contractor</div>
+                        <div style="font-size:11px;color:var(--text-muted)">Executing debris vendor</div>
+                      </td>
+                      <td style="color:var(--text-primary);font-weight:500">Southern Recovery Services, LLC</td>
+                      <td><span class="pill pill-ok">Authoritative</span></td>
+                      <td><span class="ev-chip" data-open-peek="msa">MSA p.1</span></td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <div style="font-weight:600;color:var(--text-primary)">Contract Execution Date</div>
+                        <div style="font-size:11px;color:var(--text-muted)">Distinct from Notice-to-Proceed date</div>
+                      </td>
+                      <td class="mono" style="color:var(--text-primary)">2026-03-01</td>
+                      <td><span class="pill pill-ok">Human Confirmed</span></td>
+                      <td><span class="ev-chip" data-open-peek="msa">MSA p.14</span></td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <div style="font-weight:600;color:var(--text-primary)">Line 6A Governing Rate</div>
+                        <div style="font-size:11px;color:var(--text-muted)">Conditional precedence · Amend. 02 §2.1</div>
+                      </td>
+                      <td class="mono" style="color:var(--warn-fg);font-weight:600">$18.50 / $21.25 CYD</td>
+                      <td><span class="pill pill-warn">Conditional</span></td>
+                      <td><span class="ev-chip" data-open-peek="amend">Amend 02 §2.1</span></td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <div style="font-weight:600;color:var(--text-primary)">Haul-Distance Evidence</div>
+                        <div style="font-size:11px;color:var(--text-muted)">Required per-ticket GPS log (§2.2)</div>
+                      </td>
+                      <td style="color:var(--crit-fg);font-weight:500">Absent in uploaded workbook</td>
+                      <td><span class="pill pill-crit">Missing</span></td>
+                      <td><span class="ev-chip" data-open-peek="tickets">Tickets.xlsx</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="stack-12">
+                <div class="fw-box">
+                  <div class="fw-head">
+                    <div class="fw-title">
+                      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+                      ForgeWing · Contextual Intelligence
+                    </div>
+                    <span class="pill pill-ai">Proposed Action</span>
+                  </div>
+                  <div class="fw-text">
+                    <strong>Why approval is blocked:</strong> Invoice #2026-002 bills Line 6A at Amendment 02's long-haul tier (<span class="mono">$21.25/CYD</span>). Section 2.2 requires per-ticket GPS mileage exceeding 15 miles; <span class="mono">Tickets_Nov2026.xlsx</span> reconciles <span class="mono">1,420 CYD</span> with zero variance but omits mileage, leaving <span class="mono" style="color:var(--crit-fg)">$3,905.00</span> unsubstantiated.
+                  </div>
+                  <div class="fw-cites">
+                    <span class="ev-chip" data-open-peek="msa">MSA p.12</span>
+                    <span class="ev-chip" data-open-peek="amend">Amend. 02 §2.1–2.2</span>
+                    <span class="ev-chip" data-open-peek="tickets">Tickets Col G</span>
+                  </div>
+                  <div class="fw-actions">
+                    <button class="btn btn-primary" style="height:27px;font-size:11.5px" data-view="validator">Review Proposed Decision →</button>
+                    <button class="btn btn-secondary" style="height:27px;font-size:11.5px" data-open-peek="amend">Peek Clause</button>
+                  </div>
+                  <div class="fw-foot">
+                    <span>Grounded in 4 verified sources · Sonnet 5.5</span>
+                    <span>Human-gated execution</span>
+                  </div>
+                </div>
+
+                <!-- Notion-Inspired Progressive Disclosure for Technical Audit Provenance -->
+                <details class="disclosure">
+                  <summary>
+                    <span>Technical provenance &amp; serving authority trace</span>
+                    <span class="mono" style="font-size:10.5px">Guarded · v2 ▾</span>
+                  </summary>
+                  <div class="disclosure-body">
+                    <div>serving_mode: guarded</div>
+                    <div>extractor: doc_intel:v2</div>
+                    <div>snapshot_sha: 76ae6ce4f1</div>
+                    <div>ticket_grain: 74,617 CYD</div>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 2: RESIZABLE 3-PANE DOCUMENT INTELLIGENCE & FIELD REVIEW
+           ================================================================ -->
+      <section class="view" id="view-documents">
+        <div class="split-3" id="doc-split">
+          <div class="pane" style="width:295px;flex-shrink:0">
+            <div class="pane-head">
+              <div>
+                <div class="pane-title">Document Family &amp; Fields</div>
+                <div class="pane-sub">Amendment 02 · Guided review (2 of 4)</div>
+              </div>
+              <span class="pill pill-warn">2 Open</span>
+            </div>
+            <div style="padding:9px 12px;border-bottom:1px solid var(--border-hairline);background:var(--bg-inset)">
+              <select class="f-sel" style="padding:5px 8px;font-size:12px">
+                <option>Amendment 02 — Haul Tier Adjustment</option>
+                <option>MSA-SRS-2026-014 — Base Contract</option>
+                <option>Exhibit A — Unit Rate Schedule</option>
+                <option>Invoice #2026-002 — November Billing</option>
+              </select>
+            </div>
+            <div class="q-row selected">
+              <div class="q-top"><span class="q-title">Conditional Rate · Line 6A</span><span class="pill pill-warn">Review</span></div>
+              <div class="mono" style="font-size:12px">$21.25 / CYD</div>
+              <div class="q-sub"><span>Amends MSA $18.50 · Haul &gt; 15mi</span><span>p.2 §2.1</span></div>
+            </div>
+            <div class="q-row">
+              <div class="q-top"><span class="q-title">Amendment Effective Date</span><span class="pill pill-crit">Conflict</span></div>
+              <div class="mono" style="font-size:12px;color:var(--crit-fg)">2026-06-01 vs. 2026-05-15</div>
+              <div class="q-sub"><span>Cover vs. signature block</span><span>p.1 · p.3</span></div>
+            </div>
+            <div class="q-row">
+              <div class="q-top"><span class="q-title">Contracting Authority</span><span class="pill pill-ok">Corrected</span></div>
+              <div style="font-size:12px;color:var(--text-secondary)">Williamson County, TN</div>
+              <div class="q-sub"><span>Prior machine value preserved</span><span>p.1</span></div>
+            </div>
+            <div class="q-row">
+              <div class="q-top"><span class="q-title">Substantiation Requirement</span><span class="pill pill-ai">Proposed</span></div>
+              <div style="font-size:12px;color:var(--text-secondary)">Per-ticket GPS haul mileage</div>
+              <div class="q-sub"><span>ForgeWing extraction candidate</span><span>p.2 §2.2</span></div>
+            </div>
+            <div class="q-row">
+              <div class="q-top"><span class="q-title">Prevailing Wage Schedule</span><span class="pill pill-sys">Filtered</span></div>
+              <div style="font-size:11.5px;color:var(--text-muted)">Labor wage — excluded from billing rates</div>
+              <div class="q-sub"><span>Semantic guard active</span><span>p.4</span></div>
+            </div>
+          </div>
+
+          <div class="splitter" data-split="doc-left" title="Drag to resize pane"></div>
+
+          <div class="pane" style="flex:1;background:var(--pdf-stage)">
+            <div class="pdf-bar">
+              <div style="display:flex;align-items:center;gap:8px">
+                <strong style="color:var(--text-primary)">Amendment_02_WCD2026.pdf</strong>
+                <span class="pill pill-rel">Amends MSA-SRS-2026-014</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="mono" style="color:var(--text-muted)">Page 2 / 4 · 100%</span>
+                <button class="btn btn-secondary" style="height:24px;font-size:11px;padding:0 8px">Mark Region</button>
+              </div>
+            </div>
+            <div class="pdf-stage">
+              <div class="pdf-page">
+                <div style="border-bottom:1.5px solid #CBD5E1;padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;font-family:var(--font-sans)">
+                  <div>
+                    <div style="font-size:9.5px;font-weight:700;letter-spacing:0.08em;color:#475569;text-transform:uppercase">Williamson County Emergency Management</div>
+                    <div style="font-size:13.5px;font-weight:700;color:#0F172A">SECOND AMENDMENT TO MASTER SERVICES AGREEMENT</div>
+                  </div>
+                  <div class="mono" style="font-size:10px;color:#475569">MSA-SRS-2026-014 · AMD-02</div>
+                </div>
+                <p style="margin-bottom:10px"><strong>SECTION 1. PURPOSE.</strong> This Second Amendment modifies Exhibit A (Unit Rate Schedule) of the Master Services Agreement executed March 1, 2026 between Williamson County, Tennessee ("Owner") and Southern Recovery Services, LLC ("Contractor").</p>
+                <div class="pdf-hl">
+                  <span class="pdf-tag">ANCHOR A2 · LINE 6A RATE + CONDITION</span>
+                  <p><strong>SECTION 2.1. CONDITIONAL LONG-HAUL ADJUSTMENT.</strong> Effective <strong>June 1, 2026</strong>, Line Item 6A (<em>C&amp;D Debris Loading, Hauling &amp; Disposal</em>) is adjusted from the base rate of <strong>$18.50 per Cubic Yard (CYD)</strong> to <strong>$21.25 per Cubic Yard (CYD)</strong> strictly for documented one-way haul distances exceeding <strong>fifteen (15) miles</strong> from collection zone to final disposal site.</p>
+                </div>
+                <div class="pdf-hl warn" style="margin-top:14px">
+                  <span class="pdf-tag">SUBSTANTIATION CLAUSE · §2.2</span>
+                  <p><strong>SECTION 2.2. SUBSTANTIATION.</strong> Contractor shall include verified GPS haul mileage per load ticket in the monthly transaction export to qualify for the Section 2.1 long-haul tier. Unsubstantiated loads default to the Base MSA rate of $18.50/CYD.</p>
+                </div>
+                <p style="margin-top:12px;color:#475569"><strong>SECTION 3. REMAINDER UNCHANGED.</strong> Except as expressly modified herein, all terms, NTE ceilings ($2,450,000.00), and insurance obligations of MSA-SRS-2026-014 remain in full force and effect.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="splitter" data-split="doc-right" title="Drag to resize pane"></div>
+
+          <div class="pane" style="width:370px;flex-shrink:0;padding:14px">
+            <div class="stack-12">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                <div>
+                  <div style="font-size:14px;font-weight:600">Conditional Rate · Line 6A</div>
+                  <div style="font-size:11.5px;color:var(--text-muted)">Semantic Role: Contractual Billing Unit Rate</div>
+                </div>
+                <span class="pill pill-warn">Needs Review</span>
+              </div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-radius:var(--r-md);background:var(--bg-elevated);border:1px solid var(--border-hairline)">
+                <span class="pill pill-muted">Extracted · OCR+Text</span>
+                <span class="ev-chip active">Anchor A2 · p.2 §2.1</span>
+                <span class="mono" style="margin-left:auto;font-size:11px;color:var(--text-muted)">Unit: CYD</span>
+              </div>
+
+              <div style="padding:10px 12px;border-radius:var(--r-md);background:var(--rel-bg);border:1px solid var(--rel-border)">
+                <div style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--rel-accent);margin-bottom:6px">Relational Intelligence · 3 Links</div>
+                <div class="stack-8" style="font-size:12px">
+                  <div style="display:flex;justify-content:space-between"><span>Amends conditionally</span><strong class="mono">MSA Base $18.50</strong></div>
+                  <div style="display:flex;justify-content:space-between"><span>Condition clause</span><strong>Haul &gt; 15 mi (§2.2)</strong></div>
+                  <div style="display:flex;justify-content:space-between"><span>Impacted billing</span><strong style="color:var(--crit-fg)">Inv 2026-002 L6A</strong></div>
+                </div>
+              </div>
+
+              <div class="fw-box" style="padding:10px 12px">
+                <div class="fw-head" style="margin-bottom:4px">
+                  <div class="fw-title" style="font-size:11.5px">ForgeWing · Extraction Check</div>
+                  <span class="pill pill-ai">Suggestion</span>
+                </div>
+                <div class="fw-text" style="font-size:12px">Matches §2.1 verbatim. Confirming retains <span class="mono">$18.50</span> fallback when GPS mileage is absent.</div>
+              </div>
+
+              <div style="padding-top:10px;border-top:1px solid var(--border-hairline)">
+                <div style="font-size:12px;font-weight:600;margin-bottom:8px">Source-Bound Human Confirmation / Correction</div>
+                <div class="f-grp">
+                  <label class="f-lbl"><span>Verified Value</span><span class="mono" style="font-weight:400;color:var(--text-muted)">Extracted: $21.25</span></label>
+                  <input class="f-in mono" value="$21.25 / CYD" />
+                </div>
+                <div class="f-grp">
+                  <label class="f-lbl"><span>Audit Reason (Required)</span></label>
+                  <textarea class="f-txt" rows="2">Confirmed verbatim against Amendment 02 Section 2.1 &amp; 2.2 on page 2.</textarea>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button class="btn btn-primary" style="flex:1;justify-content:center" id="btn-confirm-field">Confirm &amp; Next Field</button>
+                  <button class="btn btn-secondary">Save Override</button>
+                </div>
+              </div>
+
+              <details class="disclosure">
+                <summary><span>Technical derivation &amp; anchor metadata</span><span>▾</span></summary>
+                <div class="disclosure-body">
+                  <div>derivation: direct</div>
+                  <div>source: auto</div>
+                  <div>bbox: p2[48,312,502,388]</div>
+                  <div>table: document_fact_overrides</div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 3: RESIZABLE 3-PANE VALIDATOR & OPERATOR DECISION WORKBENCH
+           ================================================================ -->
+      <section class="view" id="view-validator">
+        <div class="split-3" id="val-split">
+          <div class="pane" style="width:298px;flex-shrink:0">
+            <div class="pane-head">
+              <div>
+                <div class="pane-title">Validation &amp; Decision Queue</div>
+                <div class="pane-sub">2 blockers · 1 reopened · 11 settled</div>
+              </div>
+              <span class="kbd" title="Press J or K to step through queue">J / K</span>
+            </div>
+            <div id="validator-queue"></div>
+          </div>
+
+          <div class="splitter" data-split="val-left" title="Drag to resize pane"></div>
+
+          <div class="pane pane-canvas" style="flex:1;padding:15px 18px" id="validator-detail"></div>
+
+          <div class="splitter" data-split="val-right" title="Drag to resize pane"></div>
+
+          <div class="pane" style="width:368px;flex-shrink:0;padding:14px" id="validator-action"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           VIEW 4: EMBEDDED FORGEWING & FDE OPERATIONAL DISCOVERY
+           ================================================================ -->
+      <section class="view" id="view-forgewing">
+        <div class="scroll-pad">
+          <div class="stack-14">
+            <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:16px">
+              <div>
+                <div style="display:flex;align-items:center;gap:7px;margin-bottom:5px">
+                  <span class="pill pill-ai">ForgeWing Intelligence Layer</span>
+                  <span class="pill pill-rel">Forward Deployed Engineering · Evolving</span>
+                </div>
+                <div style="font-size:15px;font-weight:600">Embedded Project Reasoning &amp; Operational Discovery Workspace</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:2px">One coordinated intelligence brain across project Q&amp;A, missing-evidence guidance, finding investigations, and FDE adaptation—with strict human operational and engineering authority.</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-shrink:0">
+                <span class="pill pill-ok">Operational Authority: Human</span>
+                <span class="pill pill-muted">Engineering Authority: Platform Owner</span>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="card stack-12">
+                <div class="card-head" style="margin-bottom:0">
+                  <div class="card-title">
+                    <svg class="ic" style="color:var(--ai-accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+                    Contextual ForgeWing · WCD-2026
+                  </div>
+                  <span class="pill pill-muted">Sonnet 5.5 Default</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  <span class="ev-chip active">What is blocking approval?</span>
+                  <span class="ev-chip">Explain Line 6A math</span>
+                  <span class="ev-chip">Missing document check</span>
+                  <span class="ev-chip">Flag recurring friction</span>
+                </div>
+                <div class="fw-box">
+                  <div class="fw-head">
+                    <div class="fw-title">Coordinated Pathway: Investigation, Missing Evidence &amp; Proposed Actions</div>
+                    <span class="pill pill-ai">Authorized Handoff</span>
+                  </div>
+                  <div class="fw-text">
+                    <p style="margin-bottom:8px">ForgeWing investigated <strong>Williamson County (WCD-2026)</strong> and prepared two resolution pathways for operator authorization:</p>
+                    <ol style="padding-left:16px;display:flex;flex-direction:column;gap:6px;font-size:12px">
+                      <li><strong>Unsubstantiated Conditional Rate (Line 6A):</strong> <span class="mono">Tickets_Nov2026.xlsx</span> verifies <span class="mono">74,617 CYD</span>, but omits GPS mileage required by Amendment 02 §2.2 (<span class="mono">$3,905.00</span> delta). Proposed action: hold delta &amp; request haul export.</li>
+                      <li><strong>Conflicting Effective Date (Amendment 02):</strong> Cover page states <span class="mono">2026-06-01</span> while signature block states <span class="mono">2026-05-15</span>. Proposed action: source-bound confirmation on p.1 / p.3.</li>
+                    </ol>
+                  </div>
+                  <div class="fw-cites">
+                    <span class="ev-chip" data-open-peek="amend">Amend. 02 §2.1–2.2</span>
+                    <span class="ev-chip" data-open-peek="tickets">Tickets_Nov2026.xlsx</span>
+                    <span class="ev-chip" data-view="validator">Finding #409</span>
+                  </div>
+                  <div class="fw-actions">
+                    <button class="btn btn-primary" style="height:27px;font-size:11.5px" data-view="validator">Review &amp; Authorize #409</button>
+                    <button class="btn btn-secondary" style="height:27px;font-size:11.5px" data-open-peek="amend">Inspect Source Clause</button>
+                  </div>
+                  <div class="fw-foot"><span>Broad investigation &amp; proposed actions · Executed only via authorized human gates</span><span class="mono">Guarded</span></div>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:auto">
+                  <input class="f-in" placeholder="Ask ForgeWing about contracts, discrepancies, or missing evidence in plain language…" />
+                  <button class="btn btn-primary" style="height:34px">Ask</button>
+                </div>
+              </div>
+
+              <div class="card stack-12">
+                <div class="card-head" style="margin-bottom:0">
+                  <div class="card-title">FDE Workflow Discovery &amp; 5-Rung Adaptation Ladder</div>
+                  <span class="pill pill-warn">Human Review Required</span>
+                </div>
+                <p style="font-size:12px;color:var(--text-secondary)">Converts observed operator friction and workflow intake into the safest, lowest-blast-radius adaptation—prioritizing org mappings before Core code.</p>
+                <div class="ladder">
+                  <div class="lad"><div class="mono" style="font-size:10px;color:var(--text-muted)">01</div><div style="font-size:11.5px;font-weight:600;margin-top:2px">Core</div><div style="font-size:10.5px;color:var(--text-muted)">Checked</div></div>
+                  <div class="lad"><div class="mono" style="font-size:10px;color:var(--text-muted)">02</div><div style="font-size:11.5px;font-weight:600;margin-top:2px">Org Config</div><div style="font-size:10.5px;color:var(--text-muted)">Checked</div></div>
+                  <div class="lad active"><div class="mono" style="font-size:10px;color:var(--ai-accent)">03 · Target</div><div style="font-size:11.5px;font-weight:600;margin-top:2px">Mapping</div><div style="font-size:10.5px;color:var(--text-secondary)">Header alias</div></div>
+                  <div class="lad"><div class="mono" style="font-size:10px;color:var(--text-muted)">04</div><div style="font-size:11.5px;font-weight:600;margin-top:2px">Det. Rule</div><div style="font-size:10.5px;color:var(--text-muted)">Not needed</div></div>
+                  <div class="lad"><div class="mono" style="font-size:10px;color:var(--text-muted)">05</div><div style="font-size:11.5px;font-weight:600;margin-top:2px">Core Code</div><div style="font-size:10.5px;color:var(--text-muted)">Avoided</div></div>
+                </div>
+                <div style="padding:12px;border-radius:var(--r-md);background:var(--bg-elevated);border:1px solid var(--border-hairline)">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px">
+                    <strong style="font-size:12.5px">Recurring Friction: Contractor exports "OneWayMi" instead of "Haul_Miles"</strong>
+                    <span class="pill pill-rel">4 Projects · 14 Assertions</span>
+                  </div>
+                  <p style="font-size:12px;color:var(--text-secondary);margin-bottom:9px">Operators manually reconciled haul mileage 14 times across 4 projects. Proposed tenant-scoped <strong>Organization Header Mapping</strong> resolves future uploads without modifying Core code.</p>
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border-hairline);font-size:11px;color:var(--text-muted)">
+                    <span>Grounded in <span class="mono">human_fact_assertions</span> · Tenant-isolated</span>
+                    <button class="btn btn-secondary" style="height:26px;font-size:11px">Review FDE Plan →</button>
+                  </div>
+                </div>
+                <div style="padding:9px 12px;border-radius:var(--r-md);background:var(--bg-inset);border:1px solid var(--border-hairline);font-size:11.5px;display:flex;justify-content:space-between;align-items:center">
+                  <span><strong>Two-Authority Gate:</strong> Customer Approval → Platform Owner Triage → Plan V2 → Linear</span>
+                  <span class="pill pill-muted">Gated</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       SLIDE-OVER INLINE EVIDENCE PEEK DRAWER (Click any evidence chip!)
+       ====================================================================== -->
+  <div class="drawer-backdrop" id="peek-backdrop"></div>
+  <aside class="evidence-drawer" id="evidence-drawer" role="dialog" aria-modal="true" aria-label="Evidence Peek">
+    <div class="pane-head" style="padding:12px 16px">
+      <div>
+        <div class="pane-title" id="peek-title">Amendment 02 · Section 2.1 &amp; 2.2</div>
+        <div class="pane-sub" id="peek-sub">Source Evidence Peek · Stay in project context</div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-secondary" style="height:26px;font-size:11px" data-view="documents" id="peek-open-full">Open Split Review</button>
+        <button class="btn btn-icon" style="height:26px;width:26px" id="btn-close-peek" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:16px;background:var(--pdf-stage)" id="peek-body"></div>
+    <div style="padding:10px 16px;background:var(--bg-elevated);border-top:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-muted)">
+      <span>Press <span class="kbd">Esc</span> to return to active workbench</span>
+      <span class="pill pill-ok">Verified Source Digest</span>
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       LINEAR / VERCEL-GRADE ⌘K COMMAND PALETTE
+       ====================================================================== -->
+  <div class="cmdk-backdrop" id="cmdk-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmdk-modal">
+      <div class="cmdk-input-row">
+        <svg class="ic" style="color:var(--brand)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input class="cmdk-input" id="cmdk-input" placeholder="Search projects, governing clauses, findings, or ask ForgeWing…" value="Line 6A" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="cmdk-list">
+        <div class="cmdk-cat">Active Project · Williamson County (WCD-2026)</div>
+        <div class="cmdk-item active" data-cmd-action="validator">
+          <span><strong>Blocker #409:</strong> Conditional Amendment 02 Rate Unsubstantiated · Line 6A</span>
+          <span class="pill pill-crit">$3,905.00</span>
+        </div>
+        <div class="cmdk-item" data-cmd-action="peek-amend">
+          <span><strong>Evidence Peek:</strong> Amendment 02 · §2.1 Long-Haul Adjustment ($21.25/CYD)</span>
+          <span class="ev-chip">p.2 §2.1</span>
+        </div>
+        <div class="cmdk-item" data-cmd-action="documents">
+          <span><strong>Inline Correction:</strong> Verify Line 6A Rate &amp; Applicability Condition</span>
+          <span class="pill pill-warn">Needs Review</span>
+        </div>
+        <div class="cmdk-cat">ForgeWing Intelligence &amp; Proposed Actions</div>
+        <div class="cmdk-item" data-cmd-action="forgewing">
+          <span><strong>Investigate with ForgeWing:</strong> Explain Line 6A discrepancy &amp; prepare hold disposition</span>
+          <span class="pill pill-ai">Sonnet 5.5</span>
+        </div>
+        <div class="cmdk-cat">Quick Operational Actions</div>
+        <div class="cmdk-item" data-cmd-action="revalidate">
+          <span>Run Non-Blocking Project Revalidation</span>
+          <span class="kbd">R</span>
+        </div>
+        <div class="cmdk-item" data-cmd-action="theme">
+          <span>Toggle Signature Dark / Precision Light Theme</span>
+          <span class="kbd">T</span>
+        </div>
+      </div>
+      <div class="cmdk-foot">
+        <span><span class="kbd">↑↓</span> Navigate · <span class="kbd">↵</span> Open · <span class="kbd">Esc</span> Dismiss</span>
+        <span>Scoped to Williamson County (WCD-2026)</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="./flagship.js"></script>
+</body>
+</html>

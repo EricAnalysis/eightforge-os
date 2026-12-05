@@ -13,6 +13,7 @@ import {
 } from '@/lib/projectTerminology';
 import { AskProjectSection } from '@/components/projects/AskProjectSection';
 import { ProjectAskBar } from '@/components/projects/ProjectAskBar';
+import { ConnectedAuthorityLineage } from '@/components/projects/ConnectedAuthorityLineage';
 import { DocumentPrecedenceSection } from '@/components/projects/DocumentPrecedenceSection';
 import { ProjectDecisionExecutionCard } from '@/components/projects/ProjectDecisionExecutionCard';
 import { ProjectAdminControls } from '@/components/projects/ProjectAdminControls';
@@ -98,68 +99,68 @@ function isWorkModeTab(tab: ProjectTabKey): tab is ProjectWorkModeKey {
 function toneTextClass(tone: OverviewTone): string {
   switch (tone) {
     case 'info':
-      return 'text-[#38BDF8]';
+      return 'text-[var(--ef-rel-accent)]';
     case 'success':
-      return 'text-[#22C55E]';
+      return 'text-[var(--ef-success)]';
     case 'warning':
-      return 'text-[#F59E0B]';
+      return 'text-[var(--ef-warning)]';
     case 'danger':
-      return 'text-[#EF4444]';
+      return 'text-[var(--ef-critical)]';
     case 'muted':
-      return 'text-[#94A3B8]';
+      return 'text-[var(--ef-text-muted)]';
     default:
-      return 'text-[#E5EDF7]';
+      return 'text-[var(--ef-text-primary)]';
   }
 }
 
 function toneBadgeClass(tone: OverviewTone): string {
   switch (tone) {
     case 'info':
-      return 'border border-[#38BDF8]/25 bg-[#38BDF8]/10 text-[#38BDF8]';
+      return 'border border-[var(--ef-rel-border)] bg-[var(--ef-rel-bg)] text-[var(--ef-rel-accent)]';
     case 'success':
-      return 'border border-[#22C55E]/25 bg-[#22C55E]/10 text-[#22C55E]';
+      return 'border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]';
     case 'warning':
-      return 'border border-[#F59E0B]/25 bg-[#F59E0B]/10 text-[#F59E0B]';
+      return 'border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]';
     case 'danger':
-      return 'border border-[#EF4444]/25 bg-[#EF4444]/10 text-[#EF4444]';
+      return 'border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]';
     case 'muted':
-      return 'border border-[#2F3B52] bg-[#1A2333] text-[#94A3B8]';
+      return 'border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)]';
     default:
-      return 'border border-[#2F3B52] bg-[#1A2333] text-[#E5EDF7]';
+      return 'border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-primary)]';
   }
 }
 
 function toneBorderClass(tone: OverviewTone): string {
   switch (tone) {
     case 'info':
-      return 'border-l-[#38BDF8]';
+      return 'border-l-[var(--ef-rel-accent)]';
     case 'success':
-      return 'border-l-[#22C55E]';
+      return 'border-l-[var(--ef-success)]';
     case 'warning':
-      return 'border-l-[#F59E0B]';
+      return 'border-l-[var(--ef-warning)]';
     case 'danger':
-      return 'border-l-[#EF4444]';
+      return 'border-l-[var(--ef-critical)]';
     case 'muted':
-      return 'border-l-[#2F3B52]';
+      return 'border-l-[var(--ef-border-strong)]';
     default:
-      return 'border-l-[#3B82F6]';
+      return 'border-l-[var(--ef-purple-primary)]';
   }
 }
 
 function toneDotClass(tone: OverviewTone): string {
   switch (tone) {
     case 'info':
-      return 'bg-[#38BDF8]';
+      return 'bg-[var(--ef-rel-accent)]';
     case 'success':
-      return 'bg-[#22C55E]';
+      return 'bg-[var(--ef-success)]';
     case 'warning':
-      return 'bg-[#F59E0B]';
+      return 'bg-[var(--ef-warning)]';
     case 'danger':
-      return 'bg-[#EF4444]';
+      return 'bg-[var(--ef-critical)]';
     case 'muted':
-      return 'bg-[#2F3B52]';
+      return 'bg-[var(--ef-text-muted)]';
     default:
-      return 'bg-[#3B82F6]';
+      return 'bg-[var(--ef-purple-primary)]';
   }
 }
 
@@ -188,7 +189,7 @@ function formatAuditTimestamp(value: string): string {
 
 function ProjectTagPill({ tag }: { tag: ProjectOverviewTag }) {
   return (
-    <span className={`inline-flex items-center rounded-sm px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${toneBadgeClass(tag.tone)}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${toneBadgeClass(tag.tone)}`}>
       {tag.label}
     </span>
   );
@@ -414,13 +415,13 @@ function DocumentListRow({
   const impact = documentImpact(document, model);
 
   return (
-    <div className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,0.28fr)_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] lg:items-center">
+    <div className="grid gap-3 px-4 py-3.5 transition hover:bg-[var(--ef-surface-hover)] lg:grid-cols-[minmax(0,0.28fr)_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] lg:items-center">
       <div>
         <label
-          className="inline-flex items-center gap-2 text-[11px] text-[#94A3B8]"
+          className="inline-flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]"
           onClick={(event) => event.stopPropagation()}
         >
-          <span className="text-[10px] font-bold uppercase tracking-[0.18em] lg:hidden">
+          <span className="text-[11px] font-semibold lg:hidden">
             Select
           </span>
           <input
@@ -428,75 +429,75 @@ function DocumentListRow({
             checked={selected}
             onChange={(event) => onSelect(document.id, event.target.checked)}
             aria-label={`Select ${primaryLabel}`}
-            className="h-3.5 w-3.5 rounded border-[#2F3B52] bg-[#0B1020] text-[#3B82F6] focus:ring-[#3B82F6]"
+            className="h-3.5 w-3.5 rounded border-[var(--ef-border-strong)] accent-[var(--ef-purple-primary)]"
           />
         </label>
       </div>
 
       <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           File Name
         </p>
         <Link
           href={`/platform/documents/${document.id}`}
-          className="block truncate text-[12px] font-medium text-[#E5EDF7] transition-colors hover:text-[#3B82F6]"
+          className="block truncate text-[13px] font-semibold text-[var(--ef-text-primary)] transition-colors hover:text-[var(--ef-purple-accent)]"
         >
           {primaryLabel}
         </Link>
         {secondaryLabel ? (
-          <p className="mt-1 truncate text-[11px] text-[#94A3B8]">
+          <p className="mt-0.5 truncate text-[12px] text-[var(--ef-text-muted)]">
             {secondaryLabel}
           </p>
         ) : null}
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Document Type
         </p>
-        <p className="text-[12px] text-[#C7D2E3]">
+        <p className="text-[12.5px] text-[var(--ef-text-secondary)]">
           {formatDocumentType(document.document_type)}
         </p>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Role
         </p>
-        <p className="text-[12px] text-[#C7D2E3]">
+        <p className="text-[12.5px] text-[var(--ef-text-secondary)]">
           {documentRoleLabel(document)}
         </p>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Processing Status
         </p>
-        <p className="text-[12px] text-[#C7D2E3]">
+        <p className="text-[12.5px] text-[var(--ef-text-secondary)]">
           {documentProcessingStatusLabel(document.processing_status)}
         </p>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Last Processed
         </p>
-        <p className="text-[12px] text-[#C7D2E3]">
+        <p className="ef-tabular text-[12.5px] text-[var(--ef-text-muted)]">
           {documentProcessedLabel(document)}
         </p>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Decision Impact
         </p>
-        <span className={`inline-flex rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.16em] ${toneBadgeClass(impact.tone)}`}>
+        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadgeClass(impact.tone)}`}>
           {impact.label}
         </span>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Actions
         </p>
         <button
@@ -506,12 +507,12 @@ function DocumentListRow({
             event.stopPropagation();
             onReprocess(document.id);
           }}
-          className="rounded-sm border border-[#3B82F6]/30 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#93C5FD] transition-colors hover:border-[#3B82F6]/60 hover:bg-[#3B82F6]/10 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {processing ? 'Reprocessing...' : 'Reprocess'}
         </button>
         {error ? (
-          <p className="mt-2 text-[11px] text-[#FCA5A5]">
+          <p className="mt-1.5 text-[12px] text-[var(--ef-critical)]">
             {error}
           </p>
         ) : null}
@@ -522,87 +523,68 @@ function DocumentListRow({
 
 function AuditTimeline({ items }: { items: ProjectOverviewAuditItem[] }) {
   return (
-    <div className="relative space-y-5 border-l border-[#2F3B52]/70 pl-4">
-      {items.map((item) => (
-        <div key={item.id} className="relative">
-          <div className={`absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-[#0B1020] ${toneDotClass(item.tone)}`} />
-          {item.href ? (
-            <Link
-              href={item.href}
-              className={`block rounded-sm border-y border-r border-[#2F3B52]/50 border-l-2 ${toneBorderClass(item.tone)} bg-[#111827] p-4 transition-colors hover:bg-[#151C2C]`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 space-y-2">
-                  <span className={`inline-flex rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.16em] ${toneBadgeClass(item.tone)}`}>
-                    {item.label}
-                  </span>
-                  <p className="text-[12px] leading-6 text-[#E5EDF7]">
-                    {item.detail}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] font-medium text-[#C7D2E3]">
-                    {formatAuditTimestamp(item.timestamp_at)}
-                  </p>
-                  <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#94A3B8]">
-                    {item.timestamp_label}
-                  </p>
-                </div>
+    <div className="relative space-y-4 border-l border-[var(--ef-border-strong)] pl-5">
+      {items.map((item) => {
+        const cardBody = (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadgeClass(item.tone)}`}>
+                  {item.label}
+                </span>
+                <p className="text-[13px] leading-relaxed text-[var(--ef-text-primary)]">
+                  {item.detail}
+                </p>
               </div>
-              {item.object_label || item.source_label ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {item.object_label ? (
-                    <span className="rounded-sm border border-[#2F3B52]/60 bg-[#0F172A] px-2 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#C7D2E3]">
-                      Object: {item.object_label}
-                    </span>
-                  ) : null}
-                  {item.source_label ? (
-                    <span className="rounded-sm border border-[#2F3B52]/60 bg-[#0F172A] px-2 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#94A3B8]">
-                      Source: {item.source_label}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </Link>
-          ) : (
-            <div className={`rounded-sm border-y border-r border-[#2F3B52]/50 border-l-2 ${toneBorderClass(item.tone)} bg-[#111827] p-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 space-y-2">
-                  <span className={`inline-flex rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.16em] ${toneBadgeClass(item.tone)}`}>
-                    {item.label}
-                  </span>
-                  <p className="text-[12px] leading-6 text-[#E5EDF7]">
-                    {item.detail}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] font-medium text-[#C7D2E3]">
-                    {formatAuditTimestamp(item.timestamp_at)}
-                  </p>
-                  <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#94A3B8]">
-                    {item.timestamp_label}
-                  </p>
-                </div>
+              <div className="text-right">
+                <p className="ef-tabular text-[12px] font-medium text-[var(--ef-text-secondary)]">
+                  {formatAuditTimestamp(item.timestamp_at)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--ef-text-muted)]">
+                  {item.timestamp_label}
+                </p>
               </div>
-              {item.object_label || item.source_label ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {item.object_label ? (
-                    <span className="rounded-sm border border-[#2F3B52]/60 bg-[#0F172A] px-2 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#C7D2E3]">
-                      Object: {item.object_label}
-                    </span>
-                  ) : null}
-                  {item.source_label ? (
-                    <span className="rounded-sm border border-[#2F3B52]/60 bg-[#0F172A] px-2 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#94A3B8]">
-                      Source: {item.source_label}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
             </div>
-          )}
-          <ValidationAuditEventSummary item={item} />
-        </div>
-      ))}
+            {item.object_label || item.source_label ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {item.object_label ? (
+                  <span className="ef-evidence-chip">
+                    Object: {item.object_label}
+                  </span>
+                ) : null}
+                {item.source_label ? (
+                  <span className="ef-evidence-chip">
+                    Source: {item.source_label}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        );
+
+        return (
+          <div key={item.id} className="relative">
+            <div
+              className={`absolute -left-[25px] top-3 h-2.5 w-2.5 rounded-full border-2 border-[var(--ef-background-secondary)] ${toneDotClass(item.tone)}`}
+            />
+            {item.href ? (
+              <Link
+                href={item.href}
+                className={`block rounded-xl border border-[var(--ef-border-subtle-a80)] border-l-[3px] ${toneBorderClass(item.tone)} bg-[var(--ef-surface-elevated)] p-4 transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]`}
+              >
+                {cardBody}
+              </Link>
+            ) : (
+              <div
+                className={`rounded-xl border border-[var(--ef-border-subtle-a80)] border-l-[3px] ${toneBorderClass(item.tone)} bg-[var(--ef-surface-elevated)] p-4`}
+              >
+                {cardBody}
+              </div>
+            )}
+            <ValidationAuditEventSummary item={item} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -619,14 +601,14 @@ function SectionHeading({
   return (
     <div id={id} className="flex items-center justify-between gap-4">
       <div>
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#94A3B8]">
+        <h2 className="ef-display text-[15px] font-semibold tracking-tight text-[var(--ef-text-primary)]">
           {title}
         </h2>
-        {subtitle && (
-          <p className="mt-2 text-[11px] text-[#C7D2E3]">
+        {subtitle ? (
+          <p className="mt-1 text-[12.5px] text-[var(--ef-text-muted)]">
             {subtitle}
           </p>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -672,40 +654,41 @@ function TruthSheetRow({ row }: { row: CanonicalProjectTruthRow }) {
   const tone = truthStateTone(row.state);
 
   return (
-    <div className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_auto] lg:items-center">
+    <div className="grid gap-3 px-4 py-3.5 transition hover:bg-[var(--ef-surface-hover)] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_auto] lg:items-center">
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Fact
         </p>
-        <p className="text-[12px] font-semibold text-[#E5EDF7]">
+        <p className="text-[13px] font-semibold text-[var(--ef-text-primary)]">
           {row.label}
         </p>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Resolved Value
         </p>
-        <p className="text-[12px] text-[#C7D2E3]">
+        <p className="text-[13px] text-[var(--ef-text-secondary)]">
           {row.value}
         </p>
-        {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />} {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
+        {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />}{' '}
+        {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           Source
         </p>
-        <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#94A3B8]">
+        <p className="ef-evidence-chip">
           {row.source_label}
         </p>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8] lg:hidden">
+        <p className="text-[11px] font-semibold text-[var(--ef-text-muted)] lg:hidden">
           State
         </p>
-        <span className={`inline-flex rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.16em] ${toneBadgeClass(tone)}`}>
+        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadgeClass(tone)}`}>
           {truthStateLabel(row.state)}
         </span>
       </div>
@@ -715,25 +698,25 @@ function TruthSheetRow({ row }: { row: CanonicalProjectTruthRow }) {
 
 function TruthSheetSection({ section }: { section: CanonicalProjectTruthSection }) {
   return (
-    <section className="overflow-hidden rounded-sm border border-[#2F3B52]/70 bg-[#111827]">
-      <div className="border-b border-[#2F3B52]/70 px-4 py-4">
-        <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#94A3B8]">
+    <section className="ef-precision-card overflow-hidden">
+      <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+        <h3 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">
           {section.title}
         </h3>
       </div>
 
-      <div className="hidden border-b border-[#2F3B52]/70 px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_auto] lg:gap-3">
+      <div className="hidden border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-4 py-2.5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_auto] lg:gap-3">
         {['Fact', 'Resolved Value', 'Source', 'State'].map((label) => (
           <p
             key={label}
-            className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]"
+            className="text-[11.5px] font-semibold text-[var(--ef-text-muted)]"
           >
             {label}
           </p>
         ))}
       </div>
 
-      <div className="divide-y divide-[#2F3B52]/70">
+      <div className="divide-y divide-[var(--ef-border-subtle-a60)]">
         {section.rows.map((row) => (
           <TruthSheetRow key={`${section.key}:${row.key}`} row={row} />
         ))}
@@ -754,20 +737,36 @@ function signalTone(severity: CanonicalProjectOverviewSignal['severity']): Overv
   }
 }
 
-function SummaryStripItem({ item }: { item: CanonicalProjectOverviewSummaryItem }) {
-  const tone = truthStateTone(item.state);
+function SummaryStripItem({
+  item,
+  validationNotReady,
+}: {
+  item: CanonicalProjectOverviewSummaryItem;
+  validationNotReady: boolean;
+}) {
+  // F-15: Zero findings on an unevaluated / NOT_READY project must NOT render green "Resolved".
+  const isZeroCountFindingMetric =
+    validationNotReady &&
+    (item.key === 'blockers' ||
+      item.key === 'warnings' ||
+      item.label.toLowerCase().includes('blocker') ||
+      item.label.toLowerCase().includes('warning')) &&
+    String(item.value).trim() === '0';
+
+  const tone: OverviewTone = isZeroCountFindingMetric ? 'muted' : truthStateTone(item.state);
+  const badgeText = isZeroCountFindingMetric ? 'Not Evaluated' : truthStateLabel(item.state);
 
   return (
-    <div className={`border-l-2 ${toneBorderClass(tone)} bg-[#111827] px-4 py-4`}>
+    <div className={`ef-precision-card border-l-[3px] px-4 py-4 ${toneBorderClass(tone)}`}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
+        <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">
           {item.label}
         </p>
-        <span className={`rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] ${toneBadgeClass(tone)}`}>
-          {truthStateLabel(item.state)}
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadgeClass(tone)}`}>
+          {badgeText}
         </span>
       </div>
-      <p className="mt-3 text-xl font-black tracking-tight text-[#E5EDF7]">
+      <p className="ef-display ef-tabular mt-2.5 text-[22px] font-bold tracking-tight text-[var(--ef-text-primary)]">
         {item.value}
       </p>
     </div>
@@ -778,32 +777,32 @@ function CriticalSignalCard({ signal }: { signal: CanonicalProjectOverviewSignal
   const tone = signalTone(signal.severity);
 
   return (
-    <div className={`border-l-2 ${toneBorderClass(tone)} rounded-sm border-y border-r border-[#2F3B52]/70 bg-[#111827] p-5`}>
+    <div className={`ef-precision-card border-l-[3.5px] p-5 ${toneBorderClass(tone)}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-bold text-[#E5EDF7]">
+        <h3 className="ef-display text-[15px] font-semibold text-[var(--ef-text-primary)]">
           {signal.title}
         </h3>
-        <span className={`rounded-sm px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.18em] ${toneBadgeClass(tone)}`}>
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${toneBadgeClass(tone)}`}>
           {signal.severity}
         </span>
       </div>
-      <p className="mt-3 text-sm leading-6 text-[#C7D2E3]">
+      <p className="mt-2.5 text-[13.5px] leading-relaxed text-[var(--ef-text-secondary)]">
         {signal.description}
       </p>
       <div className="mt-4 grid gap-3 lg:grid-cols-2">
-        <div className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-3 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
+        <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3.5 py-3">
+          <p className="text-[11.5px] font-semibold text-[var(--ef-text-muted)]">
             Gate Impact
           </p>
-          <p className="mt-2 text-[12px] text-[#C7D2E3]">
+          <p className="mt-1.5 text-[12.5px] text-[var(--ef-text-primary)]">
             {signal.gate_impact}
           </p>
         </div>
-        <div className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-3 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
+        <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3.5 py-3">
+          <p className="text-[11.5px] font-semibold text-[var(--ef-text-muted)]">
             Next Action
           </p>
-          <p className="mt-2 text-[12px] text-[#C7D2E3]">
+          <p className="mt-1.5 text-[12.5px] text-[var(--ef-text-primary)]">
             {signal.next_action}
           </p>
         </div>
@@ -820,27 +819,28 @@ function TruthSnapshotCard({
   rows: CanonicalProjectTruthRow[];
 }) {
   return (
-    <section className="overflow-hidden rounded-sm border border-[#2F3B52]/70 bg-[#111827]">
-      <div className="border-b border-[#2F3B52]/70 px-4 py-4">
-        <h3 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#94A3B8]">
+    <section className="ef-precision-card overflow-hidden">
+      <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3">
+        <h3 className="text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
           {title}
         </h3>
       </div>
-      <div className="divide-y divide-[#2F3B52]/70">
+      <div className="divide-y divide-[var(--ef-border-subtle-a60)]">
         {rows.map((row) => {
           const tone = truthStateTone(row.state);
           return (
-            <div key={row.key} className="flex items-start justify-between gap-4 px-4 py-4">
+            <div key={row.key} className="flex items-start justify-between gap-4 px-4 py-3.5">
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
+                <p className="text-[11.5px] font-medium text-[var(--ef-text-muted)]">
                   {row.label}
                 </p>
-                <p className="mt-2 text-[12px] text-[#E5EDF7]">
+                <p className="mt-1 text-[13px] font-medium text-[var(--ef-text-primary)]">
                   {row.value}
                 </p>
-                {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />} {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
+                {row.ceilingPresentation && <ContractCeilingNote note={row.ceilingPresentation} />}{' '}
+                {row.ceilingHold && <CeilingHoldNotice hold={row.ceilingHold} />}
               </div>
-              <span className={`shrink-0 rounded-sm px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] ${toneBadgeClass(tone)}`}>
+              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadgeClass(tone)}`}>
                 {truthStateLabel(row.state)}
               </span>
             </div>
@@ -907,10 +907,10 @@ const INVOICE_APPROVAL_LABEL: Record<ProjectOverviewInvoiceItem['approval_status
 };
 
 const INVOICE_APPROVAL_BADGE: Record<ProjectOverviewInvoiceItem['approval_status'], string> = {
-  approved: 'border-[#22C55E]/30 bg-[#0F2417] text-[#86EFAC]',
-  approved_with_exceptions: 'border-[#F59E0B]/30 bg-[#2A1B08] text-[#FCD34D]',
-  needs_review: 'border-[#F59E0B]/30 bg-[#2A1B08] text-[#FCD34D]',
-  blocked: 'border-[#EF4444]/30 bg-[#2A1016] text-[#FCA5A5]',
+  approved: 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]',
+  approved_with_exceptions: 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]',
+  needs_review: 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]',
+  blocked: 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]',
 };
 
 function fmtMoney(value: number | null | undefined): string {
@@ -928,50 +928,50 @@ function InvoiceApprovalTable({ invoices }: { invoices: ProjectOverviewInvoiceIt
   if (invoices.length === 0) return null;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-[12px]">
+      <table className="w-full text-[12.5px]">
         <thead>
-          <tr className="border-b border-white/[0.06]">
-            <th className="pb-2 pr-4 text-left font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">Invoice</th>
-            <th className="pb-2 pr-4 text-left font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">Status</th>
-            <th className="pb-2 pr-4 text-right font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">{PROJECT_TERM_INVOICE_BILLED_AMOUNT}</th>
-            <th className="pb-2 pr-4 text-right font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">Supported</th>
-            <th className="pb-2 pr-4 text-right font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">{PROJECT_TERM_AT_RISK_AMOUNT}</th>
-            <th className="pb-2 pr-4 text-right font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">Requires Verification</th>
-            <th className="pb-2 text-left font-semibold uppercase tracking-[0.13em] text-[#7F90AA]">Reconciliation</th>
+          <tr className="border-b border-[var(--ef-border-subtle-a80)] text-[11.5px] font-semibold text-[var(--ef-text-muted)]">
+            <th className="pb-2 pr-4 text-left">Invoice</th>
+            <th className="pb-2 pr-4 text-left">Status</th>
+            <th className="pb-2 pr-4 text-right">{PROJECT_TERM_INVOICE_BILLED_AMOUNT}</th>
+            <th className="pb-2 pr-4 text-right">Supported</th>
+            <th className="pb-2 pr-4 text-right">{PROJECT_TERM_AT_RISK_AMOUNT}</th>
+            <th className="pb-2 pr-4 text-right">Requires Verification</th>
+            <th className="pb-2 text-left">Reconciliation</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-white/[0.04]">
+        <tbody className="divide-y divide-[var(--ef-border-subtle-a50)]">
           {invoices.map((inv, i) => (
-            <tr key={i} className="hover:bg-white/[0.02]">
-              <td className="py-2 pr-4 font-mono text-[11px] text-[#C7D2E3]">
-                {inv.invoice_number ?? <span className="text-[#5A6E88] italic">No number</span>}
+            <tr key={i} className="transition hover:bg-[var(--ef-surface-hover)]">
+              <td className="ef-tabular py-2.5 pr-4 text-[12px] font-medium text-[var(--ef-text-primary)]">
+                {inv.invoice_number ?? <span className="italic text-[var(--ef-text-muted)]">No number</span>}
               </td>
-              <td className="py-2 pr-4">
-                <span className={`inline-flex items-center rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${INVOICE_APPROVAL_BADGE[inv.approval_status]}`}>
+              <td className="py-2.5 pr-4">
+                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${INVOICE_APPROVAL_BADGE[inv.approval_status]}`}>
                   {INVOICE_APPROVAL_LABEL[inv.approval_status]}
                 </span>
               </td>
-              <td className="py-2 pr-4 text-right tabular-nums text-[#D9E3F3]">
+              <td className="ef-tabular py-2.5 pr-4 text-right text-[var(--ef-text-primary)]">
                 {fmtMoney(inv.billed_amount)}
               </td>
-              <td className="py-2 pr-4 text-right tabular-nums text-[#D9E3F3]">
+              <td className="ef-tabular py-2.5 pr-4 text-right text-[var(--ef-text-secondary)]">
                 {fmtMoney(inv.supported_amount)}
               </td>
-              <td className={`py-2 pr-4 text-right font-semibold tabular-nums ${
+              <td className={`ef-tabular py-2.5 pr-4 text-right font-semibold ${
                 inv.at_risk_amount != null && inv.at_risk_amount > 0
-                  ? 'text-[#FCD34D]'
-                  : 'text-[#4ADE80]'
+                  ? 'text-[var(--ef-warning)]'
+                  : 'text-[var(--ef-success)]'
               }`}>
                 {fmtMoney(inv.at_risk_amount)}
               </td>
-              <td className={`py-2 pr-4 text-right font-semibold tabular-nums ${
+              <td className={`ef-tabular py-2.5 pr-4 text-right font-semibold ${
                 inv.requires_verification_amount != null && inv.requires_verification_amount > 0
-                  ? 'text-[#F87171]'
-                  : 'text-[#4ADE80]'
+                  ? 'text-[var(--ef-critical)]'
+                  : 'text-[var(--ef-success)]'
               }`}>
                 {fmtMoney(inv.requires_verification_amount)}
               </td>
-              <td className="py-2 font-mono text-[10px] text-[#5A7090]">
+              <td className="ef-tabular py-2.5 text-[11.5px] text-[var(--ef-text-muted)]">
                 {invoiceReconciliationDisplay(inv)}
               </td>
             </tr>
@@ -1038,23 +1038,26 @@ function ApprovalStatusPanel({ model }: { model: ProjectOverviewModel }) {
   const reconciliationDisplay = approvalPanelReconciliationDisplay(model);
 
   const panelBorder =
-    approvalTone === 'danger' ? 'border-[#EF4444]/25 bg-[#0E0810]'
-    : approvalTone === 'warning' ? 'border-[#F59E0B]/20 bg-[#0D0A05]'
-    : approvalTone === 'success' ? 'border-[#22C55E]/20 bg-[#050E08]'
-    : 'border-[#2F3B52]/60 bg-[#0B101D]';
+    approvalTone === 'danger'
+      ? 'border-[var(--ef-critical-a30)] border-l-[3.5px] border-l-[var(--ef-critical)] bg-[var(--ef-background-secondary)]'
+      : approvalTone === 'warning'
+        ? 'border-[var(--ef-warning-a30)] border-l-[3.5px] border-l-[var(--ef-warning)] bg-[var(--ef-background-secondary)]'
+        : approvalTone === 'success'
+          ? 'border-[var(--ef-success-a30)] border-l-[3.5px] border-l-[var(--ef-success)] bg-[var(--ef-background-secondary)]'
+          : 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]';
 
   return (
-    <div className={`mt-5 overflow-hidden rounded-xl border ${panelBorder}`}>
+    <div className={`mt-5 overflow-hidden rounded-2xl border shadow-[var(--ef-rim-light),var(--ef-shadow-card)] ${panelBorder}`}>
       {/* Top strip — status + financial pills */}
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
         {/* Status */}
         <div className="flex items-center gap-3">
           <div className={`h-2.5 w-2.5 shrink-0 rounded-full ${toneDotClass(approvalTone)}`} />
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">
-              Approval Status
+            <p className="text-[11px] font-semibold text-[var(--ef-text-muted)]">
+              Approval Gate
             </p>
-            <p className={`text-lg font-black tracking-tight leading-none mt-0.5 ${toneTextClass(approvalTone)}`}>
+            <p className={`ef-display mt-0.5 text-[18px] font-bold leading-none tracking-tight ${toneTextClass(approvalTone)}`}>
               {approvalLabel}
             </p>
           </div>
@@ -1062,49 +1065,49 @@ function ApprovalStatusPanel({ model }: { model: ProjectOverviewModel }) {
 
         {/* Divider */}
         {hasFinancials ? (
-          <div className="h-10 w-px shrink-0 bg-white/[0.08]" />
+          <div className="hidden h-9 w-px shrink-0 bg-[var(--ef-border-subtle-a80)] sm:block" />
         ) : null}
 
         {/* Financial stats */}
         {hasFinancials ? (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">{PROJECT_TERM_INVOICE_BILLED_AMOUNT}</p>
-              <p className="mt-0.5 text-sm font-semibold text-[#E5EDF7]">{fmtMoney(totalBilled)}</p>
+              <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">{PROJECT_TERM_INVOICE_BILLED_AMOUNT}</p>
+              <p className="ef-tabular mt-0.5 text-[14px] font-semibold text-[var(--ef-text-primary)]">{fmtMoney(totalBilled)}</p>
             </div>
             {totalAtRisk != null ? (
               <div>
-                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">{PROJECT_TERM_AT_RISK_AMOUNT}</p>
-                <p className={`mt-0.5 text-sm font-semibold ${totalAtRisk > 0 ? 'text-[#FCD34D]' : 'text-[#4ADE80]'}`}>
+                <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">{PROJECT_TERM_AT_RISK_AMOUNT}</p>
+                <p className={`ef-tabular mt-0.5 text-[14px] font-semibold ${totalAtRisk > 0 ? 'text-[var(--ef-warning)]' : 'text-[var(--ef-success)]'}`}>
                   {fmtMoney(totalAtRisk)}
                 </p>
               </div>
             ) : null}
             {requiresVerificationAmount != null ? (
               <div>
-                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">Requires Verification</p>
-                <p className={`mt-0.5 text-sm font-semibold ${requiresVerificationAmount > 0 ? 'text-[#F87171]' : 'text-[#4ADE80]'}`}>
+                <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">Requires Verification</p>
+                <p className={`ef-tabular mt-0.5 text-[14px] font-semibold ${requiresVerificationAmount > 0 ? 'text-[var(--ef-critical)]' : 'text-[var(--ef-success)]'}`}>
                   {fmtMoney(requiresVerificationAmount)}
                 </p>
               </div>
             ) : requiresVerificationCount > 0 ? (
               <div>
-                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">Requires Verification</p>
-                <p className="mt-0.5 text-sm font-semibold text-[#FCD34D]">
+                <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">Requires Verification</p>
+                <p className="ef-tabular mt-0.5 text-[14px] font-semibold text-[var(--ef-warning)]">
                   {requiresVerificationCount} finding{requiresVerificationCount === 1 ? '' : 's'}
                 </p>
               </div>
             ) : null}
             {blockedAmount != null ? (
               <div>
-                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">Blocked</p>
-                <p className="mt-0.5 text-sm font-semibold text-[#F87171]">{fmtMoney(blockedAmount)}</p>
+                <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">Blocked</p>
+                <p className="ef-tabular mt-0.5 text-[14px] font-semibold text-[var(--ef-critical)]">{fmtMoney(blockedAmount)}</p>
               </div>
             ) : null}
             {model.exposure.percent != null ? (
               <div>
-                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7F90AA]">NTE Used</p>
-                <p className={`mt-0.5 text-sm font-semibold ${toneTextClass(model.exposure.tone)}`}>
+                <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">NTE Used</p>
+                <p className={`ef-tabular mt-0.5 text-[14px] font-semibold ${toneTextClass(model.exposure.tone)}`}>
                   {model.exposure.percent_label}
                 </p>
               </div>
@@ -1115,7 +1118,7 @@ function ApprovalStatusPanel({ model }: { model: ProjectOverviewModel }) {
         {/* Reconciliation pill */}
         {reconciliationDisplay ? (
           <div className="ml-auto shrink-0">
-            <span className="rounded border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-mono text-[#8FA1BC]">
+            <span className="ef-evidence-chip">
               {reconciliationDisplay}
             </span>
           </div>
@@ -1124,8 +1127,8 @@ function ApprovalStatusPanel({ model }: { model: ProjectOverviewModel }) {
 
       {/* Invoice table */}
       {hasInvoices ? (
-        <div className="border-t border-white/[0.06] px-5 pb-4 pt-3">
-          <p className="mb-2.5 text-[9px] font-bold uppercase tracking-[0.2em] text-[#7FA6FF]">
+        <div className="border-t border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-5 pb-4 pt-3">
+          <p className="mb-2.5 text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
             Invoice Approval Breakdown
           </p>
           <InvoiceApprovalTable invoices={invoices} />
@@ -1153,6 +1156,7 @@ export function ProjectOverview({
   validatorTab,
 }: ProjectOverviewProps) {
   const [activeTab, setActiveTab] = useState<ProjectTabKey>(() => readActiveTabFromLocation());
+  const [askMode, setAskMode] = useState<'forgewing' | 'structured'>('forgewing');
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<Set<string>>(new Set());
   const [reprocessingDocumentIds, setReprocessingDocumentIds] = useState<Set<string>>(new Set());
   const [reprocessErrors, setReprocessErrors] = useState<Record<string, string>>({});
@@ -1480,48 +1484,66 @@ export function ProjectOverview({
     setActiveTab(tab.key);
   }
 
+  const validationNotReady = model.validator_status === 'NOT_READY';
+
   return (
-    <div className="bg-[#0B1020] text-[#E5EDF7]">
-      {loadIssue && (
-        <div className="mx-8 mt-6 rounded-sm border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-4 py-3 text-[11px] text-[#F59E0B]">
+    <div className="min-h-full bg-[var(--ef-background-primary)] text-[var(--ef-text-primary)]">
+      {loadIssue ? (
+        <div className="mx-4 mt-4 rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-4 py-3 text-[12.5px] text-[var(--ef-warning)] sm:mx-6 lg:mx-8">
           {loadIssue}
         </div>
-      )}
+      ) : null}
 
-      <section id="project-overview" className="border-b border-[#2F3B52]/40 px-8 pb-6 pt-10">
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#3B82F6]">
-              {model.context_label}
-            </span>
-            <div className="h-px w-8 bg-[#2F3B52]" />
-            <span className="text-xs text-[#94A3B8]">
-              ID: {model.project_id_label}
-            </span>
-          </div>
-
-          <div>
-            <Link href="/platform/projects" className="text-[11px] text-[#94A3B8] transition-colors hover:text-[#E5EDF7]">
-              Back to projects
+      {/* Pinned Project Context Bar */}
+      <nav
+        aria-label="Project surfaces"
+        className="sticky top-0 z-30 border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary-a80)] px-4 backdrop-blur-xl sm:px-6 lg:px-8"
+      >
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1 overflow-x-auto">
+            {PROJECT_FORGE_TABS.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <a
+                  key={tab.key}
+                  href={tab.href}
+                  onClick={(event) => handleTabClick(event, tab)}
+                  className={`relative inline-flex items-center gap-2 whitespace-nowrap px-3 py-3 text-[13px] font-medium transition ${
+                    active
+                      ? 'font-semibold text-[var(--ef-text-primary)]'
+                      : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.key === 'documents' && documents.length > 0 ? (
+                    <span className="ef-tabular rounded-full border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-1.5 py-0.5 text-[11px] text-[var(--ef-text-secondary)]">
+                      {documents.length}
+                    </span>
+                  ) : null}
+                  {tab.key === 'validator' && requiredReviewCount > 0 ? (
+                    <span className="ef-tabular rounded-full border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ef-critical)]">
+                      {requiredReviewCount}
+                    </span>
+                  ) : null}
+                  {active ? (
+                    <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-t bg-[var(--ef-purple-grad)]" />
+                  ) : null}
+                </a>
+              );
+            })}
+            <Link
+              href={`/platform/projects/${model.project.id}/resolve`}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-3 text-[13px] font-medium text-[var(--ef-purple-accent)] transition hover:underline"
+            >
+              Resolve Queue →
             </Link>
-            <h1 className="mt-3 text-4xl font-black tracking-tight text-[#E5EDF7] xl:text-5xl">
-              {model.title}
-            </h1>
-            <p className="mt-3 max-w-3xl text-sm text-[#C7D2E3]">
-              {model.status.detail}
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2">
-            {model.tags.map((tag) => (
-              <ProjectTagPill key={tag.label} tag={tag} />
-            ))}
-            <div className={`ml-2 inline-flex items-center gap-2 border-l-2 px-3 py-1 ${toneBadgeClass(model.status.tone)}`}>
-              <div className={`h-1.5 w-1.5 rounded-full ${toneDotClass(model.status.tone)}`} />
-              <span className="text-[10px] font-bold uppercase tracking-[0.18em]">
-                {model.status.label}
-              </span>
-            </div>
+          <div className="hidden items-center gap-3 text-[12px] text-[var(--ef-text-muted)] xl:flex">
+            <span className="ef-tabular">
+              ID: <strong className="text-[var(--ef-text-secondary)]">{model.project_id_label}</strong>
+            </span>
+            <span className="h-3.5 w-px bg-[var(--ef-border-strong)]" />
             <ValidatorStatusChip
               status={model.validator_status}
               criticalCount={
@@ -1537,63 +1559,70 @@ export function ProjectOverview({
               size="sm"
             />
           </div>
-
-          <div className="flex flex-wrap gap-2 pt-2" aria-label="Project review actions">
-            <a href="#project-documents" className="rounded-sm border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-3 py-2 text-[11px] font-bold text-[#BFDBFE] hover:border-[#3B82F6]">
-              Review documents and facts
-            </a>
-            <a href="#project-validator" className="rounded-sm border border-[#2F3B52] px-3 py-2 text-[11px] font-bold text-[#E5EDF7] hover:border-[#3B82F6]">
-              Review findings and evidence{requiredReviewCount > 0 ? ` (${requiredReviewCount})` : ''}
-            </a>
-            <a href="#project-audit" className="rounded-sm border border-[#2F3B52] px-3 py-2 text-[11px] font-bold text-[#E5EDF7] hover:border-[#3B82F6]">
-              View audit history
-            </a>
-          </div>
-
-          <div className="pt-2">
-            <ProjectAdminControls
-              project={model.project}
-              deleteRedirectHref="/platform/projects"
-              onProjectRefresh={onProjectRefresh}
-            />
-          </div>
-        </div>
-
-        <ApprovalStatusPanel model={model} />
-        <ApprovalActionTimeline projectId={model.project.id} />
-      </section>
-
-      <nav className="border-b border-[#2F3B52]/40 bg-[#111827] px-8 pt-3">
-        <div className="space-y-2">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#94A3B8]">
-              The Forge
-            </p>
-            <p className="mt-1 text-[11px] text-[#64748B]">
-              Documents (incl. Facts) -&gt; Validator (incl. Decisions) -&gt; Audit
-            </p>
-          </div>
-
-          <div className="-mb-px flex flex-wrap items-center gap-8">
-            {PROJECT_FORGE_TABS.map((tab) => (
-              <a
-                key={tab.key}
-                href={tab.href}
-                onClick={(event) => handleTabClick(event, tab)}
-                className={`border-b-2 py-4 text-xs font-bold uppercase tracking-[0.18em] transition-colors ${
-                  activeTab === tab.key
-                    ? 'border-[#3B82F6] text-[#3B82F6]'
-                    : 'border-transparent text-[#94A3B8] hover:text-[#E5EDF7]'
-                }`}
-              >
-                {tab.label}
-              </a>
-            ))}
-          </div>
         </div>
       </nav>
 
-      <div className="space-y-8 p-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
+        {/* Project Header & Approval Gate */}
+        <section id="project-overview" className="space-y-4">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+                <Link
+                  href="/platform/projects"
+                  className="font-medium transition hover:text-[var(--ef-text-primary)]"
+                >
+                  Projects
+                </Link>
+                <span>/</span>
+                <span className="font-semibold text-[var(--ef-purple-accent)]">
+                  {model.context_label}
+                </span>
+                <span className="ef-tabular rounded border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-1.5 py-0.5 text-[11px] text-[var(--ef-text-secondary)]">
+                  {model.project_id_label}
+                </span>
+              </div>
+
+              <h1 className="ef-display mt-2 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)] sm:text-[32px]">
+                {model.title}
+              </h1>
+              <p className="mt-1.5 max-w-3xl text-[13.5px] leading-relaxed text-[var(--ef-text-secondary)]">
+                {model.status.detail}
+              </p>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {model.tags.map((tag) => (
+                  <ProjectTagPill key={tag.label} tag={tag} />
+                ))}
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${toneBadgeClass(model.status.tone)}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${toneDotClass(model.status.tone)}`} />
+                  {model.status.label}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap gap-2" aria-label="Project review actions">
+              <a
+                href="#project-documents"
+                onClick={(event) => handleTabClick(event, { key: 'documents', href: '#project-documents' })}
+                className="inline-flex items-center rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-primary)] transition hover:bg-[var(--ef-surface-hover)]"
+              >
+                Documents &amp; Facts
+              </a>
+              <a
+                href="#project-validator"
+                onClick={(event) => handleTabClick(event, { key: 'validator', href: '#project-validator' })}
+                className="ef-btn-primary inline-flex items-center rounded-lg px-4 py-2 text-[12.5px]"
+              >
+                Validator{requiredReviewCount > 0 ? ` (${requiredReviewCount})` : ''}
+              </a>
+            </div>
+          </div>
+
+          <ApprovalStatusPanel model={model} />
+          <ApprovalActionTimeline projectId={model.project.id} />
+        </section>
+
         {activeTab === 'documents' ? (
           <section id="project-documents" className="space-y-8">
             <section className="space-y-4">
@@ -1602,15 +1631,15 @@ export function ProjectOverview({
                 subtitle={`${documents.length} linked document${documents.length === 1 ? '' : 's'} in this project workspace`}
               />
               {orderedDocuments.length === 0 ? (
-                <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827] p-4 text-sm text-[#94A3B8]">
+                <div className="ef-precision-card p-5 text-[13.5px] text-[var(--ef-text-muted)]">
                   {model.document_empty_state}
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-sm border border-[#2F3B52]/70 bg-[#111827]">
+                <div className="ef-precision-card overflow-hidden">
                   {selectedDocumentCount > 0 || bulkMessage ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F3B52]/70 bg-[#0B1020]/60 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-4 py-3">
                       <div className="flex flex-wrap items-center gap-3">
-                        <p className="text-[11px] font-medium text-[#C7D2E3]">
+                        <p className="text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
                           {selectedDocumentCount} selected
                         </p>
                         {selectedDocumentCount > 0 ? (
@@ -1618,13 +1647,13 @@ export function ProjectOverview({
                             type="button"
                             onClick={() => setSelectedDocumentIds(new Set())}
                             disabled={bulkReprocessing}
-                            className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#94A3B8] hover:text-[#E5EDF7] disabled:cursor-not-allowed disabled:opacity-60"
+                            className="text-[12px] font-medium text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             Clear
                           </button>
                         ) : null}
                         {bulkMessage ? (
-                          <p className="text-[11px] text-[#FCD34D]">
+                          <p className="text-[12px] text-[var(--ef-warning)]">
                             {bulkMessage}
                           </p>
                         ) : null}
@@ -1634,33 +1663,33 @@ export function ProjectOverview({
                           type="button"
                           onClick={handleBulkReprocess}
                           disabled={bulkReprocessing || reprocessingDocumentIds.size > 0}
-                          className="rounded-sm border border-[#3B82F6]/30 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#93C5FD] transition-colors hover:border-[#3B82F6]/60 hover:bg-[#3B82F6]/10 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {bulkReprocessing ? 'Reprocessing selected...' : 'Reprocess selected'}
                         </button>
                       ) : null}
                     </div>
                   ) : null}
-                  <div className="hidden border-b border-[#2F3B52]/70 px-4 py-3 lg:grid lg:grid-cols-[minmax(0,0.28fr)_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] lg:gap-3">
+                  <div className="hidden border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3 lg:grid lg:grid-cols-[minmax(0,0.28fr)_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] lg:gap-3">
                     <label className="inline-flex items-center">
                       <input
                         type="checkbox"
                         checked={allOrderedDocumentsSelected}
                         onChange={(event) => handleSelectAllDocuments(event.target.checked)}
                         aria-label="Select all documents"
-                        className="h-3.5 w-3.5 rounded border-[#2F3B52] bg-[#0B1020] text-[#3B82F6] focus:ring-[#3B82F6]"
+                        className="h-3.5 w-3.5 rounded border-[var(--ef-border-strong)] accent-[var(--ef-purple-primary)]"
                       />
                     </label>
                     {['File Name', 'Document Type', 'Role', 'Processing Status', 'Last Processed', 'Decision Impact', 'Actions'].map((label) => (
                       <p
                         key={label}
-                        className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]"
+                        className="text-[12px] font-semibold text-[var(--ef-text-muted)]"
                       >
                         {label}
                       </p>
                     ))}
                   </div>
-                  <div className="divide-y divide-[#2F3B52]/70">
+                  <div className="divide-y divide-[var(--ef-border-subtle-a60)]">
                     {orderedDocuments.map((document) => (
                       <DocumentListRow
                         key={document.id}
@@ -1681,7 +1710,7 @@ export function ProjectOverview({
 
             <DocumentPrecedenceSection projectId={model.project.id} />
 
-            <section id="project-facts" className="space-y-6">
+            <section id="project-facts" className="space-y-5">
               <SectionHeading
                 title="Project Facts"
                 subtitle="Resolved canonical project truth across contract, invoice, transaction, and validation layers."
@@ -1699,13 +1728,13 @@ export function ProjectOverview({
             <span id="project-actions" className="sr-only" aria-hidden="true" />
             <span id="project-decisions" className="sr-only" aria-hidden="true" />
             <SectionHeading
-              title="Validator"
-              subtitle="Rule-backed validation findings, evidence, and decision & execution for this project."
+              title="Validator & Finding Resolution"
+              subtitle="Rule-backed validation findings, evidence anchors, and authorized operator dispositions."
             />
             {validatorTab ? (
               validatorTab(issueObjects)
             ) : (
-              <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827] p-4 text-sm text-[#94A3B8]">
+              <div className="ef-precision-card p-5 text-[13.5px] text-[var(--ef-text-muted)]">
                 Validator details are not available for this project yet.
               </div>
             )}
@@ -1713,15 +1742,15 @@ export function ProjectOverview({
         ) : activeTab === 'audit' ? (
           <section id="project-audit" className="space-y-4">
             <SectionHeading
-              title="Audit Timeline"
-              subtitle="Newest-first project history across documents, validation, and workflow state changes."
+              title="Project Audit & Decision Journey"
+              subtitle="Newest-first chronological provenance across document processing, human overrides, validation, and workflow actions."
             />
             {model.audit.length === 0 ? (
-              <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827] p-4 text-sm text-[#94A3B8]">
+              <div className="ef-precision-card p-5 text-[13.5px] text-[var(--ef-text-muted)]">
                 {model.audit_empty_state}
               </div>
             ) : (
-              <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827] p-5">
+              <div className="ef-precision-card p-5">
                 <AuditTimeline items={model.audit} />
               </div>
             )}
@@ -1730,28 +1759,89 @@ export function ProjectOverview({
           <>
             <section className="space-y-4">
               <SectionHeading
-                title="Overview"
+                title="Operational Posture"
                 subtitle="Decision-ready briefing sourced from canonical project truth."
               />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {overviewBriefing.summary_items.map((item) => (
-                  <SummaryStripItem key={item.key} item={item} />
+                  <SummaryStripItem
+                    key={item.key}
+                    item={item}
+                    validationNotReady={validationNotReady}
+                  />
                 ))}
               </div>
             </section>
 
-            <section id="project-ask" className="space-y-4">
-              <Suspense fallback={null}>
-                <ProjectAskBar projectId={model.project.id} />
-              </Suspense>
-              <AskProjectSection
-                projectId={model.project.id}
-                validatorStatus={model.validator_status}
-                criticalFindings={model.validator_summary.approval_blocker_count ?? 0}
-                documents={documents}
-                decisions={decisions}
-                tasks={tasks}
-              />
+            {/* Connected Authority Lineage (Strictly Authoritative Documents & Relationships) */}
+            <ConnectedAuthorityLineage
+              projectId={model.project.id}
+              documents={documents}
+              documentRelationships={documentRelationships}
+              model={model}
+            />
+
+            {/* Single Unified ForgeWing Project Intelligence Surface (Fixes F-14 Duplicate Ask Bars) */}
+            <section id="project-ask" className="ef-fw-surface p-4 sm:p-5">
+              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full border border-dashed border-[var(--ef-fw-border)] bg-[var(--ef-purple-primary-a12)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
+                      ForgeWing · Project Intelligence
+                    </span>
+                    <span className="text-[12px] text-[var(--ef-text-muted)]">
+                      Investigation, recommendations &amp; grounded lookup
+                    </span>
+                  </div>
+                </div>
+                <div
+                  role="tablist"
+                  aria-label="Project intelligence mode"
+                  className="inline-flex rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={askMode === 'forgewing'}
+                    onClick={() => setAskMode('forgewing')}
+                    className={`rounded-md px-3 py-1 text-[12px] font-medium transition ${
+                      askMode === 'forgewing'
+                        ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                        : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                    }`}
+                  >
+                    ForgeWing Investigation
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={askMode === 'structured'}
+                    onClick={() => setAskMode('structured')}
+                    className={`rounded-md px-3 py-1 text-[12px] font-medium transition ${
+                      askMode === 'structured'
+                        ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                        : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                    }`}
+                  >
+                    Structured Truth Query
+                  </button>
+                </div>
+              </div>
+
+              {askMode === 'forgewing' ? (
+                <Suspense fallback={null}>
+                  <ProjectAskBar projectId={model.project.id} />
+                </Suspense>
+              ) : (
+                <AskProjectSection
+                  projectId={model.project.id}
+                  validatorStatus={model.validator_status}
+                  criticalFindings={model.validator_summary.approval_blocker_count ?? 0}
+                  documents={documents}
+                  decisions={decisions}
+                  tasks={tasks}
+                />
+              )}
             </section>
 
             <section className="space-y-4">
@@ -1760,7 +1850,7 @@ export function ProjectOverview({
                 subtitle="High-impact truth that changes approval flow, risk, or required operator verification."
               />
               {overviewBriefing.critical_signals.length === 0 ? (
-                <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827] p-4 text-sm text-[#94A3B8]">
+                <div className="ef-precision-card p-5 text-[13.5px] text-[var(--ef-text-muted)]">
                   No critical signals are open right now. Canonical project truth is not surfacing an approval, support, invoice, or contract risk that needs escalation.
                 </div>
               ) : (
@@ -1782,8 +1872,12 @@ export function ProjectOverview({
                   <TruthSnapshotCard key={section.key} title={section.title} rows={section.rows} />
                 ))}
               </div>
-              <A2EvidenceReviewPanel authority={governedAuthority} documentNames={Object.fromEntries(
-                documents.map((document) => [document.id, document.title || document.name]))} />
+              <A2EvidenceReviewPanel
+                authority={governedAuthority}
+                documentNames={Object.fromEntries(
+                  documents.map((document) => [document.id, document.title || document.name]),
+                )}
+              />
             </section>
 
             <section id="project-required-reviews" className="space-y-4">
@@ -1796,7 +1890,7 @@ export function ProjectOverview({
                 }
               />
               {requiredReviewDecisions.length === 0 ? (
-                <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827] p-4 text-sm text-[#94A3B8]">
+                <div className="ef-precision-card p-5 text-[13.5px] text-[var(--ef-text-muted)]">
                   {requiredReviewCount > 0
                     ? 'Validator findings are open, but decision execution records are not ready yet. Open the Validator tab to confirm the current blockers and review path.'
                     : model.decision_empty_state}
@@ -1813,29 +1907,22 @@ export function ProjectOverview({
                 </div>
               )}
             </section>
+
+            {/* Destructive Project Lifecycle Actions safely isolated from first-fold viewport (Fixes F-19) */}
+            <details className="ef-precision-card overflow-hidden">
+              <summary className="cursor-pointer list-none px-5 py-3.5 text-[12.5px] font-semibold text-[var(--ef-text-muted)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]">
+                Project Administration &amp; Lifecycle Controls (Archive / Delete)
+              </summary>
+              <div className="border-t border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-4 sm:p-5">
+                <ProjectAdminControls
+                  project={model.project}
+                  deleteRedirectHref="/platform/projects"
+                  onProjectRefresh={onProjectRefresh}
+                />
+              </div>
+            </details>
           </>
         )}
-      </div>
-
-      <div className="pointer-events-none fixed bottom-6 left-1/2 z-40 hidden -translate-x-1/2 xl:block">
-        <div className="glass-panel pointer-events-auto flex items-center gap-6 rounded-full border border-[#2F3B52]/40 px-6 py-3 shadow-2xl">
-          <div className="flex items-center gap-2 border-r border-[#2F3B52]/40 pr-6">
-            <kbd className="rounded border border-[#2F3B52]/70 bg-[#243044] px-1.5 py-0.5 text-[10px] text-[#E5EDF7]">Ctrl</kbd>
-            <kbd className="rounded border border-[#2F3B52]/70 bg-[#243044] px-1.5 py-0.5 text-[10px] text-[#E5EDF7]">K</kbd>
-            <span className="ml-1 text-[11px] text-[#94A3B8]">Quick Search</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/platform/documents" className="text-xs font-bold uppercase tracking-[0.14em] text-[#C7D2E3] transition-colors hover:text-[#3B82F6]">
-              Upload Document
-            </Link>
-            <a href="#project-validator" className="text-xs font-bold uppercase tracking-[0.14em] text-[#C7D2E3] transition-colors hover:text-[#3B82F6]">
-              Validator
-            </a>
-            <a href="#project-audit" className="text-xs font-bold uppercase tracking-[0.14em] text-[#C7D2E3] transition-colors hover:text-[#3B82F6]">
-              Audit Trail
-            </a>
-          </div>
-        </div>
       </div>
     </div>
   );

@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { use, useMemo } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { ProjectOverview } from '@/components/projects/ProjectOverview';
 import { ValidatorTab } from '@/components/projects/ValidatorTab';
+import { ForgeSurfaceState } from '@/components/forge/ForgeSurfaceState';
 import { buildProjectOverviewModel } from '@/lib/projectOverview';
 import { useGovernedProjectAuthority } from '@/lib/useGovernedProjectAuthority';
 import { useProjectWorkspaceData } from '@/lib/useProjectWorkspaceData';
@@ -19,8 +21,14 @@ export default function ProjectDetailPage({
   // explicit serving mode (null = the server's legacy answer) and, under
   // guarded serving, the current generations.
   const authorityRevision = JSON.stringify([
-    data.documents.map((document) => [document.id, document.authority_revision, document.processed_at,
-      document.authority_status, document.precedence_rank, document.operator_override_precedence]),
+    data.documents.map((document) => [
+      document.id,
+      document.authority_revision,
+      document.processed_at,
+      document.authority_status,
+      document.precedence_rank,
+      document.operator_override_precedence,
+    ]),
     data.documentRelationships,
   ]);
   const governedAuthority = useGovernedProjectAuthority(id, authorityRevision);
@@ -54,37 +62,68 @@ export default function ProjectDetailPage({
 
   if (data.loading || data.orgLoading) {
     return (
-      <div className="space-y-3 px-8 py-10">
-        <Link href="/platform/projects" className="text-[11px] text-[var(--ef-purple-primary)] hover:underline">
+      <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+        <Link
+          href="/platform/projects"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
           Back to projects
         </Link>
-        <p className="text-[11px] text-[var(--ef-text-muted)]">Loading project overview...</p>
+        <div className="ef-precision-card p-6">
+          <div className="ef-skeleton h-4 w-36" />
+          <div className="ef-skeleton mt-3 h-8 w-80 max-w-full" />
+          <div className="ef-skeleton mt-3 h-4 w-2/3" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="ef-precision-card p-4">
+              <div className="ef-skeleton h-3 w-28" />
+              <div className="ef-skeleton mt-4 h-7 w-24" />
+              <div className="ef-skeleton mt-3 h-3 w-36" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
   if (data.pageError) {
     return (
-      <div className="space-y-3 px-8 py-10">
-        <Link href="/platform/projects" className="text-[11px] text-[var(--ef-purple-primary)] hover:underline">
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
+        <Link
+          href="/platform/projects"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
           Back to projects
         </Link>
-        <div className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] px-4 py-3 text-[11px] text-[var(--ef-critical)]">
-          {data.pageError}
-        </div>
+        <ForgeSurfaceState
+          state="error"
+          title="Unable to Load Project Workspace"
+          message={data.pageError}
+          actionLabel="Retry"
+          onAction={() => void data.refetch()}
+        />
       </div>
     );
   }
 
   if (data.notFound || !model) {
     return (
-      <div className="space-y-3 px-8 py-10">
-        <Link href="/platform/projects" className="text-[11px] text-[var(--ef-purple-primary)] hover:underline">
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
+        <Link
+          href="/platform/projects"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
           Back to projects
         </Link>
-        <div className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-4 py-4 text-[11px] text-[var(--ef-text-muted)]">
-          Project not found, or you no longer have access to it.
-        </div>
+        <ForgeSurfaceState
+          state="empty"
+          title="Project Not Found"
+          message="This project was not found or you no longer have organization access to it."
+        />
       </div>
     );
   }

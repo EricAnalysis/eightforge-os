@@ -1,27 +1,37 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, FormEvent } from 'react';
+import { useEffect, useMemo, useState, FormEvent } from 'react';
+import { ArrowRight, FolderPlus, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
+import { ForgeSurfaceState } from '@/components/forge/ForgeSurfaceState';
 
 type ProjectRow = {
   id: string;
   name: string;
-  code: string;
+  code: string | null;
   status: string;
   created_at: string;
 };
 
 const STATUS_STYLES: Record<string, string> = {
-  active:   'bg-[var(--ef-success-bg)] text-[var(--ef-success)] border border-[var(--ef-success-a20)]',
-  inactive: 'bg-[var(--ef-warning-bg)] text-[var(--ef-warning)] border border-[var(--ef-warning-a20)]',
-  draft:    'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)] border border-[var(--ef-surface-elevated)]',
-  archived: 'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)] border border-[var(--ef-surface-elevated)]',
-  paused:   'bg-[var(--ef-warning-bg)] text-[var(--ef-warning)] border border-[var(--ef-warning-a20)]',
+  active:
+    'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]',
+  inactive:
+    'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]',
+  draft:
+    'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]',
+  archived:
+    'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] text-[var(--ef-text-muted)]',
+  paused:
+    'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]',
 };
 
-function NewProjectModal({ onClose, onCreated }: {
+function NewProjectModal({
+  onClose,
+  onCreated,
+}: {
   onClose: () => void;
   onCreated: (project: ProjectRow) => void;
 }) {
@@ -41,21 +51,34 @@ function NewProjectModal({ onClose, onCreated }: {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!name.trim()) { setError('Name is required.'); return; }
-    if (!code.trim()) { setError('Code is required.'); return; }
+    if (!name.trim()) {
+      setError('Project name is required.');
+      return;
+    }
+    if (!code.trim()) {
+      setError('Project code is required.');
+      return;
+    }
     setSubmitting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const res = await fetch('/api/projects', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
         },
         body: JSON.stringify({ name: name.trim(), code: code.trim() }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(body?.error ?? `Failed (${res.status})`); return; }
+      if (!res.ok) {
+        setError(body?.error ?? `Failed (${res.status})`);
+        return;
+      }
       onCreated(body.project as ProjectRow);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unexpected error');
@@ -66,34 +89,84 @@ function NewProjectModal({ onClose, onCreated }: {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-[var(--ef-backdrop)] px-4 backdrop-blur-[3px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Create new project"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-sm rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-5 shadow-xl">
+      <div className="ef-precision-card w-full max-w-md p-6 shadow-[0_28px_72px_var(--ef-shadow-overlay)]">
         <div className="mb-4 flex items-center justify-between">
-          <span className="text-sm font-semibold text-[var(--ef-text-primary)]">New Project</span>
-          <button type="button" onClick={onClose} className="text-lg leading-none text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]" aria-label="Close">×</button>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-primary)]">Name <span className="text-[var(--ef-critical)]">*</span></label>
-            <input type="text" value={name} onChange={(e) => handleNameChange(e.target.value)} placeholder="e.g. Spring Harbor Demolition"
-              className="block w-full rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-faint)] outline-none focus:border-[var(--ef-purple-primary)]" />
+            <h3 className="ef-display text-[16px] font-bold text-[var(--ef-text-primary)]">
+              Create New Project
+            </h3>
+            <p className="mt-0.5 text-[12px] text-[var(--ef-text-muted)]">
+              Establish a dedicated workspace for governing contracts, invoices, and validation.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-[12px] font-semibold text-[var(--ef-text-secondary)]">
+              Project Name <span className="text-[var(--ef-critical)]">*</span>
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="e.g. Williamson County Debris Recovery"
+              className="block w-full rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-3.5 py-2 text-[13px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none focus:border-[var(--ef-purple-primary)]"
+            />
           </div>
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-[var(--ef-text-primary)]">
-              Code <span className="text-[var(--ef-critical)]">*</span>{' '}
+            <label className="mb-1.5 block text-[12px] font-semibold text-[var(--ef-text-secondary)]">
+              Project Code <span className="text-[var(--ef-critical)]">*</span>{' '}
               <span className="font-normal text-[var(--ef-text-muted)]">(max 12 chars)</span>
             </label>
-            <input type="text" value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9\-_]/g, '').slice(0, 12))}
-              placeholder="e.g. SHD-2025"
-              className="block w-full rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] font-mono text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-faint)] outline-none focus:border-[var(--ef-purple-primary)]" />
+            <input
+              type="text"
+              value={code}
+              onChange={(e) =>
+                setCode(
+                  e.target.value
+                    .toUpperCase()
+                    .replace(/[^A-Z0-9\-_]/g, '')
+                    .slice(0, 12),
+                )
+              }
+              placeholder="e.g. WCD-2026"
+              className="ef-tabular block w-full rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-3.5 py-2 text-[13px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none focus:border-[var(--ef-purple-primary)]"
+            />
           </div>
-          {error && <p className="text-[11px] text-[var(--ef-critical)]">{error}</p>}
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onClose} className="rounded-md px-3 py-2 text-[11px] font-medium text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]">Cancel</button>
-            <button type="submit" disabled={submitting} className="rounded-md bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white hover:bg-[var(--ef-purple-glow)] disabled:opacity-50 disabled:cursor-not-allowed">
+          {error ? (
+            <p className="rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-[12px] text-[var(--ef-critical)]">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="ef-btn-primary rounded-lg px-4 py-2 text-[12.5px] disabled:cursor-not-allowed disabled:opacity-50"
+            >
               {submitting ? 'Creating…' : 'Create Project'}
             </button>
           </div>
@@ -111,6 +184,7 @@ export default function ProjectsPage() {
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     if (orgLoading || !organizationId) return;
@@ -118,126 +192,196 @@ export default function ProjectsPage() {
       setProjectsLoading(true);
       setError(null);
       const { data, error: fetchError } = await supabase
-        .from('projects').select('id, name, code, status, created_at')
-        .eq('organization_id', organizationId).order('created_at', { ascending: false });
-      if (fetchError) { setError('Failed to load projects.'); } else { setProjects((data ?? []) as ProjectRow[]); }
+        .from('projects')
+        .select('id, name, code, status, created_at')
+        .eq('organization_id', organizationId)
+        .order('created_at', { ascending: false });
+      if (fetchError) {
+        setError('Failed to load projects.');
+      } else {
+        setProjects((data ?? []) as ProjectRow[]);
+      }
       setProjectsLoading(false);
     };
     load();
   }, [organizationId, orgLoading]);
 
   const loading = orgLoading || projectsLoading;
-  const visibleProjects = showArchived
-    ? projects
-    : projects.filter((project) => project.status !== 'archived');
+
+  const visibleProjects = useMemo(() => {
+    const base = showArchived
+      ? projects
+      : projects.filter((project) => project.status !== 'archived');
+    const q = search.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (project) =>
+        project.name.toLowerCase().includes(q) ||
+        (project.code ?? '').toLowerCase().includes(q) ||
+        project.status.toLowerCase().includes(q),
+    );
+  }, [projects, showArchived, search]);
 
   return (
-    <div className="space-y-4">
-      <section className="flex items-start justify-between gap-4">
+    <div className="mx-auto max-w-[1380px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="mb-1 text-sm font-semibold text-[var(--ef-text-primary)]">Projects</h2>
-          <p className="text-xs text-[var(--ef-text-muted)]">
-            Group documents, decisions, and workflow tasks by project for organized operational oversight.
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            Operations · Project Workspaces
+          </p>
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+            Projects Directory
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            Group governing contracts, invoices, transaction datasets, validation findings, and decisions into isolated project truth workspaces.
           </p>
         </div>
-        <div className="shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowArchived((value) => !value)}
-              className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-primary)] hover:border-[var(--ef-purple-primary-a40)]"
-            >
-              {showArchived ? 'Hide Archived' : 'Show Archived'}
-            </button>
-            <button type="button" onClick={() => setModalOpen(true)}
-              className="rounded-md bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white hover:bg-[var(--ef-purple-glow)]">
-              New Project
-            </button>
-          </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowArchived((value) => !value)}
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-primary)] transition hover:bg-[var(--ef-surface-hover)]"
+          >
+            {showArchived ? 'Hide Archived' : 'Show Archived'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="ef-btn-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[12.5px]"
+          >
+            <FolderPlus className="h-4 w-4" />
+            <span>New Project</span>
+          </button>
         </div>
       </section>
 
-      {loading && (
-        <div className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-4">
-          <p className="text-[11px] text-[var(--ef-text-muted)]">Loading projects…</p>
+      {loading ? (
+        <div className="ef-precision-card space-y-3 p-5">
+          <div className="ef-skeleton h-9 w-72 max-w-full" />
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="ef-skeleton h-12 w-full" />
+          ))}
         </div>
-      )}
+      ) : null}
 
-      {!loading && error && (
-        <div className="rounded-lg border border-[var(--ef-critical-a40)] bg-[var(--ef-background-secondary)] p-4">
-          <p className="text-[11px] font-medium text-[var(--ef-critical)]">{error}</p>
+      {!loading && error ? (
+        <ForgeSurfaceState
+          state="error"
+          title="Unable to Load Projects"
+          message={error}
+          actionLabel="Reload"
+          onAction={() => window.location.reload()}
+        />
+      ) : null}
+
+      {!loading && !error && projects.length === 0 ? (
+        <ForgeSurfaceState
+          state="empty"
+          title="No Projects Yet"
+          message="Create your first project to organize governing contracts, billing invoices, spreadsheet rollups, and operator decisions."
+          actionLabel="Create First Project"
+          onAction={() => setModalOpen(true)}
+        />
+      ) : null}
+
+      {!loading && !error && projects.length > 0 ? (
+        <div className="ef-precision-card overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-[var(--ef-border-subtle-a80)] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <label className="relative w-full max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ef-text-muted)]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter projects by name or code..."
+                className="w-full rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] py-2 pl-9 pr-3 text-[13px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none focus:border-[var(--ef-purple-primary)]"
+              />
+            </label>
+            <p className="text-[12px] text-[var(--ef-text-muted)]">
+              Showing <strong className="text-[var(--ef-text-primary)]">{visibleProjects.length}</strong> of{' '}
+              {projects.length} projects
+            </p>
+          </div>
+
+          {visibleProjects.length === 0 ? (
+            <div className="p-8 text-center text-[13px] text-[var(--ef-text-muted)]">
+              No projects match your current filter.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] text-[12px] font-semibold text-[var(--ef-text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">Project Name</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Created</th>
+                    <th className="px-4 py-3 text-right">Workspace</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ef-border-subtle-a60)]">
+                  {visibleProjects.map((project) => (
+                    <tr
+                      key={project.id}
+                      className="transition hover:bg-[var(--ef-surface-hover)]"
+                    >
+                      <td className="px-4 py-3.5">
+                        <span className="ef-tabular inline-flex rounded-md border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ef-text-secondary)]">
+                          {project.code || '—'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Link
+                          href={`/platform/projects/${project.id}`}
+                          className="font-semibold text-[var(--ef-text-primary)] transition hover:text-[var(--ef-purple-accent)]"
+                        >
+                          {project.name}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${
+                            STATUS_STYLES[project.status] ?? STATUS_STYLES.draft
+                          }`}
+                        >
+                          {project.status}
+                        </span>
+                      </td>
+                      <td className="ef-tabular px-4 py-3.5 text-[12.5px] text-[var(--ef-text-muted)]">
+                        {new Date(project.created_at).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <Link
+                          href={`/platform/projects/${project.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
+                        >
+                          <span>Open</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
 
-      {!loading && !error && visibleProjects.length === 0 && (
-        <div className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-6 text-center">
-          <p className="text-[11px] font-medium text-[var(--ef-text-primary)]">
-            {projects.length > 0 ? 'No active projects in the default list' : 'No projects yet'}
-          </p>
-          <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
-            {projects.length > 0
-              ? 'Archived projects stay hidden until you intentionally include them.'
-              : 'Create a project to group documents, decisions, and tasks together.'}
-          </p>
-          {projects.length === 0 ? (
-            <button type="button" onClick={() => setModalOpen(true)}
-              className="mt-3 rounded-md bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white hover:bg-[var(--ef-purple-glow)]">
-              Create your first project
-            </button>
-          ) : null}
-        </div>
-      )}
-
-      {!loading && !error && visibleProjects.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)]">
-          <table className="w-full text-[11px]">
-            <thead>
-              <tr className="border-b border-[var(--ef-surface-elevated)]">
-                <th className="px-4 py-3 text-left font-medium text-[var(--ef-text-muted)]">Code</th>
-                <th className="px-4 py-3 text-left font-medium text-[var(--ef-text-muted)]">Name</th>
-                <th className="px-4 py-3 text-left font-medium text-[var(--ef-text-muted)]">Status</th>
-                <th className="px-4 py-3 text-left font-medium text-[var(--ef-text-muted)]">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleProjects.map((project) => (
-                <tr key={project.id} className="border-b border-[var(--ef-surface-elevated)] last:border-0 hover:bg-[var(--ef-surface-elevated)]">
-                  <td className="px-4 py-3 font-mono text-[var(--ef-text-muted)]">
-                    <Link href={`/platform/projects/${project.id}`} className="hover:text-[var(--ef-text-primary)] hover:underline">
-                      {project.code}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link href={`/platform/projects/${project.id}`} className="block">
-                      <span className="font-medium text-[var(--ef-text-primary)] hover:text-[var(--ef-purple-primary)]">
-                        {project.name}
-                      </span>
-                      <span className="mt-1 block text-[10px] uppercase tracking-[0.14em] text-[var(--ef-text-muted)]">
-                        Open project overview
-                      </span>
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-medium capitalize ${STATUS_STYLES[project.status] ?? STATUS_STYLES['archived']}`}>
-                      {project.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-[var(--ef-text-muted)]">
-                    {new Date(project.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {modalOpen && organizationId && (
+      {modalOpen ? (
         <NewProjectModal
           onClose={() => setModalOpen(false)}
-          onCreated={(project) => { setProjects((prev) => [project, ...prev]); setModalOpen(false); }}
+          onCreated={(created) => {
+            setProjects((prev) => [created, ...prev]);
+            setModalOpen(false);
+          }}
         />
-      )}
+      ) : null}
     </div>
   );
 }

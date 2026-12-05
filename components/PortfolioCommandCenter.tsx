@@ -21,6 +21,18 @@ import type {
 
 interface PortfolioCommandCenterProps {
   portfolio: PortfolioOverview;
+  intelligenceSlot?: React.ReactNode;
+}
+
+function projectHasEvaluatedSnapshot(project: PortfolioMetrics): boolean {
+  return (
+    project.totalInvoices > 0 ||
+    project.requiresVerificationAmount > 0 ||
+    project.atRiskAmount > 0 ||
+    project.blockedAmount > 0 ||
+    project.issuesCount > 0 ||
+    project.riskScore > 0
+  );
 }
 
 /**
@@ -30,10 +42,13 @@ interface PortfolioCommandCenterProps {
  */
 export function PortfolioCommandCenter({
   portfolio,
+  intelligenceSlot,
 }: PortfolioCommandCenterProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PortfolioStatusStrip portfolio={portfolio} />
+
+      {intelligenceSlot ? <div>{intelligenceSlot}</div> : null}
 
       <Tabs defaultValue="projects" className="w-full">
         <TabsList className="grid w-full max-w-lg grid-cols-3">
@@ -65,31 +80,47 @@ export function PortfolioCommandCenter({
 }
 
 function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
+  const anyEvaluatedSnapshot = portfolio.topRiskProjects.some(projectHasEvaluatedSnapshot);
+
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard
         label="Requires Verification"
-        value={formatCurrency(portfolio.totalRequiresVerification)}
+        value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalRequiresVerification) : 'Not evaluated'}
+        subtext={anyEvaluatedSnapshot ? 'From latest approval snapshots' : 'No approval snapshots published yet'}
         icon={<AlertCircle className="h-4 w-4 text-[var(--ef-critical)]" />}
-        status="critical"
+        status={anyEvaluatedSnapshot && portfolio.totalRequiresVerification > 0 ? 'critical' : 'muted'}
       />
       <MetricCard
         label="At-Risk Exposure"
-        value={formatCurrency(portfolio.totalAtRisk)}
+        value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalAtRisk) : 'Not evaluated'}
+        subtext={anyEvaluatedSnapshot ? 'Quantified snapshot exposure' : 'Awaiting completed validation run'}
         icon={<AlertTriangle className="h-4 w-4 text-[var(--ef-warning)]" />}
-        status="warning"
+        status={anyEvaluatedSnapshot && portfolio.totalAtRisk > 0 ? 'warning' : 'muted'}
       />
       <MetricCard
-        label="Projects Requiring Review"
+        label="Snapshot Review Queue"
         value={portfolio.projectsByStatus.requires_review.toString()}
+        subtext="Projects flagged in approval snapshots"
         icon={<Clock className="h-4 w-4 text-[var(--ef-purple-primary)]" />}
         status="info"
       />
       <MetricCard
-        label="Validated / Healthy"
-        value={portfolio.projectsByStatus.healthy.toString()}
-        icon={<CheckCircle2 className="h-4 w-4 text-[var(--ef-success)]" />}
-        status="success"
+        label={anyEvaluatedSnapshot ? 'Validated / Healthy' : 'Approval Snapshots'}
+        value={anyEvaluatedSnapshot ? portfolio.projectsByStatus.healthy.toString() : '0 evaluated'}
+        subtext={
+          anyEvaluatedSnapshot
+            ? 'Clear in latest approval snapshot'
+            : `${portfolio.totalProjects} project${portfolio.totalProjects === 1 ? '' : 's'} without an approval snapshot`
+        }
+        icon={
+          anyEvaluatedSnapshot ? (
+            <CheckCircle2 className="h-4 w-4 text-[var(--ef-success)]" />
+          ) : (
+            <Clock className="h-4 w-4 text-[var(--ef-text-muted)]" />
+          )
+        }
+        status={anyEvaluatedSnapshot ? 'success' : 'muted'}
       />
     </div>
   );
@@ -98,19 +129,22 @@ function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
 function MetricCard({
   label,
   value,
+  subtext,
   icon,
   status,
 }: {
   label: string;
   value: string;
+  subtext?: string;
   icon: React.ReactNode;
-  status: 'critical' | 'warning' | 'info' | 'success';
+  status: 'critical' | 'warning' | 'info' | 'success' | 'muted';
 }) {
   const toneBorder = {
     critical: 'border-[var(--ef-critical-a30)]',
     warning: 'border-[var(--ef-warning-a30)]',
     info: 'border-[var(--ef-purple-border)]',
     success: 'border-[var(--ef-success-a30)]',
+    muted: 'border-[var(--ef-border-subtle-a80)]',
   };
 
   const valueTone = {
@@ -118,6 +152,7 @@ function MetricCard({
     warning: 'text-[var(--ef-warning)]',
     info: 'text-[var(--ef-purple-accent)]',
     success: 'text-[var(--ef-success)]',
+    muted: 'text-[var(--ef-text-secondary)]',
   };
 
   return (
@@ -128,9 +163,14 @@ function MetricCard({
         </p>
         {icon}
       </div>
-      <p className={`ef-display ef-tabular mt-3 text-[26px] font-bold tracking-tight ${valueTone[status]}`}>
+      <p className={`ef-display ef-tabular mt-2.5 text-[24px] font-bold tracking-tight ${valueTone[status]}`}>
         {value}
       </p>
+      {subtext ? (
+        <p className="mt-1 text-[11.5px] text-[var(--ef-text-muted)]">
+          {subtext}
+        </p>
+      ) : null}
     </Card>
   );
 }
@@ -156,8 +196,9 @@ function ProjectStack({ projects }: { projects: PortfolioMetrics[] }) {
 }
 
 function ProjectCard({ project }: { project: PortfolioMetrics }) {
+  const evaluated = projectHasEvaluatedSnapshot(project);
   const statusBorder = {
-    healthy: 'border-l-[var(--ef-success)]',
+    healthy: evaluated ? 'border-l-[var(--ef-success)]' : 'border-l-[var(--ef-border-strong)]',
     at_risk: 'border-l-[var(--ef-warning)]',
     blocked: 'border-l-[var(--ef-critical)]',
     requires_review: 'border-l-[var(--ef-purple-primary)]',
@@ -202,9 +243,11 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
         <div className="flex flex-wrap items-center gap-3 lg:col-span-4">
           <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3 py-1.5 text-center">
             <div className="ef-tabular text-[17px] font-bold text-[var(--ef-text-primary)]">
-              {project.riskScore}
+              {evaluated ? project.riskScore : '—'}
             </div>
-            <div className="text-[10.5px] text-[var(--ef-text-muted)]">Risk Score</div>
+            <div className="text-[10.5px] text-[var(--ef-text-muted)]">
+              {evaluated ? 'Risk Score' : 'Snapshot'}
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {project.requiresVerificationAmount > 0 ? (
@@ -216,6 +259,11 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
               <Badge variant="secondary">
                 At Risk: {formatCurrency(project.atRiskAmount)}
               </Badge>
+            ) : null}
+            {!evaluated ? (
+              <span className="text-[12px] text-[var(--ef-text-muted)]">
+                No approval snapshot yet
+              </span>
             ) : null}
           </div>
         </div>
@@ -233,15 +281,19 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
               </div>
             ) : null}
             {project.issuesCount === 0 && project.overdueActionsCount === 0 ? (
-              <div className="font-medium text-[var(--ef-success)]">On track</div>
+              evaluated ? (
+                <div className="font-medium text-[var(--ef-success)]">Snapshot clear</div>
+              ) : (
+                <div className="font-medium text-[var(--ef-text-muted)]">Not evaluated</div>
+              )
             ) : null}
             <div className="ef-tabular mt-0.5 text-[11.5px] text-[var(--ef-text-muted)]">
               {new Date(project.lastActivityAt).toLocaleDateString()}
             </div>
           </div>
 
-          <Badge variant={priorityVariant[project.priority]}>
-            {project.priority.toUpperCase()}
+          <Badge variant={evaluated ? priorityVariant[project.priority] : 'outline'}>
+            {evaluated ? project.priority.toUpperCase() : 'NO SNAPSHOT'}
           </Badge>
           <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ef-text-muted)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ef-purple-accent)]" />
         </div>

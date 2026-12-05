@@ -144,6 +144,7 @@ export default function ProjectDetailPage({
       activityEvents={data.activityEvents}
       loadIssue={data.loadIssue}
       onProjectRefresh={data.refetch}
+      governedAuthority={governedAuthority}
       validatorTab={(issueObjects) => (
         <ValidatorTab
           projectId={id}

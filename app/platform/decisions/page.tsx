@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AGING_BUCKETS, ageBucketKey, type AgingBucketKey } from '@/lib/aging';
-import { formatDueDate } from '@/lib/dateUtils';
 import {
   resolveDecisionPrimaryAction,
   resolveDecisionProjectContext,
@@ -16,7 +15,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { useOperationalModel } from '@/lib/useOperationalModel';
 import { useOrgMembers } from '@/lib/useOrgMembers';
-import { DECISION_OPEN_STATUSES, OverdueBadge, isDecisionOverdue } from '@/lib/overdue';
+import { DECISION_OPEN_STATUSES, isDecisionOverdue } from '@/lib/overdue';
 import type { OperationalDecisionQueueItem } from '@/lib/server/operationalQueue';
 import type { CurrentActionableItem } from '@/types/executionQueue';
 
@@ -814,21 +813,33 @@ export default function DecisionsPage() {
     || filterAge
     || filterProject
   );
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   return (
-    <div className="space-y-4">
-      <section className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="mb-1 text-sm font-semibold text-[var(--ef-text-primary)]">Decision Queue</h2>
-          <p className="text-xs text-[var(--ef-text-muted)]">
-            Global triage for unresolved execution items.
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-3xl">
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            Operations · Human Decision Queue
+          </p>
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+            Decision Queue
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            Global triage for unresolved execution items, approval-impacting decisions, and operator authorizations.
           </p>
         </div>
+        {!isLoading && filteredDecisions.length > 0 ? (
+          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3.5 py-1.5 shadow-[var(--ef-rim-light)]">
+            <span className="h-2 w-2 rounded-full bg-[var(--ef-purple-primary)]" />
+            <span className="ef-tabular text-[12px] font-semibold text-[var(--ef-text-primary)]">
+              {filteredDecisions.length} {filteredDecisions.length === 1 ? 'Item' : 'Items'}
+            </span>
+          </div>
+        ) : null}
       </section>
 
       {filterProject ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--ef-purple-primary-a25)] bg-[var(--ef-purple-primary-a06)] px-3 py-2 text-[11px] text-[var(--ef-purple-glow)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-4 py-2.5 text-[12.5px] text-[var(--ef-purple-accent)]">
           <span>
             Project filter:{' '}
             <span className="font-semibold text-[var(--ef-text-primary)]">
@@ -837,20 +848,20 @@ export default function DecisionsPage() {
           </span>
           <Link
             href="/platform/decisions"
-            className="font-semibold uppercase tracking-[0.12em] text-[var(--ef-purple-glow)] underline-offset-2 hover:underline"
+            className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)] underline-offset-2 hover:underline"
           >
             Clear
           </Link>
         </div>
       ) : null}
 
-      <section className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Status</span>
+      <section className="ef-precision-card flex flex-wrap items-center gap-3 p-4">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Status</span>
           <select
             value={filterStatus}
             onChange={(event) => setFilterStatus(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">{includeHistory ? 'History' : 'Current'}</option>
             {STATUS_OPTIONS.map((status) => (
@@ -858,12 +869,12 @@ export default function DecisionsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Severity</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Severity</span>
           <select
             value={filterSeverity}
             onChange={(event) => setFilterSeverity(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             {SEVERITY_OPTIONS.map((severity) => (
@@ -871,12 +882,12 @@ export default function DecisionsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Type</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Type</span>
           <select
             value={filterDecisionType}
             onChange={(event) => setFilterDecisionType(event.target.value)}
-            className="min-w-[140px] rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="min-w-[150px] rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             {decisionTypeOptions.map((type) => (
@@ -884,12 +895,12 @@ export default function DecisionsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Assigned</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Assigned</span>
           <select
             value={filterAssigned}
             onChange={(event) => setFilterAssigned(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             <option value="__me">Assigned to me</option>
@@ -899,12 +910,12 @@ export default function DecisionsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Due date</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Due date</span>
           <select
             value={filterDue}
             onChange={(event) => setFilterDue(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             <option value="__overdue">Overdue</option>
@@ -912,12 +923,12 @@ export default function DecisionsPage() {
             <option value="__no_due">No due date</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Age</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Age</span>
           <select
             value={filterAge}
             onChange={(event) => setFilterAge(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             {AGING_BUCKETS.map((bucket) => (
@@ -936,44 +947,46 @@ export default function DecisionsPage() {
               setFilterDue('');
               setFilterAge('');
             }}
-            className="rounded-md border border-[var(--ef-surface-elevated)] px-2 py-1.5 text-[11px] text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-1.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
           >
             Clear filters
           </button>
         ) : null}
       </section>
 
-      <section className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-4">
+      <section className="ef-precision-card p-5">
         {listError ? (
-          <div className="mb-3 rounded-md border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] px-3 py-2">
-            <p className="text-[11px] font-medium text-[var(--ef-critical)]">{listError}</p>
+          <div className="mb-4 rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3">
+            <p className="text-[12.5px] font-medium text-[var(--ef-critical)]">{listError}</p>
           </div>
         ) : null}
 
         {!includeHistory && !isLoading ? (
-          <section className="mb-4 rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-primary)]">
-            <div className="flex items-center justify-between border-b border-[var(--ef-surface-elevated)] px-3 py-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ef-text-primary)]">Active Work</h3>
-              <span className="text-[10px] text-[var(--ef-text-faint)]">{activeCanonicalItems.length}</span>
+          <section className="mb-5 overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)]">
+            <div className="flex items-center justify-between border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-2.5">
+              <h2 className="text-[12px] font-semibold text-[var(--ef-text-primary)]">Active Canonical Work</h2>
+              <span className="ef-tabular rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ef-text-secondary)]">
+                {activeCanonicalItems.length}
+              </span>
             </div>
             {activeCanonicalItems.length === 0 ? (
-              <p className="px-3 py-3 text-[11px] text-[var(--ef-text-muted)]">No canonical active work items are open.</p>
+              <p className="px-4 py-3.5 text-[12.5px] text-[var(--ef-text-muted)]">No canonical active work items are open.</p>
             ) : (
-              <div className="divide-y divide-[var(--ef-surface-elevated)]">
+              <div className="divide-y divide-[var(--ef-border-subtle-a60)]">
                 {activeCanonicalItems.map((item) => (
-                  <div key={item.id} className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div key={item.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <SeverityBadge severity={item.severity} />
                         <StatusBadge status={item.queue_state} />
-                        <span className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">{item.project_name}</span>
+                        <span className="text-[11.5px] font-medium text-[var(--ef-text-muted)]">{item.project_name}</span>
                       </div>
-                      <p className="mt-2 text-[12px] font-semibold text-[var(--ef-text-primary)]">{item.title}</p>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-[var(--ef-text-muted)]">{item.summary}</p>
+                      <p className="mt-2 text-[13.5px] font-semibold text-[var(--ef-text-primary)]">{item.title}</p>
+                      <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">{item.summary}</p>
                     </div>
                     <Link
                       href={item.href}
-                      className="inline-flex shrink-0 items-center justify-center rounded border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a10)] px-2 py-1 text-[11px] font-medium text-[var(--ef-purple-glow)] hover:border-[var(--ef-purple-primary-a60)]"
+                      className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
                     >
                       {item.action_label}
                     </Link>
@@ -985,22 +998,22 @@ export default function DecisionsPage() {
         ) : null}
 
         {!isLoading && filteredDecisions.length > 0 ? (
-          <div className="mb-3 flex flex-wrap items-center gap-4 border-b border-[var(--ef-surface-elevated)] pb-3">
-            <span className="text-[11px] font-semibold text-[var(--ef-text-primary)]">
-              {filteredDecisions.length} item{filteredDecisions.length !== 1 ? 's' : ''}
+          <div className="mb-4 flex flex-wrap items-center gap-4 border-b border-[var(--ef-border-subtle-a80)] pb-3 text-[12.5px]">
+            <span className="font-semibold text-[var(--ef-text-primary)]">
+              {filteredDecisions.length} queue item{filteredDecisions.length !== 1 ? 's' : ''}
             </span>
             {scanSummary.criticalHigh > 0 ? (
-              <span className="text-[11px] font-medium text-[var(--ef-critical)]">
+              <span className="font-medium text-[var(--ef-critical)]">
                 {scanSummary.criticalHigh} critical / high
               </span>
             ) : null}
             {scanSummary.overdue > 0 ? (
-              <span className="text-[11px] font-medium text-[var(--ef-critical)]">
+              <span className="font-medium text-[var(--ef-critical)]">
                 {scanSummary.overdue} overdue
               </span>
             ) : null}
             {scanSummary.unassignedCrit > 0 ? (
-              <span className="text-[11px] font-medium text-[var(--ef-warning)]">
+              <span className="font-medium text-[var(--ef-warning)]">
                 {scanSummary.unassignedCrit} unassigned critical
               </span>
             ) : null}
@@ -1008,39 +1021,59 @@ export default function DecisionsPage() {
         ) : null}
 
         {!isLoading && filteredDecisions.length > 0 ? (
-          <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
             <div className="space-y-4">
-              <div className="grid gap-3 md:grid-cols-4">
-                <div className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-primary)] p-3">
-                  <p className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">Open decisions</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--ef-text-primary)]">{includeHistory ? scanSummary.open : canonicalScanSummary.open}</p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-3.5">
+                  <p className="text-[11.5px] font-medium text-[var(--ef-text-muted)]">Open Decisions</p>
+                  <p className="ef-display ef-tabular mt-1.5 text-[22px] font-bold text-[var(--ef-text-primary)]">
+                    {includeHistory ? scanSummary.open : canonicalScanSummary.open}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
+                    {includeHistory ? 'Historical view' : 'Canonical execution queue'}
+                  </p>
                 </div>
-                <div className="rounded-md border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] p-3">
-                  <p className="text-[10px] uppercase tracking-wide text-[var(--ef-critical-soft)]">Blocked</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--ef-critical)]">{includeHistory ? scanSummary.blocked : canonicalScanSummary.blocked}</p>
+                <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] p-3.5">
+                  <p className="text-[11.5px] font-medium text-[var(--ef-critical)]">Gate Blockers</p>
+                  <p className="ef-display ef-tabular mt-1.5 text-[22px] font-bold text-[var(--ef-critical)]">
+                    {includeHistory ? scanSummary.blocked : canonicalScanSummary.blocked}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
+                    {includeHistory ? 'Critical in history' : 'Canonical approval gate'}
+                  </p>
                 </div>
-                <div className="rounded-md border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-3">
-                  <p className="text-[10px] uppercase tracking-wide text-[var(--ef-warning)]">Needs verification</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--ef-warning)]">{includeHistory ? scanSummary.needsVerification : canonicalScanSummary.needsVerification}</p>
+                <div className="rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-3.5">
+                  <p className="text-[11.5px] font-medium text-[var(--ef-warning)]">Needs Verification</p>
+                  <p className="ef-display ef-tabular mt-1.5 text-[22px] font-bold text-[var(--ef-warning)]">
+                    {includeHistory ? scanSummary.needsVerification : canonicalScanSummary.needsVerification}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
+                    {includeHistory ? 'In review' : 'Active verification items'}
+                  </p>
                 </div>
-                <div className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-primary)] p-3">
-                  <p className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">Highest exposure</p>
-                  <p className="mt-1 text-xl font-semibold text-[var(--ef-text-primary)]">
-                    {scanSummary.highestExposure != null ? formatCurrency(scanSummary.highestExposure) : 'n/a'}
+                <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-3.5">
+                  <p className="text-[11.5px] font-medium text-[var(--ef-text-muted)]">Highest Exposure</p>
+                  <p className="ef-display ef-tabular mt-1.5 text-[22px] font-bold text-[var(--ef-text-primary)]">
+                    {scanSummary.highestExposure != null ? formatCurrency(scanSummary.highestExposure) : '—'}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
+                    {scanSummary.highestExposure != null ? 'Largest quantified item' : 'Not quantified in queue'}
                   </p>
                 </div>
               </div>
 
               {DECISION_QUEUE_BUCKETS.map((bucket) => (
-                <section key={bucket.key} className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-primary)]">
-                  <div className="flex items-center justify-between border-b border-[var(--ef-surface-elevated)] px-3 py-2">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ef-text-primary)]">{bucket.label}</h3>
-                    <span className="text-[10px] text-[var(--ef-text-faint)]">{queueBuckets[bucket.key].length}</span>
+                <section key={bucket.key} className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)]">
+                  <div className="flex items-center justify-between border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-2.5">
+                    <h3 className="text-[12px] font-semibold text-[var(--ef-text-primary)]">{bucket.label}</h3>
+                    <span className="ef-tabular rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ef-text-secondary)]">
+                      {queueBuckets[bucket.key].length}
+                    </span>
                   </div>
                   {queueBuckets[bucket.key].length === 0 ? (
-                    <p className="px-3 py-3 text-[11px] text-[var(--ef-text-muted)]">No queue items in this state.</p>
+                    <p className="px-4 py-3 text-[12px] text-[var(--ef-text-muted)]">No queue items in this state.</p>
                   ) : (
-                    <div className="divide-y divide-[var(--ef-surface-elevated)]">
+                    <div className="divide-y divide-[var(--ef-border-subtle-a60)]">
                       {queueBuckets[bucket.key].map((group) => {
                         const item = group.primary;
                         const selected = selectedGroup?.groupId === group.groupId;
@@ -1050,7 +1083,11 @@ export default function DecisionsPage() {
                             key={group.groupId}
                             type="button"
                             onClick={() => setSelectedGroupId(group.groupId)}
-                            className={`w-full px-3 py-3 text-left transition-colors hover:bg-[var(--ef-surface-elevated)] ${selected ? 'bg-[var(--ef-purple-primary-a06)]' : ''}`}
+                            className={`w-full border-l-[3px] px-4 py-3.5 text-left transition hover:bg-[var(--ef-surface-hover)] ${
+                              selected
+                                ? 'border-l-[var(--ef-purple-primary)] bg-[var(--ef-purple-primary-a10)]'
+                                : 'border-l-transparent'
+                            }`}
                           >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div className="min-w-0">
@@ -1058,22 +1095,21 @@ export default function DecisionsPage() {
                                   <SeverityBadge severity={item.severity} />
                                   <StatusBadge status={item.status} />
                                   {!includeHistory ? <ReviewBadge status={item.reviewStatus} /> : null}
-                                  <span className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]" title={item.decisionType}>{issueDisplay.category}</span>
+                                  <span className="text-[11px] font-medium text-[var(--ef-text-muted)]" title={item.decisionType}>{issueDisplay.category}</span>
                                 </div>
-                                <p className="mt-2 text-[12px] font-semibold text-[var(--ef-text-primary)]">{issueDisplay.title}</p>
-                                <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-[var(--ef-text-muted)]">{item.summary}</p>
+                                <p className="mt-2 text-[13.5px] font-semibold text-[var(--ef-text-primary)]">{issueDisplay.title}</p>
+                                <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">{item.summary}</p>
                               </div>
-                              <div className="shrink-0 text-right text-[10px] text-[var(--ef-text-faint)]">
+                              <div className="ef-tabular shrink-0 text-right text-[11px] text-[var(--ef-text-muted)]">
                                 {item.exposureAmount != null ? (
                                   <p className="font-semibold text-[var(--ef-warning)]">{formatCurrency(item.exposureAmount)}</p>
                                 ) : null}
                                 <p>{new Date(item.detectedAt ?? item.createdAt).toLocaleString()}</p>
                               </div>
                             </div>
-                            <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">
-                              {item.sourceIdentityKey ? <span>Key: {item.sourceIdentityKey}</span> : null}
+                            <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-[var(--ef-text-muted)]">
                               <span>Evidence: {item.evidenceRefs.length}</span>
-                              {item.projectLabel ? <span>{item.projectLabel}</span> : null}
+                              {item.projectLabel ? <span className="font-medium text-[var(--ef-text-secondary)]">{item.projectLabel}</span> : null}
                               {group.occurrencesCount > 1 ? <span>Occurrences: {group.occurrencesCount}</span> : null}
                             </div>
                           </button>
@@ -1085,38 +1121,46 @@ export default function DecisionsPage() {
               ))}
             </div>
 
-            <aside className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-primary)] p-4">
-              <h3 className="text-sm font-semibold text-[var(--ef-text-primary)]">Decision Frame</h3>
+            <aside className="h-fit rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-4 xl:sticky xl:top-20">
+              <h3 className="ef-display text-[15px] font-semibold text-[var(--ef-text-primary)]">Decision Frame</h3>
               {selectedGroup ? (
                 <div className="mt-4 space-y-4">
                   <div>
-                    <p className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">Issue summary</p>
-                    <p className="mt-1 text-sm font-semibold text-[var(--ef-text-primary)]">{getIssueDisplayLabel(decisionDisplayKey(selectedGroup.primary), selectedGroup.primary.title).title}</p>
-                    <p className="mt-2 text-[12px] leading-5 text-[var(--ef-text-muted)]">{selectedGroup.primary.summary}</p>
+                    <p className="text-[11px] font-semibold text-[var(--ef-text-muted)]">Issue Summary</p>
+                    <p className="mt-1 text-[14px] font-semibold text-[var(--ef-text-primary)]">
+                      {getIssueDisplayLabel(decisionDisplayKey(selectedGroup.primary), selectedGroup.primary.title).title}
+                    </p>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">{selectedGroup.primary.summary}</p>
                   </div>
-                  <div className="grid gap-3">
+                  <div className="grid gap-2.5">
                     <FrameRow label="Decision question" value={recommendedAction(selectedGroup.primary)} />
                     <FrameRow label="Impact" value={selectedGroup.primary.impact ?? (selectedGroup.primary.exposureAmount != null ? `${formatCurrency(selectedGroup.primary.exposureAmount)} exposure` : 'Impact not quantified yet')} />
                     <FrameRow label="Governing truth" value={selectedGroup.primary.governingTruth ?? selectedGroup.primary.sourceDocumentTitle ?? 'Persisted decision record'} />
-                    <FrameRow label="Raw decision key" value={decisionDisplayKey(selectedGroup.primary)} />
                     <FrameRow label="Confidence / ambiguity" value={`${selectedGroup.primary.confidence != null ? `${Math.round(selectedGroup.primary.confidence * 100)}% confidence` : 'Confidence unavailable'}${selectedGroup.primary.vagueAction ? ' / action wording needs clarification' : ''}`} />
-                    <FrameRow label="Recommended action" value={recommendedAction(selectedGroup.primary)} />
                   </div>
+                  <details className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11.5px]">
+                    <summary className="cursor-pointer font-medium text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]">
+                      Technical record key
+                    </summary>
+                    <p className="ef-tabular mt-1.5 break-all text-[11.5px] text-[var(--ef-text-secondary)]">
+                      {decisionDisplayKey(selectedGroup.primary)}
+                    </p>
+                  </details>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">Evidence chain</p>
-                    <div className="mt-2 space-y-2">
+                    <p className="text-[11px] font-semibold text-[var(--ef-text-muted)]">Evidence Chain</p>
+                    <div className="mt-2 space-y-1.5">
                       {selectedGroup.primary.evidenceRefs.length > 0 ? selectedGroup.primary.evidenceRefs.slice(0, 5).map((ref) => (
-                        <p key={ref} className="rounded border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1 text-[11px] text-[var(--ef-text-muted)]">{ref}</p>
+                        <p key={ref} className="ef-evidence-chip block w-full truncate">{ref}</p>
                       )) : (
-                        <p className="text-[11px] text-[var(--ef-text-muted)]">No structured evidence refs are available on this queue item yet.</p>
+                        <p className="text-[12px] text-[var(--ef-text-muted)]">No structured evidence refs are available on this queue item yet.</p>
                       )}
                       {selectedGroup.primary.evidenceSummary ? (
-                        <p className="text-[11px] text-[var(--ef-text-faint)]">{selectedGroup.primary.evidenceSummary}</p>
+                        <p className="text-[11.5px] text-[var(--ef-text-muted)]">{selectedGroup.primary.evidenceSummary}</p>
                       ) : null}
                     </div>
                   </div>
-                  <div className="space-y-3 border-t border-[var(--ef-surface-elevated)] pt-4">
-                    <p className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">Operator action controls</p>
+                  <div className="space-y-3 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+                    <p className="text-[11px] font-semibold text-[var(--ef-text-muted)]">Operator Action Controls</p>
                     <div className="grid gap-2 sm:grid-cols-3">
                       {FRAME_ACTIONS.map((action) => (
                         <button
@@ -1126,10 +1170,10 @@ export default function DecisionsPage() {
                             setFrameAction(action);
                             setFrameError(null);
                           }}
-                          className={`rounded border px-3 py-2 text-[11px] font-medium uppercase tracking-wide transition-colors ${
+                          className={`rounded-lg border px-2.5 py-2 text-[11.5px] font-semibold transition ${
                             frameAction === action
-                              ? 'border-[var(--ef-purple-primary-a60)] bg-[var(--ef-purple-primary-a10)] text-[var(--ef-purple-glow)]'
-                              : 'border-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]'
+                              ? 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]'
+                              : 'border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] text-[var(--ef-text-secondary)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
                           }`}
                         >
                           {frameActionLabel(action)}
@@ -1140,266 +1184,52 @@ export default function DecisionsPage() {
                       value={frameNotes}
                       onChange={(event) => setFrameNotes(event.target.value)}
                       placeholder="Notes optional; required when recording an override"
-                      className="min-h-24 w-full rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+                      className="min-h-20 w-full rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[12.5px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
                     />
                     <button
                       type="button"
                       onClick={() => void submitFrameAction()}
                       disabled={frameSaving || !selectedGroup.primary.decisionId}
-                      className="w-full rounded-md border border-[var(--ef-purple-primary-a40)] bg-[var(--ef-purple-primary-a10)] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--ef-purple-glow)] hover:border-[var(--ef-purple-primary-a70)] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="ef-btn-primary w-full rounded-lg px-3 py-2 text-[12px] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {frameSaving ? 'Recording...' : 'Record action'}
+                      {frameSaving ? 'Recording…' : 'Record Action'}
                     </button>
                     {selectedGroup.primary.decisionId ? null : (
-                      <p className="text-[11px] text-[var(--ef-text-faint)]">Projected validator/execution items open their source surface until a persisted decision exists.</p>
+                      <p className="text-[11.5px] text-[var(--ef-text-muted)]">Projected validator/execution items open their source surface until a persisted decision exists.</p>
                     )}
-                    {frameMessage ? <p className="text-[11px] text-[var(--ef-success)]">{frameMessage}</p> : null}
-                    {frameError ? <p className="text-[11px] text-[var(--ef-critical)]">{frameError}</p> : null}
+                    {frameMessage ? <p className="text-[12px] text-[var(--ef-success)]">{frameMessage}</p> : null}
+                    {frameError ? <p className="text-[12px] text-[var(--ef-critical)]">{frameError}</p> : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Link href={selectedGroup.primary.deepLinkTarget} className="rounded border border-[var(--ef-surface-elevated)] px-2 py-1 text-[11px] text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]">
-                      Open full record
+                    <Link href={selectedGroup.primary.deepLinkTarget} className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)]">
+                      Open full record →
                     </Link>
                     {selectedGroup.primary.sourceDocumentTarget ? (
-                      <Link href={selectedGroup.primary.sourceDocumentTarget} className="rounded border border-[var(--ef-surface-elevated)] px-2 py-1 text-[11px] text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]">
+                      <Link href={selectedGroup.primary.sourceDocumentTarget} className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]">
                         Open evidence
                       </Link>
                     ) : null}
                   </div>
                 </div>
               ) : (
-                <p className="mt-4 text-[11px] text-[var(--ef-text-muted)]">Select a queue item to inspect the frame.</p>
+                <p className="mt-4 text-[12.5px] text-[var(--ef-text-muted)]">Select a queue item to inspect the frame.</p>
               )}
             </aside>
           </div>
         ) : null}
 
         {isLoading ? (
-          <p className="text-[11px] text-[var(--ef-text-muted)]">Loadingâ€¦</p>
+          <div className="space-y-3 py-4">
+            <div className="ef-skeleton h-16 w-full" />
+            <div className="ef-skeleton h-16 w-full" />
+          </div>
         ) : filteredDecisions.length === 0 ? (
-          <p className="text-[11px] text-[var(--ef-text-muted)]">
+          <p className="py-4 text-[13px] text-[var(--ef-text-muted)]">
             {includeHistory
               ? 'No historical queue records matched this history view.'
               : 'No unresolved execution items are currently waiting in the shared operational queue.'}
           </p>
-        ) : (
-          <div className="hidden">
-            <table className="w-full border-collapse text-[11px]">
-              <thead className="border-b border-[var(--ef-surface-elevated)] text-left">
-                <tr>
-                  <th className="pb-2 pr-3 font-medium text-[var(--ef-text-muted)]">Severity</th>
-                  <th className="pb-2 pr-3 font-medium text-[var(--ef-text-muted)]">Status</th>
-                  <th className="pb-2 pr-3 font-medium text-[var(--ef-text-muted)]">Execution Item</th>
-                  <th className="pb-2 pr-3 font-medium text-[var(--ef-text-muted)]">Due</th>
-                  <th className="pb-2 pr-3 font-medium text-[var(--ef-text-muted)]">Assigned</th>
-                  <th className="pb-2 pr-3 font-medium text-[var(--ef-text-muted)]">Last detected</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDecisions.map((group) => {
-                  const item = group.primary;
-                  const isHighRisk = item.severity === 'critical' || item.severity === 'high';
-                  const overdue = isDecisionOverdue(item.dueAt, item.status);
-                  const isExpanded = !!expandedGroups[group.groupId];
-                  const canExpand = group.occurrencesCount > 1;
-                  const issueDisplay = getIssueDisplayLabel(decisionDisplayKey(item), item.title);
-                  return (
-                    <>
-                      <tr
-                        key={group.groupId}
-                        className={`border-b border-[var(--ef-surface-elevated)] last:border-0 transition-colors hover:bg-[var(--ef-surface-elevated)] ${isHighRisk ? 'bg-[var(--ef-critical-a05)]' : ''}`}
-                      >
-                        <td className="py-2.5 pr-3">
-                          <SeverityBadge severity={item.severity} />
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <div className="flex flex-col gap-1">
-                            <StatusBadge status={item.status} />
-                            {!includeHistory ? <ReviewBadge status={item.reviewStatus} /> : null}
-                          </div>
-                        </td>
-                        <td className="min-w-[380px] max-w-[560px] py-2.5 pr-3">
-                          <div className="flex flex-col gap-1.5">
-                            {item.projectLabel ? (
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ef-text-faint)]">
-                                {item.projectLabel}
-                              </span>
-                            ) : null}
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link href={item.deepLinkTarget} className="font-medium text-[var(--ef-purple-primary)] hover:underline" title={item.title}>
-                                {issueDisplay.title}
-                              </Link>
-                              <span className="text-[10px] text-[var(--ef-text-faint)]" title={item.decisionType}>{issueDisplay.category}</span>
-                              {item.kind === 'approval_blocker' ? (
-                                <span className="rounded bg-[var(--ef-critical-a10)] px-1.5 py-0.5 text-[10px] text-[var(--ef-critical-soft)]">
-                                  Approval gate finding
-                                </span>
-                              ) : item.kind === 'trace_decision' ? (
-                                <span className="rounded bg-[var(--ef-purple-primary-a10)] px-1.5 py-0.5 text-[10px] text-[var(--ef-purple-glow)]">
-                                  Derived from document intelligence
-                                </span>
-                              ) : null}
-                              {canExpand ? (
-                                <Link
-                                  href={item.deepLinkTarget}
-                                  onClick={() => setExpandedGroups((current) => ({ ...current, [group.groupId]: !current[group.groupId] }))}
-                                  className="ml-1 rounded border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
-                                >
-                                  {isExpanded ? 'Hide occurrences' : 'Show occurrences'}
-                                </Link>
-                              ) : null}
-                            </div>
-
-                            <p className="text-[11px] text-[var(--ef-text-muted)]">
-                              {item.summary}
-                            </p>
-
-                            <div className="flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">
-                              {canExpand ? (
-                                <span>
-                                  Occurrences: <span className="font-semibold text-[var(--ef-text-muted)]">{group.occurrencesCount}</span>
-                                </span>
-                              ) : null}
-                              {canExpand && group.sourcesCount != null ? (
-                                <span>
-                                  Sources: <span className="font-semibold text-[var(--ef-text-muted)]">{group.sourcesCount}</span>
-                                </span>
-                              ) : null}
-                              {canExpand && group.latestDetectedAt ? (
-                                <span>
-                                  Latest: <span className="font-semibold text-[var(--ef-text-muted)]">{new Date(group.latestDetectedAt).toLocaleString()}</span>
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {item.evidenceSummary ? (
-                              <p className="text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">
-                                {item.kind === 'approval_blocker'
-                                  ? item.evidenceSummary
-                                  : `Evidence: ${item.evidenceSummary}`}
-                              </p>
-                            ) : null}
-                            {item.sourceDocumentTarget ? (
-                              <div className="text-[11px] text-[var(--ef-text-muted)]">
-                                Source:{' '}
-                                <Link href={item.sourceDocumentTarget} className="text-[var(--ef-purple-primary)] hover:underline">
-                                  {item.sourceDocumentTitle ?? 'View document'}
-                                </Link>
-                                {item.sourceDocumentType ? ` / ${item.sourceDocumentType}` : ''}
-                              </div>
-                            ) : null}
-                            {!includeHistory ? (
-                              <div className="mt-1 flex flex-wrap items-center gap-2">
-                                <Link
-                                  href={item.deepLinkTarget}
-                                  className="rounded border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a10)] px-2 py-1 text-[11px] font-medium text-[var(--ef-purple-glow)] hover:border-[var(--ef-purple-primary-a60)]"
-                                >
-                                  {primaryRouteLabel(item)}
-                                </Link>
-                                {item.sourceDocumentTarget ? (
-                                  <Link
-                                    href={item.sourceDocumentTarget}
-                                    className="rounded border border-[var(--ef-border-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--ef-text-muted)] hover:border-[var(--ef-text-primary)] hover:text-[var(--ef-text-primary)]"
-                                  >
-                                    Open Evidence
-                                  </Link>
-                                ) : null}
-                              </div>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3">
-                          {item.dueAt ? (
-                            <span className={`flex items-center gap-1.5 ${overdue ? 'font-medium text-[var(--ef-critical)]' : 'text-[var(--ef-text-muted)]'}`}>
-                              <span>{formatDueDate(item.dueAt)}</span>
-                              {overdue ? <OverdueBadge /> : null}
-                            </span>
-                          ) : (
-                            <span className="text-[var(--ef-text-faint)]">â€”</span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3">
-                          {item.assignedName ? (
-                            <span className="text-[var(--ef-text-primary)]">{item.assignedName}</span>
-                          ) : (
-                            <span className={isHighRisk ? 'font-medium text-[var(--ef-warning)]' : 'text-[var(--ef-text-muted)]'}>
-                              Unassigned
-                            </span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-[var(--ef-text-muted)]">
-                          {new Date(item.detectedAt ?? item.createdAt).toLocaleString()}
-                        </td>
-                      </tr>
-
-                      {canExpand && isExpanded ? (
-                        <tr key={`${group.groupId}:children`} className="border-b border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)]">
-                          <td colSpan={6} className="px-4 py-3">
-                            <div className="space-y-2">
-                              {group.children.map((child) => (
-                                <div
-                                  key={child.id}
-                                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <Link
-                                        href={child.deepLinkTarget}
-                                        className="font-medium text-[var(--ef-purple-primary)] hover:underline"
-                                        title={child.title}
-                                      >
-                                        {child.sourceDocumentTitle ?? child.sourceDocumentType ?? child.documentId ?? 'Source record'}
-                                      </Link>
-                                      {child.evidenceSummary ? (
-                                        <span className="truncate text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">
-                                          {child.kind === 'approval_blocker' ? child.evidenceSummary : `Evidence: ${child.evidenceSummary}`}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                    <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] uppercase tracking-wide text-[var(--ef-text-faint)]">
-                                      <span>
-                                        Last detected:{' '}
-                                        <span className="font-semibold text-[var(--ef-text-muted)]">
-                                          {new Date(child.detectedAt ?? child.createdAt).toLocaleString()}
-                                        </span>
-                                      </span>
-                                      <span>
-                                        Status:{' '}
-                                        <span className="font-semibold text-[var(--ef-text-muted)]">
-                                          {child.status.replace(/_/g, ' ')}
-                                        </span>
-                                      </span>
-                                      {!includeHistory ? (
-                                        <span>
-                                          Review:{' '}
-                                          <span className="font-semibold text-[var(--ef-text-muted)]">
-                                            {child.reviewStatus.replace(/_/g, ' ')}
-                                          </span>
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  </div>
-                                  {child.sourceDocumentTarget ? (
-                                    <Link
-                                      href={child.sourceDocumentTarget}
-                                      className="shrink-0 rounded border border-[var(--ef-surface-elevated)] px-2 py-1 text-[10px] font-medium text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
-                                    >
-                                      Open Evidence
-                                    </Link>
-                                  ) : null}
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      ) : null}
-                    </>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        ) : null}
       </section>
     </div>
   );

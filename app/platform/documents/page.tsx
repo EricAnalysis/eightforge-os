@@ -1520,20 +1520,21 @@ export default function DocumentsPage() {
 
   if (workspaceUnavailable) {
     return (
-      <div className="space-y-4">
-        <section className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="mb-1 text-sm font-semibold text-[var(--ef-text-primary)]">
-              Documents Workspace
-            </h2>
-            <p className="text-xs text-[var(--ef-text-muted)]">
-              A workspace context is required before documents can be loaded.
-            </p>
-          </div>
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
+        <section>
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            Operations · Document Corpus
+          </p>
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+            Documents Workspace
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            A workspace context is required before documents can be loaded.
+          </p>
         </section>
 
-        <section className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-4 py-5">
-          <p className="text-[11px] text-[var(--ef-text-muted)]">
+        <section className="ef-precision-card px-5 py-6">
+          <p className="text-[13px] text-[var(--ef-text-muted)]">
             No active organization is available for this session.
           </p>
         </section>
@@ -1542,24 +1543,24 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <section className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
+      <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-3xl">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--ef-text-faint)]">
-            Workspace / Documents
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            Operations · Document Corpus
           </p>
-          <h2 className="mt-2 text-xl font-semibold tracking-tight text-[var(--ef-text-primary)]">
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
             Documents Workspace
-          </h2>
-          <p className="mt-2 text-[12px] leading-6 text-[var(--ef-text-muted)]">
-            Scan, review, and manage all project documents.
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            Scan, review, classify, and manage contracts, invoices, rate schedules, and supporting workbooks across projects.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            href="/platform/reviews#needs-review"
-            className="rounded-md border border-[var(--ef-border-subtle)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-secondary)] hover:border-[var(--ef-purple-primary-a40)] hover:text-[var(--ef-text-primary)]"
+            href="/platform/portfolio#needs-review"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
           >
             Review Queue
           </Link>
@@ -1567,14 +1568,14 @@ export default function DocumentsPage() {
             type="button"
             onClick={() => setModalOpen(true)}
             disabled={!orgId || orgLoading}
-            className="rounded-md bg-[var(--ef-purple-primary)] px-3 py-2 text-[11px] font-medium text-white hover:bg-[var(--ef-purple-glow)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="ef-btn-primary rounded-lg px-4 py-2 text-[12.5px] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Upload Document
           </button>
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-[var(--ef-surface-elevated)] bg-[radial-gradient(circle_at_top_left,_var(--ef-purple-primary-a16),_transparent_32%),linear-gradient(180deg,_var(--ef-surface-elevated)_0%,_var(--ef-background-secondary)_100%)] p-4">
+      <section className="ef-precision-card p-5">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <WorkspaceMetric
             label="Total Documents"
@@ -1588,7 +1589,7 @@ export default function DocumentsPage() {
           <WorkspaceMetric
             label="Needs Review"
             value={visibleSummary.needsReviewCount}
-            detail="Documents still waiting on operator review or follow-up."
+            detail="All documents waiting on operator review, including blocked records."
           />
           <WorkspaceMetric
             label="Unresolved Execution"
@@ -1598,7 +1599,7 @@ export default function DocumentsPage() {
           <WorkspaceMetric
             label="Blocked Documents"
             value={visibleSummary.blockedCount}
-            detail="Failed or blocked records that may need operator intervention."
+            detail="Failed or blocked records requiring operator intervention."
           />
           <WorkspaceMetric
             label="Unlinked Documents"
@@ -1608,11 +1609,11 @@ export default function DocumentsPage() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)]">
-        <div className="space-y-4 px-4 py-4">
+      <section className="ef-precision-card overflow-hidden">
+        <div className="space-y-4 px-5 py-4">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
             <label className="block flex-1">
-              <span className="mb-1 block text-[11px] font-medium text-[var(--ef-text-primary)]">
+              <span className="mb-1.5 block text-[12px] font-medium text-[var(--ef-text-secondary)]">
                 Search
               </span>
               <input
@@ -1620,7 +1621,7 @@ export default function DocumentsPage() {
                 value={searchValue}
                 onChange={(event) => setSearchValue(event.target.value)}
                 placeholder="Search title, project, code, type, or domain"
-                className="w-full rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[12px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-faint)] outline-none focus:border-[var(--ef-purple-primary)]"
+                className="w-full rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-3.5 py-2 text-[13px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none focus:border-[var(--ef-purple-primary)]"
               />
             </label>
 
@@ -1629,7 +1630,7 @@ export default function DocumentsPage() {
                 type="button"
                 onClick={handleRefresh}
                 disabled={!orgId || loading}
-                className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Refresh
               </button>
@@ -1637,7 +1638,7 @@ export default function DocumentsPage() {
                 <button
                   type="button"
                   onClick={clearWorkspaceScope}
-                  className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[11px] font-medium text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]"
+                  className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
                 >
                   Reset Workspace
                 </button>
@@ -1645,7 +1646,7 @@ export default function DocumentsPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <FilterSelect
               label="Project"
               value={selectedProjectId}
@@ -1667,18 +1668,18 @@ export default function DocumentsPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--ef-surface-elevated)] pt-4 text-[11px] text-[var(--ef-text-muted)]">
-            <span className="font-medium text-[var(--ef-text-primary)]">
+          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--ef-border-subtle-a80)] pt-3.5 text-[12px] text-[var(--ef-text-muted)]">
+            <span className="font-semibold text-[var(--ef-text-primary)]">
               {visibleItems.length} matching document
               {visibleItems.length === 1 ? '' : 's'}
             </span>
             {filteredSummary.needsReviewCount > 0 ? (
-              <span className="text-[var(--ef-warning-soft)]">
+              <span className="text-[var(--ef-warning)]">
                 {filteredSummary.needsReviewCount} need review
               </span>
             ) : null}
             {filteredSummary.blockedCount > 0 ? (
-              <span className="text-[var(--ef-critical-soft)]">
+              <span className="text-[var(--ef-critical)]">
                 {filteredSummary.blockedCount} blocked
               </span>
             ) : null}
@@ -1758,8 +1759,8 @@ export default function DocumentsPage() {
           </button>
         </section>
       ) : (
-        <section className="overflow-hidden rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)]">
-          <div className="border-b border-[var(--ef-surface-elevated)] px-4 py-4">
+        <section className="ef-precision-card overflow-hidden">
+          <div className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-4 py-3.5">
             <div className="hidden gap-4 md:grid md:grid-cols-[minmax(0,2.1fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.9fr)]">
               {[
                 'Document Name',
@@ -1772,7 +1773,7 @@ export default function DocumentsPage() {
               ].map((label) => (
                 <p
                   key={label}
-                  className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--ef-text-muted)]"
+                  className="text-[11.5px] font-semibold text-[var(--ef-text-muted)]"
                 >
                   {label}
                 </p>

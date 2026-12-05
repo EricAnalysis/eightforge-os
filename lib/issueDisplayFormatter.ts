@@ -81,15 +81,28 @@ function normalizeKey(raw: string): string {
   return trimmed.split(':')[0] || trimmed;
 }
 
+function looksLikeTechnicalIdentifier(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  return /^[A-Z][A-Z0-9_]+(?::[A-Za-z0-9_.:-]+)?$/.test(trimmed) || /^[a-z0-9_]+:[a-z0-9_.:-]+$/.test(trimmed);
+}
+
 function titleize(value: string): string {
   return value
     .replace(/^contract_intelligence:/, '')
     .replace(/^FINANCIAL_/, '')
+    .replace(/^CROSS_DOC_/, 'Cross-Document ')
+    .replace(/^CROSS_DOCUMENT_/, 'Cross-Document ')
+    .replace(/^CONTRACT_/, 'Contract ')
+    .replace(/^MISSING_/, 'Missing ')
+    .replace(/_[0-9]{1,3}$/, '')
     .replace(/[_:]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .replace(/\bCross Document\b/g, 'Cross-Document')
+    .replace(/\bNte\b/g, 'NTE');
 }
 
 function truncateTitle(value: string): string {
@@ -99,7 +112,13 @@ function truncateTitle(value: string): string {
 
 function fallbackDisplayTitle(rawKey: string, fallbackTitle?: string | null): string {
   const trimmedFallback = fallbackTitle?.trim();
-  if (trimmedFallback) return truncateTitle(trimmedFallback);
+  if (trimmedFallback) {
+    return truncateTitle(
+      looksLikeTechnicalIdentifier(trimmedFallback)
+        ? titleize(normalizeKey(trimmedFallback))
+        : trimmedFallback,
+    );
+  }
 
   const title = titleize(normalizeKey(rawKey));
   if (title) return truncateTitle(title);

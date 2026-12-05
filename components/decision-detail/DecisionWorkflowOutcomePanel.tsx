@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { supabase } from '@/lib/supabaseClient';
 import type { WorkflowOutcomesResult } from '@/app/api/decisions/[id]/workflow-outcomes/route';
 
 // ---------------------------------------------------------------------------
@@ -199,7 +199,14 @@ export function DecisionWorkflowOutcomePanel({ decisionId }: Props) {
 
     async function load() {
       try {
-        const res = await fetch(`/api/decisions/${decisionId}/workflow-outcomes`);
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) return;
+        const res = await fetch(`/api/decisions/${decisionId}/workflow-outcomes`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         if (!res.ok) return;
         const json: WorkflowOutcomesResult = await res.json();
         if (!cancelled) setData(json);

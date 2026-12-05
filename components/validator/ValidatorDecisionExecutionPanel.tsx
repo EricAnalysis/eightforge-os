@@ -28,12 +28,12 @@ const ACTIONS: Array<{ key: ProjectExecutionResolutionAction; label: string }> =
 
 function buttonToneClassName(action: ProjectExecutionResolutionAction): string {
   if (action === 'approve') {
-    return 'border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary)] text-white hover:bg-[var(--ef-purple-glow)]';
+    return 'ef-btn-primary border-transparent';
   }
   if (action === 'override') {
-    return 'border-[var(--ef-warning-a35)] bg-[var(--ef-background-primary)] text-[var(--ef-warning-soft)] hover:bg-[var(--ef-warning-bg)]';
+    return 'border-[var(--ef-warning-a35)] bg-[var(--ef-background-primary)] text-[var(--ef-warning)] hover:bg-[var(--ef-warning-bg)]';
   }
-  return 'border-[var(--ef-border-subtle)] bg-[var(--ef-background-primary)] text-[var(--ef-text-primary)] hover:border-[var(--ef-text-primary)] hover:text-white';
+  return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-primary)] hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]';
 }
 
 export function ValidatorDecisionExecutionPanel({
@@ -67,11 +67,11 @@ export function ValidatorDecisionExecutionPanel({
   }
 
   const header = (
-    <div className="space-y-2">
-      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+    <div className="space-y-2.5">
+      <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
         Decision &amp; Execution
       </p>
-      <div className="rounded-sm border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3 py-2 text-[11px] leading-5 text-[var(--ef-warning-soft)]">
+      <div className="rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--ef-warning)]">
         Confirm, Correct, and Override record a finding outcome in Execution. They do not change a source fact or governing authority. To correct a fact, open its document evidence and revalidate.
       </div>
     </div>
@@ -214,7 +214,7 @@ export function ValidatorDecisionExecutionPanel({
             type="button"
             onClick={() => setRateLinkOpen((open) => !open)}
             aria-expanded={rateLinkOpen}
-            className="rounded-sm border border-[var(--ef-border-subtle)] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-primary)] transition-colors hover:border-[var(--ef-text-primary)] hover:text-white"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
           >
             {rateLinkOpen ? 'Hide Manual Rate Link' : 'Link Rate Manually'}
           </button>

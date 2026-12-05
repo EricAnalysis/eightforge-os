@@ -9,6 +9,7 @@ import {
 import { ForgeDetailPanel } from '@/components/forge/ForgeDetailPanel';
 import { ForgeSectionCard } from '@/components/forge/ForgeSectionCard';
 import { executionItemProjectHref } from '@/lib/executionItems';
+import { getIssueDisplayLabel } from '@/lib/issueDisplayFormatter';
 import type { CanonicalProjectTruthDocumentInput } from '@/lib/projectFacts';
 import {
   findingApprovalLabel,
@@ -728,22 +729,25 @@ export function ValidatorEvidenceDrawer({
     return groups;
   }, {});
 
+  const displayLabel = getIssueDisplayLabel(activeFinding.rule_id, ruleExplanation?.title ?? null);
+
   return (
     <ForgeDetailPanel
       asideClassName="xl:sticky xl:top-6"
+      panelClassName="rounded-xl"
       surface="subtle"
       radius="sm"
       padding="md"
     >
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
-          Evidence &amp; Truth
+        <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
+          Evidence &amp; Truth · {issueCategoryLabel(activeFinding)}
         </p>
-        <h3 className="mt-2 text-lg font-bold text-[var(--ef-text-primary)]">
-          {issueCategoryLabel(activeFinding)} finding review
+        <h3 className="ef-display mt-1.5 text-[18px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+          {displayLabel.title}
         </h3>
-        <a href={askAboutFindingHref} className="mt-1 inline-block text-[11px] font-semibold text-[var(--ef-text-secondary)] underline underline-offset-2">
-          Ask what this needs
+        <a href={askAboutFindingHref} className="mt-1.5 inline-block text-[12px] font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2">
+          Ask ForgeWing what this needs →
         </a>
       </div>
 
@@ -985,7 +989,7 @@ export function ValidatorEvidenceDrawer({
             ) : null}
             <Link
               href={executionHref}
-              className="rounded-sm border border-[var(--ef-border-subtle)] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-primary)] transition-colors hover:border-[var(--ef-text-primary)] hover:text-white"
+              className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
             >
               {executionItemId ? 'Open Execution History' : 'Open Execution'}
             </Link>
@@ -993,7 +997,7 @@ export function ValidatorEvidenceDrawer({
               <Link
                 key={action.kind}
                 href={action.href}
-                className="rounded-sm border border-[var(--ef-border-subtle)] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-primary)] transition-colors hover:border-[var(--ef-text-primary)] hover:text-white"
+                className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
               >
                 {action.kind === 'upload_document' ? 'Upload Document' : 'Open Linked Documents'}
               </Link>

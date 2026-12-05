@@ -7,27 +7,17 @@ export function EightForgeLogo({ size = 28 }: { size?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
+      className="shrink-0"
     >
-      <defs>
-        <linearGradient id="ef-grad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="var(--ef-purple-primary)" />
-          <stop offset="100%" stopColor="var(--ef-purple-glow)" />
-        </linearGradient>
-      </defs>
+      {/* Authentic EightForge figure-eight infinity emblem — self-contained fills (no DOM gradient ID collisions or SSR useId drift) */}
       <path
-        d="M16 14.4c-2.2-1.8-4.2-3.4-4.2-5.4a3.8 3.8 0 0 1 7.6 0h-1.6a2.2 2.2 0 0 0-4.4 0c0 1.2 1.6 2.5 3.4 4 .2.15.4.3.6.45Z"
-        fill="url(#ef-grad)"
-        opacity="0"
+        d="M5.5 16c0-3.15 2.55-5.7 5.7-5.7 2.15 0 3.72 1.12 4.8 2.38 1.08-1.26 2.65-2.38 4.8-2.38 3.15 0 5.7 2.55 5.7 5.7s-2.55 5.7-5.7 5.7c-2.15 0-3.72-1.12-4.8-2.38-1.08 1.26-2.65 2.38-4.8 2.38-3.15 0-5.7-2.55-5.7-5.7Zm5.7-3.05a3.05 3.05 0 1 0 0 6.1c1.28 0 2.38-.78 3.22-1.88L15.32 16l-.9-1.17c-.84-1.1-1.94-1.88-3.22-1.88Zm9.6 6.1a3.05 3.05 0 1 0 0-6.1c-1.28 0-2.38.78-3.22 1.88L16.68 16l.9 1.17c.84 1.1 1.94 1.88 3.22 1.88Z"
+        fill="#8B5CFF"
       />
       <path
-        d="M10 11c0-3.3 2.7-6 6-6s6 2.7 6 6c0 2.4-1.6 4.2-3.2 5.6L16 19l-2.8-2.4C11.6 15.2 10 13.4 10 11Zm6-3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"
-        fill="url(#ef-grad)"
-        opacity="0"
-      />
-      {/* Infinity / figure-eight symbol */}
-      <path
-        d="M8.5 16c0-2.5 2-4.5 4.5-4.5 1.7 0 3 .9 3 .9L16 12.4l.9-.5s1.4-.9 3-.9a4.5 4.5 0 0 1 0 9c-1.7 0-3-.9-3-.9l-.9-.5-.9.5s-1.4.9-3 .9c-2.5 0-4.5-2-4.5-4.5Zm4.5-2.5a2.5 2.5 0 0 0 0 5c.9 0 1.7-.5 2.1-.8L16 17l.9.7c.4.3 1.2.8 2.1.8a2.5 2.5 0 0 0 0-5c-.9 0-1.7.5-2.1.8L16 15l-.9-.7c-.4-.3-1.2-.8-2.1-.8Z"
-        fill="url(#ef-grad)"
+        d="M20.8 10.3c3.15 0 5.7 2.55 5.7 5.7s-2.55 5.7-5.7 5.7c-1.92 0-3.36-.92-4.42-2.02l1.64-1.78c.74.74 1.62 1.15 2.78 1.15a3.05 3.05 0 1 0 0-6.1c-1.16 0-2.04.41-2.78 1.15l-1.64-1.78c1.06-1.1 2.5-2.02 4.42-2.02Z"
+        fill="#B594FF"
+        fillOpacity="0.65"
       />
     </svg>
   );
@@ -37,7 +27,7 @@ export function EightForgeWordmark() {
   return (
     <div className="flex items-center gap-2.5">
       <EightForgeLogo size={28} />
-      <span className="text-[13px] font-semibold tracking-wider text-[var(--ef-text-primary)]">
+      <span className="ef-display text-[14px] font-bold tracking-tight text-[var(--ef-text-primary)]">
         EightForge
       </span>
     </div>

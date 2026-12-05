@@ -927,23 +927,23 @@ export function ValidatorTab({
   if (loading) {
     return (
       <div className="space-y-6" aria-busy="true" aria-live="polite">
-        <section className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] p-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+        <section className="ef-precision-card p-5">
+          <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
             Validator
           </p>
-          <h2 className="mt-3 text-2xl font-bold text-[var(--ef-text-primary)]">
+          <h2 className="ef-display mt-2 text-[20px] font-bold text-[var(--ef-text-primary)]">
             Loading current validator state…
           </h2>
-          <p className="mt-3 text-sm text-[var(--ef-text-secondary)]">
+          <p className="mt-2 text-[13px] text-[var(--ef-text-secondary)]">
             Loading the current approval status, coverage, findings, and evidence. No provisional validator state is shown.
           </p>
           <div className="mt-5 grid gap-3 md:grid-cols-3">
             {[0, 1, 2].map((index) => (
-              <div key={index} className="h-24 animate-pulse rounded-sm bg-[var(--ef-surface-elevated)]" />
+              <div key={index} className="ef-skeleton h-24 rounded-xl" />
             ))}
           </div>
         </section>
-        <section id="validator-findings" className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-4 py-5 text-sm text-[var(--ef-text-muted)]">
+        <section id="validator-findings" className="ef-precision-card px-5 py-5 text-[13px] text-[var(--ef-text-muted)]">
           Loading validator findings…
         </section>
       </div>
@@ -955,31 +955,33 @@ export function ValidatorTab({
       {(validationCurrency.kind === 'inputs_changed' || validationCurrency.kind === 'unbound') && !validationInProgress ? (
         <section
           data-testid="validator-currency"
-          className="rounded-sm border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-4 text-sm text-[var(--ef-text-primary)]"
+          className="rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-4 text-[13px] text-[var(--ef-text-primary)]"
         >
-          <p className="font-semibold">{validationCurrency.headline}</p>
-          <p className="mt-1 text-xs leading-5 text-[var(--ef-text-secondary)]">{validationCurrency.detail}</p>
+          <p className="font-semibold text-[var(--ef-warning)]">{validationCurrency.headline}</p>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">{validationCurrency.detail}</p>
         </section>
       ) : null}
 
       {attemptNeedsAttention ? (
         <section
           data-testid="validator-latest-attempt"
-          className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] p-5 text-sm text-[var(--ef-text-primary)]"
+          className="rounded-xl border border-[var(--ef-critical-a30)] border-l-[3.5px] border-l-[var(--ef-critical)] bg-[var(--ef-critical-bg)] p-5 text-[13px] text-[var(--ef-text-primary)]"
         >
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
-            Latest Validation Attempt
-          </p>
-          <h2 className="mt-2 text-xl font-bold">{latestAttempt.headline}</h2>
-          <p className="mt-1 text-xs text-[var(--ef-text-secondary)]">
-            {latestAttempt.kind === 'stalled'
-              ? `Started ${formatTimestamp(latestAttempt.startedAt)}`
-              : `Ended ${formatTimestamp(latestAttempt.endedAt)}`}
-          </p>
-          <p className="mt-3">{latestAttempt.reason}</p>
-          <p className="mt-2 font-semibold">{latestAttempt.guidance}</p>
-          <p className="mt-3 text-xs leading-5 text-[var(--ef-text-secondary)]">
-            This attempt produced no validation result. The approval gate below is from the last completed
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-[var(--ef-critical)]">
+              Latest Validation Attempt · Did Not Complete
+            </p>
+            <p className="ef-tabular text-[12px] text-[var(--ef-text-secondary)]">
+              {latestAttempt.kind === 'stalled'
+                ? `Started ${formatTimestamp(latestAttempt.startedAt)}`
+                : `Ended ${formatTimestamp(latestAttempt.endedAt)}`}
+            </p>
+          </div>
+          <h2 className="ef-display mt-1.5 text-[18px] font-bold text-[var(--ef-text-primary)]">{latestAttempt.headline}</h2>
+          <p className="mt-2 text-[13px] text-[var(--ef-text-secondary)]">{latestAttempt.reason}</p>
+          <p className="mt-1.5 font-semibold text-[var(--ef-text-primary)]">{latestAttempt.guidance}</p>
+          <p className="mt-2.5 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
+            This attempt produced no validation result. The published approval gate below is from the last completed
             validation{lastRunAt ? ` (${formatTimestamp(lastRunAt)})` : ''}, not from this attempt, and a failed or
             refused attempt makes nothing eligible for approval.
             {findingsWrittenByAttempt > 0
@@ -989,28 +991,28 @@ export function ValidatorTab({
         </section>
       ) : null}
 
-      <section className={`rounded-sm border p-5 ${approvalGatePanelClassName(gateTone)}`}>
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+      <section className={`rounded-2xl border p-5 shadow-[var(--ef-rim-light),var(--ef-shadow-card)] ${approvalGatePanelClassName(gateTone)}`}>
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
           <div className="max-w-3xl">
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
-              Approval Gate
+            <p className="text-[11px] font-semibold text-[var(--ef-text-muted)]">
+              Published Approval Gate
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <h2 className={`text-3xl font-bold tracking-tight ${approvalGateLabelClassName(gateTone)}`}>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <h2 className={`ef-display text-[28px] font-bold tracking-tight ${approvalGateLabelClassName(gateTone)}`}>
                 {approvalGateLabel(gateDisplayState)}
               </h2>
               {validationInProgress ? (
-                <span className="rounded-sm border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-surface-elevated)] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-primary)]">
+                <span className="rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-surface-elevated)] px-3 py-1 text-[11px] font-semibold text-[var(--ef-purple-accent)]">
                   Validation in progress
                 </span>
               ) : null}
             </div>
-            <p className="mt-3 text-sm leading-6 text-[var(--ef-text-secondary)]">
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--ef-text-secondary)]">
               {gateExplanation}
             </p>
             {summary.nte_amount != null ? (
-              <p className="mt-2 text-sm text-[var(--ef-text-secondary)]">
-                Contract ceiling <span className="font-semibold">{formatCurrency(summary.nte_amount)}</span>
+              <p className="mt-1.5 text-[13px] text-[var(--ef-text-secondary)]">
+                Contract ceiling <span className="ef-tabular font-semibold text-[var(--ef-text-primary)]">{formatCurrency(summary.nte_amount)}</span>
               </p>
             ) : null}
             {validatorWorkspace?.ceilingPresentation && <ContractCeilingNote note={validatorWorkspace.ceilingPresentation} />}
@@ -1021,7 +1023,7 @@ export function ValidatorTab({
             {gateDisplayState === 'needs_review' || gateDisplayState === 'not_ready' ? null : (
               <Link
                 href="#validator-findings"
-                className="rounded-sm border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-background-secondary)] px-4 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-primary)] transition-colors hover:border-[var(--ef-purple-primary-a60)]"
+                className="rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-background-secondary)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ef-text-primary)] transition hover:bg-[var(--ef-surface-hover)]"
               >
                 Review Findings
               </Link>
@@ -1030,136 +1032,132 @@ export function ValidatorTab({
               type="button"
               onClick={triggerManualRevalidate}
               disabled={!allowManualRevalidate}
-              className={`rounded-sm border px-4 py-2 text-[10px] font-bold uppercase tracking-[0.14em] transition-colors ${
+              className={`rounded-lg border px-4 py-2 text-[12px] font-semibold transition ${
                 allowManualRevalidate
-                  ? 'border-[var(--ef-border-subtle)] bg-[var(--ef-background-secondary)] text-[var(--ef-text-secondary)] hover:border-[var(--ef-text-primary)] hover:text-white'
-                  : 'cursor-not-allowed border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-primary)] text-[var(--ef-text-soft)]'
+                  ? 'ef-btn-primary border-transparent'
+                  : 'cursor-not-allowed border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] text-[var(--ef-text-muted)]'
               }`}
             >
-              {revalidateLoading ? 'Revalidating...' : 'Revalidate Project'}
+              {revalidateLoading ? 'Revalidating…' : 'Revalidate Project'}
             </button>
             {gateDisplayState === 'not_ready' ? (
-              <p className="basis-full text-xs leading-5 text-[var(--ef-text-secondary)]">
+              <p className="basis-full text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
                 Approval needs a current completed validation. Check the readiness gaps and any unavailable evidence below, address the cause, then revalidate.
               </p>
             ) : null}
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
           <ForgeMetricCard
-            label="Total Amount"
+            label="Billed Exposure"
             value={formatCurrency(gateAmount)}
             supporting="Invoice billed amount currently in the approval path."
             tone={metricToneForGate(gateTone)}
-            radius="sm"
+            radius="lg"
             valueSize="lg"
             labelWeight="bold"
           />
           <ForgeMetricCard
-            label="Critical Mismatches"
+            label="Critical Blockers"
             value={String(canonicalBlockerCount)}
             supporting={
               canonicalBlockerCount === 1
-                ? 'One blocker is still open.'
-                : `${canonicalBlockerCount} blockers are still open.`
+                ? 'One published blocker prevents approval.'
+                : `${canonicalBlockerCount} published blockers prevent approval.`
             }
             tone={metricToneForGate(canonicalBlockerCount > 0 ? 'critical' : gateTone)}
-            radius="sm"
+            radius="lg"
             valueSize="lg"
             labelWeight="bold"
           />
           <ForgeMetricCard
-            label="Approval State"
-            value={approvalGateLabel(gateDisplayState)}
+            label="Open Diagnostic Findings"
+            value={String(openFindingCount)}
             supporting={
-              gateDisplayState === 'validated'
-                ? 'Validator currently clears the project for approval.'
-                : gateDisplayState === 'blocked'
-                  ? 'Approval cannot move forward until blockers are resolved.'
-                  : gateDisplayState === 'not_ready'
-                    ? 'Approval readiness needs a fresh validation signal.'
-                    : 'Operator review is still required before approval can clear.'
+              openFindingCount === 0
+                ? 'No open diagnostic findings recorded.'
+                : `${openFindingCount} open finding${openFindingCount === 1 ? '' : 's'} surfaced for operator review.`
             }
-            tone={metricToneForGate(gateTone)}
-            radius="sm"
+            tone={openFindingCount > 0 ? 'warning' : metricToneForGate(gateTone)}
+            radius="lg"
             valueSize="lg"
             labelWeight="bold"
           />
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-3">
-          <div className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-3 py-2 text-xs text-[var(--ef-text-secondary)]">
-            <span className="font-bold text-[var(--ef-text-primary)]">{formatTimestamp(lastRunAt)}</span> last run
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[12px] text-[var(--ef-text-secondary)]">
+            <span className="ef-tabular font-semibold text-[var(--ef-text-primary)]">{formatTimestamp(lastRunAt)}</span> · last completed run
           </div>
-          <div className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-3 py-2 text-xs text-[var(--ef-text-secondary)]">
-            <span className="font-bold text-[var(--ef-text-primary)]">{formatTriggerSource(triggerSource)}</span> trigger
+          <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[12px] text-[var(--ef-text-secondary)]">
+            <span className="font-semibold text-[var(--ef-text-primary)]">{formatTriggerSource(triggerSource)}</span> · trigger
           </div>
           {rulesAppliedCount > 0 ? (
-            <div className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-3 py-2 text-xs text-[var(--ef-text-secondary)]">
-              <span className="font-bold text-[var(--ef-text-primary)]">{rulesAppliedCount}</span> rules applied
+            <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[12px] text-[var(--ef-text-secondary)]">
+              <span className="ef-tabular font-semibold text-[var(--ef-text-primary)]">{rulesAppliedCount}</span> rules applied
             </div>
           ) : null}
         </div>
       </section>
 
       {notice ? (
-        <div className="rounded-sm border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-surface-elevated)] px-4 py-3 text-sm text-[var(--ef-text-primary)]">
+        <div className="rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-surface-elevated)] px-4 py-3 text-[13px] text-[var(--ef-text-primary)]">
           {notice}
         </div>
       ) : null}
 
       {error ? (
-        <div className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-sm text-[var(--ef-critical-soft)]">
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-[13px] text-[var(--ef-critical)]">
           {error}
         </div>
       ) : null}
 
       {revalidationHold ? (
-        <div className="rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-sm text-[var(--ef-text-primary)]">
-          <p className="font-semibold">Validation paused by unavailable document evidence</p>
-          <p className="mt-1">
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3.5 text-[13px] text-[var(--ef-text-primary)]">
+          <p className="font-semibold text-[var(--ef-critical)]">Validation paused by unavailable document evidence</p>
+          <p className="mt-1 text-[var(--ef-text-secondary)]">
             {documents?.find((document) => document.id === revalidationHold.documentId)?.title
               ?? documents?.find((document) => document.id === revalidationHold.documentId)?.name
               ?? 'The affected document'} has {revalidationHold.authorityStatus.replaceAll('_', ' ')} authority.
             Its facts cannot support a current validation decision.
           </p>
-          <p className="mt-1">{pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}</p>
+          <p className="mt-1 text-[var(--ef-text-secondary)]">{pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}</p>
           {/* C-2: open the document on each field to correct, with its correction editor open. */}
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1">
             {(revalidationHold.correctableFieldKeys ?? []).map((fieldKey) => (
               <Link
                 key={fieldKey}
                 data-testid="validator-hold-correct-field"
-                className="inline-block font-semibold underline"
+                className="inline-block font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2"
                 href={buildDocumentFieldCorrectionHref(revalidationHold.documentId, fieldKey, projectId)}
               >
                 Correct {correctableFieldLabel(fieldKey)} on the document
               </Link>
             ))}
-            <Link className="inline-block font-semibold underline" href={buildProjectDocumentHref(revalidationHold.documentId, projectId)}>
+            <Link className="inline-block font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2" href={buildProjectDocumentHref(revalidationHold.documentId, projectId)}>
               Open affected document
             </Link>
           </div>
         </div>
       ) : null}
 
-      <section className="space-y-4">
+      <section className="space-y-3.5">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+          <p className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
             Approval Readiness Gaps
           </p>
-          <h3 className="mt-2 text-lg font-bold text-[var(--ef-text-primary)]">
+          <h3 className="ef-display mt-0.5 text-[16px] font-bold text-[var(--ef-text-primary)]">
             What still needs coverage before approval can settle
           </h3>
         </div>
 
         {readinessGaps.length === 0 ? (
-          <div className="rounded-sm border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-4 py-5 text-sm text-[var(--ef-text-secondary)]">
+          <div className="rounded-xl border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-4 py-4 text-[13px] text-[var(--ef-text-secondary)]">
             Validator is not showing a support, evidence, or missing-field readiness gap right now.
           </div>
         ) : actionableReadinessGaps.length === 0 ? (
-          <div className="rounded-sm border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-4 py-5 text-sm text-[var(--ef-text-secondary)]">
+          <div className="rounded-xl border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-4 py-4 text-[13px] text-[var(--ef-text-secondary)]">
             No coverage gaps require action in this phase.
           </div>
         ) : (
@@ -1176,13 +1174,13 @@ export function ValidatorTab({
       </section>
 
       {readinessContextItems.length > 0 ? (
-        <section className="space-y-4">
+        <section className="space-y-3.5">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
+            <p className="text-[11.5px] font-semibold text-[var(--ef-text-muted)]">
               Readiness Context
             </p>
-            <h3 className="mt-2 text-lg font-bold text-[var(--ef-text-secondary)]">
-              These items are not yet required for this project phase.
+            <h3 className="ef-display mt-0.5 text-[15px] font-semibold text-[var(--ef-text-secondary)]">
+              Items not yet required for this project phase
             </h3>
           </div>
 
@@ -1199,33 +1197,34 @@ export function ValidatorTab({
       ) : null}
 
       <section id="validator-findings" className="space-y-4">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--ef-text-muted)]">
-            Findings / Evidence &amp; Truth / Decision &amp; Execution
-          </p>
-          <h3 className="mt-2 text-lg font-bold text-[var(--ef-text-primary)]">
-            Every open and recently resolved project issue in one place
-          </h3>
-          <p className="mt-2 text-sm text-[var(--ef-text-muted)]">
-            Findings are read only. Evidence &amp; Truth is read only. Only Decision &amp; Execution writes,
-            and only through Execution.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
+              Findings · Evidence &amp; Truth · Decision &amp; Execution
+            </p>
+            <h3 className="ef-display mt-0.5 text-[17px] font-bold text-[var(--ef-text-primary)]">
+              Open and recently resolved project issues
+            </h3>
+            <p className="mt-1 text-[12.5px] text-[var(--ef-text-muted)]">
+              Findings and evidence are read-only; authorized outcomes write exclusively through Decision &amp; Execution.
+            </p>
+          </div>
           <Link
             href={resolutionWorkspaceHref(projectId, { findingId: selectedIssue?.findingId ?? null })}
             data-testid="validator-resolve-link"
-            className="mt-2 inline-block text-[11px] font-semibold text-[var(--ef-purple-primary)] hover:underline"
+            className="inline-flex items-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
           >
-            {selectedIssue?.findingId ? 'Resolve this finding in the workspace' : 'Open the Resolution Workspace'}
+            {selectedIssue?.findingId ? 'Resolve in Workspace →' : 'Open Resolution Workspace →'}
           </Link>
         </div>
 
         {loading ? (
-          <div className="rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-4 py-5 text-sm text-[var(--ef-text-muted)]">
-            Loading validator findings...
+          <div className="ef-precision-card px-5 py-5 text-[13px] text-[var(--ef-text-muted)]">
+            Loading validator findings…
           </div>
         ) : (
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.3fr)_minmax(280px,0.9fr)]">
-            <div className="h-[75vh] min-h-[420px] overflow-hidden rounded-sm border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)]">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(270px,0.9fr)_minmax(0,1.35fr)_minmax(290px,0.9fr)]">
+            <div className="ef-precision-card h-[75vh] min-h-[440px] overflow-hidden">
               <ValidatorFindingsPanel
                 issues={issueObjects}
                 selectedIssueId={selectedIssueId}
@@ -1238,7 +1237,7 @@ export function ValidatorTab({
               {selectedFindingFromAttempt ? (
                 <p
                   data-testid="validator-finding-from-attempt"
-                  className="mb-2 rounded-sm border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-xs text-[var(--ef-text-primary)]"
+                  className="mb-2.5 rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3.5 py-2.5 text-[12px] text-[var(--ef-text-primary)]"
                 >
                   Last written by the latest validation attempt, which did not complete. Diagnostic only: it is not a
                   validated result.
@@ -1266,9 +1265,8 @@ export function ValidatorTab({
           </div>
         )}
 
-        <p className="text-[10px] leading-5 text-[var(--ef-text-faint)]">
-          Must not: mutate canonical truth directly, finalize outcomes outside Execution, or generate
-          findings from anything but canonical truth and prior decisions.
+        <p className="text-[11px] leading-5 text-[var(--ef-text-muted)]">
+          Governance boundary: validator surfaces never mutate canonical truth directly, never finalize outcomes outside Execution, and derive findings strictly from canonical truth and prior decisions.
         </p>
       </section>
     </div>

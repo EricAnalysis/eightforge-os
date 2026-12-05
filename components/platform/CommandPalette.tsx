@@ -49,6 +49,7 @@ export function CommandPalette() {
     toggleDensity,
     toggleRail,
     isMac,
+    isPlatformOwner,
   } = useUiPreferences();
 
   const [query, setQuery] = useState('');
@@ -125,15 +126,19 @@ export function CommandPalette() {
         href: '/platform/workflows',
         icon: <Workflow className="h-4 w-4" />,
       },
-      {
-        id: 'nav-signals',
-        group: 'Intelligence & Workflows',
-        label: 'Engineering Improvement Signals',
-        hint: '/platform/workflows/improvement-signals',
-        keywords: 'engineering improvement signals triage repository plan',
-        href: '/platform/workflows/improvement-signals',
-        icon: <Sparkles className="h-4 w-4" />,
-      },
+      ...(isPlatformOwner
+        ? [
+            {
+              id: 'nav-signals',
+              group: 'Intelligence & Workflows' as const,
+              label: 'Engineering Improvement Signals',
+              hint: '/platform/workflows/improvement-signals',
+              keywords: 'engineering improvement signals triage repository plan',
+              href: '/platform/workflows/improvement-signals',
+              icon: <Sparkles className="h-4 w-4" />,
+            },
+          ]
+        : []),
       {
         id: 'nav-audit',
         group: 'Intelligence & Workflows',
@@ -180,7 +185,7 @@ export function CommandPalette() {
         icon: <PanelLeft className="h-4 w-4" />,
       },
     ],
-    [theme, toggleTheme, density, toggleDensity, toggleRail],
+    [theme, toggleTheme, density, toggleDensity, toggleRail, isPlatformOwner],
   );
 
   const filtered = useMemo(() => {

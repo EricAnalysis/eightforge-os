@@ -20,6 +20,7 @@ type UiPreferencesContextValue = {
   mobileNavOpen: boolean;
   commandPaletteOpen: boolean;
   isMac: boolean;
+  isPlatformOwner: boolean;
   setTheme: (theme: EightForgeTheme) => void;
   toggleTheme: () => void;
   setDensity: (density: EightForgeDensity) => void;
@@ -47,7 +48,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
-export function UiPreferencesProvider({ children }: { children: ReactNode }) {
+export function UiPreferencesProvider({
+  children,
+  isPlatformOwner = false,
+}: {
+  children: ReactNode;
+  isPlatformOwner?: boolean;
+}) {
   const [theme, setThemeState] = useState<EightForgeTheme>('dark');
   const [density, setDensityState] = useState<EightForgeDensity>('comfortable');
   const [railCollapsed, setRailCollapsedState] = useState(false);
@@ -161,6 +168,7 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       mobileNavOpen,
       commandPaletteOpen,
       isMac,
+      isPlatformOwner,
       setTheme,
       toggleTheme,
       setDensity,
@@ -177,6 +185,7 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       mobileNavOpen,
       commandPaletteOpen,
       isMac,
+      isPlatformOwner,
       setTheme,
       toggleTheme,
       setDensity,
@@ -200,6 +209,7 @@ const FALLBACK_PREFERENCES: UiPreferencesContextValue = {
   mobileNavOpen: false,
   commandPaletteOpen: false,
   isMac: false,
+  isPlatformOwner: false,
   setTheme: () => {},
   toggleTheme: () => {},
   setDensity: () => {},

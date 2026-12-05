@@ -286,43 +286,48 @@ export default function SignalsPage() {
   const isLoading = orgLoading || loading;
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
       {/* Header */}
-      <section className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="mb-1 text-sm font-semibold text-[var(--ef-text-primary)]">Signals</h2>
-          <p className="text-xs text-[var(--ef-text-muted)]">
-            Operational anomalies and exceptions surfaced during document processing. Signals are generated automatically when the system detects patterns that warrant attention.
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-3xl">
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            Intelligence · Operational Signals
+          </p>
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+            Signals &amp; Exceptions
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            Operational anomalies and exceptions surfaced automatically during document processing and validation.
           </p>
         </div>
       </section>
 
       {/* Summary counts */}
       {!isLoading && signals.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          <div className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2">
-            <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">Active</p>
-            <p className="text-sm font-semibold text-[var(--ef-text-primary)]">{summary.active}</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="ef-precision-card px-4 py-3.5">
+            <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">Active</p>
+            <p className="ef-display ef-tabular mt-1 text-[22px] font-bold text-[var(--ef-text-primary)]">{summary.active}</p>
           </div>
-          <div className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2">
-            <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">Resolved</p>
-            <p className="text-sm font-semibold text-[var(--ef-text-primary)]">{summary.resolved}</p>
+          <div className="ef-precision-card px-4 py-3.5">
+            <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">Resolved</p>
+            <p className="ef-display ef-tabular mt-1 text-[22px] font-bold text-[var(--ef-success)]">{summary.resolved}</p>
           </div>
-          <div className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-3 py-2">
-            <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">Critical</p>
-            <p className="text-sm font-semibold text-[var(--ef-text-primary)]">{summary.critical}</p>
+          <div className="ef-precision-card px-4 py-3.5">
+            <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">Critical</p>
+            <p className="ef-display ef-tabular mt-1 text-[22px] font-bold text-[var(--ef-critical)]">{summary.critical}</p>
           </div>
         </div>
       )}
 
       {/* Filter bar */}
-      <section className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Status</span>
+      <section className="ef-precision-card flex flex-wrap items-center gap-3 p-4">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Status</span>
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             <option value="active">Active</option>
@@ -331,12 +336,12 @@ export default function SignalsPage() {
           </select>
         </label>
 
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Severity</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Severity</span>
           <select
             value={filterSeverity}
             onChange={(e) => setFilterSeverity(e.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             <option value="critical">Critical</option>
@@ -353,7 +358,7 @@ export default function SignalsPage() {
               setFilterStatus('');
               setFilterSeverity('');
             }}
-            className="rounded-md border border-[var(--ef-surface-elevated)] px-2 py-1.5 text-[11px] text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-1.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
           >
             Clear filters
           </button>
@@ -361,7 +366,7 @@ export default function SignalsPage() {
       </section>
 
       {/* Signals list */}
-      <section className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-4">
+      <section className="ef-precision-card p-5">
         {error && (
           <div className="mb-3 rounded-md border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] px-3 py-2">
             <p className="text-[11px] font-medium text-[var(--ef-critical)]">{error}</p>

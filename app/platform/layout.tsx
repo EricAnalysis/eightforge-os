@@ -19,6 +19,7 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
   const { organization, loading: orgLoading } = useCurrentOrg();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [isPlatformOwner, setIsPlatformOwner] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +55,7 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_OUT') {
         authRevision += 1;
         setSessionToken(null);
+        setIsPlatformOwner(false);
         router.replace('/login');
         return;
       }
@@ -70,6 +72,29 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
     };
   }, [router]);
+
+  useEffect(() => {
+    if (!sessionToken) {
+      setIsPlatformOwner(false);
+      return;
+    }
+    let cancelled = false;
+    void fetch('/api/session/capabilities', {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { platformOwner?: unknown } | null) => {
+        if (!cancelled) {
+          setIsPlatformOwner(body?.platformOwner === true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setIsPlatformOwner(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionToken]);
 
   const workspaceName = organization?.name?.trim() || 'Operational Workspace';
   const loading = checkingAuth || orgLoading;
@@ -110,7 +135,7 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <UiPreferencesProvider>
+    <UiPreferencesProvider isPlatformOwner={isPlatformOwner}>
       <div className="min-h-screen bg-[var(--ef-background-primary)] text-[var(--ef-text-primary)]">
         <PlatformTopNav workspaceName={workspaceName} onSignOut={handleSignOut} />
         <PlatformMobileNavDrawer workspaceName={workspaceName} onSignOut={handleSignOut} />

@@ -1,10 +1,12 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
   Bell,
+  ChevronDown,
   ChevronRight,
   Compass,
   FileText,
@@ -19,6 +21,7 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Upload,
@@ -51,15 +54,18 @@ type NavKey =
   | 'audit'
   | 'settings';
 
+type SideNavItem = {
+  href: string;
+  label: string;
+  key: NavKey;
+  icon: React.ComponentType<{ className?: string }>;
+  aiAccent?: boolean;
+  platformOwnerOnly?: boolean;
+};
+
 type SideNavGroup = {
   label: string;
-  items: Array<{
-    href: string;
-    label: string;
-    key: NavKey;
-    icon: React.ComponentType<{ className?: string }>;
-    aiAccent?: boolean;
-  }>;
+  items: SideNavItem[];
 };
 
 const SIDE_NAV_GROUPS: SideNavGroup[] = [
@@ -83,7 +89,13 @@ const SIDE_NAV_GROUPS: SideNavGroup[] = [
     items: [
       { href: '/platform/reviews', label: 'Intelligence', key: 'intelligence', icon: Sparkles, aiAccent: true },
       { href: '/platform/workflows', label: 'Workflows & FDE', key: 'workflows', icon: Workflow, aiAccent: true },
-      { href: '/platform/workflows/improvement-signals', label: 'Eng. Signals', key: 'signals', icon: Activity },
+      {
+        href: '/platform/workflows/improvement-signals',
+        label: 'Eng. Signals',
+        key: 'signals',
+        icon: Activity,
+        platformOwnerOnly: true,
+      },
       { href: '/platform/agents', label: 'Audit History', key: 'audit', icon: History },
       { href: '/platform/settings', label: 'Settings', key: 'settings', icon: Settings },
     ],
@@ -192,6 +204,29 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
     isMac,
   } = useUiPreferences();
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
   const context = getRouteContextLabel(pathname);
 
   return (
@@ -210,7 +245,7 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
 
           <Link href="/platform" className="flex shrink-0 items-center gap-2.5 lg:hidden">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)]">
-              <EightForgeLogo size={17} />
+              <EightForgeLogo size={18} />
             </span>
             <span className="ef-display text-[14px] font-bold tracking-tight text-[var(--ef-text-primary)]">
               EightForge
@@ -234,13 +269,13 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
           </nav>
         </div>
 
-        {/* Right: Command Palette / Ask Trigger + Density + Theme + Quick Links */}
+        {/* Right: Focused Global Controls (Command Palette + Upload + Signals + Workspace/Preferences Menu) */}
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             aria-label="Open Command Palette or Ask ForgeWing"
-            className="inline-flex h-8.5 items-center justify-between gap-3 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-2.5 text-[12.5px] text-[var(--ef-text-muted)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-secondary)] sm:min-w-[200px] xl:min-w-[240px]"
+            className="inline-flex h-8.5 items-center justify-between gap-3 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-2.5 text-[12.5px] text-[var(--ef-text-muted)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-secondary)] sm:min-w-[220px] xl:min-w-[260px]"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5 text-[var(--ef-purple-primary)]" />
@@ -251,73 +286,13 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
             </kbd>
           </button>
 
-          {/* Comfort / Compact Density Toggle */}
-          <div
-            role="group"
-            aria-label="Workspace density"
-            className="hidden items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5 md:inline-flex"
+          <Link
+            href="/platform/documents"
+            className="ef-btn-primary hidden h-8.5 items-center gap-1.5 rounded-lg px-3 text-[12px] sm:inline-flex"
           >
-            <button
-              type="button"
-              onClick={() => setDensity('comfortable')}
-              aria-pressed={density === 'comfortable'}
-              className={`rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
-                density === 'comfortable'
-                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
-                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
-              }`}
-            >
-              Comfort
-            </button>
-            <button
-              type="button"
-              onClick={() => setDensity('compact')}
-              aria-pressed={density === 'compact'}
-              className={`rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
-                density === 'compact'
-                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
-                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
-              }`}
-            >
-              Compact
-            </button>
-          </div>
-
-          {/* Dark / Light Polarity Toggle */}
-          <div
-            role="group"
-            aria-label="Color theme"
-            className="hidden items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5 sm:inline-flex"
-          >
-            <button
-              type="button"
-              onClick={() => setTheme('dark')}
-              aria-pressed={theme === 'dark'}
-              title="Signature Dark"
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
-                theme === 'dark'
-                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
-                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
-              }`}
-            >
-              <Moon className="h-3 w-3" />
-              <span className="hidden xl:inline">Dark</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme('light')}
-              aria-pressed={theme === 'light'}
-              title="Precision Light"
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
-                theme === 'light'
-                  ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
-                  : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
-              }`}
-            >
-              <Sun className="h-3 w-3" />
-              <span className="hidden xl:inline">Light</span>
-            </button>
-          </div>
+            <Upload className="h-3.5 w-3.5" />
+            <span>Upload</span>
+          </Link>
 
           <Link
             href="/platform/issues"
@@ -328,24 +303,146 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
             <Bell className="h-4 w-4" />
           </Link>
 
-          <Link
-            href="/platform/documents"
-            className="ef-btn-primary hidden h-8.5 items-center gap-1.5 rounded-lg px-3 text-[12px] sm:inline-flex"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Upload</span>
-          </Link>
+          {/* Consolidated Appearance, Density & Account Menu */}
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="Workspace preferences and account menu"
+              title="Appearance, density, and account"
+              className="inline-flex h-8.5 items-center gap-2 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-border-strong)] hover:bg-[var(--ef-surface-hover)]"
+            >
+              <span className="flex h-5.5 w-5.5 items-center justify-center rounded-md bg-[var(--ef-purple-grad)] text-[10px] font-bold text-white">
+                {initialsFromWorkspace(normalizedWorkspace) || 'EF'}
+              </span>
+              <span className="hidden max-w-[120px] truncate text-[12px] text-[var(--ef-text-secondary)] xl:inline">
+                {normalizedWorkspace}
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 text-[var(--ef-text-muted)] transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+            </button>
 
-          <button
-            type="button"
-            onClick={onSignOut}
-            title={`Sign out (${normalizedWorkspace})`}
-            aria-label="Sign out"
-            className="hidden h-8.5 items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-primary)] xl:inline-flex"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign out</span>
-          </button>
+            {menuOpen ? (
+              <div
+                role="menu"
+                aria-label="Workspace preferences and account"
+                className="absolute right-0 top-11 z-[70] w-68 rounded-2xl border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] p-3 shadow-[0_24px_64px_var(--ef-shadow-overlay)]"
+              >
+                <div className="border-b border-[var(--ef-border-subtle-a80)] pb-2.5">
+                  <p className="truncate text-[13px] font-semibold text-[var(--ef-text-primary)]">
+                    {normalizedWorkspace}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--ef-text-muted)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--ef-success)]" />
+                    Active Workspace
+                  </p>
+                </div>
+
+                {/* Appearance */}
+                <div className="mt-3 space-y-1.5">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ef-text-muted)]">
+                    {theme === 'dark' ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
+                    Appearance
+                  </p>
+                  <div
+                    role="group"
+                    aria-label="Color theme"
+                    className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setTheme('dark')}
+                      aria-pressed={theme === 'dark'}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11.5px] font-medium transition ${
+                        theme === 'dark'
+                          ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                          : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                      }`}
+                    >
+                      <Moon className="h-3 w-3" />
+                      Dark
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTheme('light')}
+                      aria-pressed={theme === 'light'}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11.5px] font-medium transition ${
+                        theme === 'light'
+                          ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                          : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                      }`}
+                    >
+                      <Sun className="h-3 w-3" />
+                      Light
+                    </button>
+                  </div>
+                </div>
+
+                {/* Density */}
+                <div className="mt-3 space-y-1.5">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ef-text-muted)]">
+                    <SlidersHorizontal className="h-3 w-3" />
+                    Workspace Density
+                  </p>
+                  <div
+                    role="group"
+                    aria-label="Workspace density"
+                    className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setDensity('comfortable')}
+                      aria-pressed={density === 'comfortable'}
+                      className={`rounded-md py-1.5 text-[11.5px] font-medium transition ${
+                        density === 'comfortable'
+                          ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                          : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                      }`}
+                    >
+                      Comfort
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDensity('compact')}
+                      aria-pressed={density === 'compact'}
+                      className={`rounded-md py-1.5 text-[11.5px] font-medium transition ${
+                        density === 'compact'
+                          ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                          : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                      }`}
+                    >
+                      Compact
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 space-y-0.5 border-t border-[var(--ef-border-subtle-a80)] pt-2.5">
+                  <Link
+                    href="/platform/settings"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-[var(--ef-text-muted)]" />
+                    Workspace Settings
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onSignOut();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-critical-bg)] hover:text-[var(--ef-critical)]"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign out
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </header>
@@ -370,6 +467,12 @@ function RailNavContent({
   const pathname = usePathname();
   const activeKey = getActiveSideNavKey(pathname);
   const normalizedWorkspace = normalizeWorkspaceName(workspaceName);
+  const { isPlatformOwner } = useUiPreferences();
+
+  const visibleGroups = SIDE_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.platformOwnerOnly || isPlatformOwner),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <div className="flex h-full flex-col px-2.5 py-3">
@@ -409,7 +512,7 @@ function RailNavContent({
 
       {/* Grouped Navigation */}
       <nav aria-label="Primary navigation" className="flex-1 space-y-4 overflow-y-auto py-1">
-        {SIDE_NAV_GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.label}>
             {!collapsed ? (
               <p className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-[0.04em] text-[var(--ef-text-muted)]">
@@ -457,8 +560,11 @@ function RailNavContent({
 
       {/* Workspace Footer */}
       <div className="mt-auto border-t border-[var(--ef-border-subtle-a80)] pt-3">
-        <div
-          className={`flex items-center gap-2.5 rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-2 shadow-[var(--ef-rim-light)] ${
+        <Link
+          href="/platform/settings"
+          onClick={onNavigate}
+          title={collapsed ? `${normalizedWorkspace} · Settings` : undefined}
+          className={`flex items-center gap-2.5 rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-2 shadow-[var(--ef-rim-light)] transition hover:border-[var(--ef-purple-border)] ${
             collapsed ? 'justify-center' : ''
           }`}
         >
@@ -476,12 +582,12 @@ function RailNavContent({
               </div>
             </div>
           ) : null}
-        </div>
+        </Link>
         {!collapsed ? (
           <button
             type="button"
             onClick={onSignOut}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-muted)] transition hover:border-[var(--ef-border-subtle-a80)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)] xl:hidden"
+            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-muted)] transition hover:border-[var(--ef-border-subtle-a80)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)] lg:hidden"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>Sign out</span>

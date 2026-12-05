@@ -26,6 +26,7 @@ import { useGovernedProjectAuthority } from '@/lib/useGovernedProjectAuthority';
 import {
   approvalStatusLabelForProjectFacts,
   type CanonicalProjectDocumentRelationshipInput,
+  type CanonicalProjectGovernedAuthorityInput,
   resolveCanonicalProjectOverviewBriefing,
   resolveCanonicalProjectTruthSections,
   type CanonicalProjectOverviewSignal,
@@ -75,6 +76,7 @@ type ProjectOverviewProps = {
   loadIssue?: string | null;
   onProjectRefresh?: (() => void) | (() => Promise<void>);
   validatorTab?: (issueObjects: readonly IssueObject[]) => ReactNode;
+  governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
 };
 
 type ProjectWorkModeKey = 'documents';
@@ -206,9 +208,9 @@ function ActionRow({ action }: { action: ProjectOverviewActionItem }) {
   const isInvoiceAction = action.approval_status != null;
   const borderClass = isInvoiceAction
     ? action.due_tone === 'danger'
-      ? 'border-l-[#EF4444]/60'
-      : 'border-l-[#F59E0B]/60'
-    : 'border-l-[#2F3B52]';
+      ? 'border-l-[var(--ef-critical)]'
+      : 'border-l-[var(--ef-warning)]'
+    : 'border-l-[var(--ef-border-strong)]';
 
   const billedLabel = fmtActionMoney(action.impacted_amount);
   const atRiskLabel = fmtActionMoney(action.at_risk_amount);
@@ -218,55 +220,55 @@ function ActionRow({ action }: { action: ProjectOverviewActionItem }) {
   return (
     <Link
       href={action.href}
-      className={`flex items-start gap-3 border-y border-r border-[#2F3B52]/40 border-l-2 bg-[#1A2333] p-3 transition-colors hover:bg-[#243044] ${borderClass}`}
+      className={`flex items-start gap-3 rounded-xl border border-[var(--ef-border-subtle-a80)] border-l-[3px] bg-[var(--ef-surface-elevated)] p-3.5 transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)] ${borderClass}`}
     >
-      <div className={`mt-1 h-2 w-2 shrink-0 rounded-full ${toneDotClass(action.due_tone)}`} />
+      <div className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${toneDotClass(action.due_tone)}`} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-[#E5EDF7]">
+        <p className="text-[13.5px] font-semibold text-[var(--ef-text-primary)]">
           {action.title}
         </p>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-[0.14em]">
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-medium">
           <span className={toneTextClass(action.due_tone)}>{action.due_label}</span>
-          <span className="text-[#94A3B8]">{action.priority_label}</span>
-          <span className="text-[#C7D2E3]">{action.status_label}</span>
+          <span className="text-[var(--ef-text-muted)]">{action.priority_label}</span>
+          <span className="text-[var(--ef-text-secondary)]">{action.status_label}</span>
         </div>
 
         {/* Financial impact pills — shown for invoice-level actions */}
         {isInvoiceAction && (billedLabel || atRiskLabel || requiresVerificationLabel || blockedLabel) ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             {billedLabel ? (
-              <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#C7D2E3]">
+              <span className="ef-evidence-chip">
                 {billedLabel} billed
               </span>
             ) : null}
             {requiresVerificationLabel ? (
-              <span className="rounded border border-[#EF4444]/25 bg-[#EF4444]/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-[#FCA5A5]">
+              <span className="ef-tabular rounded-md border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ef-critical)]">
                 {requiresVerificationLabel} requires verification
               </span>
             ) : null}
             {atRiskLabel ? (
-              <span className="rounded border border-[#F59E0B]/25 bg-[#F59E0B]/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-[#FCD34D]">
+              <span className="ef-tabular rounded-md border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ef-warning)]">
                 {atRiskLabel} at risk
               </span>
             ) : null}
             {blockedLabel ? (
-              <span className="rounded border border-[#EF4444]/25 bg-[#EF4444]/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-[#FCA5A5]">
+              <span className="ef-tabular rounded-md border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ef-critical)]">
                 {blockedLabel} blocked
               </span>
             ) : null}
           </div>
         ) : null}
 
-        <p className="mt-1 text-[11px] text-[#94A3B8]">
+        <p className="mt-1 text-[12px] text-[var(--ef-text-muted)]">
           {action.assignee_label}
         </p>
         {action.next_step ? (
-          <p className="mt-1 text-[11px] text-[#5A7090]">
+          <p className="mt-1 text-[12px] text-[var(--ef-text-secondary)]">
             Next: {action.next_step}
           </p>
         ) : null}
         {(action.source_document_title || action.source_document_type) && (
-          <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
+          <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
             Source: {action.source_document_title ?? 'Project record'}
             {action.source_document_type ? ` · ${action.source_document_type}` : ''}
           </p>
@@ -740,21 +742,31 @@ function signalTone(severity: CanonicalProjectOverviewSignal['severity']): Overv
 function SummaryStripItem({
   item,
   validationNotReady,
+  validationVerified,
 }: {
   item: CanonicalProjectOverviewSummaryItem;
   validationNotReady: boolean;
+  validationVerified: boolean;
 }) {
-  // F-15: Zero findings on an unevaluated / NOT_READY project must NOT render green "Resolved".
+  // F-15 / Req #9: Zero blockers/warnings on an unevaluated or non-validated project
+  // must NOT render green "Resolved".
   const isZeroCountFindingMetric =
-    validationNotReady &&
     (item.key === 'blockers' ||
       item.key === 'warnings' ||
       item.label.toLowerCase().includes('blocker') ||
       item.label.toLowerCase().includes('warning')) &&
     String(item.value).trim() === '0';
 
-  const tone: OverviewTone = isZeroCountFindingMetric ? 'muted' : truthStateTone(item.state);
-  const badgeText = isZeroCountFindingMetric ? 'Not Evaluated' : truthStateLabel(item.state);
+  const overrideNotEvaluated = validationNotReady && isZeroCountFindingMetric;
+  const overrideUnvalidatedZero = !validationNotReady && !validationVerified && isZeroCountFindingMetric && item.state === 'resolved';
+
+  const tone: OverviewTone =
+    overrideNotEvaluated || overrideUnvalidatedZero ? 'muted' : truthStateTone(item.state);
+  const badgeText = overrideNotEvaluated
+    ? 'Not Evaluated'
+    : overrideUnvalidatedZero
+      ? 'None Open'
+      : truthStateLabel(item.state);
 
   return (
     <div className={`ef-precision-card border-l-[3px] px-4 py-4 ${toneBorderClass(tone)}`}>
@@ -1154,6 +1166,7 @@ export function ProjectOverview({
   loadIssue,
   onProjectRefresh,
   validatorTab,
+  governedAuthority: governedAuthorityProp,
 }: ProjectOverviewProps) {
   const [activeTab, setActiveTab] = useState<ProjectTabKey>(() => readActiveTabFromLocation());
   const [askMode, setAskMode] = useState<'forgewing' | 'structured'>('forgewing');
@@ -1432,7 +1445,12 @@ export function ProjectOverview({
     document.authority_status ?? '', document.precedence_rank ?? '', document.operator_override_precedence ?? '',
     document.document_role ?? '', document.authority_revision ?? ''].join(':')).join('|')
     + JSON.stringify(documentRelationships);
-  const governedAuthority = useGovernedProjectAuthority(model.project.id, governedRevision);
+  const fetchedGovernedAuthority = useGovernedProjectAuthority(
+    governedAuthorityProp === undefined ? model.project.id : null,
+    governedRevision,
+  );
+  const governedAuthority =
+    governedAuthorityProp === undefined ? fetchedGovernedAuthority : governedAuthorityProp;
   const truthSections = resolveCanonicalProjectTruthSections({
     validationStatus: model.project.validation_status ?? null,
     validationSummary: model.project.validation_summary_json,
@@ -1485,6 +1503,7 @@ export function ProjectOverview({
   }
 
   const validationNotReady = model.validator_status === 'NOT_READY';
+  const validationVerified = model.validator_status === 'VALIDATED';
 
   return (
     <div className="min-h-full bg-[var(--ef-background-primary)] text-[var(--ef-text-primary)]">
@@ -1619,8 +1638,12 @@ export function ProjectOverview({
             </div>
           </div>
 
-          <ApprovalStatusPanel model={model} />
-          <ApprovalActionTimeline projectId={model.project.id} />
+          {activeTab !== 'validator' ? (
+            <>
+              <ApprovalStatusPanel model={model} />
+              <ApprovalActionTimeline projectId={model.project.id} />
+            </>
+          ) : null}
         </section>
 
         {activeTab === 'documents' ? (
@@ -1768,6 +1791,7 @@ export function ProjectOverview({
                     key={item.key}
                     item={item}
                     validationNotReady={validationNotReady}
+                    validationVerified={validationVerified}
                   />
                 ))}
               </div>

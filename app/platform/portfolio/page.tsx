@@ -56,7 +56,7 @@ export default function PortfolioPage() {
 
   if (orgLoading || loading) {
     return (
-      <div className="mx-auto max-w-[1380px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
         <PortfolioPageHeader />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
@@ -77,7 +77,7 @@ export default function PortfolioPage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-[1380px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
         <PortfolioPageHeader />
         <ForgeSurfaceState
           state="error"
@@ -92,7 +92,7 @@ export default function PortfolioPage() {
 
   if (!portfolio || portfolio.totalProjects === 0) {
     return (
-      <div className="mx-auto max-w-[1380px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
         <PortfolioPageHeader />
         <div className="ef-precision-card flex flex-col items-center justify-center px-6 py-16 text-center">
           <p className="ef-display text-[16px] font-semibold text-[var(--ef-text-primary)]">
@@ -113,24 +113,27 @@ export default function PortfolioPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1380px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
       <PortfolioPageHeader projectCount={portfolio.totalProjects} />
-      <div className="ef-fw-surface p-4 sm:p-5">
-        <AskScopeEntry
-          scope="portfolio"
-          scopeLabel="Portfolio"
-          placeholder="Ask ForgeWing across projects, approvals, exposure, review work, and vendor risk..."
-          chips={[
-            'Which projects need review?',
-            'Which projects are ready for approval?',
-            'What is the total at risk amount?',
-            'Show vendor risk',
-            'Show blocked approvals',
-            'What changed this week?',
-          ]}
-        />
-      </div>
-      <PortfolioCommandCenter portfolio={portfolio} />
+      <PortfolioCommandCenter
+        portfolio={portfolio}
+        intelligenceSlot={(
+          <AskScopeEntry
+            scope="portfolio"
+            scopeLabel="Portfolio"
+            compact
+            placeholder="Ask ForgeWing across projects, approvals, exposure, review work, and vendor risk…"
+            chips={[
+              'Which projects need review?',
+              'Which projects are ready for approval?',
+              'What is the total at risk amount?',
+              'Show vendor risk',
+              'Show blocked approvals',
+              'What changed this week?',
+            ]}
+          />
+        )}
+      />
       <OperationalDiagnostics
         operationalModel={operationalModel}
         loading={operationalLoading}

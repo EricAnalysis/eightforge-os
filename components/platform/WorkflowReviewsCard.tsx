@@ -17,15 +17,21 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 import { supabase } from '@/lib/supabaseClient';
+import { useUiPreferences } from '@/components/platform/UiPreferencesContext';
 
 type CardState =
   | { kind: 'hidden' }
   | { kind: 'ready'; pending: number };
 
 export function WorkflowReviewsCard() {
+  const { isPlatformOwner } = useUiPreferences();
   const [state, setState] = useState<CardState>({ kind: 'hidden' });
 
   useEffect(() => {
+    if (!isPlatformOwner) {
+      setState({ kind: 'hidden' });
+      return;
+    }
     let cancelled = false;
 
     void (async () => {
@@ -51,7 +57,7 @@ export function WorkflowReviewsCard() {
     })();
 
     return () => { cancelled = true; };
-  }, []);
+  }, [isPlatformOwner]);
 
   if (state.kind === 'hidden') return null;
 

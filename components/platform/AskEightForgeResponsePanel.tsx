@@ -187,17 +187,17 @@ export function AskEightForgeResponsePanel({
     <div className={`rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-primary)] p-4 shadow-[0_28px_110px_-60px_var(--ef-shadow-deep)] ${className}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--ef-text-muted)]">
-            Ask EightForge
+          <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
+            ForgeWing · {scopeLabel(contract.scope)} Intelligence
           </p>
-          <h2 className="mt-1 text-[13px] font-semibold text-[var(--ef-text-primary)]">
-            Scope: {scopeLabel(contract.scope)}
+          <h2 className="mt-0.5 text-[13.5px] font-semibold text-[var(--ef-text-primary)]">
+            Grounded Operational Response
           </h2>
         </div>
         <button
           type="button"
           onClick={onDismiss}
-          className="rounded-full border border-[var(--ef-border-subtle-a60)] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+          className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
         >
           Close
         </button>

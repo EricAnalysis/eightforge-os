@@ -37,6 +37,7 @@ import {
   storedDateRoles,
   storedTermObservations,
 } from '@/lib/extraction/contractDateRoles';
+import { findContractIdentifierConflicts } from '@/lib/extraction/contractIdentifiers';
 import { findBoundedProvision, isWageContext } from '@/lib/extraction/contractProvisions';
 import { invoiceTypedFieldClaimSpans } from '@/lib/extraction/claimEvidence/invoiceClaimSpans';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
@@ -730,6 +731,8 @@ export function extractContractFields(text: string): ContractExtraction {
     bonding_requirements,
     date_roles: storedDateRoles(dateFields.roles),
     term_observations: storedTermObservations(findContractTermObservations(flat)),
+    // Item 8: identifiers the document states with conflicting values, as written; never resolved here.
+    identifier_conflicts: findContractIdentifierConflicts(flat),
   };
 }
 

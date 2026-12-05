@@ -2,6 +2,10 @@ import { applyContractorIdentityResolutionToNormalizedDocument } from '@/lib/con
 import { extractNode } from '@/lib/pipeline/nodes/extractNode';
 import { normalizeNode } from '@/lib/pipeline/nodes/normalizeNode';
 import type { EvidenceObject } from '@/lib/extraction/types';
+import {
+  identifierConflictGuidance,
+  type ContractIdentifierConflict,
+} from '@/lib/extraction/contractIdentifiers';
 import type { ExtractedNodeDocument, PipelineFact } from '@/lib/pipeline/types';
 import type {
   DocumentExecutionTrace,
@@ -132,6 +136,8 @@ export type ForgeDecisionGeneratorInput = {
   derivedFields: ForgeDerivedField[];
   conflicts: ForgeConflict[];
   patterns?: string[];
+  /** Item 8: identifiers the document states with conflicting values (typed_fields.identifier_conflicts). */
+  identifierConflicts?: readonly ContractIdentifierConflict[];
 };
 
 export type ForgeDecisionDocumentInput = {
@@ -774,6 +780,33 @@ export function forgeDecisionGenerator(input: ForgeDecisionGeneratorInput): Forg
     );
   }
 
+  // Project truth review item 8: a document that disagrees with itself about
+  // its own contract identifier is a human decision. The decision explains the
+  // issue, lists each conflicting occurrence, recommends the documentation that
+  // settles it and states what an authorized decision must record. No value is
+  // preselected and no candidate is ranked; an AI proposal is not an approval.
+  for (const conflict of input.identifierConflicts ?? []) {
+    const guidance = identifierConflictGuidance(conflict, input.documentTitle);
+    decisions.push(
+      mkDecision({
+        documentId: input.documentId,
+        documentTitle: input.documentTitle,
+        documentType: input.documentType,
+        field: `contract_identifier:${conflict.kind}`,
+        prompt: `${guidance.issue} Obtain issuer documentation and record an authorized decision with that evidence.`,
+        reason: [
+          `Conflicting identifiers within one document: ${guidance.conflictingInformation.join(' | ')}`,
+          `Recommended documentation: ${guidance.recommendedDocumentation.join(' ')}`,
+          `Decision requirements: ${guidance.decisionRequirements.join(' ')}`,
+        ].join(' '),
+        anchors: [],
+        answer_type: 'authorized decision with evidence (no automatic selection)',
+        severity: 'critical',
+        pattern: 'contract_identifier_conflict',
+      }),
+    );
+  }
+
   return uniqueDecisions(rankDecisions(decisions))
     .filter((decision) => !isHighConfidenceConfirmed(decision, input.facts))
     .map((decision) => ({
@@ -858,5 +891,17 @@ export function generateForgeDecisionsForDocument(
     derivedFields,
     conflicts,
     patterns,
+    identifierConflicts: identifierConflictsFromTypedFields(document.typed_fields),
   });
+}
+
+function identifierConflictsFromTypedFields(typed: unknown): ContractIdentifierConflict[] {
+  const value = (typed as { identifier_conflicts?: unknown } | null | undefined)?.identifier_conflicts;
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is ContractIdentifierConflict =>
+    entry != null && typeof entry === 'object'
+    && typeof (entry as ContractIdentifierConflict).kind === 'string'
+    && Array.isArray((entry as ContractIdentifierConflict).values)
+    && (entry as ContractIdentifierConflict).values.length > 1
+    && Array.isArray((entry as ContractIdentifierConflict).occurrences));
 }

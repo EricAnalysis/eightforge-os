@@ -90,6 +90,19 @@ export type ContractExtraction = {
   date_roles?: ContractDateRoleObservation[];
   /** Source-backed duration, renewal and conditional-effectiveness statements, as written. */
   term_observations?: ContractTermStatement[];
+  /**
+   * Identifiers (Edison, SWC, contract number) the document states with two or
+   * more different values, each occurrence with its context. Routed to an
+   * authorized human decision; never resolved or ranked automatically.
+   */
+  identifier_conflicts?: ContractIdentifierConflictObservation[];
+};
+
+export type ContractIdentifierConflictObservation = {
+  kind: 'edison' | 'swc' | 'contract_number';
+  label: string;
+  values: readonly string[];
+  occurrences: ReadonlyArray<{ value: string; context: string; offset: number }>;
 };
 
 export type ContractDateRoleObservation = {

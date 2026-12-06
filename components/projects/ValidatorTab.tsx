@@ -1080,8 +1080,12 @@ export function ValidatorTab({
         id="validator-findings"
         data-testid="validator-workbench"
         data-layout-mode={layoutMode}
+        aria-labelledby="validator-workbench-heading"
         className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]"
       >
+        <h2 id="validator-workbench-heading" className="sr-only">
+          Findings / Evidence &amp; Truth / Decision &amp; Execution
+        </h2>
         <div
           ref={workbenchRef}
           className="flex flex-col lg:flex-row lg:items-stretch"

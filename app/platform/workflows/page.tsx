@@ -298,6 +298,8 @@ export default function WorkflowsPage() {
           rather than rows mixed into the action list below. */}
       <WorkflowReviewsCard />
 
+      <h2 className="ef-display text-[17px] font-semibold tracking-tight text-[var(--ef-text-primary)]">My Actions</h2>
+
       <section className="ef-precision-card flex flex-wrap items-center gap-3 p-4">
         <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
           <span className="font-medium text-[var(--ef-text-secondary)]">Status</span>

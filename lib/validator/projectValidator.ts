@@ -188,6 +188,11 @@ import {
   type HumanReviewWithheldRow,
 } from '@/lib/humanFactAssertions/humanReviewSupersession';
 import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReviewReceipt';
+import { partitionRateScheduleItemsByParty } from '@/lib/validator/rateSchedulePartyPartition';
+import {
+  PACK_RATE_SCHEDULE_PARTY_PARTITION,
+  runRateSchedulePartyPartitionRules,
+} from '@/lib/validator/rulePacks/rateSchedulePartyPartition';
 
 const PACK_REQUIRED_SOURCES = 'required_sources';
 const PACK_IDENTITY_CONSISTENCY = 'identity_consistency';
@@ -3929,11 +3934,19 @@ export function buildValidatorInputFromSourceSnapshot(
   // Canonical truth governs only when it actually established. A blocked or
   // failed canonical context must NOT quietly hand back legacy items: the block
   // is surfaced as an honest validation outcome instead.
-  const authoritativeRateScheduleItems = isCanonicalAuthorityEstablished(projectTruthAuthority)
+  const unpartitionedRateScheduleItems = isCanonicalAuthorityEstablished(projectTruthAuthority)
     ? [...projectTruthAuthority.validatorProjection!.rateScheduleItems]
     : isCanonicalAuthorityUnavailable(projectTruthAuthority)
       ? []
       : [...baseFactLookups.rateScheduleItems];
+  // V1-11: rates from competing parties' documents price only the project
+  // contractor's work; withheld documents are reported, never dropped silently.
+  const rateSchedulePartyPartition = partitionRateScheduleItemsByParty({
+    items: unpartitionedRateScheduleItems,
+    factsByDocumentId,
+    contractDocumentIds: governingDocumentIds.contract,
+  });
+  const authoritativeRateScheduleItems = [...rateSchedulePartyPartition.items];
 
   // Legacy fallback rows are priced only when legacy pricing governs, so only
   // then can withholding them matter to this run.
@@ -4028,6 +4041,7 @@ export function buildValidatorInputFromSourceSnapshot(
     transactionData: validatorTransactionData,
     projectTruthAuthority,
     humanReviewDiagnostics,
+    rateSchedulePartyWithheld: rateSchedulePartyPartition.withheld,
     documentPageText: snapshot.documentPageText,
   } satisfies ProjectValidatorInput;
   const reconciliationContext = buildValidatorReconciliationContext(baseInput);
@@ -4172,6 +4186,9 @@ export function executeProjectValidation(
   // rather than double-counted beside them. Runs in both authority modes.
   findings.push(...runHumanReviewIntegrityRules(input));
   rulesApplied.push(PACK_HUMAN_REVIEW_INTEGRITY);
+
+  findings.push(...runRateSchedulePartyPartitionRules(input));
+  rulesApplied.push(PACK_RATE_SCHEDULE_PARTY_PARTITION);
 
   // Canonical ticket-grain conflicts run before the gating packs so a disputed
   // quantity or amount blocks rather than silently feeding downstream totals.

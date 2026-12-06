@@ -465,6 +465,14 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     actions: ['open_evidence_inspector'],
   },
 
+  RATE_DOCUMENT_WITHHELD_FOR_PARTY: {
+    title: 'Rate document withheld: different party',
+    category: CONTRACT,
+    explanation: 'Rate documents in this project name more than one contractor, for example price sheets from several bidders. Only rates of the project contractor price this run. The rates on this document were withheld because its contractor differs, is not named, or the project contractor is not established.',
+    requiredAction: 'Check the contractor named on this document. If it is wrong or missing, correct its contractor_name fact; if the project contractor is unknown, set it on the governing contract. The next validation selects rates again.',
+    actions: ['open_evidence_inspector', 'open_linked_documents'],
+  },
+
   // Human-review integrity
   HUMAN_REVIEW_MACHINE_RATE_ROW_WITHHELD: {
     title: 'Machine rate row withheld for review',

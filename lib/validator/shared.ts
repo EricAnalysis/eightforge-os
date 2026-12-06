@@ -204,6 +204,8 @@ export type RateScheduleItem = {
    */
   source_description?: string | null;
   service_item?: string | null;
+  /** The route the source states for this row (e.g. `ROW to DMS`), when assembly read one. */
+  route?: string | null;
   source_category?: string | null;
   canonical_category?: string | null;
   category_confidence?: number | null;

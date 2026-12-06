@@ -2000,6 +2000,7 @@ function normalizeRateScheduleItem(
     canonical_category: categoryResolution.canonical_category,
     category_confidence: categoryResolution.category_confidence,
     source_kind: readRowString(row, ['source_kind']),
+    route: readRowString(row, ['route']),
     source_quality: readRowString(row, ['source_quality']),
     confidence: readRowString(row, ['confidence', 'state']),
     authoredValueCorrection,
@@ -2081,6 +2082,8 @@ export function buildRateScheduleItemsWithHumanReview(params: RateScheduleItemsP
     source_category: row.category,
     material_type: row.category,
     description: row.description,
+    // FRI V1-10: the stated route reaches the matcher (it was dropped here).
+    route: row.route,
     unit: row.unit,
     unit_type: row.unit,
     rate: row.rate,

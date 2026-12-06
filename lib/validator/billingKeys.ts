@@ -327,9 +327,11 @@ export type RateScheduleMatchable = RateScheduleBillingSource & {
   source_quality?: string | null;
   confidence?: string | null;
   raw_value?: unknown;
+  route?: string | null;
 };
 
 export type InvoiceLineMatchable = InvoiceLineBillingSource & {
+  route?: string | null;
   billing_rate_key?: string | null;
   description_match_key?: string | null;
   unit_price?: number | null;
@@ -860,6 +862,36 @@ export function findOperationalRateScheduleCandidatesForInvoiceLine<T extends Ra
   };
 }
 
+const ROUTE_ENDPOINTS: Record<string, string> = {
+  row: 'row', 'right of way': 'row',
+  dms: 'dms', tdsr: 'dms', 'debris management site': 'dms',
+  fds: 'fds', 'final disposal site': 'fds', 'final disposal': 'fds', landfill: 'fds',
+};
+const ROUTE_ENDPOINT_PATTERN = Object.keys(ROUTE_ENDPOINTS)
+  .sort((left, right) => right.length - left.length)
+  .join('|');
+const ROUTE_RE = new RegExp(
+  String.raw`\b(${ROUTE_ENDPOINT_PATTERN})\s+(?:to|->|→)\s+(${ROUTE_ENDPOINT_PATTERN})\b`,
+);
+
+/**
+ * Normalized `from>to` key of a route stated as "<endpoint> to <endpoint>"
+ * (ROW, DMS/TDSR, FDS/landfill), or null when no such route is stated. Strict
+ * on purpose: an unreadable route never discriminates.
+ */
+export function statedRouteKey(value: string | null | undefined): string | null {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const match = value.toLowerCase().replace(/-(?!>)/g, ' ').replace(/\s+/g, ' ').match(ROUTE_RE);
+  if (!match) return null;
+  const from = ROUTE_ENDPOINTS[match[1]!] ?? null;
+  const to = ROUTE_ENDPOINTS[match[2]!] ?? null;
+  return from && to ? `${from}>${to}` : null;
+}
+
+function invoiceLineRouteKey(line: InvoiceLineMatchable): string | null {
+  return statedRouteKey(line.route) ?? statedRouteKey(line.description);
+}
+
 export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatchable>(
   line: InvoiceLineMatchable,
   index: BillingScheduleIndex<T>,
@@ -870,7 +902,26 @@ export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatcha
   ambiguous: boolean;
   match_reason: RateScheduleMatchReason | null;
 } {
-  const exact = findExactRateScheduleCandidatesForInvoiceLine(line, index);
+  const found = findExactRateScheduleCandidatesForInvoiceLine(line, index);
+  // FRI V1-10: a route the line states discriminates the candidates; a row
+  // stating a different route never prices it, not even as the lone row.
+  const lineRoute = invoiceLineRouteKey(line);
+  const exact = lineRoute == null ? found : {
+    ...found,
+    candidates: found.candidates.filter((candidate) => {
+      const candidateRoute = statedRouteKey(candidate.route);
+      return candidateRoute == null || candidateRoute === lineRoute;
+    }),
+  };
+  if (found.candidates.length > 0 && exact.candidates.length === 0) {
+    return {
+      candidates: found.candidates,
+      match: null,
+      candidate_count: found.candidates.length,
+      ambiguous: false,
+      match_reason: found.reason,
+    };
+  }
   if (exact.candidates.length > 0) {
     const exactMatch = selectBestRateScheduleItemForInvoiceLine(exact.candidates, line);
     if (

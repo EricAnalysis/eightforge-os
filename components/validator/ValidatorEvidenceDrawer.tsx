@@ -7,7 +7,6 @@ import {
   buildValidatorEvidenceInspectorModel,
   humanizeEvidenceFieldLabel,
 } from '@/components/evidence/evidenceInspectorModel';
-import { ForgeDetailPanel } from '@/components/forge/ForgeDetailPanel';
 import { ForgeSectionCard } from '@/components/forge/ForgeSectionCard';
 import { ValidatorForgeWingGuidance } from '@/components/validator/ValidatorForgeWingGuidance';
 import { executionItemProjectHref } from '@/lib/executionItems';
@@ -85,15 +84,15 @@ const SEVERITY_LABELS: Record<ValidationSeverity, string> = {
   info: 'Info',
 };
 
-function severityClassName(severity: ValidationSeverity): string {
+function severityTextClassName(severity: ValidationSeverity): string {
   switch (severity) {
     case 'critical':
-      return 'border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical-soft)]';
+      return 'text-[var(--ef-critical)]';
     case 'warning':
-      return 'border-[var(--ef-warning-a35)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning-soft)]';
+      return 'text-[var(--ef-warning)]';
     case 'info':
     default:
-      return 'border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] text-[var(--ef-text-secondary)]';
+      return 'text-[var(--ef-text-secondary)]';
   }
 }
 
@@ -447,7 +446,8 @@ function rankAuthorityDocuments(
     .slice(0, 4);
 }
 
-function DetailBlock(props: {
+/** Flat key-value datum without heavy card borders (Stripe/Linear style). */
+function FlatMetricCell(props: {
   label: string;
   value: string | null;
   tone?: 'default' | 'critical';
@@ -455,19 +455,15 @@ function DetailBlock(props: {
   const { label, value, tone = 'default' } = props;
 
   return (
-    <div
-      className={`rounded-lg border px-3 py-2.5 ${
-        tone === 'critical'
-          ? 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)]'
-          : 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]'
-      }`}
-    >
-      <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--ef-text-muted)]">
-        {label}
-      </p>
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">{label}</p>
       <p
-        className={`mt-1 break-words text-[13px] leading-5 ${
-          tone === 'critical' ? 'font-medium text-[var(--ef-critical-soft)]' : 'text-[var(--ef-text-primary)]'
+        className={`mt-0.5 break-words text-[13px] leading-snug ${
+          tone === 'critical'
+            ? 'font-semibold text-[var(--ef-critical)]'
+            : value && value.trim().length > 0
+              ? 'font-medium text-[var(--ef-text-primary)]'
+              : 'text-[var(--ef-text-muted)]'
         }`}
       >
         {value && value.trim().length > 0 ? value : NOT_CAPTURED}
@@ -477,9 +473,7 @@ function DetailBlock(props: {
 }
 
 /**
- * Human-reviewed authority is shown explicitly, never inferred from the value:
- * the badge plus the provenance note (operator value, what extraction read,
- * assertion id).
+ * Human-reviewed authority is shown explicitly, never inferred from the value.
  */
 function HumanReviewedAuthorityNotice(props: { entries: readonly EvidenceEntry[] }) {
   const notes = [...new Set(props.entries
@@ -487,37 +481,35 @@ function HumanReviewedAuthorityNotice(props: { entries: readonly EvidenceEntry[]
     .filter((note): note is string => isHumanReviewedEvidenceNote(note)))];
   if (notes.length === 0) return null;
   return (
-    <ForgeSectionCard as="div" surface="primary" radius="sm" padding="md" className="mb-2">
+    <div className="mb-2 border-l-2 border-[var(--ef-success)] pl-3">
       <p
         data-testid="human-reviewed-authority"
-        className="inline-block rounded-sm border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--ef-success-soft)]"
+        className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-success)]"
       >
         Human reviewed
       </p>
       {notes.map((note) => (
-        <p key={note} className="mt-2 break-words text-sm leading-6 text-[var(--ef-text-primary)]">{note}</p>
+        <p key={note} className="mt-1 break-words text-[13px] leading-relaxed text-[var(--ef-text-primary)]">{note}</p>
       ))}
-    </ForgeSectionCard>
+    </div>
   );
 }
 
-function StructuredEvidenceCard(props: {
+function StructuredEvidenceRow(props: {
   entry: EvidenceEntry;
   categoryLabel: string;
 }) {
   const { entry, categoryLabel } = props;
 
   return (
-    <ForgeSectionCard as="div" surface="primary" radius="sm" padding="md">
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <DetailBlock
-          label="Field"
-          value={humanizeEvidenceFieldLabel(entry.item.field_name ?? entry.target.fieldKey ?? 'field')}
-        />
-        <DetailBlock label="Category" value={categoryLabel} />
-        <DetailBlock label="Values" value={entry.item.field_value ?? entry.item.note} />
-      </div>
-    </ForgeSectionCard>
+    <div className="grid gap-3 py-2.5 sm:grid-cols-3">
+      <FlatMetricCell
+        label="Field"
+        value={humanizeEvidenceFieldLabel(entry.item.field_name ?? entry.target.fieldKey ?? 'field')}
+      />
+      <FlatMetricCell label="Category" value={categoryLabel} />
+      <FlatMetricCell label="Values" value={entry.item.field_value ?? entry.item.note} />
+    </div>
   );
 }
 
@@ -530,27 +522,21 @@ function BusinessRecordBlock(props: {
   );
 
   return (
-    <ForgeSectionCard
-      as="div"
-      surface="primary"
-      radius="sm"
-      padding="md"
-      className="space-y-2.5"
-    >
-      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--ef-text-muted)]">
+    <div className="space-y-2 py-2.5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
         {humanizeTruthToken(props.group.evidenceType)}
       </p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-2.5 sm:grid-cols-3">
         {fieldEntries.map((entry) => (
-          <DetailBlock
+          <FlatMetricCell
             key={entry.item.id}
             label={humanizeEvidenceFieldLabel(entry.item.field_name ?? 'field')}
             value={entry.item.field_value}
           />
         ))}
-        <DetailBlock label="Category" value={props.categoryLabel} />
+        <FlatMetricCell label="Category" value={props.categoryLabel} />
       </div>
-    </ForgeSectionCard>
+    </div>
   );
 }
 
@@ -572,28 +558,24 @@ function SubjectIdentitySummary(props: {
     );
 
     return (
-      <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-[14px] font-bold text-[var(--ef-text-primary)]">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h4 className="text-[13.5px] font-semibold text-[var(--ef-text-primary)]">
             {matchingDocument ?? subjectLabel(finding.subject_type)}
           </h4>
           {finding.field ? (
-            <span className="rounded-md border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[11px] font-medium text-[var(--ef-text-secondary)]">
-              {humanizeEvidenceFieldLabel(finding.field)}
+            <span className="text-[12px] text-[var(--ef-text-muted)]">
+              · {humanizeEvidenceFieldLabel(finding.field)}
             </span>
           ) : null}
         </div>
         {hasAnyAggregateMetric ? (
-          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
-            {finding.expected?.trim() ? <DetailBlock label="Expected" value={finding.expected} /> : null}
-            {finding.actual?.trim() ? <DetailBlock label="Actual" value={finding.actual} tone="critical" /> : null}
-            {varianceText ? <DetailBlock label="Variance" value={varianceText} /> : null}
+          <div className="grid gap-4 rounded-lg bg-[var(--ef-background-inset)] px-3.5 py-2.5 sm:grid-cols-3">
+            {finding.expected?.trim() ? <FlatMetricCell label="Expected" value={finding.expected} /> : null}
+            {finding.actual?.trim() ? <FlatMetricCell label="Actual" value={finding.actual} tone="critical" /> : null}
+            {varianceText ? <FlatMetricCell label="Variance" value={varianceText} /> : null}
           </div>
-        ) : (
-          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--ef-text-muted)]">
-            Project-scope check. No structured expected, actual, or variance figures were persisted with this finding record.
-          </p>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -624,7 +606,6 @@ function SubjectIdentitySummary(props: {
   const isRate = evidenceType === 'rate_schedule' || evidenceType === 'contract';
   const isTicket = evidenceType === 'mobile_ticket' || evidenceType === 'load_ticket';
   const isTransaction = evidenceType === 'transaction_row';
-  const hasPopulatedPriorityFields = primaryGroup ? populatedPriorityFieldCount(primaryGroup) > 0 : false;
 
   let heading = subjectLabel(finding.subject_type);
   if ((isInvoiceLine || isInvoice) && invoiceNumber) heading = `Invoice ${invoiceNumber}`;
@@ -687,41 +668,36 @@ function SubjectIdentitySummary(props: {
     }
   } else {
     return (
-      <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-[13.5px] font-bold text-[var(--ef-text-primary)]">{heading}</h4>
-          {finding.field ? (
-            <span className="rounded-md border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[11px] font-medium text-[var(--ef-text-secondary)]">
-              {humanizeEvidenceFieldLabel(finding.field)}
-            </span>
-          ) : null}
-        </div>
-        <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h4 className="text-[13px] font-semibold text-[var(--ef-text-primary)]">{heading}</h4>
+        <span className="text-[12px] text-[var(--ef-text-muted)]">
           {finding.subject_type === 'decision'
-            ? 'Linked project decision record. Review the contractual authority documents and guidance below before recording a disposition.'
-            : 'No additional subject-level fields were persisted with this finding record.'}
-        </p>
+            ? '· Linked project decision'
+            : finding.field
+              ? `· ${humanizeEvidenceFieldLabel(finding.field)}`
+              : ''}
+        </span>
       </div>
     );
   }
 
   return (
-    <ForgeSectionCard
-      as="div"
-      surface={hasPopulatedPriorityFields ? 'secondary' : 'primary'}
-      radius="sm"
-      padding="md"
-    >
-      <h4 className="text-[14px] font-bold text-[var(--ef-text-primary)]">{heading}</h4>
-      <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+    <div className="space-y-2">
+      <h4 className="text-[13.5px] font-semibold text-[var(--ef-text-primary)]">{heading}</h4>
+      <div className="grid gap-x-5 gap-y-2.5 rounded-lg bg-[var(--ef-background-inset)] px-3.5 py-3 sm:grid-cols-3">
         {summaryFields.map((field) => (
-          <DetailBlock key={field.label} label={field.label} value={field.value} />
+          <FlatMetricCell key={field.label} label={field.label} value={field.value} />
         ))}
       </div>
-    </ForgeSectionCard>
+    </div>
   );
 }
 
+/**
+ * Clean, frameless Investigation & Evidence workspace organized around
+ * the 5 operator questions: What is wrong, Why it matters, What evidence
+ * supports it, What is missing, and What to do next.
+ */
 export function ValidatorEvidenceDrawer({
   finding,
   evidence,
@@ -737,21 +713,15 @@ export function ValidatorEvidenceDrawer({
 }: ValidatorEvidenceDrawerProps) {
   if (!finding) {
     return (
-      <ForgeDetailPanel
-        surface="subtle"
-        radius="sm"
-        padding="md"
-      >
-        <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
-          Investigation &amp; Evidence
-        </p>
-        <h3 className="ef-display mt-2 text-[17px] font-bold text-[var(--ef-text-primary)]">
-          Select a finding to investigate
+      <div className="px-6 py-10">
+        <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">Investigation</p>
+        <h3 className="ef-display mt-1.5 text-[18px] font-semibold text-[var(--ef-text-primary)]">
+          Select a finding from the queue
         </h3>
-        <p className="mt-2 text-[13px] leading-relaxed text-[var(--ef-text-muted)]">
-          Choose a finding from the queue to inspect expected versus actual values, contractual authority, anchored evidence, and contextual ForgeWing guidance.
+        <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-[var(--ef-text-muted)]">
+          Choose any item on the left to review what failed, compare expected and actual values, inspect contractual authority, and take authorized action.
         </p>
-      </ForgeDetailPanel>
+      </div>
     );
   }
 
@@ -810,63 +780,48 @@ export function ValidatorEvidenceDrawer({
   const displayLabel = getIssueDisplayLabel(activeFinding.rule_id, ruleExplanation?.title ?? null);
   const authorityDocuments = rankAuthorityDocuments(documents, activeFinding, evidence);
 
-  // Consolidate missing structured metadata into one clear, honest list (never fabricate values)
   const missingStructuredItems: string[] = [];
-  if (!expectedValue) missingStructuredItems.push('Expected governing value');
-  if (!actualValue) missingStructuredItems.push('Actual observed value');
-  if (!varianceValue) missingStructuredItems.push('Numeric variance');
+  if (!expectedValue) missingStructuredItems.push('expected value');
+  if (!actualValue) missingStructuredItems.push('actual value');
+  if (!varianceValue) missingStructuredItems.push('variance');
   if (documentEvidence.length === 0 && !loading) {
-    missingStructuredItems.push('Finding-level document/page anchor');
+    missingStructuredItems.push('document/page anchor');
   }
 
   return (
-    <ForgeDetailPanel
-      panelClassName="rounded-xl"
-      surface="subtle"
-      radius="sm"
-      padding="md"
-    >
-      {/* Unified Investigation Header */}
-      <div className="space-y-2.5 border-b border-[var(--ef-border-subtle-a80)] pb-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
-            Investigation &amp; Evidence · {sourceTraceLabel(activeFinding, evidence)}
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] ${severityClassName(activeFinding.severity)}`}>
-              {SEVERITY_LABELS[activeFinding.severity]}
-            </span>
-            <span className="inline-flex rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ef-text-secondary)]">
-              {issueCategoryLabel(activeFinding)}
-            </span>
-            <span className="inline-flex rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ef-text-secondary)]">
-              {approvalLabel}
-            </span>
-          </div>
+    <div className="space-y-6 px-5 py-5 sm:px-6">
+      {/* 1. What is wrong & Why does it matter? */}
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--ef-text-muted)]">
+          <span className={`font-semibold ${severityTextClassName(activeFinding.severity)}`}>
+            {SEVERITY_LABELS[activeFinding.severity]}
+          </span>
+          <span>·</span>
+          <span>{issueCategoryLabel(activeFinding)}</span>
+          <span>·</span>
+          <span>{approvalLabel}</span>
+          <span>·</span>
+          <span>{sourceTraceLabel(activeFinding, evidence)}</span>
         </div>
 
-        <h3 className="ef-display text-[17px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+        <h3 className="ef-display text-[20px] font-semibold tracking-tight text-[var(--ef-text-primary)]">
           {displayLabel.title}
         </h3>
 
-        {/* Concise Problem & Gate Impact */}
-        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3.5 py-2.5">
-          <p className="text-[13px] font-medium leading-relaxed text-[var(--ef-critical-soft)]">
+        <div className="border-l-2 border-[var(--ef-critical)] pl-3.5">
+          <p className="text-[13.5px] leading-relaxed text-[var(--ef-text-primary)]">
             {problemText}
           </p>
           {showDistinctGateImpact ? (
-            <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">
               {gateImpact}
             </p>
           ) : null}
         </div>
-      </div>
+      </header>
 
-      {/* Subject Identity Summary */}
-      <section className="mt-4 space-y-2" data-testid="subject-identity-summary">
-        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-          Subject
-        </p>
+      {/* Subject Identity & Structured Comparison */}
+      <section className="space-y-3 border-t border-[var(--ef-border-subtle-a80)] pt-4" data-testid="subject-identity-summary">
         <SubjectIdentitySummary
           finding={activeFinding}
           primaryGroup={primaryEvidenceGroup}
@@ -874,65 +829,36 @@ export function ValidatorEvidenceDrawer({
         />
       </section>
 
-      {/* Expected vs Actual (only renders present values cleanly; avoids repeated empty cards) */}
       {hasAnyStructuredComparison ? (
-        <section className="mt-4 space-y-2">
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-            {hasConflict ? 'Conflict · Expected vs Actual' : 'Expected vs Actual'}
+        <section className="space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+            {hasConflict ? 'Expected vs Actual · Conflict' : 'Expected vs Actual'}
           </p>
-          <div
-            className={`grid gap-2.5 sm:grid-cols-2 ${
-              hasConflict ? 'rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] p-2.5' : ''
-            }`}
-          >
-            {expectedValue ? (
-              <DetailBlock label="Expected (governing truth)" value={expectedValue} />
-            ) : null}
-            {actualValue ? (
-              <DetailBlock label="Actual (canonical truth)" value={actualValue} tone="critical" />
-            ) : null}
-            {varianceValue ? <DetailBlock label="Variance" value={varianceValue} /> : null}
+          <div className="grid gap-4 rounded-lg bg-[var(--ef-background-inset)] px-4 py-3 sm:grid-cols-3">
+            {expectedValue ? <FlatMetricCell label="Expected (governing)" value={expectedValue} /> : null}
+            {actualValue ? <FlatMetricCell label="Actual (observed)" value={actualValue} tone="critical" /> : null}
+            {varianceValue ? <FlatMetricCell label="Variance" value={varianceValue} /> : null}
           </div>
           {hasConflict ? (
-            <p className="text-[11px] leading-5 text-[var(--ef-warning-soft)]">
-              Both values are retained above; no trace is discarded until an operator resolves this finding.
+            <p className="text-[11.5px] text-[var(--ef-text-muted)]">
+              Both values are retained until resolved.
             </p>
           ) : null}
         </section>
       ) : null}
 
-      {/* Consolidated Evidence Availability Summary (replaces repeated "Not retained" / "No document evidence" cards) */}
-      {missingStructuredItems.length > 0 && !loading ? (
-        <section
-          data-testid="validator-evidence-availability"
-          className="mt-4 rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3.5 py-2.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold text-[var(--ef-text-secondary)]">
-              Evidence Availability &amp; Retention Gaps
-            </p>
-            <span className="text-[10.5px] text-[var(--ef-text-muted)]">
-              {evidence.length} structured row{evidence.length === 1 ? '' : 's'} attached
-            </span>
-          </div>
-          <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">
-            Not persisted with this finding record: <span className="text-[var(--ef-text-secondary)]">{missingStructuredItems.join(', ')}</span>. Values are never inferred from prose; inspect the associated project documents below before acting.
-          </p>
-        </section>
-      ) : null}
-
-      {/* Applicable Contractual Authority & Associated Project Documents */}
+      {/* 2. What evidence supports it & What is missing? */}
       {authorityDocuments.length > 0 ? (
-        <section className="mt-4 space-y-2" data-testid="validator-contractual-authority">
+        <section className="space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-4" data-testid="validator-contractual-authority">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-              Contractual Authority &amp; Project Documents
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+              Contractual Authority &amp; Source Documents
             </p>
-            <span className="text-[11px] text-[var(--ef-text-muted)]">
+            <span className="ef-tabular text-[11px] text-[var(--ef-text-muted)]">
               {documents.length} in project
             </span>
           </div>
-          <div className="space-y-1.5">
+          <div className="divide-y divide-[var(--ef-border-subtle-a80)] border-y border-[var(--ef-border-subtle-a80)]">
             {authorityDocuments.map((doc) => {
               const docTitle = doc.title?.trim() || doc.name;
               const relatedEdges = documentRelationships.filter(
@@ -944,48 +870,48 @@ export function ValidatorEvidenceDrawer({
               return (
                 <div
                   key={doc.id}
-                  className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-2"
+                  className="flex items-center justify-between gap-3 py-2.5 transition hover:bg-[var(--ef-surface-hover)]/40"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--ef-purple-accent)]" />
-                      <p className="truncate text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--ef-text-muted)]" />
+                      <p className="truncate text-[13px] font-medium text-[var(--ef-text-primary)]">
                         {docTitle}
                       </p>
                       {isGoverning ? (
-                        <span className="shrink-0 rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ef-purple-accent)]">
+                        <span className="shrink-0 text-[10.5px] font-semibold text-[var(--ef-purple-accent)]">
                           Governing
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-5 text-[11px] text-[var(--ef-text-muted)]">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 pl-5 text-[11.5px] text-[var(--ef-text-muted)]">
                       <span>{humanizeTruthToken(doc.document_type ?? doc.document_role ?? 'document')}</span>
                       {doc.authority_status ? (
                         <span>· {humanizeTruthToken(doc.authority_status)}</span>
                       ) : null}
                       {relatedEdges.length > 0 ? (
-                        <span className="inline-flex items-center gap-1 text-[var(--ef-text-secondary)]">
+                        <span className="inline-flex items-center gap-1">
                           <GitBranch className="h-2.5 w-2.5" />
                           {relatedEdges.length} link{relatedEdges.length === 1 ? '' : 's'}
                         </span>
                       ) : null}
-                    </div>
+                    </p>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-3 text-[12px]">
                     {onInspectDocument ? (
                       <button
                         type="button"
                         onClick={() => onInspectDocument(doc)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
+                        className="inline-flex items-center gap-1 font-medium text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
                       >
-                        <Eye className="h-3 w-3" />
+                        <Eye className="h-3.5 w-3.5" />
                         <span>Peek</span>
                       </button>
                     ) : null}
                     <Link
                       href={`/platform/documents/${doc.id}?projectId=${encodeURIComponent(activeFinding.project_id)}`}
-                      className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-2 py-1 text-[11px] font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]"
+                      className="font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]"
                     >
                       Open
                     </Link>
@@ -997,55 +923,13 @@ export function ValidatorEvidenceDrawer({
         </section>
       ) : null}
 
-      {/* Embedded Contextual ForgeWing Guidance */}
-      <div className="mt-4">
-        <ValidatorForgeWingGuidance
-          projectId={activeFinding.project_id}
-          finding={activeFinding}
-          evidence={evidence}
-          documents={documents}
-          hasExecutionItem={Boolean(executionItemId)}
-          hasLinkedDecision={Boolean(decisionId)}
-          isDiagnosticFromAttempt={isDiagnosticFromAttempt}
-          requiresSourceUpload={requiresSourceUpload}
-          askHref={askAboutFindingHref}
-        />
-      </div>
-
-      {/* What This Checks (Rule Explanation Catalogue) */}
-      {ruleExplanation ? (
-        <section className="mt-4 space-y-2" data-testid="rule-explanation">
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-            What This Checks
-          </p>
-          <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3.5 py-2.5">
-            <p className="text-[13px] font-semibold text-[var(--ef-text-primary)]">{ruleExplanation.title}</p>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">{ruleExplanation.explanation}</p>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Recommended Steps */}
-      <section className="mt-4 space-y-2">
-        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-          Recommended Steps
-        </p>
-        <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3.5 py-2.5">
-          <ol className="list-decimal space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">
-            {fixSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {/* Assembled Structured Evidence Records (only rendered when evidence exists) */}
+      {/* Attached Structured Evidence & Anchored Document Evidence */}
       {evidenceGroups.length > 0 ? (
-        <section className="mt-4 space-y-2">
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-            Attached Structured Evidence ({evidenceGroups.length})
+        <section className="space-y-1 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+            Structured Evidence ({evidenceGroups.length})
           </p>
-          <div className="space-y-2.5" data-testid="assembled-evidence-blocks">
+          <div className="divide-y divide-[var(--ef-border-subtle-a80)]" data-testid="assembled-evidence-blocks">
             {evidenceGroups.map((group) => {
               const populatedFields = group.entries.filter(
                 (entry) => entry.item.field_name && entry.item.field_value?.trim(),
@@ -1062,7 +946,7 @@ export function ValidatorEvidenceDrawer({
                       categoryLabel={issueCategoryLabel(activeFinding)}
                     />
                   ) : group.entries.map((entry) => (
-                    <StructuredEvidenceCard
+                    <StructuredEvidenceRow
                       key={entry.item.id}
                       entry={entry}
                       categoryLabel={issueCategoryLabel(activeFinding)}
@@ -1075,23 +959,18 @@ export function ValidatorEvidenceDrawer({
         </section>
       ) : null}
 
-      {/* Anchored Document Evidence (only renders inspector when loading or attached) */}
       {loading || documentEvidence.length > 0 ? (
-        <section className="mt-4 space-y-2">
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
+        <section className="space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
             Anchored Document Evidence
           </p>
           {loading ? (
-            <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3.5 py-2.5 text-[12.5px] text-[var(--ef-text-muted)]">
-              Loading evidence...
-            </div>
+            <p className="text-[12.5px] text-[var(--ef-text-muted)]">Loading evidence...</p>
           ) : (
             <div className="space-y-3">
               {Object.entries(documentEvidenceGroups).map(([groupLabel, entries]) => (
                 <div key={groupLabel} className="space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-                    {groupLabel}
-                  </p>
+                  <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">{groupLabel}</p>
                   {entries.map((entry) => (
                     <EvidenceInspector
                       key={entry.item.id}
@@ -1119,25 +998,51 @@ export function ValidatorEvidenceDrawer({
         </section>
       ) : null}
 
-      {/* Prior Decision Context (compact when absent, highlighted when present) */}
+      {/* Quiet Inline Missing Evidence Note (replaces heavy cards) */}
+      {missingStructuredItems.length > 0 && !loading ? (
+        <p
+          data-testid="validator-evidence-availability"
+          className="text-[12px] leading-relaxed text-[var(--ef-text-muted)]"
+        >
+          <span className="font-medium text-[var(--ef-text-secondary)]">Missing structured fields: </span>
+          {missingStructuredItems.join(', ')} not retained with this finding record. Values are never inferred from prose.
+        </p>
+      ) : null}
+
+      {/* 3. Contextual ForgeWing Guidance */}
+      <div className="border-t border-[var(--ef-border-subtle-a80)] pt-4">
+        <ValidatorForgeWingGuidance
+          projectId={activeFinding.project_id}
+          finding={activeFinding}
+          evidence={evidence}
+          documents={documents}
+          hasExecutionItem={Boolean(executionItemId)}
+          hasLinkedDecision={Boolean(decisionId)}
+          isDiagnosticFromAttempt={isDiagnosticFromAttempt}
+          requiresSourceUpload={requiresSourceUpload}
+          askHref={askAboutFindingHref}
+        />
+      </div>
+
+      {/* Prior Decision Context (only when a comparable resolved decision exists) */}
       {odpNote ? (
-        <section className="mt-4 rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-surface-elevated)] px-3.5 py-2.5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-purple-accent)]">
-            Prior Comparable Decision (Informational)
+        <div className="border-t border-[var(--ef-border-subtle-a80)] pt-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+            Prior Comparable Decision
           </p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">
             {odpNote}
           </p>
-        </section>
+        </div>
       ) : null}
 
-      {/* Source & Evidence Navigation Actions */}
+      {/* Source Navigation Links (only when relevant actions exist) */}
       {(primaryReviewHref || sourceDocumentActions.length > 0 || executionItemId) ? (
-        <section className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--ef-border-subtle-a80)] pt-3.5">
+        <div className="flex flex-wrap items-center gap-3 border-t border-[var(--ef-border-subtle-a80)] pt-4 text-[12px]">
           {primaryReviewHref ? (
             <Link
               href={primaryReviewHref}
-              className="rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
+              className="font-semibold text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
             >
               {primaryEvidence?.target.exactTarget ? 'Inspect Evidence →' : 'Open Source Document →'}
             </Link>
@@ -1146,7 +1051,7 @@ export function ValidatorEvidenceDrawer({
             <Link
               key={action.kind}
               href={action.href}
-              className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
+              className="font-medium text-[var(--ef-text-secondary)] underline underline-offset-2 transition hover:text-[var(--ef-text-primary)]"
             >
               {action.kind === 'upload_document' ? 'Upload Document' : 'Open Linked Documents'}
             </Link>
@@ -1155,7 +1060,7 @@ export function ValidatorEvidenceDrawer({
             <button
               type="button"
               onClick={() => onOpenUpload(null)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
+              className="inline-flex items-center gap-1 font-medium text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>Attach file inline</span>
@@ -1164,32 +1069,74 @@ export function ValidatorEvidenceDrawer({
           {executionItemId ? (
             <Link
               href={executionHref}
-              className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]"
+              className="font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
             >
               Execution History
             </Link>
           ) : null}
-        </section>
+        </div>
       ) : null}
 
-      {/* Progressive Disclosure: Technical Metadata */}
-      <details className="mt-4 rounded-xl border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-primary)]">
-        <summary className="cursor-pointer px-3.5 py-2.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-          Technical Details
-        </summary>
-        <div className="grid gap-2.5 border-t border-[var(--ef-border-subtle-a70)] p-3.5 sm:grid-cols-2">
-          <DetailBlock label="Subject" value={formatSubject(activeFinding)} />
-          <DetailBlock label="Rule" value={activeFinding.rule_id} />
-          <DetailBlock label="Check key" value={activeFinding.check_key} />
-          {evidence.map((item) => (
-            <DetailBlock
-              key={`technical:${item.id}`}
-              label="Evidence record ID"
-              value={item.record_id}
-            />
-          ))}
-        </div>
-      </details>
-    </ForgeDetailPanel>
+      {/* Progressive Disclosure: Rule Details & Recommended Steps */}
+      <div className="space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+        {ruleExplanation ? (
+          <details className="group">
+            <summary className="cursor-pointer select-none text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]">
+              Rule overview &amp; resolution steps
+            </summary>
+            <div className="mt-2.5 space-y-3 pl-3 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">
+              <section data-testid="rule-explanation">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+                  What This Checks
+                </p>
+                <p className="mt-1 font-medium text-[var(--ef-text-primary)]">{ruleExplanation.title}</p>
+                <p className="mt-0.5">{ruleExplanation.explanation}</p>
+              </section>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+                  Recommended Steps
+                </p>
+                <ol className="mt-1 list-decimal space-y-1 pl-4">
+                  {fixSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          </details>
+        ) : (
+          <details className="group">
+            <summary className="cursor-pointer select-none text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]">
+              Recommended steps
+            </summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-7 text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">
+              {fixSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </details>
+        )}
+
+        <details className="group">
+          <summary className="cursor-pointer select-none text-[12px] font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]">
+            Technical Details
+          </summary>
+          <ForgeSectionCard as="div" surface="primary" radius="sm" padding="sm" className="mt-2">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FlatMetricCell label="Subject" value={formatSubject(activeFinding)} />
+              <FlatMetricCell label="Rule" value={activeFinding.rule_id} />
+              <FlatMetricCell label="Check key" value={activeFinding.check_key} />
+              {evidence.map((item) => (
+                <FlatMetricCell
+                  key={`technical:${item.id}`}
+                  label="Evidence record ID"
+                  value={item.record_id}
+                />
+              ))}
+            </div>
+          </ForgeSectionCard>
+        </details>
+      </div>
+    </div>
   );
 }

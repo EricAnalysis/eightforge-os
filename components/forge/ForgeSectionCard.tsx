@@ -20,9 +20,9 @@ function joinClasses(...parts: Array<string | false | null | undefined>): string
 function surfaceClass(surface: ForgeSectionSurface): string {
   switch (surface) {
     case 'secondary':
-      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] shadow-[var(--ef-rim-light),var(--ef-shadow-card)]';
+      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]';
     case 'elevated':
-      return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] shadow-[var(--ef-rim-light),var(--ef-shadow-card)]';
+      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)]';
     case 'critical':
       return 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)]';
     case 'warning':
@@ -33,7 +33,7 @@ function surfaceClass(surface: ForgeSectionSurface): string {
       return 'ef-fw-surface';
     case 'primary':
     default:
-      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] shadow-[var(--ef-rim-light),var(--ef-shadow-card)]';
+      return 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]';
   }
 }
 

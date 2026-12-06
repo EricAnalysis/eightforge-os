@@ -11,13 +11,15 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Columns2,
+  Columns3,
   FileText,
   FileUp,
   GitBranch,
   HelpCircle,
+  PanelLeftOpen,
   RefreshCw,
 } from 'lucide-react';
-import { ForgeSectionCard } from '@/components/forge/ForgeSectionCard';
 import { EvidencePeekDrawer } from '@/components/ui/EvidencePeekDrawer';
 import { ValidatorDecisionExecutionPanel } from '@/components/validator/ValidatorDecisionExecutionPanel';
 import {
@@ -67,11 +69,6 @@ import type {
 type ValidatorTabProps = {
   projectId: string;
   documents?: readonly CanonicalProjectTruthDocumentInput[];
-  /**
-   * V1 acceptance: the project's relationships and its governed read (null =
-   * the server's explicit legacy answer). The stored summary's contract values
-   * are compared with them; without them they hold.
-   */
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
   governedAuthority?: CanonicalProjectGovernedAuthorityInput | null;
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
@@ -93,15 +90,8 @@ type ValidatorRunRow = Pick<
 > & { terminal_reason?: string | null };
 
 type RevalidateTriggerResult =
-  | {
-      status: 'triggered';
-      mode: 'sync' | 'background';
-      inputsSnapshotHash: string;
-    }
-  | {
-      status: 'skipped';
-      reason: 'in_flight' | 'unchanged';
-    }
+  | { status: 'triggered'; mode: 'sync' | 'background'; inputsSnapshotHash: string }
+  | { status: 'skipped'; reason: 'in_flight' | 'unchanged' }
   | {
       status: 'failed';
       error: string;
@@ -110,9 +100,11 @@ type RevalidateTriggerResult =
 
 type GateTone = 'critical' | 'warning' | 'success';
 type ApprovalGateDisplayState = 'blocked' | 'needs_review' | 'not_ready' | 'validated';
+type ValidatorLayoutMode = 'focused' | 'workbench';
 
 const PANE_WIDTHS_STORAGE_KEY = 'ef_validator_pane_widths_v1';
-const DEFAULT_LEFT_PCT = 26;
+const LAYOUT_MODE_STORAGE_KEY = 'ef_validator_layout_mode_v1';
+const DEFAULT_LEFT_PCT = 25;
 const DEFAULT_RIGHT_PCT = 30;
 
 const EMPTY_SUMMARY: ValidationSummary = {
@@ -145,25 +137,10 @@ const TRIGGER_SOURCE_LABELS: Record<ValidationTriggerSource, string> = {
   manual: 'Manual',
 };
 
-const COVERAGE_ITEM_CONFIG: Record<
-  string,
-  {
-    label: string;
-    order: number;
-  }
-> = {
-  missing_supporting_data: {
-    label: 'Support Coverage',
-    order: 0,
-  },
-  incomplete_evidence: {
-    label: 'Evidence Completeness',
-    order: 1,
-  },
-  unresolved_required_fields: {
-    label: 'Required Fields / Missing Data',
-    order: 2,
-  },
+const COVERAGE_ITEM_CONFIG: Record<string, { label: string; order: number }> = {
+  missing_supporting_data: { label: 'Support Coverage', order: 0 },
+  incomplete_evidence: { label: 'Evidence Completeness', order: 1 },
+  unresolved_required_fields: { label: 'Required Fields', order: 2 },
 };
 
 function isValidationStatus(value: unknown): value is ValidationStatus {
@@ -185,57 +162,35 @@ function sortFindings(findings: ValidationFinding[]): ValidationFinding[] {
 
   return [...findings].sort((left, right) => {
     const categoryDelta = categoryRank[left.category] - categoryRank[right.category];
-    if (categoryDelta !== 0) {
-      return categoryDelta;
-    }
+    if (categoryDelta !== 0) return categoryDelta;
 
     const leftSeverity = normalizeValidationFinding(left).business_severity;
     const rightSeverity = normalizeValidationFinding(right).business_severity;
     const severityDelta =
       (leftSeverity === 'critical' ? 0 : leftSeverity === 'high' ? 1 : leftSeverity === 'medium' ? 2 : 3)
       - (rightSeverity === 'critical' ? 0 : rightSeverity === 'high' ? 1 : rightSeverity === 'medium' ? 2 : 3);
-    if (severityDelta !== 0) {
-      return severityDelta;
-    }
+    if (severityDelta !== 0) return severityDelta;
 
     const ruleDelta = left.rule_id.localeCompare(right.rule_id, 'en-US');
-    if (ruleDelta !== 0) {
-      return ruleDelta;
-    }
+    if (ruleDelta !== 0) return ruleDelta;
 
     return left.subject_id.localeCompare(right.subject_id, 'en-US');
   });
 }
 
 function formatTimestamp(value: string | null): string {
-  if (!value) {
-    return 'Not available';
-  }
-
+  if (!value) return 'Not available';
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return 'Not available';
-  }
-
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(parsed);
+  if (Number.isNaN(parsed.getTime())) return 'Not available';
+  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
 }
 
 function formatTriggerSource(source: ValidationTriggerSource | null): string {
-  if (!source) {
-    return 'Automatic';
-  }
-
-  return TRIGGER_SOURCE_LABELS[source];
+  return source ? TRIGGER_SOURCE_LABELS[source] : 'Automatic';
 }
 
 function formatCurrency(value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return '—';
-  }
-
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -243,19 +198,19 @@ function formatCurrency(value: number | null | undefined): string {
   }).format(value);
 }
 
-function truthStateBadgeClass(state: CanonicalProjectTruthState): string {
+function truthStateTextClass(state: CanonicalProjectTruthState): string {
   switch (state) {
     case 'resolved':
-      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success-soft)]';
+      return 'text-[var(--ef-success)]';
     case 'derived':
-      return 'border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] text-[var(--ef-text-secondary)]';
+      return 'text-[var(--ef-text-secondary)]';
     case 'conflicted':
     case 'requires_review':
-      return 'border-[var(--ef-warning-a35)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning-soft)]';
+      return 'text-[var(--ef-warning)]';
     case 'unresolved':
     case 'missing':
     default:
-      return 'border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical-soft)]';
+      return 'text-[var(--ef-critical)]';
   }
 }
 
@@ -268,27 +223,12 @@ function truthStateLabel(state: CanonicalProjectTruthState): string {
     case 'conflicted':
       return 'Conflicted';
     case 'requires_review':
-      return 'Requires Review';
+      return 'Needs review';
     case 'unresolved':
       return 'Unresolved';
     case 'missing':
     default:
       return 'Missing';
-  }
-}
-
-function statusItemValueClass(state: CanonicalProjectTruthState): string {
-  switch (state) {
-    case 'resolved':
-    case 'derived':
-      return 'text-[var(--ef-text-primary)]';
-    case 'conflicted':
-    case 'requires_review':
-      return 'text-[var(--ef-warning-soft)]';
-    case 'unresolved':
-    case 'missing':
-    default:
-      return 'text-[var(--ef-critical-soft)]';
   }
 }
 
@@ -330,42 +270,27 @@ function approvalGateTone(state: ApprovalGateDisplayState): GateTone {
   }
 }
 
-function approvalGateBadgeClassName(tone: GateTone): string {
+function approvalGateDotClassName(tone: GateTone): string {
   switch (tone) {
     case 'critical':
-      return 'border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]';
+      return 'bg-[var(--ef-critical)]';
     case 'success':
-      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]';
+      return 'bg-[var(--ef-success)]';
     case 'warning':
     default:
-      return 'border-[var(--ef-warning-a35)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]';
+      return 'bg-[var(--ef-warning)]';
   }
 }
 
-function approvalGateExplanation(params: {
-  state: ApprovalGateDisplayState;
-  summary: ValidationSummary;
-  criticalCount: number;
-}): string {
-  const blockedReason = params.summary.blocked_reasons.find(
-    (reason) => typeof reason === 'string' && reason.trim().length > 0,
-  );
-  if (params.state === 'blocked' && blockedReason) {
-    return blockedReason;
-  }
-
-  switch (params.state) {
-    case 'blocked':
-      return params.criticalCount === 1
-        ? 'One published blocker prevents project approval.'
-        : `${params.criticalCount} published blockers prevent project approval.`;
-    case 'validated':
-      return 'No active blocker-level mismatches in the last published validation.';
-    case 'not_ready':
-      return 'Approval readiness has not settled yet.';
-    case 'needs_review':
+function approvalGateTextClassName(tone: GateTone): string {
+  switch (tone) {
+    case 'critical':
+      return 'text-[var(--ef-critical)]';
+    case 'success':
+      return 'text-[var(--ef-success)]';
+    case 'warning':
     default:
-      return 'Operator review is required before approval can proceed.';
+      return 'text-[var(--ef-warning)]';
   }
 }
 
@@ -377,32 +302,6 @@ function approvalGateAmount(summary: ValidationSummary): number | null {
       (invoice) => typeof invoice.billed_amount === 'number' && Number.isFinite(invoice.billed_amount),
     )?.billed_amount
     ?? null
-  );
-}
-
-function ReadinessGapCard(props: {
-  item: CanonicalProjectValidatorCoverageItem;
-  label: string;
-}) {
-  const { item, label } = props;
-
-  return (
-    <ForgeSectionCard as="section" surface="secondary" radius="sm" padding="md">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-muted)]">
-          {label}
-        </p>
-        <span className={`rounded-full border px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.1em] ${truthStateBadgeClass(item.state)}`}>
-          {truthStateLabel(item.state)}
-        </span>
-      </div>
-      <p className={`mt-2 text-[14px] font-semibold tracking-tight ${statusItemValueClass(item.state)}`}>
-        {item.value}
-      </p>
-      <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
-        {item.impact}
-      </p>
-    </ForgeSectionCard>
   );
 }
 
@@ -434,7 +333,7 @@ function buildOdpNote(issueObjects: readonly IssueObject[], selectedIssue: Issue
   const outcome = comparable.executionItem?.outcome ?? comparable.decision?.status ?? 'resolved';
   const label = getIssueDisplayLabel(comparable.issueType, comparable.title).title;
 
-  return `A similar finding (${label}) on this project was ${outcome}${when ? ` on ${when.toLocaleDateString()}` : ' previously'}. This is context only and has not been applied to the finding you are reviewing.`;
+  return `A similar finding (${label}) on this project was ${outcome}${when ? ` on ${when.toLocaleDateString()}` : ' previously'}. Context only — not applied automatically.`;
 }
 
 function matchResolutionCaseForIssue(
@@ -455,6 +354,27 @@ function matchResolutionCaseForIssue(
         )
       : null)
     ?? null
+  );
+}
+
+function ReadinessSummaryRow(props: {
+  item: CanonicalProjectValidatorCoverageItem;
+  label: string;
+}) {
+  const { item, label } = props;
+  return (
+    <div className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <div className="min-w-0">
+        <span className="text-[12px] font-semibold text-[var(--ef-text-primary)]">{label}</span>
+        <span className={`ml-2 text-[11px] font-medium ${truthStateTextClass(item.state)}`}>
+          {truthStateLabel(item.state)}
+        </span>
+        <p className="text-[12px] text-[var(--ef-text-muted)]">{item.impact}</p>
+      </div>
+      <span className="shrink-0 text-[12px] font-medium text-[var(--ef-text-secondary)]">
+        {item.value}
+      </span>
+    </div>
   );
 }
 
@@ -495,7 +415,9 @@ export function ValidatorTab({
   } | null>(null);
   const [revalidateLoading, setRevalidateLoading] = useState(false);
 
-  // Embedded operator workbench UI states
+  // Presentation state: Focused (default) vs Expanded 3-Pane Workbench
+  const [layoutMode, setLayoutMode] = useState<ValidatorLayoutMode>('focused');
+  const [queueCollapsed, setQueueCollapsed] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [attemptDetailsOpen, setAttemptDetailsOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -503,23 +425,40 @@ export function ValidatorTab({
   const [peekDocument, setPeekDocument] = useState<CanonicalProjectTruthDocumentInput | null>(null);
   const [resolutionCases, setResolutionCases] = useState<ResolutionCase[]>([]);
 
-  // Resizable 3-pane widths (desktop xl+)
+  // Resizable 3-pane widths
   const [leftPct, setLeftPct] = useState<number>(DEFAULT_LEFT_PCT);
   const [rightPct, setRightPct] = useState<number>(DEFAULT_RIGHT_PCT);
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(PANE_WIDTHS_STORAGE_KEY);
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as { left?: number; right?: number };
-      if (typeof parsed.left === 'number' && parsed.left >= 20 && parsed.left <= 36) {
-        setLeftPct(parsed.left);
+      const savedMode = window.localStorage.getItem(LAYOUT_MODE_STORAGE_KEY);
+      if (savedMode === 'focused' || savedMode === 'workbench') {
+        setLayoutMode(savedMode);
       }
-      if (typeof parsed.right === 'number' && parsed.right >= 24 && parsed.right <= 40) {
-        setRightPct(parsed.right);
+      const saved = window.localStorage.getItem(PANE_WIDTHS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { left?: number; right?: number };
+        if (typeof parsed.left === 'number' && parsed.left >= 20 && parsed.left <= 36) {
+          setLeftPct(parsed.left);
+        }
+        if (typeof parsed.right === 'number' && parsed.right >= 24 && parsed.right <= 40) {
+          setRightPct(parsed.right);
+        }
       }
     } catch {
       // Ignore storage read errors
+    }
+  }, []);
+
+  const updateLayoutMode = useCallback((nextMode: ValidatorLayoutMode) => {
+    setLayoutMode(nextMode);
+    if (nextMode === 'workbench') {
+      setQueueCollapsed(false);
+    }
+    try {
+      window.localStorage.setItem(LAYOUT_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // Ignore storage write errors
     }
   }, []);
 
@@ -598,15 +537,13 @@ export function ValidatorTab({
         setResolutionCases(payload.cases);
       }
     } catch {
-      // Non-blocking: resolution cases enrich Validator context when available
+      // Non-blocking enrichment
     }
   }, [projectId]);
 
   const loadValidatorState = useCallback(
     async (showLoading = true) => {
-      if (showLoading) {
-        setLoading(true);
-      }
+      if (showLoading) setLoading(true);
       setError(null);
 
       const [projectResult, findingsResult, runResult, completedRunResult] = await Promise.all([
@@ -637,15 +574,9 @@ export function ValidatorTab({
           .maybeSingle(),
       ]);
 
-      if (projectResult.error) {
-        throw new Error(projectResult.error.message);
-      }
-      if (findingsResult.error) {
-        throw new Error(findingsResult.error.message);
-      }
-      if (runResult.error) {
-        throw new Error(runResult.error.message);
-      }
+      if (projectResult.error) throw new Error(projectResult.error.message);
+      if (findingsResult.error) throw new Error(findingsResult.error.message);
+      if (runResult.error) throw new Error(runResult.error.message);
 
       const validatorProject = (projectResult.data ?? {
         validation_status: 'NOT_READY',
@@ -680,10 +611,7 @@ export function ValidatorTab({
 
       setStoredSummary(nextStoredSummary);
       setFindings(loadedFindings);
-      setEvidenceByFindingId((current) => ({
-        ...current,
-        ...evidenceByLoadedFindingId,
-      }));
+      setEvidenceByFindingId((current) => ({ ...current, ...evidenceByLoadedFindingId }));
       const nextLatestRun = (runResult.data ?? null) as ValidatorRunRow | null;
       let nextLatestFailure: LatestValidationAttemptFailure | null = null;
       if (nextLatestRun?.status === 'failed') {
@@ -720,26 +648,16 @@ export function ValidatorTab({
 
   useEffect(() => {
     let cancelled = false;
-
     const load = async () => {
       try {
         await loadValidatorState(true);
       } catch (loadError) {
-        if (cancelled) {
-          return;
-        }
-
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'Failed to load validator data.',
-        );
+        if (cancelled) return;
+        setError(loadError instanceof Error ? loadError.message : 'Failed to load validator data.');
         setLoading(false);
       }
     };
-
     void load();
-
     return () => {
       cancelled = true;
     };
@@ -760,19 +678,14 @@ export function ValidatorTab({
     setRevalidationHold(null);
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
+      const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) {
         throw new Error('Not signed in. Please refresh and sign in again.');
       }
 
       const res = await fetch(`/api/projects/${projectId}/revalidate`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
+        headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const body = await res.json().catch(() => null) as {
         ok?: boolean;
@@ -791,9 +704,7 @@ export function ValidatorTab({
       }
 
       const result = body.result;
-      if (!result) {
-        throw new Error('Validation response was missing a trigger result.');
-      }
+      if (!result) throw new Error('Validation response was missing a trigger result.');
 
       if (result.status === 'failed') {
         if (result.authorityFailure) {
@@ -834,25 +745,14 @@ export function ValidatorTab({
   }, [allowManualRevalidate, loadValidatorState, onProjectRefresh, projectId]);
 
   useEffect(() => {
-    if (!validationInProgress) {
-      return;
-    }
-
+    if (!validationInProgress) return;
     let cancelled = false;
     const intervalId = window.setInterval(() => {
       void loadValidatorState(false).catch((pollError) => {
-        if (cancelled) {
-          return;
-        }
-
-        setError(
-          pollError instanceof Error
-            ? pollError.message
-            : 'Failed to refresh validator data.',
-        );
+        if (cancelled) return;
+        setError(pollError instanceof Error ? pollError.message : 'Failed to refresh validator data.');
       });
     }, 5_000);
-
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
@@ -887,9 +787,7 @@ export function ValidatorTab({
     }
 
     setSelectedIssueId((current) => {
-      if (current && issueObjects.some((issue) => issue.issueId === current)) {
-        return current;
-      }
+      if (current && issueObjects.some((issue) => issue.issueId === current)) return current;
       return issueObjects[0]?.issueId ?? null;
     });
   }, [issueObjects, searchParams]);
@@ -902,51 +800,40 @@ export function ValidatorTab({
   const selectedFindingId = selectedFinding?.id ?? null;
 
   useEffect(() => {
-    if (!selectedFindingId || evidenceByFindingId[selectedFindingId]) {
-      return;
-    }
+    if (!selectedFindingId || evidenceByFindingId[selectedFindingId]) return;
     if (!isPersistedValidationFindingId(selectedFindingId)) {
       setEvidenceByFindingId((current) => ({ ...current, [selectedFindingId]: [] }));
       return;
     }
 
     let cancelled = false;
-
     const loadEvidence = async () => {
       setEvidenceLoadingId(selectedFindingId);
-
       try {
         const { data, error: evidenceError } = await supabase
           .from('project_validation_evidence')
           .select('*')
           .eq('finding_id', selectedFindingId);
 
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
         if (evidenceError) {
           setNotice('Evidence could not be loaded for the selected issue.');
           setEvidenceLoadingId(null);
           return;
         }
-
         setEvidenceByFindingId((current) => ({
           ...current,
           [selectedFindingId]: (data ?? []) as ValidationEvidence[],
         }));
         setEvidenceLoadingId(null);
       } catch {
-        if (cancelled) {
-          return;
-        }
-
+        if (cancelled) return;
         setNotice('Evidence could not be loaded for the selected issue.');
         setEvidenceLoadingId(null);
       }
     };
 
     void loadEvidence();
-
     return () => {
       cancelled = true;
     };
@@ -961,13 +848,8 @@ export function ValidatorTab({
     [storedSummary, currentAuthority],
   );
   const status = summary.status;
-  const selectedEvidence = selectedFindingId
-    ? evidenceByFindingId[selectedFindingId] ?? []
-    : [];
-  const odpNote = useMemo(
-    () => buildOdpNote(issueObjects, selectedIssue),
-    [issueObjects, selectedIssue],
-  );
+  const selectedEvidence = selectedFindingId ? evidenceByFindingId[selectedFindingId] ?? [] : [];
+  const odpNote = useMemo(() => buildOdpNote(issueObjects, selectedIssue), [issueObjects, selectedIssue]);
   const matchedResolutionCase = useMemo(
     () => matchResolutionCaseForIssue(resolutionCases, selectedIssue),
     [resolutionCases, selectedIssue],
@@ -976,9 +858,6 @@ export function ValidatorTab({
   const completedLatestRun = latestRun?.status === 'complete' ? latestRun : null;
   const lastRunAt = summary.last_run_at ?? completedLatestRun?.completed_at ?? completedLatestRun?.run_at ?? null;
   const triggerSource = summary.trigger_source ?? completedLatestRun?.triggered_by ?? null;
-  const rulesAppliedCount = Array.isArray(completedLatestRun?.rules_applied)
-    ? completedLatestRun.rules_applied.length
-    : 0;
   const attemptNeedsAttention = latestValidationAttemptNeedsAttention(latestAttempt);
   const diagnosticRunId = attemptNeedsAttention ? latestAttempt.runId : null;
   const findingsWrittenByAttempt = attemptNeedsAttention
@@ -1004,16 +883,10 @@ export function ValidatorTab({
     () => readinessGaps.filter((item) => item.state !== 'derived'),
     [readinessGaps],
   );
-  const readinessContextItems = useMemo(
-    () => readinessGaps.filter((item) => item.state === 'derived'),
-    [readinessGaps],
-  );
 
   const gateAmount = approvalGateAmount(summary);
   const canonicalBlockerCount =
-    summary.blocker_count
-    ?? summary.critical_count
-    ?? summary.validator_blockers.length;
+    summary.blocker_count ?? summary.critical_count ?? summary.validator_blockers.length;
   const openFindingCount =
     summary.open_count
     ?? summary.validator_open_items.length
@@ -1028,11 +901,6 @@ export function ValidatorTab({
     openFindingCount,
   });
   const gateTone = approvalGateTone(gateDisplayState);
-  const gateExplanation = approvalGateExplanation({
-    state: gateDisplayState,
-    summary,
-    criticalCount: canonicalBlockerCount,
-  });
 
   const openUploadForSelected = useCallback(
     (explicitType?: string | null) => {
@@ -1051,8 +919,7 @@ export function ValidatorTab({
   const peekDocumentRelationships = useMemo(() => {
     if (!peekDocument || !documentRelationships) return [];
     return documentRelationships.filter(
-      (rel) =>
-        rel.source_document_id === peekDocument.id || rel.target_document_id === peekDocument.id,
+      (rel) => rel.source_document_id === peekDocument.id || rel.target_document_id === peekDocument.id,
     );
   }, [peekDocument, documentRelationships]);
 
@@ -1063,88 +930,147 @@ export function ValidatorTab({
 
   if (loading) {
     return (
-      <div className="space-y-4" aria-busy="true" aria-live="polite">
-        <section className="ef-precision-card p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">Validator</p>
-              <h2 className="ef-display mt-1 text-[17px] font-bold text-[var(--ef-text-primary)]">
-                Loading authoritative validator workspace...
-              </h2>
-            </div>
-            <div className="ef-skeleton h-9 w-36 rounded-lg" />
-          </div>
-        </section>
-        <div className="grid gap-4 xl:grid-cols-3">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="ef-skeleton h-[520px] rounded-2xl" />
-          ))}
-        </div>
+      <div className="space-y-3" aria-busy="true" aria-live="polite">
+        <div className="ef-skeleton h-12 w-full rounded-xl" />
+        <div className="ef-skeleton h-[560px] w-full rounded-xl" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-3.5">
-      {/* Compact Persistent Approval & Validation Status Strip */}
+    <div className="space-y-3">
+      {/* Slim Unified Validator Toolbar (replaces stacked multi-card header bloat) */}
       <section
         data-testid="validator-status-strip"
-        className="ef-precision-card overflow-hidden px-4 py-3"
+        className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-4 py-2.5"
       >
-        {/* Row 1: Published Approval Gate + Primary Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--ef-text-muted)]">
-                Published Approval Gate
-              </span>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${approvalGateBadgeClassName(gateTone)}`}
-              >
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* Left: Gate Status + Compact Inline Metrics */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">
+            <div className="flex items-center gap-2">
+              <span className={`h-2 w-2 rounded-full ${approvalGateDotClassName(gateTone)}`} />
+              <span className="font-semibold text-[var(--ef-text-primary)]">Gate:</span>
+              <span className={`font-semibold ${approvalGateTextClassName(gateTone)}`}>
                 {approvalGateLabel(gateDisplayState)}
               </span>
-              {validationInProgress ? (
-                <span className="rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ef-purple-accent)]">
-                  Validation in progress
+            </div>
+
+            <span className="hidden h-3.5 w-px bg-[var(--ef-border-subtle-a80)] sm:inline-block" />
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[var(--ef-text-muted)]">
+              <span>
+                <strong className={`ef-tabular font-semibold ${canonicalBlockerCount > 0 ? 'text-[var(--ef-critical)]' : 'text-[var(--ef-text-primary)]'}`}>
+                  {canonicalBlockerCount}
+                </strong>{' '}
+                blockers
+              </span>
+              <span>
+                <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
+                  {openFindingCount}
+                </strong>{' '}
+                open
+                {findingsWrittenByAttempt > 0 ? (
+                  <span className="ml-1 text-[11px] text-[var(--ef-critical)]">
+                    ({findingsWrittenByAttempt} diag.)
+                  </span>
+                ) : null}
+              </span>
+              <span>
+                <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
+                  {unresolvedDecisionCount}
+                </strong>{' '}
+                decisions
+              </span>
+              <span>
+                Billed{' '}
+                <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
+                  {formatCurrency(gateAmount)}
+                </strong>
+              </span>
+              {summary.nte_amount != null ? (
+                <span>
+                  Ceiling{' '}
+                  <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
+                    {formatCurrency(summary.nte_amount)}
+                  </strong>
                 </span>
-              ) : null}
-              {attemptNeedsAttention ? (
-                <button
-                  type="button"
-                  onClick={() => setAttemptDetailsOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ef-critical)] transition hover:brightness-110"
-                >
-                  <AlertTriangle className="h-3 w-3" />
-                  <span>Latest attempt did not complete</span>
-                  {attemptDetailsOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                </button>
               ) : null}
             </div>
-            <p className="mt-1 text-[12px] leading-snug text-[var(--ef-text-secondary)]">
-              {gateExplanation}
-              {summary.nte_amount != null ? (
-                <span className="ml-2 text-[var(--ef-text-muted)]">
-                  · Ceiling <strong className="ef-tabular text-[var(--ef-text-primary)]">{formatCurrency(summary.nte_amount)}</strong>
-                </span>
-              ) : null}
-            </p>
-            {validatorWorkspace?.ceilingPresentation ? (
-              <ContractCeilingNote note={validatorWorkspace.ceilingPresentation} />
-            ) : null}
-            {validatorWorkspace?.ceilingHold ? (
-              <CeilingHoldNotice hold={validatorWorkspace.ceilingHold} />
+
+            {validationInProgress ? (
+              <span className="text-[11.5px] font-medium text-[var(--ef-purple-accent)]">
+                · Validating…
+              </span>
             ) : null}
           </div>
 
+          {/* Right: Presentation Switcher (Focused vs 3-Pane) + Quiet Secondary Controls + Primary Action */}
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {/* Focused / 3-Pane Workbench Mode Switcher */}
+            <div
+              role="group"
+              aria-label="Validator layout mode"
+              data-testid="validator-layout-switcher"
+              className="hidden items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-0.5 lg:inline-flex"
+            >
+              <button
+                type="button"
+                onClick={() => updateLayoutMode('focused')}
+                aria-pressed={layoutMode === 'focused'}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition ${
+                  layoutMode === 'focused'
+                    ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                    : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                }`}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+                <span>Focused</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateLayoutMode('workbench')}
+                aria-pressed={layoutMode === 'workbench'}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition ${
+                  layoutMode === 'workbench'
+                    ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light)]'
+                    : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
+                }`}
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+                <span>3-Pane</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setReadinessOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-medium transition ${
+                actionableReadinessGaps.length > 0
+                  ? 'border-[var(--ef-warning-a35)] bg-transparent text-[var(--ef-warning)] hover:bg-[var(--ef-warning-bg)]'
+                  : 'border-[var(--ef-border-subtle-a80)] bg-transparent text-[var(--ef-text-secondary)] hover:text-[var(--ef-text-primary)]'
+              }`}
+            >
+              <span>Readiness ({actionableReadinessGaps.length})</span>
+              {readinessOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+
             <button
               type="button"
               onClick={() => openUploadForSelected(null)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-transparent px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-primary)]"
             >
               <FileUp className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
               <span>Upload</span>
             </button>
+
+            <Link
+              href={resolutionWorkspaceHref(projectId, { findingId: selectedIssue?.findingId ?? null })}
+              data-testid="validator-resolve-link"
+              className="inline-flex items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-transparent px-2.5 py-1.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]"
+            >
+              Resolve →
+            </Link>
+
             <button
               type="button"
               onClick={triggerManualRevalidate}
@@ -1156,346 +1082,316 @@ export function ValidatorTab({
               }`}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${revalidateLoading ? 'animate-spin' : ''}`} />
-              <span>{revalidateLoading ? 'Revalidating...' : 'Revalidate Project'}</span>
-            </button>
-            <Link
-              href={resolutionWorkspaceHref(projectId, { findingId: selectedIssue?.findingId ?? null })}
-              data-testid="validator-resolve-link"
-              className="inline-flex items-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
-            >
-              Resolve Workspace →
-            </Link>
-          </div>
-        </div>
-
-        {/* Row 2: Compact Inline KPIs + Provenance + Readiness/Governance Disclosures */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ef-border-subtle-a80)] pt-2.5 text-[11.5px] text-[var(--ef-text-muted)]">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>
-              Billed{' '}
-              <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
-                {formatCurrency(gateAmount)}
-              </strong>
-            </span>
-            <span>
-              Blockers{' '}
-              <strong
-                className={`ef-tabular font-semibold ${
-                  canonicalBlockerCount > 0 ? 'text-[var(--ef-critical)]' : 'text-[var(--ef-text-primary)]'
-                }`}
-              >
-                {canonicalBlockerCount}
-              </strong>
-            </span>
-            <span>
-              Open Findings{' '}
-              <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
-                {openFindingCount}
-              </strong>
-              {findingsWrittenByAttempt > 0 ? (
-                <span className="ml-1 text-[10.5px] font-medium text-[var(--ef-critical)]">
-                  ({findingsWrittenByAttempt} diag.)
-                </span>
-              ) : null}
-            </span>
-            <span>
-              Unresolved Decisions{' '}
-              <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
-                {unresolvedDecisionCount}
-              </strong>
-            </span>
-            <span className="hidden sm:inline text-[var(--ef-border-strong)]">|</span>
-            <span>
-              Published:{' '}
-              <strong className="ef-tabular font-medium text-[var(--ef-text-secondary)]">
-                {formatTimestamp(lastRunAt)}
-              </strong>
-              {' · '}
-              <strong className="font-medium text-[var(--ef-text-secondary)]">
-                {formatTriggerSource(triggerSource)}
-              </strong>
-              {rulesAppliedCount > 0 ? ` · ${rulesAppliedCount} rules` : ''}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setReadinessOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
-                actionableReadinessGaps.length > 0
-                  ? 'border-[var(--ef-warning-a35)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]'
-                  : 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] text-[var(--ef-text-secondary)] hover:text-[var(--ef-text-primary)]'
-              }`}
-            >
-              <span>Readiness Gaps ({actionableReadinessGaps.length})</span>
-              {readinessOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              <span>{revalidateLoading ? 'Revalidating…' : 'Revalidate'}</span>
             </button>
 
             <details className="relative">
-              <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-2 py-0.5 text-[11px] font-medium text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]">
-                <HelpCircle className="h-3 w-3" />
-                <span>Governance</span>
+              <summary
+                aria-label="Validation provenance and governance"
+                className="inline-flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg border border-[var(--ef-border-subtle-a80)] text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
               </summary>
-              <div className="absolute right-0 z-30 mt-1.5 w-80 rounded-xl border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] p-3 text-[11.5px] leading-relaxed text-[var(--ef-text-secondary)] shadow-[0_18px_40px_var(--ef-shadow-overlay)]">
-                Governance boundary: validator surfaces never mutate canonical truth directly, never finalize approval-impacting outcomes outside Execution, and derive findings strictly from canonical truth and prior decisions.
+              <div className="absolute right-0 z-30 mt-1.5 w-80 space-y-2 rounded-xl border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] p-3.5 text-[11.5px] leading-relaxed text-[var(--ef-text-secondary)] shadow-[0_18px_40px_var(--ef-shadow-overlay)]">
+                <p>
+                  <strong className="text-[var(--ef-text-primary)]">Last published:</strong>{' '}
+                  {formatTimestamp(lastRunAt)} ({formatTriggerSource(triggerSource)})
+                </p>
+                <p>
+                  Validator derives findings deterministically from canonical truth. Approval-impacting outcomes write exclusively through Execution.
+                </p>
               </div>
             </details>
           </div>
         </div>
 
-        {/* Collapsible Readiness Gaps Panel */}
+        {/* Ceiling notes if present */}
+        {validatorWorkspace?.ceilingPresentation || validatorWorkspace?.ceilingHold ? (
+          <div className="mt-2 space-y-1 border-t border-[var(--ef-border-subtle-a80)] pt-2">
+            {validatorWorkspace.ceilingPresentation ? (
+              <ContractCeilingNote note={validatorWorkspace.ceilingPresentation} />
+            ) : null}
+            {validatorWorkspace.ceilingHold ? (
+              <CeilingHoldNotice hold={validatorWorkspace.ceilingHold} />
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Collapsible Readiness Gaps List */}
         {readinessOpen ? (
-          <div className="mt-3 space-y-3 border-t border-[var(--ef-border-subtle-a80)] pt-3">
-            {actionableReadinessGaps.length === 0 ? (
-              <p className="rounded-lg border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-3 py-2 text-[12px] text-[var(--ef-text-secondary)]">
+          <div className="mt-2.5 divide-y divide-[var(--ef-border-subtle-a80)] border-t border-[var(--ef-border-subtle-a80)] pt-1">
+            {readinessGaps.length === 0 || actionableReadinessGaps.length === 0 ? (
+              <p className="py-2 text-[12px] text-[var(--ef-success)]">
                 No support, evidence, or required-field readiness gaps require action right now.
               </p>
             ) : (
-              <div className="grid gap-3 xl:grid-cols-3">
-                {actionableReadinessGaps.map((item) => (
-                  <ReadinessGapCard
-                    key={item.key}
-                    item={item}
-                    label={COVERAGE_ITEM_CONFIG[item.key]?.label ?? item.label}
-                  />
-                ))}
-              </div>
+              actionableReadinessGaps.map((item) => (
+                <ReadinessSummaryRow
+                  key={item.key}
+                  item={item}
+                  label={COVERAGE_ITEM_CONFIG[item.key]?.label ?? item.label}
+                />
+              ))
             )}
-            {readinessContextItems.length > 0 ? (
-              <div className="grid gap-3 xl:grid-cols-3">
-                {readinessContextItems.map((item) => (
-                  <ReadinessGapCard
-                    key={item.key}
-                    item={item}
-                    label={COVERAGE_ITEM_CONFIG[item.key]?.label ?? item.label}
-                  />
-                ))}
-              </div>
-            ) : null}
           </div>
         ) : null}
       </section>
 
-      {/* Compact Currency / Failed Attempt / Notice / Hold Banners */}
+      {/* Single-Line Diagnostic / Currency / Feedback Strips (only rendered when active) */}
       {(validationCurrency.kind === 'inputs_changed' || validationCurrency.kind === 'unbound') && !validationInProgress ? (
         <section
           data-testid="validator-currency"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-4 py-2.5 text-[12.5px] text-[var(--ef-text-primary)]"
+          className="flex flex-wrap items-center gap-2 border-l-2 border-[var(--ef-warning)] bg-[var(--ef-warning-bg)] px-3.5 py-2 text-[12px] text-[var(--ef-text-secondary)]"
         >
-          <div>
-            <span className="font-semibold text-[var(--ef-warning)]">{validationCurrency.headline}: </span>
-            <span className="text-[var(--ef-text-secondary)]">{validationCurrency.detail}</span>
-          </div>
+          <strong className="text-[var(--ef-warning)]">{validationCurrency.headline}:</strong>
+          <span>{validationCurrency.detail}</span>
         </section>
       ) : null}
 
       {attemptNeedsAttention ? (
         <section
           data-testid="validator-latest-attempt"
-          className="rounded-xl border border-[var(--ef-critical-a30)] border-l-[3.5px] border-l-[var(--ef-critical)] bg-[var(--ef-critical-bg)] px-4 py-3 text-[12.5px] text-[var(--ef-text-primary)]"
+          className="rounded-lg border-l-2 border-[var(--ef-critical)] bg-[var(--ef-critical-bg)] px-3.5 py-2 text-[12px] text-[var(--ef-text-secondary)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="font-semibold text-[var(--ef-text-primary)]">
-                <span className="text-[var(--ef-critical)]">Latest Attempt Did Not Complete: </span>
-                {latestAttempt.headline}
-              </p>
-              <p className="mt-0.5 text-[12px] text-[var(--ef-text-secondary)]">
-                {latestAttempt.guidance}
-                {findingsWrittenByAttempt > 0
-                  ? ` (${findingsWrittenByAttempt} diagnostic finding${findingsWrittenByAttempt === 1 ? '' : 's'} marked below — previous published gate preserved.)`
-                  : ' (Previous published gate preserved; failed attempts never grant approval eligibility.)'}
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--ef-critical)]" />
+              <p className="truncate">
+                <strong className="text-[var(--ef-text-primary)]">{latestAttempt.headline}</strong>
+                <span className="ml-1.5 text-[var(--ef-text-secondary)]">
+                  — Previous published gate preserved{findingsWrittenByAttempt > 0 ? ` · ${findingsWrittenByAttempt} diagnostic findings marked below` : ''}.
+                </span>
               </p>
             </div>
             <button
               type="button"
               onClick={() => setAttemptDetailsOpen((prev) => !prev)}
-              className="shrink-0 rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-background-secondary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ef-text-primary)] transition hover:bg-[var(--ef-surface-hover)]"
+              className="shrink-0 font-medium text-[var(--ef-critical)] underline underline-offset-2"
             >
-              {attemptDetailsOpen ? 'Hide diagnostic details' : 'View diagnostic details'}
+              {attemptDetailsOpen ? 'Hide details' : 'Details'}
             </button>
           </div>
           {attemptDetailsOpen ? (
-            <div className="mt-2.5 space-y-1 border-t border-[var(--ef-critical-a30)] pt-2.5 text-[12px] text-[var(--ef-text-secondary)]">
-              <p>{latestAttempt.reason}</p>
-              <p className="ef-tabular text-[11.5px] text-[var(--ef-text-muted)]">
-                {latestAttempt.kind === 'stalled'
-                  ? `Started ${formatTimestamp(latestAttempt.startedAt)}`
-                  : `Ended ${formatTimestamp(latestAttempt.endedAt)}`}
-                {lastRunAt ? ` · Last published validation: ${formatTimestamp(lastRunAt)}` : ''}
-              </p>
-            </div>
+            <p className="mt-1.5 pl-5.5 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
+              {latestAttempt.reason} {latestAttempt.guidance}
+            </p>
           ) : null}
         </section>
       ) : null}
 
       {notice ? (
-        <div className="rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-surface-elevated)] px-4 py-2.5 text-[12.5px] text-[var(--ef-text-primary)]">
+        <div className="rounded-lg border-l-2 border-[var(--ef-purple-primary)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] text-[var(--ef-text-primary)]">
           {notice}
         </div>
       ) : null}
 
       {error ? (
-        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-2.5 text-[12.5px] text-[var(--ef-critical)]">
+        <div className="rounded-lg border-l-2 border-[var(--ef-critical)] bg-[var(--ef-critical-bg)] px-3.5 py-2 text-[12.5px] text-[var(--ef-critical)]">
           {error}
         </div>
       ) : null}
 
       {revalidationHold ? (
-        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3 text-[12.5px] text-[var(--ef-text-primary)]">
+        <div className="rounded-lg border-l-2 border-[var(--ef-critical)] bg-[var(--ef-critical-bg)] px-3.5 py-2.5 text-[12.5px] text-[var(--ef-text-primary)]">
           <p className="font-semibold text-[var(--ef-critical)]">Validation paused by unavailable document evidence</p>
           <p className="mt-1 text-[var(--ef-text-secondary)]">
             {documents?.find((document) => document.id === revalidationHold.documentId)?.title
               ?? documents?.find((document) => document.id === revalidationHold.documentId)?.name
-              ?? 'The affected document'} has {revalidationHold.authorityStatus.replaceAll('_', ' ')} authority.
-            Its facts cannot support a current validation decision.
+              ?? 'The affected document'} has {revalidationHold.authorityStatus.replaceAll('_', ' ')} authority.{' '}
+            {pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}
           </p>
-          <p className="mt-1 text-[var(--ef-text-secondary)]">{pausedValidationActionText(revalidationHold.correctableFieldKeys ?? null)}</p>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
             {(revalidationHold.correctableFieldKeys ?? []).map((fieldKey) => (
               <Link
                 key={fieldKey}
                 data-testid="validator-hold-correct-field"
-                className="inline-block font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2"
+                className="font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2"
                 href={buildDocumentFieldCorrectionHref(revalidationHold.documentId, fieldKey, projectId)}
               >
                 Correct {correctableFieldLabel(fieldKey)} on the document
               </Link>
             ))}
-            <Link className="inline-block font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2" href={buildProjectDocumentHref(revalidationHold.documentId, projectId)}>
+            <Link
+              className="font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2"
+              href={buildProjectDocumentHref(revalidationHold.documentId, projectId)}
+            >
               Open affected document
             </Link>
           </div>
         </div>
       ) : null}
 
-      {/* Resizable Three-Pane Analytical Validator Workbench */}
-      <section id="validator-findings" data-testid="validator-workbench">
+      {/* Unified Continuous Validator Workspace Surface (Focused Default | Expanded 3-Pane Workbench) */}
+      <section
+        id="validator-findings"
+        data-testid="validator-workbench"
+        data-layout-mode={layoutMode}
+        className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]"
+      >
         <div
           ref={workbenchRef}
-          className="flex flex-col gap-3 lg:flex-row lg:items-stretch lg:gap-0"
+          className="flex flex-col lg:flex-row lg:items-stretch"
         >
-          {/* Left Pane: Finding Queue */}
-          <div
-            className="ef-precision-card h-[480px] overflow-hidden lg:h-[calc(100vh-235px)] lg:min-h-[540px] lg:shrink-0"
-            style={{ flexBasis: `${leftPct}%` }}
-          >
-            <ValidatorFindingsPanel
-              issues={issueObjects}
-              selectedIssueId={selectedIssueId}
-              onSelect={setSelectedIssueId}
-              emptyState={findingsEmptyState}
-              diagnosticRunId={diagnosticRunId}
-            />
-          </div>
-
-          {/* Left Resize Handle (Desktop xl+) */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize Finding Queue and Investigation panes"
-            tabIndex={0}
-            title="Drag to resize panes (double-click to reset)"
-            onPointerDown={(event) => startPaneResize('left', event)}
-            onDoubleClick={() => {
-              setLeftPct(DEFAULT_LEFT_PCT);
-              setRightPct(DEFAULT_RIGHT_PCT);
-              persistPaneWidths(DEFAULT_LEFT_PCT, DEFAULT_RIGHT_PCT);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft') {
-                const next = Math.max(20, leftPct - 2);
-                setLeftPct(next);
-                persistPaneWidths(next, rightPct);
-              } else if (event.key === 'ArrowRight') {
-                const next = Math.min(36, leftPct + 2);
-                setLeftPct(next);
-                persistPaneWidths(next, rightPct);
-              }
-            }}
-            className="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center lg:flex"
-          >
-            <div className="h-14 w-1 rounded-full bg-[var(--ef-border-subtle-a80)] transition group-hover:h-24 group-hover:bg-[var(--ef-purple-primary)]" />
-          </div>
-
-          {/* Center Pane: Investigation, Evidence & Contextual ForgeWing */}
-          <div className="min-w-0 flex-1 overflow-y-auto lg:h-[calc(100vh-235px)] lg:min-h-[540px] lg:pr-0.5">
-            {selectedFindingFromAttempt ? (
-              <p
-                data-testid="validator-finding-from-attempt"
-                className="mb-2.5 rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3.5 py-2 text-[12px] text-[var(--ef-text-primary)]"
+          {/* Left Rail: Finding Queue (Collapsible in Focused mode) */}
+          {layoutMode === 'focused' && queueCollapsed ? (
+            <div className="hidden shrink-0 flex-col items-center border-r border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)]/40 py-3 px-1.5 lg:flex">
+              <button
+                type="button"
+                onClick={() => setQueueCollapsed(false)}
+                title="Show finding queue"
+                aria-label="Show finding queue"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
               >
-                Last written by the latest validation attempt, which did not complete. Diagnostic only: it is not a validated result.
-              </p>
-            ) : null}
-            <ValidatorEvidenceDrawer
-              finding={selectedFinding}
-              evidence={selectedEvidence}
-              documents={documents}
-              documentRelationships={documentRelationships}
-              executionItemId={selectedIssue?.executionItemId ?? null}
-              decisionId={selectedIssue?.decisionId ?? null}
-              isDiagnosticFromAttempt={selectedFindingFromAttempt}
-              odpNote={odpNote}
-              loading={evidenceLoadingId === selectedFindingId}
-              onInspectDocument={setPeekDocument}
-              onOpenUpload={openUploadForSelected}
-            />
-          </div>
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div
+              className={`relative h-[420px] overflow-hidden border-b border-[var(--ef-border-subtle-a80)] lg:h-[calc(100vh-195px)] lg:min-h-[560px] lg:shrink-0 lg:border-b-0 ${
+                layoutMode === 'focused' ? 'lg:w-[295px] lg:border-r' : ''
+              }`}
+              style={layoutMode === 'workbench' ? { flexBasis: `${leftPct}%` } : undefined}
+            >
+              <ValidatorFindingsPanel
+                issues={issueObjects}
+                selectedIssueId={selectedIssueId}
+                onSelect={setSelectedIssueId}
+                emptyState={findingsEmptyState}
+                diagnosticRunId={diagnosticRunId}
+                onCollapse={layoutMode === 'focused' ? () => setQueueCollapsed(true) : undefined}
+              />
+            </div>
+          )}
 
-          {/* Right Resize Handle (Desktop xl+) */}
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize Investigation and Decision Execution panes"
-            tabIndex={0}
-            title="Drag to resize panes (double-click to reset)"
-            onPointerDown={(event) => startPaneResize('right', event)}
-            onDoubleClick={() => {
-              setLeftPct(DEFAULT_LEFT_PCT);
-              setRightPct(DEFAULT_RIGHT_PCT);
-              persistPaneWidths(DEFAULT_LEFT_PCT, DEFAULT_RIGHT_PCT);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft') {
-                const next = Math.min(40, rightPct + 2);
-                setRightPct(next);
-                persistPaneWidths(leftPct, next);
-              } else if (event.key === 'ArrowRight') {
-                const next = Math.max(24, rightPct - 2);
-                setRightPct(next);
-                persistPaneWidths(leftPct, next);
-              }
-            }}
-            className="group hidden w-3 shrink-0 cursor-col-resize items-center justify-center lg:flex"
-          >
-            <div className="h-14 w-1 rounded-full bg-[var(--ef-border-subtle-a80)] transition group-hover:h-24 group-hover:bg-[var(--ef-purple-primary)]" />
-          </div>
-
-          {/* Right Pane: Embedded Decision & Execution Workspace */}
-          <div
-            className="overflow-y-auto lg:h-[calc(100vh-235px)] lg:min-h-[540px] lg:shrink-0"
-            style={{ flexBasis: `${rightPct}%` }}
-          >
-            <ValidatorDecisionExecutionPanel
-              issue={selectedIssue}
-              isDiagnosticFromAttempt={selectedFindingFromAttempt}
-              matchedResolutionCase={matchedResolutionCase}
-              onOpenUpload={openUploadForSelected}
-              onRevalidate={triggerManualRevalidate}
-              allowManualRevalidate={allowManualRevalidate}
-              revalidateLoading={revalidateLoading}
-              onActionComplete={async () => {
-                await loadValidatorState(false);
-                await onProjectRefresh?.();
+          {/* Left Resize Hairline (3-Pane Workbench Mode) */}
+          {layoutMode === 'workbench' ? (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize Finding Queue and Investigation panes"
+              tabIndex={0}
+              title="Drag to resize panes (double-click to reset)"
+              onPointerDown={(event) => startPaneResize('left', event)}
+              onDoubleClick={() => {
+                setLeftPct(DEFAULT_LEFT_PCT);
+                setRightPct(DEFAULT_RIGHT_PCT);
+                persistPaneWidths(DEFAULT_LEFT_PCT, DEFAULT_RIGHT_PCT);
               }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowLeft') {
+                  const next = Math.max(20, leftPct - 2);
+                  setLeftPct(next);
+                  persistPaneWidths(next, rightPct);
+                } else if (event.key === 'ArrowRight') {
+                  const next = Math.min(36, leftPct + 2);
+                  setLeftPct(next);
+                  persistPaneWidths(next, rightPct);
+                }
+              }}
+              className="group hidden w-1.5 shrink-0 cursor-col-resize items-center justify-center border-r border-[var(--ef-border-subtle-a80)] bg-transparent transition hover:bg-[var(--ef-purple-primary-a15)] lg:flex"
             />
+          ) : null}
+
+          {/* Primary Investigation Canvas (and Inline Actions in Focused Mode) */}
+          <div className="min-w-0 flex-1 overflow-y-auto lg:h-[calc(100vh-195px)] lg:min-h-[560px]">
+            <div className={layoutMode === 'focused' ? 'mx-auto max-w-[860px]' : ''}>
+              {selectedFindingFromAttempt ? (
+                <p
+                  data-testid="validator-finding-from-attempt"
+                  className="mx-5 mt-4 border-l-2 border-[var(--ef-critical)] bg-[var(--ef-critical-bg)] px-3 py-2 text-[12px] text-[var(--ef-text-primary)] sm:mx-6"
+                >
+                  Diagnostic output from the latest incomplete attempt — not a validated result.
+                </p>
+              ) : null}
+
+              <ValidatorEvidenceDrawer
+                finding={selectedFinding}
+                evidence={selectedEvidence}
+                documents={documents}
+                documentRelationships={documentRelationships}
+                executionItemId={selectedIssue?.executionItemId ?? null}
+                decisionId={selectedIssue?.decisionId ?? null}
+                isDiagnosticFromAttempt={selectedFindingFromAttempt}
+                odpNote={odpNote}
+                loading={evidenceLoadingId === selectedFindingId}
+                onInspectDocument={setPeekDocument}
+                onOpenUpload={openUploadForSelected}
+              />
+
+              {/* In Focused Mode, embed contextual Decision & Execution seamlessly below Investigation */}
+              {layoutMode === 'focused' ? (
+                <ValidatorDecisionExecutionPanel
+                  issue={selectedIssue}
+                  layout="inline"
+                  isDiagnosticFromAttempt={selectedFindingFromAttempt}
+                  matchedResolutionCase={matchedResolutionCase}
+                  onOpenUpload={openUploadForSelected}
+                  onRevalidate={triggerManualRevalidate}
+                  allowManualRevalidate={allowManualRevalidate}
+                  revalidateLoading={revalidateLoading}
+                  onSwitchToThreePane={() => updateLayoutMode('workbench')}
+                  onActionComplete={async () => {
+                    await loadValidatorState(false);
+                    await onProjectRefresh?.();
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
+
+          {/* Right Resize Hairline + Pinned Execution Pane (3-Pane Workbench Mode) */}
+          {layoutMode === 'workbench' ? (
+            <>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize Investigation and Decision Execution panes"
+                tabIndex={0}
+                title="Drag to resize panes (double-click to reset)"
+                onPointerDown={(event) => startPaneResize('right', event)}
+                onDoubleClick={() => {
+                  setLeftPct(DEFAULT_LEFT_PCT);
+                  setRightPct(DEFAULT_RIGHT_PCT);
+                  persistPaneWidths(DEFAULT_LEFT_PCT, DEFAULT_RIGHT_PCT);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft') {
+                    const next = Math.min(40, rightPct + 2);
+                    setRightPct(next);
+                    persistPaneWidths(leftPct, next);
+                  } else if (event.key === 'ArrowRight') {
+                    const next = Math.max(24, rightPct - 2);
+                    setRightPct(next);
+                    persistPaneWidths(leftPct, next);
+                  }
+                }}
+                className="group hidden w-1.5 shrink-0 cursor-col-resize items-center justify-center border-l border-[var(--ef-border-subtle-a80)] bg-transparent transition hover:bg-[var(--ef-purple-primary-a15)] lg:flex"
+              />
+              <div
+                className="border-t border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)]/35 overflow-y-auto lg:h-[calc(100vh-195px)] lg:min-h-[560px] lg:shrink-0 lg:border-t-0"
+                style={{ flexBasis: `${rightPct}%` }}
+              >
+                <ValidatorDecisionExecutionPanel
+                  issue={selectedIssue}
+                  layout="panel"
+                  isDiagnosticFromAttempt={selectedFindingFromAttempt}
+                  matchedResolutionCase={matchedResolutionCase}
+                  onOpenUpload={openUploadForSelected}
+                  onRevalidate={triggerManualRevalidate}
+                  allowManualRevalidate={allowManualRevalidate}
+                  revalidateLoading={revalidateLoading}
+                  onActionComplete={async () => {
+                    await loadValidatorState(false);
+                    await onProjectRefresh?.();
+                  }}
+                />
+              </div>
+            </>
+          ) : null}
         </div>
       </section>
 
-      {/* Inline Slide-Over Evidence Peek Drawer */}
+      {/* Slide-Over Evidence Peek Drawer */}
       <EvidencePeekDrawer
         open={peekDocument != null}
         onClose={() => setPeekDocument(null)}
@@ -1514,37 +1410,35 @@ export function ValidatorTab({
         badgeLabel={
           peekDocument?.authority_status ? humanizeTruthToken(peekDocument.authority_status) : null
         }
-        sourceHref={
-          peekDocument ? buildProjectDocumentHref(peekDocument.id, projectId) : null
-        }
+        sourceHref={peekDocument ? buildProjectDocumentHref(peekDocument.id, projectId) : null}
         sourceLinkLabel="Open full document"
       >
         {peekDocument ? (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-3.5">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--ef-purple-accent)]">
-                <FileText className="h-3.5 w-3.5" />
-                <span>Document Authority Metadata</span>
+          <div className="space-y-5">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+                <FileText className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
+                <span>Document Authority</span>
               </div>
-              <dl className="mt-2.5 grid gap-2 sm:grid-cols-2 text-[12px]">
+              <dl className="grid gap-3 rounded-lg bg-[var(--ef-background-secondary)] p-3.5 sm:grid-cols-2 text-[12.5px]">
                 <div>
-                  <dt className="text-[10.5px] uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">File name</dt>
+                  <dt className="text-[11px] text-[var(--ef-text-muted)]">File name</dt>
                   <dd className="mt-0.5 font-medium text-[var(--ef-text-primary)]">{peekDocument.name}</dd>
                 </div>
                 <div>
-                  <dt className="text-[10.5px] uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">Authority status</dt>
+                  <dt className="text-[11px] text-[var(--ef-text-muted)]">Authority status</dt>
                   <dd className="mt-0.5 font-medium text-[var(--ef-text-primary)]">
                     {peekDocument.authority_status ? humanizeTruthToken(peekDocument.authority_status) : 'Not specified'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10.5px] uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">Document role</dt>
+                  <dt className="text-[11px] text-[var(--ef-text-muted)]">Document role</dt>
                   <dd className="mt-0.5 font-medium text-[var(--ef-text-primary)]">
                     {peekDocument.document_role ? humanizeTruthToken(peekDocument.document_role) : 'Standard'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10.5px] uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">Precedence rank</dt>
+                  <dt className="text-[11px] text-[var(--ef-text-muted)]">Precedence rank</dt>
                   <dd className="ef-tabular mt-0.5 font-medium text-[var(--ef-text-primary)]">
                     {peekDocument.precedence_rank != null ? `#${peekDocument.precedence_rank}` : 'Unranked'}
                   </dd>
@@ -1553,12 +1447,12 @@ export function ValidatorTab({
             </div>
 
             {peekDocumentRelationships.length > 0 ? (
-              <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-3.5">
-                <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--ef-purple-accent)]">
-                  <GitBranch className="h-3.5 w-3.5" />
-                  <span>Linked Document Relationships ({peekDocumentRelationships.length})</span>
+              <div className="space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+                  <GitBranch className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
+                  <span>Linked Relationships ({peekDocumentRelationships.length})</span>
                 </div>
-                <ul className="mt-2.5 space-y-2 text-[12px]">
+                <ul className="divide-y divide-[var(--ef-border-subtle-a80)] text-[12.5px]">
                   {peekDocumentRelationships.map((rel, index) => {
                     const otherId =
                       rel.source_document_id === peekDocument.id
@@ -1569,10 +1463,10 @@ export function ValidatorTab({
                     return (
                       <li
                         key={rel.id ?? `${rel.source_document_id}-${rel.target_document_id}-${index}`}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3 py-2"
+                        className="flex items-center justify-between gap-2 py-2"
                       >
                         <span className="truncate font-medium text-[var(--ef-text-primary)]">{otherLabel}</span>
-                        <span className="shrink-0 rounded-full border border-[var(--ef-border-strong)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ef-text-secondary)]">
+                        <span className="shrink-0 text-[11.5px] text-[var(--ef-text-muted)]">
                           {humanizeTruthToken(rel.relationship_type)}
                         </span>
                       </li>
@@ -1582,36 +1476,33 @@ export function ValidatorTab({
               </div>
             ) : null}
 
-            <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-3.5">
-              <p className="text-[11px] font-semibold text-[var(--ef-text-secondary)]">
-                Finding Evidence Anchors on This Document
+            <div className="space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+                Finding Evidence Anchors
               </p>
               {peekDocumentEvidence.length === 0 ? (
-                <p className="mt-1.5 text-[12px] text-[var(--ef-text-muted)]">
-                  No specific page or row anchors were persisted for the currently selected finding on this document. Open the full document to inspect clauses or submit a source-bound field correction.
+                <p className="text-[12.5px] leading-relaxed text-[var(--ef-text-muted)]">
+                  No specific page or row anchors were persisted for the selected finding on this document. Open the full document to inspect clauses or submit a source-bound correction.
                 </p>
               ) : (
-                <ul className="mt-2 space-y-2 text-[12px]">
+                <ul className="divide-y divide-[var(--ef-border-subtle-a80)] text-[12.5px]">
                   {peekDocumentEvidence.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3 py-2"
-                    >
+                    <li key={entry.id} className="py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[var(--ef-text-primary)]">
+                        <span className="font-medium text-[var(--ef-text-primary)]">
                           {entry.field_name ? humanizeTruthToken(entry.field_name) : humanizeTruthToken(entry.evidence_type)}
                         </span>
                         {entry.source_page != null ? (
-                          <span className="ef-tabular text-[11px] text-[var(--ef-purple-accent)]">
+                          <span className="ef-tabular text-[11.5px] text-[var(--ef-purple-accent)]">
                             Page {entry.source_page}
                           </span>
                         ) : null}
                       </div>
                       {entry.field_value ? (
-                        <p className="mt-1 text-[var(--ef-text-secondary)]">{entry.field_value}</p>
+                        <p className="mt-0.5 text-[var(--ef-text-secondary)]">{entry.field_value}</p>
                       ) : null}
                       {entry.note ? (
-                        <p className="mt-1 text-[11.5px] text-[var(--ef-text-muted)]">{entry.note}</p>
+                        <p className="mt-0.5 text-[11.5px] text-[var(--ef-text-muted)]">{entry.note}</p>
                       ) : null}
                     </li>
                   ))}
@@ -1629,7 +1520,7 @@ export function ValidatorTab({
         defaultDocumentType={uploadDefaultDocType}
         contextHint={
           selectedFinding
-            ? `Attaching evidence for "${getIssueDisplayLabel(selectedFinding.rule_id, null).title}". Once uploaded and extracted, revalidate the project so canonical truth updates.`
+            ? `Attaching evidence for "${getIssueDisplayLabel(selectedFinding.rule_id, null).title}". Once uploaded and extracted, revalidate the project.`
             : null
         }
         onClose={() => setUploadModalOpen(false)}

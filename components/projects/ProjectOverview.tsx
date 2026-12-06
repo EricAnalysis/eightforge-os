@@ -1581,8 +1581,23 @@ export function ProjectOverview({
         </div>
       </nav>
 
-      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
-        {/* Project Header & Approval Gate */}
+      <div className={`mx-auto max-w-[1440px] px-4 pb-10 sm:px-6 lg:px-8 ${activeTab === 'validator' ? 'space-y-3 py-3.5' : 'space-y-6 py-5'}`}>
+        {/* Project Header: Compact 1-line context on Validator; full Executive Header on Overview/Documents/Audit */}
+        {activeTab === 'validator' ? (
+          <div id="project-overview" className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+              <h1 className="ef-display truncate text-[18px] font-semibold tracking-tight text-[var(--ef-text-primary)]">
+                {model.title}
+              </h1>
+              <span className="ef-tabular text-[12px] text-[var(--ef-text-muted)]">
+                {model.project_id_label}
+              </span>
+            </div>
+            <span className="text-[12px] text-[var(--ef-text-muted)]">
+              {model.context_label}
+            </span>
+          </div>
+        ) : (
         <section id="project-overview" className="space-y-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0">
@@ -1594,22 +1609,22 @@ export function ProjectOverview({
                   Projects
                 </Link>
                 <span>/</span>
-                <span className="font-semibold text-[var(--ef-purple-accent)]">
+                <span className="font-medium text-[var(--ef-text-secondary)]">
                   {model.context_label}
                 </span>
-                <span className="ef-tabular rounded border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-1.5 py-0.5 text-[11px] text-[var(--ef-text-secondary)]">
-                  {model.project_id_label}
+                <span className="ef-tabular text-[11.5px] text-[var(--ef-text-muted)]">
+                  · {model.project_id_label}
                 </span>
               </div>
 
-              <h1 className="ef-display mt-2 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)] sm:text-[32px]">
+              <h1 className="ef-display mt-1.5 text-[24px] font-semibold tracking-tight text-[var(--ef-text-primary)] sm:text-[28px]">
                 {model.title}
               </h1>
-              <p className="mt-1.5 max-w-3xl text-[13.5px] leading-relaxed text-[var(--ef-text-secondary)]">
+              <p className="mt-1 max-w-3xl text-[13.5px] leading-relaxed text-[var(--ef-text-secondary)]">
                 {model.status.detail}
               </p>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {model.tags.map((tag) => (
                   <ProjectTagPill key={tag.label} tag={tag} />
                 ))}
@@ -1624,7 +1639,7 @@ export function ProjectOverview({
               <a
                 href="#project-documents"
                 onClick={(event) => handleTabClick(event, { key: 'documents', href: '#project-documents' })}
-                className="inline-flex items-center rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-primary)] transition hover:bg-[var(--ef-surface-hover)]"
+                className="inline-flex items-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-border-strong)] hover:bg-[var(--ef-surface-hover)]"
               >
                 Documents &amp; Facts
               </a>
@@ -1638,13 +1653,10 @@ export function ProjectOverview({
             </div>
           </div>
 
-          {activeTab !== 'validator' ? (
-            <>
-              <ApprovalStatusPanel model={model} />
-              <ApprovalActionTimeline projectId={model.project.id} />
-            </>
-          ) : null}
+          <ApprovalStatusPanel model={model} />
+          <ApprovalActionTimeline projectId={model.project.id} />
         </section>
+        )}
 
         {activeTab === 'documents' ? (
           <section id="project-documents" className="space-y-8">
@@ -1746,14 +1758,10 @@ export function ProjectOverview({
             </section>
           </section>
         ) : activeTab === 'validator' ? (
-          <section id="project-validator" className="space-y-4">
+          <section id="project-validator">
             {/* Legacy deep-link anchors: Decisions was folded into this surface. */}
             <span id="project-actions" className="sr-only" aria-hidden="true" />
             <span id="project-decisions" className="sr-only" aria-hidden="true" />
-            <SectionHeading
-              title="Validator & Finding Resolution"
-              subtitle="Rule-backed validation findings, evidence anchors, and authorized operator dispositions."
-            />
             {validatorTab ? (
               validatorTab(issueObjects)
             ) : (
@@ -1780,10 +1788,10 @@ export function ProjectOverview({
           </section>
         ) : (
           <>
-            <section className="space-y-4">
+            <section className="space-y-3.5">
               <SectionHeading
-                title="Operational Posture"
-                subtitle="Decision-ready briefing sourced from canonical project truth."
+                title="Project Summary"
+                subtitle="Current approval posture, billed exposure, and open review count."
               />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {overviewBriefing.summary_items.map((item) => (
@@ -1805,18 +1813,16 @@ export function ProjectOverview({
               model={model}
             />
 
-            {/* Single Unified ForgeWing Project Intelligence Surface (Fixes F-14 Duplicate Ask Bars) */}
+            {/* Single Unified ForgeWing Project Intelligence Surface */}
             <section id="project-ask" className="ef-fw-surface p-4 sm:p-5">
-              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-full border border-dashed border-[var(--ef-fw-border)] bg-[var(--ef-purple-primary-a12)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
-                      ForgeWing · Project Intelligence
-                    </span>
-                    <span className="text-[12px] text-[var(--ef-text-muted)]">
-                      Investigation, recommendations &amp; grounded lookup
-                    </span>
-                  </div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[13px] font-semibold text-[var(--ef-purple-accent)]">
+                    ForgeWing
+                  </span>
+                  <span className="text-[12px] text-[var(--ef-text-muted)]">
+                    Ask about project evidence, findings, or governing terms
+                  </span>
                 </div>
                 <div
                   role="tablist"
@@ -1886,10 +1892,10 @@ export function ProjectOverview({
               )}
             </section>
 
-            <section className="space-y-4">
+            <section className="space-y-3.5">
               <SectionHeading
-                title="Project Truth Snapshot"
-                subtitle="Condensed canonical truth across contract, invoice, and transaction layers."
+                title="Project Truth"
+                subtitle="Verified contract, invoice, and transaction summary."
               />
               <div className="grid gap-4 xl:grid-cols-3">
                 {overviewBriefing.snapshot_sections.map((section) => (

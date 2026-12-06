@@ -688,32 +688,29 @@ export default function PlatformDashboardPage() {
         ) : null}
       </section>
 
-      <section className="space-y-4">
+      <section className="space-y-3">
         <SectionHeader
-          title="What Needs Your Attention"
+          title="Attention Overview"
           action={(
             <Link
               href="/platform/decisions"
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition hover:bg-[var(--ef-purple-primary-a18)]"
+              className="text-[12.5px] font-medium text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
             >
-              View Decision Queue
+              Decision Queue →
             </Link>
           )}
         />
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid divide-y divide-[var(--ef-border-subtle-a80)] overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
           {attentionMetrics.map((metric) => (
-            <div
-              key={metric.label}
-              className={`ef-precision-card p-5 ${metricToneClass(metric.tone)}`}
-            >
+            <div key={metric.label} className="px-5 py-4">
               <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">
                 {metric.label}
               </p>
-              <p className="ef-display ef-tabular mt-3 text-[28px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+              <p className="ef-display ef-tabular mt-2 text-[26px] font-semibold tracking-tight text-[var(--ef-text-primary)]">
                 {metric.value}
               </p>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">
+              <p className="mt-1 text-[12px] leading-snug text-[var(--ef-text-muted)]">
                 {metric.subtext}
               </p>
             </div>
@@ -796,8 +793,8 @@ export default function PlatformDashboardPage() {
                   ) : null}
                 </div>
 
-                <div className="mt-5 inline-flex items-center justify-between rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-purple-accent)] transition group-hover:border-[var(--ef-purple-border)]">
-                  <span>Inspect &amp; Review</span>
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--ef-border-subtle-a80)] pt-3 text-[12px] font-medium text-[var(--ef-purple-accent)] transition group-hover:text-[var(--ef-text-primary)]">
+                  <span>Inspect &amp; review</span>
                   <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden="true">
                     <path
                       d="M3 8H13M9 4L13 8L9 12"
@@ -814,8 +811,8 @@ export default function PlatformDashboardPage() {
         )}
       </section>
 
-      <section className="space-y-4">
-        <SectionHeader title="Prioritized Project Rollups" />
+      <section className="space-y-3">
+        <SectionHeader title="Projects" />
 
         <div className="ef-precision-card overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-[var(--ef-border-subtle-a80)] px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between">

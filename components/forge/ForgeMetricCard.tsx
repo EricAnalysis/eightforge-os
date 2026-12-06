@@ -86,7 +86,7 @@ export function ForgeMetricCard(props: {
     <div
       className={joinClasses(
         radiusClass(radius),
-        'border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-4 py-4 shadow-[var(--ef-rim-light),var(--ef-shadow-card)] transition-colors',
+        'border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-4 py-3.5 transition-colors',
         className,
       )}
     >

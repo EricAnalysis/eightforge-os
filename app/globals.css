@@ -119,8 +119,7 @@ body {
 .ef-precision-card {
   background: var(--ef-background-secondary);
   border: 1px solid var(--ef-border-subtle-a80);
-  box-shadow: var(--ef-rim-light), var(--ef-shadow-card);
-  border-radius: 13px;
+  border-radius: 12px;
 }
 
 .ef-intel-canvas {
@@ -132,65 +131,38 @@ body {
 .ef-intel-hero {
   position: relative;
   overflow: hidden;
-  background: var(--ef-intel-surface);
-  border: 1px solid var(--ef-intel-border);
-  box-shadow: var(--ef-rim-light), var(--ef-intel-glow), var(--ef-shadow-card);
-  border-radius: 14px;
-}
-
-.ef-intel-hero::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, rgba(139, 92, 255, 0.85), rgba(56, 189, 248, 0.6), transparent 85%);
-  pointer-events: none;
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-radius: 12px;
 }
 
 .ef-intel-lineage {
   position: relative;
   overflow: hidden;
-  background: var(--ef-intel-surface);
-  background-image: var(--ef-intel-dot-grid);
-  background-size: 20px 20px;
-  border: 1px solid var(--ef-intel-border);
-  box-shadow: var(--ef-rim-light), var(--ef-shadow-card);
-  border-radius: 14px;
-}
-
-.ef-intel-lineage::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, rgba(139, 92, 255, 0.8), rgba(56, 189, 248, 0.55), transparent 85%);
-  pointer-events: none;
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-radius: 12px;
 }
 
 .ef-fw-surface {
-  background: var(--ef-fw-bg);
-  border: 1px dashed var(--ef-fw-border);
-  border-left: 3.5px solid var(--ef-purple-primary);
-  box-shadow: var(--ef-rim-light), var(--ef-fw-glow), var(--ef-shadow-card);
-  border-radius: 13px;
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-left: 2.5px solid var(--ef-purple-primary);
+  border-radius: 12px;
 }
 
 .ef-evidence-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2.5px 8px;
+  padding: 2px 7px;
   border-radius: 6px;
   font-family: var(--ef-font-mono);
   font-size: 11.5px;
   font-weight: 500;
   background: var(--ef-surface-elevated);
   color: var(--ef-text-secondary);
-  border: 1px solid var(--ef-border-strong);
+  border: 1px solid var(--ef-border-subtle-a80);
   transition: 120ms var(--ef-ease-ui);
 }
 
@@ -206,15 +178,14 @@ body {
 }
 
 .ef-btn-primary {
-  background: var(--ef-purple-grad);
+  background: var(--ef-purple-primary);
   color: #ffffff;
   font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px rgba(139, 92, 255, 0.28);
-  transition: filter 120ms var(--ef-ease-ui), transform 120ms var(--ef-ease-ui);
+  transition: background-color 120ms var(--ef-ease-ui), filter 120ms var(--ef-ease-ui);
 }
 
 .ef-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(1.08);
 }
 
 @keyframes ef-shimmer {

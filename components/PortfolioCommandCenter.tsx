@@ -83,7 +83,7 @@ function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
   const anyEvaluatedSnapshot = portfolio.topRiskProjects.some(projectHasEvaluatedSnapshot);
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 divide-y divide-[var(--ef-border-subtle-a80)] overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
       <MetricCard
         label="Requires Verification"
         value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalRequiresVerification) : 'Not evaluated'}
@@ -156,22 +156,22 @@ function MetricCard({
   };
 
   return (
-    <Card className={`p-4 sm:p-5 ${toneBorder[status]}`}>
-      <div className="flex items-start justify-between gap-2">
+    <div className="px-5 py-4">
+      <div className="flex items-center justify-between gap-2">
         <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">
           {label}
         </p>
         {icon}
       </div>
-      <p className={`ef-display ef-tabular mt-2.5 text-[24px] font-bold tracking-tight ${valueTone[status]}`}>
+      <p className={`ef-display ef-tabular mt-2 text-[22px] font-semibold tracking-tight ${valueTone[status]}`}>
         {value}
       </p>
       {subtext ? (
-        <p className="mt-1 text-[11.5px] text-[var(--ef-text-muted)]">
+        <p className="mt-1 text-[11.5px] leading-snug text-[var(--ef-text-muted)]">
           {subtext}
         </p>
       ) : null}
-    </Card>
+    </div>
   );
 }
 

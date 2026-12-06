@@ -92,15 +92,21 @@ type GroupedDecisionListItem = {
 };
 
 function SeverityBadge({ severity }: { severity: string }) {
-  const map: Record<string, string> = {
-    critical: 'bg-[var(--ef-critical-a20)] text-[var(--ef-critical)] border border-[var(--ef-critical-a40)]',
-    high: 'bg-[var(--ef-critical-a20)] text-[var(--ef-critical)] border border-[var(--ef-critical-a40)]',
-    medium: 'bg-[var(--ef-warning-a20)] text-[var(--ef-warning)] border border-[var(--ef-warning-a40)]',
-    low: 'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)] border border-[var(--ef-surface-elevated)]',
+  const dotMap: Record<string, string> = {
+    critical: 'bg-[var(--ef-critical)]',
+    high: 'bg-[var(--ef-critical)]',
+    medium: 'bg-[var(--ef-warning)]',
+    low: 'bg-[var(--ef-text-muted)]',
   };
-  const cls = map[severity] ?? 'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)] border border-[var(--ef-surface-elevated)]';
+  const textMap: Record<string, string> = {
+    critical: 'text-[var(--ef-critical)]',
+    high: 'text-[var(--ef-critical)]',
+    medium: 'text-[var(--ef-warning)]',
+    low: 'text-[var(--ef-text-muted)]',
+  };
   return (
-    <span className={`inline-block rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${cls}`}>
+    <span className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium capitalize ${textMap[severity] ?? 'text-[var(--ef-text-muted)]'}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dotMap[severity] ?? 'bg-[var(--ef-text-muted)]'}`} />
       {severity}
     </span>
   );
@@ -108,16 +114,15 @@ function SeverityBadge({ severity }: { severity: string }) {
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
-    open: 'border-[var(--ef-warning-a40)] text-[var(--ef-warning)]',
-    resolvable: 'border-[var(--ef-warning-a40)] text-[var(--ef-warning)]',
-    in_review: 'border-[var(--ef-purple-primary-a40)] text-[var(--ef-purple-glow)]',
-    resolved: 'border-[var(--ef-success-a40)] text-[var(--ef-success)]',
-    dismissed: 'border-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)]',
-    suppressed: 'border-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)]',
+    open: 'text-[var(--ef-warning)]',
+    resolvable: 'text-[var(--ef-warning)]',
+    in_review: 'text-[var(--ef-purple-accent)]',
+    resolved: 'text-[var(--ef-success)]',
+    dismissed: 'text-[var(--ef-text-muted)]',
+    suppressed: 'text-[var(--ef-text-muted)]',
   };
-  const cls = map[status] ?? 'border-[var(--ef-surface-elevated)] text-[var(--ef-text-muted)]';
   return (
-    <span className={`inline-flex rounded border bg-[var(--ef-background-secondary)] px-2 py-1 text-[11px] ${cls}`}>
+    <span className={`inline-flex text-[11.5px] font-medium capitalize ${map[status] ?? 'text-[var(--ef-text-muted)]'}`}>
       {status.replace(/_/g, ' ')}
     </span>
   );

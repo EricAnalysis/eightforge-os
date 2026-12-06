@@ -138,10 +138,10 @@ function getRouteContextLabel(pathname: string): { section: string; page: string
     return { section: 'Project', page: 'Resolution Workspace' };
   }
   if (pathname.startsWith('/platform/projects/')) {
-    return { section: 'Projects', page: 'Project Operational Workspace' };
+    return { section: 'Projects', page: 'Project Workspace' };
   }
   if (pathname === '/platform/projects') {
-    return { section: 'Operations', page: 'Projects Directory' };
+    return { section: 'Operations', page: 'Projects' };
   }
   if (pathname.startsWith('/platform/decisions/')) {
     return { section: 'Decisions', page: 'Decision Detail' };
@@ -153,7 +153,7 @@ function getRouteContextLabel(pathname: string): { section: string; page: string
     return { section: 'Documents', page: 'Document Intelligence' };
   }
   if (pathname.startsWith('/platform/documents')) {
-    return { section: 'Operations', page: 'Document Corpus' };
+    return { section: 'Operations', page: 'Documents' };
   }
   if (pathname.startsWith('/platform/workflows/improvement-signals')) {
     return { section: 'ForgeWing', page: 'Engineering Improvement Signals' };
@@ -298,7 +298,7 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
             href="/platform/issues"
             aria-label="Signals and issues"
             title="Signals & Issues"
-            className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]"
+            className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-transparent text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-border-subtle-a80)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
           >
             <Bell className="h-4 w-4" />
           </Link>
@@ -312,12 +312,12 @@ export function PlatformTopNav({ workspaceName, onSignOut }: PlatformTopNavProps
               aria-haspopup="menu"
               aria-label="Workspace preferences and account menu"
               title="Appearance, density, and account"
-              className="inline-flex h-8.5 items-center gap-2 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-border-strong)] hover:bg-[var(--ef-surface-hover)]"
+              className="inline-flex h-8.5 items-center gap-2 rounded-lg border border-transparent px-2 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-border-subtle-a80)] hover:bg-[var(--ef-surface-elevated)]"
             >
-              <span className="flex h-5.5 w-5.5 items-center justify-center rounded-md bg-[var(--ef-purple-grad)] text-[10px] font-bold text-white">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--ef-purple-primary)] text-[10px] font-bold text-white">
                 {initialsFromWorkspace(normalizedWorkspace) || 'EF'}
               </span>
-              <span className="hidden max-w-[120px] truncate text-[12px] text-[var(--ef-text-secondary)] xl:inline">
+              <span className="hidden max-w-[130px] truncate text-[12px] font-medium text-[var(--ef-text-primary)] xl:inline">
                 {normalizedWorkspace}
               </span>
               <ChevronDown className={`h-3.5 w-3.5 text-[var(--ef-text-muted)] transition-transform ${menuOpen ? 'rotate-180' : ''}`} />

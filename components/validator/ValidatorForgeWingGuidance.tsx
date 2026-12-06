@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Loader2, Sparkles } from 'lucide-react';
 import { OperatorGuidanceCard } from '@/components/projects/OperatorGuidanceCard';
 import type { OperatorRecommendation } from '@/lib/projectIntelligence/operatorRecommendation';
 import type { CanonicalProjectTruthDocumentInput } from '@/lib/projectFacts';
@@ -23,9 +23,9 @@ type ValidatorForgeWingGuidanceProps = {
 };
 
 const QUICK_PROMPTS = [
-  'Why is this flagged and what am I missing?',
-  'Which document governs this check?',
-  'What must happen before approval clears?',
+  'What am I missing?',
+  'Which document governs this?',
+  'What clears approval?',
 ] as const;
 
 function buildDeterministicGuidanceSummary(params: {
@@ -37,9 +37,9 @@ function buildDeterministicGuidanceSummary(params: {
   isDiagnosticFromAttempt: boolean;
   requiresSourceUpload: boolean;
 }): {
-  evidenceStatus: string;
-  sourceActionRequired: string;
-  approvalPrerequisite: string;
+  established: string;
+  recommended: string;
+  prerequisite: string;
 } {
   const {
     finding,
@@ -54,47 +54,47 @@ function buildDeterministicGuidanceSummary(params: {
   const docIds = new Set(
     evidence.map((entry) => entry.source_document_id).filter((id): id is string => Boolean(id)),
   );
-  const evidenceStatus =
+  const established =
     evidence.length === 0
-      ? 'No finding-level document or row evidence was persisted for this check. Inspect the project source documents below before making a decision.'
+      ? 'No finding-level document or row anchor was saved with this check. Verify against the project source documents before deciding.'
       : `${evidence.length} structured evidence record${evidence.length === 1 ? '' : 's'} linked across ${Math.max(1, docIds.size)} source reference${docIds.size === 1 ? '' : 's'}.`;
 
-  let sourceActionRequired: string;
+  let recommended: string;
   if (isDiagnosticFromAttempt) {
-    sourceActionRequired =
-      'Resolve the underlying document authority or extraction blocker first — repeating Revalidate without changing source inputs will produce the same refusal.';
+    recommended =
+      'Resolve the underlying document authority or extraction blocker first—revalidating without changing source inputs will produce the same refusal.';
   } else if (requiresSourceUpload) {
-    sourceActionRequired =
+    recommended =
       documents.length > 0
-        ? 'Confirm whether the required source document is already linked under Project Documents or upload the missing governing document directly from the panel.'
-        : 'Upload the required source document directly from Validator, wait for extraction, and then revalidate.';
+        ? 'Confirm whether the required source document is already linked to this project, or attach the missing document and revalidate.'
+        : 'Attach the required source document directly from Validator, wait for extraction, and revalidate.';
   } else if (finding.rule_id === 'FINANCIAL_RATE_CODE_MISSING') {
-    sourceActionRequired =
-      'Link the invoice line to the matching contract rate code in the Decision & Execution panel, or correct the source invoice/rate schedule.';
+    recommended =
+      'Link this invoice line to the matching contract rate code below, or correct the source invoice or rate schedule.';
   } else if (hasExecutionItem) {
-    sourceActionRequired =
-      'Review the governing contract and actual value below. Use Confirm or Override directly in Execution, or correct the source document before finalizing Correct.';
+    recommended =
+      'Confirm or Override directly below, or update the governing source document before finalizing Correct.';
   } else if (hasLinkedDecision) {
-    sourceActionRequired =
-      'Record your review disposition (Hold, Escalate, or Review Feedback) directly in the panel, or resolve the underlying source document so a completed validation run can sync an authoritative execution item.';
+    recommended =
+      'Hold, escalate, or record your review rationale below; approval-impacting finalization completes once a clean validation run syncs an execution item.';
   } else {
-    sourceActionRequired =
-      'Inspect the source documents tied to this subject and update canonical truth if needed before revalidating.';
+    recommended =
+      'Inspect the linked source documents and update source facts if needed before revalidating.';
   }
 
-  const approvalPrerequisite = isDiagnosticFromAttempt
-    ? 'A completed validation run (not a failed or refused diagnostic attempt) is required before approval eligibility can settle.'
+  const prerequisite = isDiagnosticFromAttempt
+    ? 'Requires a completed validation run before approval eligibility can settle.'
     : isApprovalBlocker(finding)
-      ? 'Blocks project approval until the underlying source truth is corrected and revalidated, or an authorized Execution outcome is recorded.'
-      : 'Review-level check — confirm whether source adjustment or review disposition is needed before final sign-off.';
+      ? 'Blocks project approval until corrected and revalidated, or resolved through an authorized Execution outcome.'
+      : 'Advisory review item—confirm whether source correction or disposition is needed before sign-off.';
 
-  return { evidenceStatus, sourceActionRequired, approvalPrerequisite };
+  return { established, recommended, prerequisite };
 }
 
 /**
- * Contextual ForgeWing investigation and guidance embedded directly inside
- * the Validator Investigation pane. Provides instant deterministic guidance
- * and on-demand calls to the existing /api/projects/[id]/ask operator_guidance endpoint.
+ * Restrained, naturally integrated ForgeWing guidance inside Validator.
+ * Uses clean left-accented typography rather than nested cards, clearly
+ * distinguishing AI advisory guidance from verified truth and human authority.
  */
 export function ValidatorForgeWingGuidance({
   projectId,
@@ -167,7 +167,7 @@ export function ValidatorForgeWingGuidance({
       } | null;
 
       if (!res.ok) {
-        setError(body?.error ?? 'ForgeWing guidance is unavailable right now. Use the structured guidance above.');
+        setError(body?.error ?? 'Live ForgeWing guidance is currently unavailable.');
         return;
       }
 
@@ -176,7 +176,7 @@ export function ValidatorForgeWingGuidance({
       } else if (typeof body?.answer === 'string' && body.answer.trim()) {
         setFallbackAnswer(body.answer.trim());
       } else {
-        setError('ForgeWing returned no additional guidance beyond the deterministic checklist above.');
+        setError('No additional guidance beyond the summary above.');
       }
     } catch {
       setError('Could not reach ForgeWing guidance service.');
@@ -188,78 +188,63 @@ export function ValidatorForgeWingGuidance({
   return (
     <section
       data-testid="validator-forgewing-guidance"
-      className="rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] p-3.5"
+      className="border-l-2 border-[var(--ef-purple-primary)] pl-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[var(--ef-purple-border)] bg-[var(--ef-background-secondary)] text-[var(--ef-purple-accent)]">
-            <Sparkles className="h-3.5 w-3.5" />
-          </span>
-          <div>
-            <p className="text-[11.5px] font-semibold text-[var(--ef-text-primary)]">
-              ForgeWing · Resolution Guidance
-            </p>
-            <p className="text-[11px] text-[var(--ef-text-muted)]">
-              Advisory only — never changes canonical truth or approves automatically
-            </p>
-          </div>
+        <div className="flex items-center gap-1.5">
+          <Sparkles className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
+          <p className="text-[12px] font-semibold text-[var(--ef-text-primary)]">
+            ForgeWing Guidance
+          </p>
+          <span className="text-[11px] text-[var(--ef-text-muted)]">· Advisory</span>
         </div>
         <Link
           href={askHref}
-          className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2 hover:text-[var(--ef-text-primary)]"
+          className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
         >
-          Open in ForgeWing →
+          <span>Ask ForgeWing</span>
+          <ArrowUpRight className="h-3 w-3" />
         </Link>
       </div>
 
-      <dl className="mt-3 grid gap-2 text-[12px] leading-relaxed">
-        <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-2">
-          <dt className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
-            Evidence Readiness
-          </dt>
-          <dd className="mt-0.5 text-[var(--ef-text-secondary)]">{summary.evidenceStatus}</dd>
+      <dl className="mt-2.5 space-y-1.5 text-[12.5px] leading-relaxed">
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+          <dt className="shrink-0 font-medium text-[var(--ef-text-muted)] sm:w-28">Next step</dt>
+          <dd className="text-[var(--ef-text-primary)]">{summary.recommended}</dd>
         </div>
-        <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-2">
-          <dt className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
-            Recommended Resolution Path
-          </dt>
-          <dd className="mt-0.5 text-[var(--ef-text-primary)]">{summary.sourceActionRequired}</dd>
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+          <dt className="shrink-0 font-medium text-[var(--ef-text-muted)] sm:w-28">Evidence state</dt>
+          <dd className="text-[var(--ef-text-secondary)]">{summary.established}</dd>
         </div>
-        <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-2">
-          <dt className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
-            Approval Prerequisite
-          </dt>
-          <dd className="mt-0.5 text-[var(--ef-text-secondary)]">{summary.approvalPrerequisite}</dd>
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+          <dt className="shrink-0 font-medium text-[var(--ef-text-muted)] sm:w-28">Approval impact</dt>
+          <dd className="text-[var(--ef-text-secondary)]">{summary.prerequisite}</dd>
         </div>
       </dl>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         {QUICK_PROMPTS.map((prompt) => (
           <button
             key={prompt}
             type="button"
             onClick={() => void askForgeWing(prompt)}
             disabled={loading}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
               activePrompt === prompt && loading
-                ? 'border-[var(--ef-purple-primary)] bg-[var(--ef-purple-primary-a18)] text-[var(--ef-text-primary)]'
-                : 'border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] text-[var(--ef-text-secondary)] hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]'
+                ? 'border-[var(--ef-purple-primary)] bg-[var(--ef-purple-primary-a15)] text-[var(--ef-text-primary)]'
+                : 'border-[var(--ef-border-subtle-a80)] bg-transparent text-[var(--ef-text-secondary)] hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
             }`}
           >
             {activePrompt === prompt && loading ? (
               <Loader2 className="h-3 w-3 animate-spin text-[var(--ef-purple-accent)]" />
-            ) : (
-              <Sparkles className="h-3 w-3 text-[var(--ef-purple-accent)]" />
-            )}
+            ) : null}
             <span>{prompt}</span>
           </button>
         ))}
       </div>
 
       {error ? (
-        <p className="mt-2.5 rounded-lg border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3 py-2 text-[12px] text-[var(--ef-warning)]">
-          {error}
-        </p>
+        <p className="mt-2 text-[12px] text-[var(--ef-warning)]">{error}</p>
       ) : null}
 
       {recommendation ? (
@@ -267,9 +252,9 @@ export function ValidatorForgeWingGuidance({
           <OperatorGuidanceCard recommendation={recommendation} />
         </div>
       ) : fallbackAnswer ? (
-        <div className="mt-3 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--ef-text-primary)]">
+        <p className="mt-2.5 rounded-lg bg-[var(--ef-background-inset)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--ef-text-primary)]">
           {fallbackAnswer}
-        </div>
+        </p>
       ) : null}
     </section>
   );

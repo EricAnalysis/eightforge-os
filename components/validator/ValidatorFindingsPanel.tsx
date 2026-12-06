@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Search, ShieldAlert, X } from 'lucide-react';
+import { PanelLeftClose, Search, X } from 'lucide-react';
 import { getIssueDisplayLabel } from '@/lib/issueDisplayFormatter';
 import {
-  getIssueLifecycleColor,
   getIssueLifecycleLabel,
   type IssueObject,
 } from '@/lib/issueObjects';
@@ -21,6 +20,8 @@ type ValidatorFindingsPanelProps = {
   emptyState: string;
   /** Run ID of a failed/stalled latest attempt so diagnostic findings are visibly distinguished. */
   diagnosticRunId?: string | null;
+  /** Optional collapse handler for Focused mode. */
+  onCollapse?: () => void;
 };
 
 function isHistoricalIssue(issue: IssueObject): boolean {
@@ -31,26 +32,6 @@ function isHistoricalIssue(issue: IssueObject): boolean {
     || status === 'suppressed'
     || status === 'muted'
   );
-}
-
-function pillClassName(lifecycle: IssueObject['lifecycleState'], isSystemSuppressed: boolean): string {
-  if (isSystemSuppressed) {
-    return 'border-dashed border-[var(--ef-border-strong)] bg-transparent text-[var(--ef-text-muted)]';
-  }
-  switch (getIssueLifecycleColor(lifecycle)) {
-    case 'critical':
-    case 'danger':
-      return 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]';
-    case 'warning':
-      return 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]';
-    case 'success':
-      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]';
-    case 'info':
-      return 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]';
-    case 'muted':
-    default:
-      return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]';
-  }
 }
 
 function severityDotClassName(severity: IssueObject['severity']): string {
@@ -72,12 +53,18 @@ function findingSourceContext(issue: IssueObject): string {
   return documentLabel ? `${subjectLabel} · ${documentLabel}` : subjectLabel;
 }
 
+/**
+ * Clean, hairline-divided Finding Queue inspired by Linear's focused list density.
+ * Eliminates nested cards and badge clutter while preserving full filtering,
+ * resolution progress, diagnostic vs. authoritative separation, and J/K navigation.
+ */
 export function ValidatorFindingsPanel({
   issues,
   selectedIssueId,
   onSelect,
   emptyState,
   diagnosticRunId = null,
+  onCollapse,
 }: ValidatorFindingsPanelProps) {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<ScopeFilter>('all');
@@ -139,7 +126,6 @@ export function ValidatorFindingsPanel({
     });
   }, [issues, query, scope, severityFilter]);
 
-  // Keyboard-first J / K navigation across the visible queue
   useEffect(() => {
     if (filteredIssues.length === 0) return;
 
@@ -171,53 +157,56 @@ export function ValidatorFindingsPanel({
   const hasActiveFilters = query.trim().length > 0 || scope !== 'all' || severityFilter !== 'all';
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="validator-finding-queue">
-      <div className="shrink-0 space-y-2.5 border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-3.5 py-3">
+    <div className="flex h-full min-h-0 flex-col bg-[var(--ef-background-secondary)]" data-testid="validator-finding-queue">
+      <div className="shrink-0 space-y-2.5 border-b border-[var(--ef-border-subtle-a80)] px-3.5 py-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <p className="truncate text-[13px] font-semibold text-[var(--ef-text-primary)]">
-              Finding Queue
+          <div className="flex items-baseline gap-2">
+            <p className="text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
+              Findings
             </p>
-            <span className="ef-tabular rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ef-text-secondary)]">
-              {counts.active} active
+            <span className="ef-tabular text-[11px] text-[var(--ef-text-muted)]">
+              {counts.active} open · {counts.historical}/{counts.total} resolved
             </span>
           </div>
-          <kbd
-            title="Press J or K to move through findings"
-            className="ef-tabular shrink-0 rounded border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-1.5 py-0.5 text-[10px] text-[var(--ef-text-muted)]"
-          >
-            J / K
-          </kbd>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <kbd
+              title="Press J or K to navigate findings"
+              className="ef-tabular rounded border border-[var(--ef-border-subtle-a80)] px-1.5 py-0.5 text-[10px] text-[var(--ef-text-muted)]"
+            >
+              J/K
+            </kbd>
+            {onCollapse ? (
+              <button
+                type="button"
+                onClick={onCollapse}
+                title="Collapse finding queue"
+                aria-label="Collapse finding queue"
+                className="hidden h-6 w-6 items-center justify-center rounded text-[var(--ef-text-muted)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)] lg:inline-flex"
+              >
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
         </div>
 
-        {/* Resolution progress bar */}
         {counts.total > 0 ? (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] text-[var(--ef-text-muted)]">
-              <span>Resolution progress</span>
-              <span className="ef-tabular font-medium text-[var(--ef-text-secondary)]">
-                {counts.historical} of {counts.total} resolved
-              </span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--ef-background-inset)]">
-              <div
-                className="h-full rounded-full bg-[var(--ef-purple-primary)] transition-all duration-300"
-                style={{ width: `${counts.progressPct}%` }}
-              />
-            </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--ef-background-inset)]">
+            <div
+              className="h-full rounded-full bg-[var(--ef-purple-primary)] transition-all duration-300"
+              style={{ width: `${counts.progressPct}%` }}
+            />
           </div>
         ) : null}
 
-        {/* Inline search */}
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ef-text-muted)]" />
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter findings or documents..."
+            placeholder="Filter findings..."
             aria-label="Filter findings"
-            className="w-full rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] py-1.5 pl-8 pr-7 text-[12px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none transition focus:border-[var(--ef-purple-primary)]"
+            className="w-full rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] py-1.5 pl-8 pr-7 text-[12px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none transition focus:border-[var(--ef-purple-primary)]"
           />
           {query ? (
             <button
@@ -231,8 +220,7 @@ export function ValidatorFindingsPanel({
           ) : null}
         </div>
 
-        {/* Compact scope & severity filter strip */}
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 text-[11px]">
           {([
             { id: 'all', label: `All (${counts.total})` },
             { id: 'active', label: `Active (${counts.active})` },
@@ -242,46 +230,42 @@ export function ValidatorFindingsPanel({
               key={item.id}
               type="button"
               onClick={() => setScope(item.id)}
-              className={`ef-tabular rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+              className={`ef-tabular rounded-md px-2 py-0.5 font-medium transition ${
                 scope === item.id
-                  ? 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a15)] text-[var(--ef-purple-accent)]'
-                  : 'border-transparent bg-transparent text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
+                  ? 'bg-[var(--ef-purple-primary-a15)] text-[var(--ef-purple-accent)]'
+                  : 'text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
               }`}
             >
               {item.label}
             </button>
           ))}
 
-          <span className="mx-0.5 h-3 w-px bg-[var(--ef-border-subtle-a80)]" aria-hidden="true" />
-
-          {([
-            { id: 'all', label: 'Any' },
-            { id: 'critical', label: `Crit${counts.critical > 0 ? ` (${counts.critical})` : ''}` },
-            { id: 'high_medium', label: `Warn${counts.elevated > 0 ? ` (${counts.elevated})` : ''}` },
-          ] as const).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSeverityFilter(item.id)}
-              className={`ef-tabular rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold transition ${
-                severityFilter === item.id
-                  ? 'border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] text-[var(--ef-text-primary)]'
-                  : 'border-transparent bg-transparent text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {counts.critical > 0 ? (
+            <>
+              <span className="mx-0.5 h-3 w-px bg-[var(--ef-border-subtle-a80)]" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => setSeverityFilter((prev) => (prev === 'critical' ? 'all' : 'critical'))}
+                className={`ef-tabular rounded-md px-1.5 py-0.5 font-medium transition ${
+                  severityFilter === 'critical'
+                    ? 'bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]'
+                    : 'text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]'
+                }`}
+              >
+                Critical ({counts.critical})
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5">
+      <div className="min-h-0 flex-1 divide-y divide-[var(--ef-border-subtle-a80)] overflow-y-auto">
         {issues.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-4 py-5 text-[12.5px] text-[var(--ef-text-primary)]">
+          <div className="px-4 py-6 text-[12.5px] leading-relaxed text-[var(--ef-text-muted)]">
             {emptyState}
           </div>
         ) : filteredIssues.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-4 py-5 text-center text-[12.5px] text-[var(--ef-text-muted)]">
+          <div className="px-4 py-6 text-center text-[12.5px] text-[var(--ef-text-muted)]">
             <p>No findings match the current filter.</p>
             {hasActiveFilters ? (
               <button
@@ -291,7 +275,7 @@ export function ValidatorFindingsPanel({
                   setScope('all');
                   setSeverityFilter('all');
                 }}
-                className="mt-2 text-[11.5px] font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2"
+                className="mt-2 text-[11.5px] font-medium text-[var(--ef-purple-accent)] underline underline-offset-2"
               >
                 Reset filters
               </button>
@@ -308,74 +292,63 @@ export function ValidatorFindingsPanel({
             const isDiagnostic = Boolean(diagnosticRunId && issue.finding.run_id === diagnosticRunId);
             const blocksApproval = !historical && !isDiagnostic && isApprovalBlocker(issue.finding);
 
+            const statusDescriptor = isDiagnostic
+              ? 'Diagnostic'
+              : blocksApproval
+                ? 'Blocker'
+                : getIssueLifecycleLabel(issue.lifecycleState);
+
             return (
               <button
                 key={issue.issueId}
                 type="button"
                 onClick={() => onSelect(issue.issueId)}
                 title={issue.finding.rule_id}
-                className={`w-full rounded-xl border border-l-[3px] px-3 py-2.5 text-left transition ${
+                className={`group relative flex w-full flex-col gap-1 border-l-[2.5px] px-3.5 py-3 text-left transition ${
                   selected
-                    ? 'border-[var(--ef-purple-border)] border-l-[var(--ef-purple-primary)] bg-[var(--ef-purple-primary-a12)] shadow-[var(--ef-rim-light)]'
-                    : isSystemSuppressed || historical
-                      ? 'border-dashed border-[var(--ef-border-subtle-a80)] border-l-transparent bg-[var(--ef-background-inset)] hover:border-[var(--ef-border-strong)]'
-                      : 'border-[var(--ef-border-subtle-a80)] border-l-transparent bg-[var(--ef-background-secondary)] hover:border-[var(--ef-border-strong)] hover:bg-[var(--ef-surface-hover)]'
+                    ? 'border-l-[var(--ef-purple-primary)] bg-[var(--ef-purple-primary-a10)]'
+                    : 'border-l-transparent bg-transparent hover:bg-[var(--ef-surface-hover)]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span
-                      className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
+                      className={`h-2 w-2 shrink-0 rounded-full ${
                         historical ? 'bg-[var(--ef-success)]' : severityDotClassName(issue.severity)
                       }`}
                       aria-hidden="true"
                     />
                     <p
-                      className={`min-w-0 truncate text-[12.5px] font-semibold ${
-                        isSystemSuppressed || historical
-                          ? 'text-[var(--ef-text-muted)]'
-                          : 'text-[var(--ef-text-primary)]'
+                      className={`min-w-0 truncate text-[13px] ${
+                        selected
+                          ? 'font-semibold text-[var(--ef-text-primary)]'
+                          : isSystemSuppressed || historical
+                            ? 'font-medium text-[var(--ef-text-muted)]'
+                            : 'font-medium text-[var(--ef-text-primary)]'
                       }`}
                     >
                       {display.title}
                     </p>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pillClassName(issue.lifecycleState, isSystemSuppressed)}`}
-                  >
-                    {getIssueLifecycleLabel(issue.lifecycleState)}
-                  </span>
                 </div>
 
-                <p className="mt-1 truncate pl-4 text-[11.5px] text-[var(--ef-text-muted)]">
-                  {findingSourceContext(issue)}
-                </p>
-
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-4">
-                  {isDiagnostic ? (
-                    <span className="inline-flex items-center gap-1 rounded border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ef-critical)]">
-                      Diagnostic attempt
-                    </span>
-                  ) : blocksApproval ? (
-                    <span className="inline-flex items-center gap-1 rounded border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ef-critical)]">
-                      <ShieldAlert className="h-2.5 w-2.5" />
-                      Blocks approval
-                    </span>
-                  ) : historical ? (
-                    <span className="inline-flex items-center rounded border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ef-success)]">
-                      Historical
-                    </span>
-                  ) : null}
-
-                  {issue.executionItemId ? (
-                    <span className="rounded border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ef-purple-accent)]">
-                      Execution ready
-                    </span>
-                  ) : issue.decisionId ? (
-                    <span className="rounded border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ef-text-secondary)]">
-                      Decision linked
-                    </span>
-                  ) : null}
+                <div className="flex items-center justify-between gap-2 pl-4 text-[11.5px]">
+                  <span className="min-w-0 truncate text-[var(--ef-text-muted)]">
+                    {findingSourceContext(issue)}
+                  </span>
+                  <span
+                    className={`shrink-0 font-medium ${
+                      isDiagnostic || blocksApproval
+                        ? 'text-[var(--ef-critical)]'
+                        : historical
+                          ? 'text-[var(--ef-success)]'
+                          : issue.executionItemId
+                            ? 'text-[var(--ef-purple-accent)]'
+                            : 'text-[var(--ef-text-secondary)]'
+                    }`}
+                  >
+                    {statusDescriptor}
+                  </span>
                 </div>
               </button>
             );

@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  Columns3,
   FileUp,
   Flag,
   PauseCircle,
@@ -15,8 +16,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import { buildProjectDocumentHref } from '@/lib/documentNavigation';
-import { ForgeDetailPanel } from '@/components/forge/ForgeDetailPanel';
-import { ForgeSectionCard } from '@/components/forge/ForgeSectionCard';
 import { ManualRateLinkResolutionPanel } from '@/components/validator/ManualRateLinkResolutionPanel';
 import { executionItemOutcomeLabel, executionItemStatusLabel } from '@/lib/executionItems';
 import type { IssueObject } from '@/lib/issueObjects';
@@ -45,6 +44,10 @@ type ValidatorDecisionExecutionPanelProps = {
   onRevalidate?: () => void | Promise<void>;
   allowManualRevalidate?: boolean;
   revalidateLoading?: boolean;
+  /** 'panel' renders for the 3-pane right column; 'inline' renders seamlessly below Focused investigation. */
+  layout?: 'panel' | 'inline';
+  /** Optional shortcut in Focused mode to pin this panel into the 3-pane workbench. */
+  onSwitchToThreePane?: () => void;
 };
 
 type DecisionReviewAction = 'hold' | 'escalate' | 'confirm_feedback' | 'flag_incorrect';
@@ -60,7 +63,7 @@ function buttonToneClassName(action: ProjectExecutionResolutionAction): string {
     return 'ef-btn-primary border-transparent';
   }
   if (action === 'override') {
-    return 'border-[var(--ef-warning-a35)] bg-[var(--ef-background-primary)] text-[var(--ef-warning)] hover:bg-[var(--ef-warning-bg)]';
+    return 'border-[var(--ef-warning-a35)] bg-transparent text-[var(--ef-warning)] hover:bg-[var(--ef-warning-bg)]';
   }
   return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-primary)] hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]';
 }
@@ -113,6 +116,11 @@ function formatResolutionActionLabel(kind: ResolutionCase['actions'][number]['ki
   }
 }
 
+/**
+ * Clean, frameless Decision & Execution action workspace.
+ * Works identically in both Focused mode (embedded below Investigation) and
+ * the Expanded 3-Pane Analytical Workbench without nested card chrome.
+ */
 export function ValidatorDecisionExecutionPanel({
   issue,
   onActionComplete,
@@ -122,6 +130,8 @@ export function ValidatorDecisionExecutionPanel({
   onRevalidate,
   allowManualRevalidate = false,
   revalidateLoading = false,
+  layout = 'panel',
+  onSwitchToThreePane,
 }: ValidatorDecisionExecutionPanelProps) {
   const router = useRouter();
   const [justification, setJustification] = useState('');
@@ -140,51 +150,63 @@ export function ValidatorDecisionExecutionPanel({
     setRateLinkOpen(false);
   }, [issue?.issueId]);
 
-  // Closure capability does not imply primary UX ownership: only rules whose primary
-  // workflow is the rate link replace this panel (see validatorPrimaryResolutionWorkflow).
   if (issue && validatorPrimaryResolutionWorkflow(issue.finding.rule_id) === 'manual_rate_link') {
     return (
-      <ManualRateLinkResolutionPanel
-        issue={issue}
-        onActionComplete={onActionComplete}
-      />
+      <div className={layout === 'inline' ? 'border-t border-[var(--ef-border-subtle-a80)] px-5 py-5 sm:px-6' : 'p-4'}>
+        <ManualRateLinkResolutionPanel
+          issue={issue}
+          onActionComplete={onActionComplete}
+        />
+      </div>
     );
   }
 
+  const containerClass =
+    layout === 'inline'
+      ? 'border-t border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)]/45 px-5 py-5 sm:px-6'
+      : 'px-4 py-5 sm:px-5';
+
+  const statusTag = issue?.executionItem
+    ? executionItemStatusLabel(issue.executionItem.status)
+    : issue?.decision
+      ? `Decision · ${humanizeTruthToken(issue.decision.status)}`
+      : isDiagnosticFromAttempt
+        ? 'Diagnostic only'
+        : null;
+
   const header = (
-    <div className="space-y-2 border-b border-[var(--ef-border-subtle-a80)] pb-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
-          Decision &amp; Execution
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-text-muted)]">
+          {layout === 'inline' ? 'Next Action · Decision & Execution' : 'Decision & Execution'}
         </p>
-        {issue?.executionItem ? (
-          <span className="rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ef-purple-accent)]">
-            {executionItemStatusLabel(issue.executionItem.status)}
-          </span>
-        ) : issue?.decision ? (
-          <span className="rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ef-text-secondary)]">
-            Decision: {humanizeTruthToken(issue.decision.status)}
-          </span>
-        ) : isDiagnosticFromAttempt ? (
-          <span className="rounded-full border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ef-critical)]">
-            Diagnostic only
+        {statusTag ? (
+          <span className="text-[11.5px] font-medium text-[var(--ef-purple-accent)]">
+            · {statusTag}
           </span>
         ) : null}
       </div>
-      <p className="rounded-lg border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-3 py-2 text-[11.5px] leading-relaxed text-[var(--ef-warning)]">
-        Confirm, Correct, and Override record a finding outcome in Execution. They do not change a source fact or governing authority. To correct a fact, open its document evidence and revalidate.
-      </p>
+      {layout === 'inline' && onSwitchToThreePane ? (
+        <button
+          type="button"
+          onClick={onSwitchToThreePane}
+          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ef-text-muted)] transition hover:text-[var(--ef-text-primary)]"
+        >
+          <Columns3 className="h-3.5 w-3.5" />
+          <span>Pin side-by-side</span>
+        </button>
+      ) : null}
     </div>
   );
 
   if (!issue) {
     return (
-      <ForgeDetailPanel surface="subtle" radius="sm" padding="md">
+      <div className={containerClass}>
         {header}
-        <p className="mt-4 text-[13px] leading-relaxed text-[var(--ef-text-muted)]">
-          Select a finding to review available Execution, Decision, Upload, or Source Correction actions.
+        <p className="mt-3 text-[13px] leading-relaxed text-[var(--ef-text-muted)]">
+          Select a finding to confirm, correct, override, hold, escalate, or attach missing source evidence.
         </p>
-      </ForgeDetailPanel>
+      </div>
     );
   }
 
@@ -208,7 +230,6 @@ export function ValidatorDecisionExecutionPanel({
     ? buildProjectDocumentHref(primaryEvidenceDocId, issue.projectId)
     : (issue.evidenceTargets ?? []).find((target) => target.pdfAnchor?.url)?.pdfAnchor?.url ?? null;
 
-  // A valid manual rate link stays available as a secondary action, never the primary panel.
   const secondaryRateLink = alreadyResolved
     ? null
     : ruleActions.flatMap((action) => (action.kind === 'open_manual_rate_link' ? [action] : []))[0] ?? null;
@@ -322,7 +343,7 @@ export function ValidatorDecisionExecutionPanel({
           });
         }
 
-        setMessage('Decision placed in review (Hold). Authoritative workspace refreshed.');
+        setMessage('Decision placed in review (Hold).');
         setJustification('');
         await onActionComplete();
         return;
@@ -375,10 +396,10 @@ export function ValidatorDecisionExecutionPanel({
 
       const successText =
         action === 'escalate'
-          ? 'Finding escalated on the linked decision with audit trail.'
+          ? 'Finding escalated on the linked decision.'
           : action === 'confirm_feedback'
-            ? 'Review confirmation recorded on the linked decision.'
-            : 'Finding flagged as incorrect on the linked decision.';
+            ? 'Review confirmation recorded.'
+            : 'Finding flagged as incorrect.';
 
       setMessage(successText);
       setJustification('');
@@ -394,47 +415,44 @@ export function ValidatorDecisionExecutionPanel({
   const isBlocking = isBlockingFinding(issue.finding);
 
   return (
-    <ForgeDetailPanel surface="subtle" radius="sm" padding="md">
+    <div className={containerClass}>
       {header}
 
       {/* Execution Item Present: Authoritative Execution Actions */}
       {executionItemId ? (
         alreadyResolved ? (
-          <ForgeSectionCard as="div" surface="primary" radius="sm" padding="md" className="mt-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--ef-success-soft)]">
+          <div className="mt-3 border-l-2 border-[var(--ef-success)] pl-3.5">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-success)]">
               Resolved &mdash; history record
             </p>
-            <p className="mt-2 text-[13px] leading-6 text-[var(--ef-text-secondary)]">
+            <p className="mt-1 text-[13px] leading-relaxed text-[var(--ef-text-secondary)]">
               {[
                 executionItemStatusLabel(executionItem.status),
                 executionItemOutcomeLabel(executionItem.outcome),
                 executionItem.override_reason ? `Reason: ${executionItem.override_reason}` : null,
               ].filter(Boolean).join(' / ')}
             </p>
-          </ForgeSectionCard>
+          </div>
         ) : (
-          <div className="mt-4 space-y-3">
+          <div className="mt-3.5 space-y-3">
             <div>
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="validator-execution-rationale"
-                  className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]"
-                >
-                  Decision Rationale
-                </label>
-                <span className="text-[10.5px] text-[var(--ef-text-muted)]">Required for audit</span>
-              </div>
+              <label
+                htmlFor={`validator-execution-rationale-${layout}`}
+                className="block text-[11.5px] font-medium text-[var(--ef-text-secondary)]"
+              >
+                Decision rationale <span className="text-[var(--ef-text-muted)]">(required)</span>
+              </label>
               <textarea
-                id="validator-execution-rationale"
+                id={`validator-execution-rationale-${layout}`}
                 value={justification}
                 onChange={(event) => setJustification(event.target.value)}
                 rows={3}
-                placeholder="Explain the basis for this action before it can be submitted."
-                className="mt-1.5 w-full rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-primary)] px-3 py-2 text-[13px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+                placeholder="Explain the basis for this decision..."
+                className="mt-1.5 w-full rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-primary)] px-3 py-2 text-[13px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none transition focus:border-[var(--ef-purple-primary)]"
               />
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="flex flex-wrap items-center gap-2">
               {ACTIONS.map((entry) => (
                 <button
                   key={entry.key}
@@ -442,108 +460,77 @@ export function ValidatorDecisionExecutionPanel({
                   title={entry.hint}
                   onClick={() => void runAction(entry.key)}
                   disabled={busy || justification.trim().length === 0}
-                  className={`rounded-lg border px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:border-[var(--ef-border-subtle-a70)] disabled:bg-[var(--ef-background-primary)] disabled:text-[var(--ef-text-soft)] ${buttonToneClassName(entry.key)}`}
+                  className={`rounded-lg border px-3.5 py-2 text-[12px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${buttonToneClassName(entry.key)}`}
                 >
                   {savingAction === entry.key ? 'Recording...' : entry.label}
                 </button>
               ))}
+
+              {decisionId ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void runDecisionAction('hold')}
+                    disabled={busy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-transparent px-3 py-2 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-border-strong)] hover:text-[var(--ef-text-primary)] disabled:opacity-45"
+                  >
+                    <PauseCircle className="h-3.5 w-3.5" />
+                    <span>{savingDecisionAction === 'hold' ? 'Holding...' : 'Hold'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void runDecisionAction('escalate')}
+                    disabled={busy || justification.trim().length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-transparent px-3 py-2 text-[12px] font-medium text-[var(--ef-warning)] transition hover:border-[var(--ef-warning-a35)] hover:bg-[var(--ef-warning-bg)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                    <span>{savingDecisionAction === 'escalate' ? 'Escalating...' : 'Escalate'}</span>
+                  </button>
+                </>
+              ) : null}
             </div>
 
-            {decisionId ? (
-              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--ef-border-subtle-a80)] pt-2.5">
-                <button
-                  type="button"
-                  onClick={() => void runDecisionAction('hold')}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:opacity-50"
-                >
-                  <PauseCircle className="h-3.5 w-3.5" />
-                  <span>{savingDecisionAction === 'hold' ? 'Holding...' : 'Hold / In Review'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void runDecisionAction('escalate')}
-                  disabled={busy || justification.trim().length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-warning-a35)] bg-[var(--ef-background-primary)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ef-warning)] transition hover:bg-[var(--ef-warning-bg)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Flag className="h-3.5 w-3.5" />
-                  <span>{savingDecisionAction === 'escalate' ? 'Escalating...' : 'Escalate'}</span>
-                </button>
-              </div>
-            ) : null}
-
-            {message ? (
-              <p className="rounded-lg border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-3 py-2 text-[12px] text-[var(--ef-success-soft)]">
-                {message}
-              </p>
-            ) : null}
-            {error ? (
-              <p className="rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-[12px] text-[var(--ef-critical-soft)]">
-                {error}
-              </p>
-            ) : null}
+            {message ? <p className="text-[12px] font-medium text-[var(--ef-success)]">{message}</p> : null}
+            {error ? <p className="text-[12px] font-medium text-[var(--ef-critical)]">{error}</p> : null}
           </div>
         )
       ) : isDiagnosticFromAttempt ? (
         /* Branch A: Diagnostic Finding from a Failed / Refused Attempt */
-        <div className="mt-4 space-y-3" data-testid="validator-diagnostic-recovery">
-          <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] p-3.5">
-            <div className="flex items-start gap-2">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ef-critical)]" />
-              <div>
-                <p className="text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
-                  Diagnostic finding — execution cannot finalize
-                </p>
-                <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
-                  The latest validation attempt did not complete, so no authoritative execution item was synced. Approval-impacting execution is held until the underlying source issue is resolved and a validation run completes cleanly.
-                </p>
-              </div>
+        <div className="mt-3.5 space-y-3" data-testid="validator-diagnostic-recovery">
+          <div className="border-l-2 border-[var(--ef-critical)] pl-3.5">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
+              <ShieldAlert className="h-3.5 w-3.5 text-[var(--ef-critical)]" />
+              <span>Diagnostic finding — execution held</span>
             </div>
+            <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
+              Produced by an incomplete validation attempt. Fix the underlying source issue and run a clean validation before approval-impacting execution can finalize.
+            </p>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-              Authorized Recovery Pathways
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
             {onOpenUpload ? (
               <button
                 type="button"
                 onClick={() => onOpenUpload(null)}
-                className="ef-btn-primary flex w-full items-center justify-center gap-2 rounded-lg border border-transparent px-3.5 py-2 text-[12px] font-semibold transition"
+                className="ef-btn-primary inline-flex items-center gap-1.5 rounded-lg border border-transparent px-3.5 py-2 text-[12px] font-semibold transition"
               >
                 <FileUp className="h-3.5 w-3.5" />
                 <span>Upload Missing Source Document</span>
               </button>
             ) : null}
-            {primaryEvidenceHref ? (
-              <Link
-                href={primaryEvidenceHref}
-                className="flex w-full items-center justify-between rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Wrench className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
-                  Inspect &amp; Correct Source Document
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ef-text-muted)]" />
-              </Link>
-            ) : (
-              <Link
-                href={`/platform/projects/${issue.projectId}#project-documents`}
-                className="flex w-full items-center justify-between rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Wrench className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
-                  Review Project Documents &amp; Authority
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ef-text-muted)]" />
-              </Link>
-            )}
+            <Link
+              href={primaryEvidenceHref ?? `/platform/projects/${issue.projectId}#project-documents`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)]"
+            >
+              <Wrench className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
+              <span>{primaryEvidenceHref ? 'Inspect & Correct Source Document' : 'Review Project Documents'}</span>
+            </Link>
             {onRevalidate ? (
               <button
                 type="button"
                 onClick={() => void onRevalidate()}
                 disabled={!allowManualRevalidate || revalidateLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-transparent px-3 py-2 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${revalidateLoading ? 'animate-spin' : ''}`} />
                 <span>{revalidateLoading ? 'Revalidating...' : 'Revalidate After Source Fix'}</span>
@@ -552,43 +539,35 @@ export function ValidatorDecisionExecutionPanel({
           </div>
         </div>
       ) : decisionId ? (
-        /* Branch B: Linked Decision Present — Embed Authorized Decision Review & Disposition Controls */
-        <div className="mt-4 space-y-3" data-testid="validator-decision-controls">
-          <div className="rounded-xl border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2.5">
-            <p className="text-[12px] font-semibold text-[var(--ef-text-primary)]">
-              Linked Project Decision — Direct Review Available
-            </p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ef-text-muted)]">
-              No execution item is synced for this finding yet. You can hold, escalate, or record auditable review feedback directly here; approval-impacting finalization completes through Execution once a completed validation run syncs this item.
-            </p>
-          </div>
+        /* Branch B: Linked Decision Present — Embedded Review & Disposition Controls */
+        <div className="mt-3.5 space-y-3" data-testid="validator-decision-controls">
+          <p className="text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
+            Hold, escalate, or record your review disposition directly below. Approval-impacting finalization completes in Execution once synced by a completed validation run.
+          </p>
 
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="validator-decision-rationale"
-                className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]"
-              >
-                Review Rationale / Disposition Notes
-              </label>
-              <span className="text-[10.5px] text-[var(--ef-text-muted)]">Logged to audit trail</span>
-            </div>
+            <label
+              htmlFor={`validator-decision-rationale-${layout}`}
+              className="block text-[11.5px] font-medium text-[var(--ef-text-secondary)]"
+            >
+              Review notes <span className="text-[var(--ef-text-muted)]">(logged to audit trail)</span>
+            </label>
             <textarea
-              id="validator-decision-rationale"
+              id={`validator-decision-rationale-${layout}`}
               value={justification}
               onChange={(event) => setJustification(event.target.value)}
               rows={3}
-              placeholder="Document what you verified, what evidence is missing, or why this finding is held or escalated..."
-              className="mt-1.5 w-full rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-primary)] px-3 py-2 text-[13px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+              placeholder="Note what you verified, what evidence is missing, or why this is held or escalated..."
+              className="mt-1.5 w-full rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-primary)] px-3 py-2 text-[13px] text-[var(--ef-text-primary)] placeholder:text-[var(--ef-text-muted)] outline-none transition focus:border-[var(--ef-purple-primary)]"
             />
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void runDecisionAction('hold')}
               disabled={busy}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)] disabled:opacity-45"
             >
               <PauseCircle className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
               <span>{savingDecisionAction === 'hold' ? 'Updating...' : 'Hold / In Review'}</span>
@@ -598,7 +577,7 @@ export function ValidatorDecisionExecutionPanel({
               type="button"
               onClick={() => void runDecisionAction('escalate')}
               disabled={busy || justification.trim().length === 0}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ef-warning-a35)] bg-[var(--ef-warning-bg)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-warning)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-warning-a35)] bg-transparent px-3 py-2 text-[12px] font-semibold text-[var(--ef-warning)] transition hover:bg-[var(--ef-warning-bg)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Flag className="h-3.5 w-3.5" />
               <span>{savingDecisionAction === 'escalate' ? 'Escalating...' : 'Escalate'}</span>
@@ -608,7 +587,7 @@ export function ValidatorDecisionExecutionPanel({
               type="button"
               onClick={() => void runDecisionAction('confirm_feedback')}
               disabled={busy || justification.trim().length === 0}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-success-soft)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-success-a30)] bg-transparent px-3 py-2 text-[12px] font-semibold text-[var(--ef-success)] transition hover:bg-[var(--ef-success-bg)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>{savingDecisionAction === 'confirm_feedback' ? 'Saving...' : 'Confirm Valid'}</span>
@@ -618,50 +597,33 @@ export function ValidatorDecisionExecutionPanel({
               type="button"
               onClick={() => void runDecisionAction('flag_incorrect')}
               disabled={busy || justification.trim().length === 0}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-critical-soft)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-critical-a30)] bg-transparent px-3 py-2 text-[12px] font-semibold text-[var(--ef-critical)] transition hover:bg-[var(--ef-critical-bg)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               <span>{savingDecisionAction === 'flag_incorrect' ? 'Flagging...' : 'Flag Incorrect'}</span>
             </button>
           </div>
 
-          {message ? (
-            <p className="rounded-lg border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-3 py-2 text-[12px] text-[var(--ef-success-soft)]">
-              {message}
-            </p>
-          ) : null}
-          {error ? (
-            <p className="rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3 py-2 text-[12px] text-[var(--ef-critical-soft)]">
-              {error}
-            </p>
-          ) : null}
+          {message ? <p className="text-[12px] font-medium text-[var(--ef-success)]">{message}</p> : null}
+          {error ? <p className="text-[12px] font-medium text-[var(--ef-critical)]">{error}</p> : null}
         </div>
       ) : (
         /* Branch C: No Execution Item & No Linked Decision (Advisory / Missing-Source / Unsynced) */
-        <div className="mt-4 space-y-3" data-testid="validator-no-execution-recovery">
-          <ForgeSectionCard as="div" surface="primary" radius="sm" padding="md">
-            <p className="text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
-              {requiresUploadAction
-                ? 'Source document required before execution'
-                : isBlocking
-                  ? 'Execution item pending clean validation sync'
-                  : 'Advisory finding — source review pathway'}
-            </p>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">
-              {requiresUploadAction
-                ? 'This check fails because a required governing or supporting document is missing from canonical truth. Attach the missing document below and revalidate.'
-                : isBlocking
-                  ? 'Execution items are synced automatically for action-eligible blocking findings when a validation run completes cleanly. Address source evidence below or revalidate to establish the execution item.'
-                  : 'This non-blocking finding does not create a blocking execution item. Inspect the linked source documents and correct canonical truth if needed.'}
-            </p>
-          </ForgeSectionCard>
+        <div className="mt-3.5 space-y-3" data-testid="validator-no-execution-recovery">
+          <p className="text-[12.5px] leading-relaxed text-[var(--ef-text-secondary)]">
+            {requiresUploadAction
+              ? 'A required governing or supporting document is missing from project truth. Attach it below and revalidate.'
+              : isBlocking
+                ? 'Execution items sync automatically for action-eligible blockers after a completed validation run. Inspect source evidence or revalidate.'
+                : 'Non-blocking advisory check. Inspect linked source documents and update canonical truth if needed.'}
+          </p>
 
-          <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             {onOpenUpload ? (
               <button
                 type="button"
                 onClick={() => onOpenUpload(null)}
-                className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-[12px] font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-[12px] font-semibold transition ${
                   requiresUploadAction
                     ? 'ef-btn-primary border-transparent'
                     : 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-primary)] hover:border-[var(--ef-purple-border)]'
@@ -675,7 +637,7 @@ export function ValidatorDecisionExecutionPanel({
             {linkedDocsAction ? (
               <Link
                 href={linkedDocsAction.href}
-                className="flex w-full items-center justify-between rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)]"
               >
                 <span>Open Linked Project Documents</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ef-text-muted)]" />
@@ -687,7 +649,7 @@ export function ValidatorDecisionExecutionPanel({
                 type="button"
                 onClick={() => void onRevalidate()}
                 disabled={!allowManualRevalidate || revalidateLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3 py-2 text-[12px] font-semibold text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ef-border-subtle-a80)] bg-transparent px-3 py-2 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${revalidateLoading ? 'animate-spin' : ''}`} />
                 <span>{revalidateLoading ? 'Revalidating...' : 'Revalidate Project'}</span>
@@ -697,54 +659,43 @@ export function ValidatorDecisionExecutionPanel({
         </div>
       )}
 
-      {/* Server-Derived Resolution Case Bridge (when /api/projects/[id]/resolution-cases matches this finding) */}
+      {/* Server-Derived Resolution Case Context (clean hairline section, no heavy box) */}
       {matchedResolutionCase ? (
         <div
           data-testid="validator-resolution-case-bridge"
-          className="mt-4 rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] p-3"
+          className="mt-4 border-t border-[var(--ef-border-subtle-a80)] pt-3.5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--ef-purple-accent)]">
-              Resolution Case Active
-            </p>
-            <span className="rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ef-text-primary)]">
-              {formatImpactTier(matchedResolutionCase.tier)}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <span className="font-semibold text-[var(--ef-text-primary)]">
+              Resolution Case · <span className="text-[var(--ef-purple-accent)]">{formatImpactTier(matchedResolutionCase.tier)}</span>
             </span>
+            <Link
+              href={resolveHref}
+              className="inline-flex items-center gap-0.5 font-medium text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
+            >
+              <span>Open case</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-          <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-secondary)]">
+          <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">
             {matchedResolutionCase.problem}
           </p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {matchedResolutionCase.actions.slice(0, 3).map((caseAction, idx) => (
-              <span
-                key={`${caseAction.kind}-${idx}`}
-                className="rounded-md border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ef-text-secondary)]"
-              >
-                {formatResolutionActionLabel(caseAction.kind)}
-              </span>
-            ))}
-          </div>
-          <Link
-            href={resolveHref}
-            className="mt-2.5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--ef-purple-accent)] underline underline-offset-2 hover:text-[var(--ef-text-primary)]"
-          >
-            <span>Launch case in Resolution Workspace</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
+          {matchedResolutionCase.actions.length > 0 ? (
+            <p className="mt-1.5 text-[11.5px] text-[var(--ef-text-secondary)]">
+              Available in workspace: {matchedResolutionCase.actions.slice(0, 3).map((a) => formatResolutionActionLabel(a.kind)).join(' · ')}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
-      {/* Secondary Manual Rate Link (Preserved for CROSS_DOCUMENT_CONTRACT_RATE_EXISTS test contract) */}
+      {/* Secondary Manual Rate Link */}
       {secondaryRateLink ? (
-        <div className="mt-4 space-y-3 border-t border-[var(--ef-border-subtle)] pt-4" data-testid="secondary-rate-link">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--ef-text-muted)]">
-            Other Available Action
-          </p>
+        <div className="mt-4 space-y-2.5 border-t border-[var(--ef-border-subtle-a80)] pt-3.5" data-testid="secondary-rate-link">
           <button
             type="button"
             onClick={() => setRateLinkOpen((open) => !open)}
             aria-expanded={rateLinkOpen}
-            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-1.5 text-[12px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)]"
           >
             {rateLinkOpen ? 'Hide Manual Rate Link' : 'Link Rate Manually'}
           </button>
@@ -757,40 +708,41 @@ export function ValidatorDecisionExecutionPanel({
         </div>
       ) : null}
 
-      {/* Compact Supporting Operator Utilities (inline upload, decision detail, source correction) */}
-      <div className="mt-4 space-y-1.5 border-t border-[var(--ef-border-subtle-a80)] pt-3.5">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ef-text-muted)]">
-          Supporting Workflows
-        </p>
-        <div className="flex flex-wrap gap-1.5">
+      {/* Quiet Footer: Supporting Shortcuts + Restrained Governance Micro-Copy */}
+      <div className="mt-4 space-y-2 border-t border-[var(--ef-border-subtle-a80)] pt-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
           {onOpenUpload && (executionItemId || decisionId) ? (
             <button
               type="button"
               onClick={() => onOpenUpload(null)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]"
+              className="inline-flex items-center gap-1 font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]"
             >
-              <FileUp className="h-3 w-3 text-[var(--ef-purple-accent)]" />
-              <span>Upload Source</span>
+              <FileUp className="h-3.5 w-3.5 text-[var(--ef-purple-accent)]" />
+              <span>Upload source</span>
             </button>
           ) : null}
           {decisionId ? (
             <Link
               href={`/platform/decisions/${decisionId}`}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]"
+              className="inline-flex items-center gap-0.5 font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]"
             >
-              <span>Full Decision</span>
+              <span>Full decision</span>
               <ArrowUpRight className="h-3 w-3" />
             </Link>
           ) : null}
           <Link
             href={resolveHref}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)]"
+            className="inline-flex items-center gap-0.5 font-medium text-[var(--ef-text-secondary)] transition hover:text-[var(--ef-text-primary)]"
           >
-            <span>Resolution Workspace</span>
+            <span>Resolution workspace</span>
             <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
+
+        <p className="text-[11px] leading-relaxed text-[var(--ef-text-muted)]">
+          Confirm, Correct, and Override record a finding outcome in Execution. They do not change a source fact or governing authority.
+        </p>
       </div>
-    </ForgeDetailPanel>
+    </div>
   );
 }

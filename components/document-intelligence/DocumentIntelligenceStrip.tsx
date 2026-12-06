@@ -2,18 +2,18 @@
 
 import type { DocumentIntelligenceStripItem } from '@/lib/documentIntelligenceViewModel';
 
-function toneClass(tone: DocumentIntelligenceStripItem['tone']): string {
+function valueToneClass(tone: DocumentIntelligenceStripItem['tone']): string {
   switch (tone) {
     case 'good':
-      return 'border-[var(--ef-success-a20)] bg-[var(--ef-success-a08)] text-[var(--ef-success-soft)]';
+      return 'text-[var(--ef-success)]';
     case 'warning':
-      return 'border-[var(--ef-warning-a20)] bg-[var(--ef-warning-a08)] text-[var(--ef-warning-soft)]';
+      return 'text-[var(--ef-warning)]';
     case 'danger':
-      return 'border-[var(--ef-critical-a20)] bg-[var(--ef-critical-a08)] text-[var(--ef-critical-soft)]';
+      return 'text-[var(--ef-critical)]';
     case 'accent':
-      return 'border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a10)] text-[var(--ef-text-primary)]';
+      return 'text-[var(--ef-purple-accent)]';
     default:
-      return 'border-[var(--ef-border-white-10)] bg-white/[0.03] text-[var(--ef-text-primary)]';
+      return 'text-[var(--ef-text-primary)]';
   }
 }
 
@@ -25,28 +25,18 @@ export function DocumentIntelligenceStrip({
   if (items.length === 0) return null;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[var(--ef-surface-hover)] bg-[var(--ef-background-primary)]">
-      <div className="border-b border-white/8 px-5 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--ef-purple-accent)]">
-              Operational Intelligence
-            </p>
-            <p className="mt-1 text-[12px] text-[var(--ef-text-soft)]">
-              Extraction health, schema coverage, and review pressure at a glance.
-            </p>
-          </div>
-        </div>
-      </div>
-      <div className="grid gap-px bg-white/6 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
+    <section className="overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]">
+      <div className="grid divide-y divide-[var(--ef-border-subtle-a80)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4 2xl:grid-cols-7">
         {items.map((item) => (
-          <div key={item.key} className={`min-h-[96px] border px-4 py-3 ${toneClass(item.tone)}`}>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-soft)]">
+          <div key={item.key} className="px-4 py-3">
+            <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">
               {item.label}
             </p>
-            <p className="mt-3 text-sm font-semibold text-current">{item.value}</p>
+            <p className={`ef-tabular mt-1.5 text-[14px] font-semibold ${valueToneClass(item.tone)}`}>
+              {item.value}
+            </p>
             {item.detail ? (
-              <p className="mt-2 text-[11px] leading-relaxed text-[var(--ef-text-soft)]">{item.detail}</p>
+              <p className="mt-1 text-[11.5px] leading-snug text-[var(--ef-text-muted)]">{item.detail}</p>
             ) : null}
           </div>
         ))}

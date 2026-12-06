@@ -272,27 +272,39 @@ export default function WorkflowsPage() {
   const hasActiveFilter = !!(filterStatus || filterPriority || filterAssigned || filterDue || filterAge);
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-3xl">
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            ForgeWing &amp; Operations · Workflows
+          </p>
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+            Workflows &amp; Operator Actions
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            Shared operational actions from persisted workflow tasks, document next steps, and ForgeWing FDE workflow discovery.
+          </p>
+        </div>
+
+        <Link
+          href="/platform/workflows/assessment"
+          className="ef-btn-primary inline-flex items-center rounded-lg px-4 py-2 text-[12.5px]"
+        >
+          New Workflow Assessment →
+        </Link>
+      </section>
+
       {/* Reviews are a distinct object from tasks, so they get their own entry
           rather than rows mixed into the action list below. */}
       <WorkflowReviewsCard />
 
-      <section className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="mb-1 text-sm font-semibold text-[var(--ef-text-primary)]">My Actions</h2>
-          <p className="text-xs text-[var(--ef-text-muted)]">
-            Shared operational actions from persisted workflow tasks and unresolved document next steps.
-          </p>
-        </div>
-      </section>
-
-      <section className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Status</span>
+      <section className="ef-precision-card flex flex-wrap items-center gap-3 p-4">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Status</span>
           <select
             value={filterStatus}
             onChange={(event) => setFilterStatus(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">{includeHistory ? 'History' : 'Current'}</option>
             {STATUS_OPTIONS.map((status) => (
@@ -300,12 +312,12 @@ export default function WorkflowsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Priority</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Priority</span>
           <select
             value={filterPriority}
             onChange={(event) => setFilterPriority(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             {PRIORITY_OPTIONS.map((priority) => (
@@ -313,12 +325,12 @@ export default function WorkflowsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Assigned</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Assigned</span>
           <select
             value={filterAssigned}
             onChange={(event) => setFilterAssigned(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             <option value="__me">Assigned to me</option>
@@ -328,12 +340,12 @@ export default function WorkflowsPage() {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Due date</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Due date</span>
           <select
             value={filterDue}
             onChange={(event) => setFilterDue(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             <option value="__overdue">Overdue</option>
@@ -341,12 +353,12 @@ export default function WorkflowsPage() {
             <option value="__no_due">No due date</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-[var(--ef-text-muted)]">
-          <span className="font-medium text-[var(--ef-text-primary)]">Age</span>
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ef-text-muted)]">
+          <span className="font-medium text-[var(--ef-text-secondary)]">Age</span>
           <select
             value={filterAge}
             onChange={(event) => setFilterAge(event.target.value)}
-            className="rounded-md border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] px-2 py-1.5 text-[11px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-2.5 py-1.5 text-[12px] text-[var(--ef-text-primary)] outline-none focus:border-[var(--ef-purple-primary)]"
           >
             <option value="">All</option>
             {AGING_BUCKETS.map((bucket) => (
@@ -364,14 +376,14 @@ export default function WorkflowsPage() {
               setFilterDue('');
               setFilterAge('');
             }}
-            className="rounded-md border border-[var(--ef-surface-elevated)] px-2 py-1.5 text-[11px] text-[var(--ef-text-muted)] hover:bg-[var(--ef-surface-elevated)] hover:text-[var(--ef-text-primary)]"
+            className="rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3 py-1.5 text-[12px] font-medium text-[var(--ef-text-secondary)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]"
           >
             Clear filters
           </button>
         ) : null}
       </section>
 
-      <section className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-4">
+      <section className="ef-precision-card p-5">
         {listError ? (
           <div className="mb-3 rounded-md border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] px-3 py-2">
             <p className="text-[11px] font-medium text-[var(--ef-critical)]">{listError}</p>

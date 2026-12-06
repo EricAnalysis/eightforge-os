@@ -2,18 +2,68 @@ import type { FdeIntakePlan } from '@/lib/projectIntelligence/fdeIntakePlan';
 
 const humanize = (value: string) => value.replaceAll('_', ' ');
 
+const LADDER_RUNGS = [
+  { id: 'core_platform', step: '01', label: 'Core' },
+  { id: 'configuration', step: '02', label: 'Config' },
+  { id: 'mapping', step: '03', label: 'Mapping' },
+  { id: 'rule', step: '04', label: 'Rule' },
+  { id: 'code', step: '05', label: 'Code' },
+] as const;
+
 /** Read-only proposal. The assessment review on this page does not approve this plan. */
 export function FdeIntakePlanCard({ plan, reviewStatus }: { plan: FdeIntakePlan; reviewStatus?: string }) {
   const open = plan.informationNeeds.filter((need) => need.state !== 'confirmed');
   const fileNameById = new Map(plan.pinnedInputs.suppliedFiles.map((file) => [file.attachmentId, file.filename]));
   const sourceLabel = (id: string) => fileNameById.has(id) ? `${fileNameById.get(id)} (${id})` : id;
+  const normalizedRung = (plan.deploymentApproach.rung ?? '').toLowerCase();
+
   return (
-    <section className="space-y-4 rounded-md border border-[var(--ef-border-subtle)] bg-[var(--ef-background-panel)] p-4">
-      <div>
-        <h2 className="text-sm font-semibold text-[var(--ef-text-primary)]">FDE intake plan</h2>
-        <p className="mt-1 text-xs text-[var(--ef-text-muted)]">
-          Read-only proposal from assessment version {plan.pinnedInputs.assessmentVersion}. {reviewStatus ? `FDE plan status: ${humanize(reviewStatus)}.` : 'Plan review is pending;'} The assessment review does not approve a deployment recommendation.
-        </p>
+    <section className="ef-fw-surface space-y-5 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ef-border-subtle-a80)] pb-3.5">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex rounded-full border border-dashed border-[var(--ef-fw-border)] bg-[var(--ef-purple-primary-a12)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ef-purple-accent)]">
+              ForgeWing FDE · Read-Only Proposal
+            </span>
+            <span className="ef-tabular text-[11.5px] text-[var(--ef-text-muted)]">
+              Assessment v{plan.pinnedInputs.assessmentVersion}
+            </span>
+          </div>
+          <h2 className="ef-display mt-2 text-[16px] font-bold text-[var(--ef-text-primary)]">
+            FDE intake plan
+          </h2>
+          <p className="mt-1 text-[12.5px] text-[var(--ef-text-secondary)]">
+            Read-only proposal from assessment version {plan.pinnedInputs.assessmentVersion}.{' '}
+            {reviewStatus ? `FDE plan status: ${humanize(reviewStatus)}.` : 'Plan review is pending;'}{' '}
+            The assessment review does not approve a deployment recommendation.
+          </p>
+        </div>
+      </div>
+
+      {/* 5-Rung Visual Adaptation Ladder */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {LADDER_RUNGS.map((rung) => {
+          const matched =
+            normalizedRung.includes(rung.label.toLowerCase()) ||
+            normalizedRung === rung.id;
+          return (
+            <div
+              key={rung.id}
+              className={`rounded-xl border px-3 py-2.5 transition ${
+                matched
+                  ? 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a14)] shadow-[var(--ef-rim-light)]'
+                  : 'border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]'
+              }`}
+            >
+              <p className={`ef-tabular text-[10.5px] font-semibold ${matched ? 'text-[var(--ef-purple-accent)]' : 'text-[var(--ef-text-muted)]'}`}>
+                {rung.step}{matched ? ' · Proposed' : ''}
+              </p>
+              <p className="mt-0.5 text-[12.5px] font-semibold text-[var(--ef-text-primary)]">
+                {rung.label}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
       <div className="grid gap-3 text-xs text-[var(--ef-text-secondary)] md:grid-cols-2">

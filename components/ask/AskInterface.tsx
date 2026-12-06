@@ -16,7 +16,7 @@ type AskInterfaceProps = {
 
 export function AskInterface({
   projectId,
-  title = 'Ask This Project',
+  title = 'Structured Truth Query',
 }: AskInterfaceProps) {
   const [draft, setDraft] = useState('');
   const searchParams = useSearchParams();
@@ -78,91 +78,85 @@ export function AskInterface({
   }
 
   return (
-    <div className="rounded-xl border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-primary)]">
-      <div className="flex items-center justify-between border-b border-[var(--ef-border-subtle-a60)] px-5 py-3">
-        <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-muted)]">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] text-[var(--ef-text-secondary)]">
+          Deterministic single-shot lookup across extracted facts, validator findings, decisions, and governing documents.
+        </p>
+        <span className="ef-evidence-chip">
           {title}
-        </h3>
-        <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--ef-text-faint)]">
-          Single-shot query
         </span>
       </div>
 
-      <div className="space-y-3 px-5 py-4">
-        <p className="text-[11px] text-[var(--ef-text-muted)]">
-          One query, one result. Prior output is replaced each time.
-        </p>
-
-        {handoffContext ? (
-          <div className="rounded-lg border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a10)] px-3 py-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ef-purple-glow)]">
-              Opened from Portfolio: {handoffContext.signalReason}
-            </p>
-            <p className="mt-1 text-[11px] text-[var(--ef-text-secondary)]">
-              Suggested question: {handoffContext.suggestedProjectQuery}
-            </p>
-          </div>
-        ) : null}
-
-        <form onSubmit={handleSubmit} className="space-y-2">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="contract ceiling · invoice 2026-003 · rate 6A · signal approval blockers"
-              className="min-w-0 flex-1 rounded-lg border border-[var(--ef-border-subtle)] bg-[var(--ef-background-secondary)] px-3 py-2.5 text-sm text-[var(--ef-text-primary)] outline-none placeholder:text-[var(--ef-text-faint)] focus:border-[var(--ef-purple-primary-a50)]"
-            />
-            <button
-              type="submit"
-              disabled={pending || draft.trim().length === 0}
-              className="rounded-lg border border-[var(--ef-purple-primary-a50)] bg-[var(--ef-purple-primary-a12)] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--ef-purple-glow)] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {pending ? 'Running' : 'Ask'}
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(['contract ceiling', '/signal blockers', 'list blocked documents'] as const).map((example) => (
-              <button
-                key={example}
-                type="button"
-                disabled={pending}
-                onClick={() => {
-                  setDraft(example);
-                  startTransition(() => {
-                    void submitQuestion(example);
-                  });
-                }}
-                className="rounded border border-[var(--ef-border-subtle-a60)] bg-[var(--ef-background-secondary)] px-2 py-0.5 font-mono text-[10px] text-[var(--ef-text-faint)] transition hover:border-[var(--ef-purple-primary-a40)] hover:text-[var(--ef-purple-glow)] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {example}
-              </button>
-            ))}
-          </div>
-          <p className="text-[10px] text-[var(--ef-text-faint)]">
-            Sources: structured extracted facts, validator findings, decisions, then project documents (precedence applied when sources conflict).
+      {handoffContext ? (
+        <div className="rounded-xl border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a10)] px-3.5 py-2.5">
+          <p className="text-[11px] font-semibold text-[var(--ef-purple-accent)]">
+            Opened from Portfolio: {handoffContext.signalReason}
           </p>
-        </form>
+          <p className="mt-1 text-[12px] text-[var(--ef-text-secondary)]">
+            Suggested query: {handoffContext.suggestedProjectQuery}
+          </p>
+        </div>
+      ) : null}
 
-        {error ? (
-          <div className="rounded-lg border border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] px-3 py-2 text-[11px] text-[var(--ef-critical-soft)]">
-            {error}
-          </div>
-        ) : null}
-
-        {response ? (
-          <AskResponsePanel
-            response={response}
-            projectId={projectId}
-            pending={pending}
-            onSelectFollowup={(question) => {
-              setDraft(question);
-              startTransition(() => {
-                void submitQuestion(question);
-              });
-            }}
+      <form onSubmit={handleSubmit} className="space-y-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="contract ceiling · invoice 2026-003 · rate 6A · /signal blockers"
+            className="min-w-0 flex-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-3.5 py-2 text-[13.5px] text-[var(--ef-text-primary)] outline-none placeholder:text-[var(--ef-text-muted)] focus:border-[var(--ef-purple-primary)]"
           />
-        ) : null}
-      </div>
+          <button
+            type="submit"
+            disabled={pending || draft.trim().length === 0}
+            className="ef-btn-primary shrink-0 rounded-lg px-4 py-2 text-[12.5px] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {pending ? 'Querying…' : 'Run Query'}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(['contract ceiling', '/signal blockers', 'list blocked documents'] as const).map((example) => (
+            <button
+              key={example}
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setDraft(example);
+                startTransition(() => {
+                  void submitQuestion(example);
+                });
+              }}
+              className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11.5px] text-[var(--ef-text-muted)]">
+          Precedence applied across extracted facts, validator findings, decisions, and project documents.
+        </p>
+      </form>
+
+      {error ? (
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3.5 py-2.5 text-[12.5px] text-[var(--ef-critical)]">
+          {error}
+        </div>
+      ) : null}
+
+      {response ? (
+        <AskResponsePanel
+          response={response}
+          projectId={projectId}
+          pending={pending}
+          onSelectFollowup={(question) => {
+            setDraft(question);
+            startTransition(() => {
+              void submitQuestion(question);
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -8,11 +8,6 @@ import {
   type ButtonHTMLAttributes,
 } from 'react';
 
-/**
- * Tabs — platform-native stub matching EightForge dark design system.
- * Supports the controlled/uncontrolled API expected by PortfolioCommandCenter.
- */
-
 type TabsContextValue = { value: string; setValue: (v: string) => void };
 
 const TabsContext = createContext<TabsContextValue>({
@@ -51,7 +46,7 @@ export function TabsList({ className, ...props }: HTMLAttributes<HTMLDivElement>
   return (
     <div
       role="tablist"
-      className={`flex rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-1 ${className ?? ''}`}
+      className={`flex rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-1 ${className ?? ''}`}
       {...props}
     />
   );
@@ -71,9 +66,9 @@ export function TabsTrigger({ value, className, children, ...props }: TabsTrigge
       role="tab"
       aria-selected={active}
       onClick={() => ctx.setValue(value)}
-      className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] transition ${
+      className={`flex-1 rounded-lg px-3.5 py-2 text-[12.5px] font-medium transition ${
         active
-          ? 'bg-[var(--ef-surface-elevated)] text-[var(--ef-text-primary)]'
+          ? 'bg-[var(--ef-surface-elevated)] font-semibold text-[var(--ef-text-primary)] shadow-[var(--ef-rim-light),0_1px_2px_rgba(0,0,0,0.18)]'
           : 'text-[var(--ef-text-muted)] hover:text-[var(--ef-text-primary)]'
       } ${className ?? ''}`}
       {...props}

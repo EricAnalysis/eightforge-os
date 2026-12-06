@@ -1060,7 +1060,7 @@ export function DecisionDetailView(props: DecisionDetailViewProps) {
 
   return (
     <div className="min-h-full bg-[var(--ef-background-primary)]">
-      <div className="mx-auto max-w-[1600px] px-6 py-8 lg:px-8">
+      <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <DecisionDetailHeader
           decision={decision}
           documentLabel={documentLabel}
@@ -1072,30 +1072,31 @@ export function DecisionDetailView(props: DecisionDetailViewProps) {
           dueDateControl={dueDateControl}
         />
 
-        <ExecutiveSummaryPanel summary={summary} />
+        {/* Operational 2-Column Cockpit (Fixes F-16 3,500px vertical wall: brings disposition controls into viewport 1) */}
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.95fr)]">
+          <div className="space-y-5">
+            <ExecutiveSummaryPanel summary={summary} />
 
-        <DecisionContextPanel
-          decisionId={decision.id}
-          decisionDetails={decision.details}
-          decisionStatus={decision.status}
-          documentId={decision.document_id}
-          documentLabel={documentLabel}
-          documentHref={documentHref}
-          evidence={evidence}
-          primaryAction={primaryAction}
-          projectId={decision.project_id}
-          projectValidation={projectValidation}
-          queueFindingAction={queueFindingAction}
-          relatedTasks={relatedTasks.map((task) => ({
-            id: task.id,
-            status: task.status,
-            title: task.title,
-          }))}
-          executionStatus={executionStatus}
-        />
+            <DecisionContextPanel
+              decisionId={decision.id}
+              decisionDetails={decision.details}
+              decisionStatus={decision.status}
+              documentId={decision.document_id}
+              documentLabel={documentLabel}
+              documentHref={documentHref}
+              evidence={evidence}
+              primaryAction={primaryAction}
+              projectId={decision.project_id}
+              projectValidation={projectValidation}
+              queueFindingAction={queueFindingAction}
+              relatedTasks={relatedTasks.map((task) => ({
+                id: task.id,
+                status: task.status,
+                title: task.title,
+              }))}
+              executionStatus={executionStatus}
+            />
 
-        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="space-y-8">
             <CriticalDecisionNodesSection
               decision={decision}
               reason={reason}
@@ -1103,6 +1104,10 @@ export function DecisionDetailView(props: DecisionDetailViewProps) {
               suggestedActions={suggestedActions}
             />
 
+            <EvidenceEnginePanel evidence={evidence} details={decision.details} />
+          </div>
+
+          <div className="space-y-5 xl:sticky xl:top-5">
             <ActionResolutionPanel
               decision={decision}
               primaryAction={primaryAction}
@@ -1112,16 +1117,12 @@ export function DecisionDetailView(props: DecisionDetailViewProps) {
               statusControl={statusControl}
               feedbackControl={feedbackControl}
             />
-          </div>
-
-          <div className="space-y-6">
-            <EvidenceEnginePanel evidence={evidence} details={decision.details} />
             <ProcessPositionPanel processState={processState} />
             <DecisionMetricsPanel metrics={metrics} />
           </div>
         </div>
 
-        <section id="decision-activity" className="mt-8">
+        <section id="decision-activity">
           <ActivityTimeline
             organizationId={organizationId}
             entityType="decision"
@@ -1130,11 +1131,11 @@ export function DecisionDetailView(props: DecisionDetailViewProps) {
           />
         </section>
 
-        <section className="mt-8 rounded-2xl border border-[var(--ef-border-subtle)] bg-[var(--ef-background-secondary)] p-6">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--ef-purple-primary)]">
-            Decision metadata
-          </h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <details className="ef-precision-card overflow-hidden">
+          <summary className="cursor-pointer list-none px-5 py-3.5 text-[12.5px] font-semibold text-[var(--ef-text-muted)] transition hover:bg-[var(--ef-surface-hover)] hover:text-[var(--ef-text-primary)]">
+            Technical Decision Metadata ({titleize(decision.decision_type)})
+          </summary>
+          <div className="grid gap-3 border-t border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] p-5 md:grid-cols-2 xl:grid-cols-4">
             <MetaCell label="Decision type" value={titleize(decision.decision_type)} />
             <MetaCell label="Created" value={formatDateTime(decision.created_at)} />
             <MetaCell label="Last detected" value={formatDateTime(decision.last_detected_at ?? decision.created_at)} />
@@ -1144,7 +1145,7 @@ export function DecisionDetailView(props: DecisionDetailViewProps) {
             <MetaCell label="Document processing" value={documentRef?.processing_status ? titleize(documentRef.processing_status) : 'Not available'} />
             <MetaCell label="Current owner" value={memberDisplayName(members, decision.assigned_to)} />
           </div>
-        </section>
+        </details>
       </div>
     </div>
   );

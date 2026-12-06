@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { PortfolioCommandCenter } from '@/components/PortfolioCommandCenter';
 import { AskScopeEntry } from '@/components/platform/AskScopeEntry';
 import { OperationalDiagnostics } from '@/components/platform/OperationalDiagnostics';
+import { ForgeSurfaceState } from '@/components/forge/ForgeSurfaceState';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { useOperationalModel } from '@/lib/useOperationalModel';
 import type { PortfolioOverview } from '@/lib/server/portfolioCommandCenter';
@@ -30,10 +31,12 @@ export default function PortfolioPage() {
       setError(null);
       try {
         const response = await fetch(
-          `/api/portfolio/overview?organizationId=${organization.id}`
+          `/api/portfolio/overview?organizationId=${organization.id}`,
         );
         if (!response.ok) {
-          if (!cancelled) setError('Failed to load portfolio data. Try again shortly.');
+          if (!cancelled) {
+            setError('Failed to load portfolio overview. If a project record is missing a code or snapshot, retry once backend reconciliation completes.');
+          }
           return;
         }
         const data: PortfolioOverview = await response.json();
@@ -46,58 +49,63 @@ export default function PortfolioPage() {
     };
 
     fetchPortfolio();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [organization?.id, orgLoading]);
 
   if (orgLoading || loading) {
     return (
-      <div className="px-6 pt-8 pb-24">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
         <PortfolioPageHeader />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-24 animate-pulse rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]"
-            />
+            <div key={i} className="ef-precision-card p-5">
+              <div className="ef-skeleton h-3 w-28" />
+              <div className="ef-skeleton mt-4 h-7 w-24" />
+            </div>
           ))}
         </div>
-        <div className="mt-6 h-96 animate-pulse rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]" />
+        <div className="ef-precision-card h-80 p-5">
+          <div className="ef-skeleton h-10 w-full" />
+          <div className="ef-skeleton mt-4 h-16 w-full" />
+          <div className="ef-skeleton mt-3 h-16 w-full" />
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="px-6 pt-8 pb-24">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
         <PortfolioPageHeader />
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] px-4 py-3">
-          <p className="text-[11px] font-medium text-[var(--ef-critical-soft)]">{error}</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="rounded-lg border border-[var(--ef-critical-a30)] px-3 py-1.5 text-[11px] font-medium text-[var(--ef-critical-soft)] transition hover:bg-[var(--ef-critical-a10)]"
-          >
-            Retry
-          </button>
-        </div>
+        <ForgeSurfaceState
+          state="error"
+          title="Portfolio Overview Unavailable"
+          message={error}
+          actionLabel="Retry"
+          onAction={() => window.location.reload()}
+        />
       </div>
     );
   }
 
   if (!portfolio || portfolio.totalProjects === 0) {
     return (
-      <div className="px-6 pt-8 pb-24">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
         <PortfolioPageHeader />
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-6 py-16 text-center">
-          <p className="text-[13px] font-medium text-[var(--ef-text-primary)]">No projects in portfolio</p>
-          <p className="mt-2 text-[11px] text-[var(--ef-text-muted)]">
-            Projects will appear here once approval snapshots have been generated.
+        <div className="ef-precision-card flex flex-col items-center justify-center px-6 py-16 text-center">
+          <p className="ef-display text-[16px] font-semibold text-[var(--ef-text-primary)]">
+            No projects in portfolio yet
+          </p>
+          <p className="mt-2 max-w-md text-[13px] text-[var(--ef-text-muted)]">
+            Projects appear in the portfolio rollup once documents and validation snapshots have been generated.
           </p>
           <Link
             href="/platform/projects"
-            className="mt-6 rounded-xl bg-[var(--ef-purple-primary)] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white transition hover:bg-[var(--ef-purple-glow)]"
+            className="ef-btn-primary mt-6 inline-flex items-center rounded-lg px-4 py-2 text-[12.5px]"
           >
-            View Projects
+            Open Projects Directory
           </Link>
         </div>
       </div>
@@ -105,22 +113,27 @@ export default function PortfolioPage() {
   }
 
   return (
-    <div className="space-y-6 px-6 pt-8 pb-24">
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
       <PortfolioPageHeader projectCount={portfolio.totalProjects} />
-      <AskScopeEntry
-        scope="portfolio"
-        scopeLabel="Portfolio"
-        placeholder="Ask across projects, approvals, exposure, review work, and vendor risk."
-        chips={[
-          'Which projects need review?',
-          'Which projects are ready for approval?',
-          'What is the total at risk amount?',
-          'Show vendor risk',
-          'Show blocked approvals',
-          'What changed this week?',
-        ]}
+      <PortfolioCommandCenter
+        portfolio={portfolio}
+        intelligenceSlot={(
+          <AskScopeEntry
+            scope="portfolio"
+            scopeLabel="Portfolio"
+            compact
+            placeholder="Ask ForgeWing across projects, approvals, exposure, review work, and vendor risk…"
+            chips={[
+              'Which projects need review?',
+              'Which projects are ready for approval?',
+              'What is the total at risk amount?',
+              'Show vendor risk',
+              'Show blocked approvals',
+              'What changed this week?',
+            ]}
+          />
+        )}
       />
-      <PortfolioCommandCenter portfolio={portfolio} />
       <OperationalDiagnostics
         operationalModel={operationalModel}
         loading={operationalLoading}
@@ -132,25 +145,26 @@ export default function PortfolioPage() {
 
 function PortfolioPageHeader({ projectCount }: { projectCount?: number }) {
   return (
-    <div className="mb-8 flex items-start justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[var(--ef-text-muted)]">
-          Workspace
+        <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+          Executive Experience · Portfolio Oversight
         </p>
-        <h1 className="mt-2 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
-          Portfolio Command Center
+        <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+          Portfolio Risk &amp; Exposure
         </h1>
-        <p className="mt-1 text-[13px] text-[var(--ef-text-muted)]">
-          Workspace-level triage for approval, exposure, and review work
+        <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+          Organization-level triage ranking projects by financial exposure, approval posture, and vendor risk.
         </p>
       </div>
-      {projectCount !== undefined && (
-        <div className="mt-1 shrink-0 rounded-full border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-3 py-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-text-muted)]">
-            {projectCount} {projectCount === 1 ? 'project' : 'projects'}
+      {projectCount !== undefined ? (
+        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-3.5 py-1.5 shadow-[var(--ef-rim-light)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--ef-purple-primary)]" />
+          <span className="ef-tabular text-[12px] font-semibold text-[var(--ef-text-primary)]">
+            {projectCount} {projectCount === 1 ? 'Project' : 'Projects'}
           </span>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,11 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Clock,
 } from 'lucide-react';
@@ -19,138 +21,173 @@ import type {
 
 interface PortfolioCommandCenterProps {
   portfolio: PortfolioOverview;
+  intelligenceSlot?: React.ReactNode;
+}
+
+function projectHasEvaluatedSnapshot(project: PortfolioMetrics): boolean {
+  return (
+    project.totalInvoices > 0 ||
+    project.requiresVerificationAmount > 0 ||
+    project.atRiskAmount > 0 ||
+    project.blockedAmount > 0 ||
+    project.issuesCount > 0 ||
+    project.riskScore > 0
+  );
 }
 
 /**
  * PortfolioCommandCenter
- * Workspace-level portfolio triage surface
- * Ranks projects by risk, shows vendor exposure, and highlights critical issues
+ * Executive-density workspace portfolio triage surface.
+ * Preserves authoritative server metrics from /api/portfolio/overview.
  */
 export function PortfolioCommandCenter({
   portfolio,
+  intelligenceSlot,
 }: PortfolioCommandCenterProps) {
   return (
-    <div className="space-y-6">
-      {/* Portfolio Status Strip */}
+    <div className="space-y-5">
       <PortfolioStatusStrip portfolio={portfolio} />
 
-      {/* Main Tabs */}
+      {intelligenceSlot ? <div>{intelligenceSlot}</div> : null}
+
       <Tabs defaultValue="projects" className="w-full">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="projects">Projects</TabsTrigger>
-          <TabsTrigger value="vendors">Vendor Risk</TabsTrigger>
-          <TabsTrigger value="issues">Issues</TabsTrigger>
+        <TabsList className="grid w-full max-w-lg grid-cols-3">
+          <TabsTrigger value="projects">
+            Projects ({portfolio.topRiskProjects.length})
+          </TabsTrigger>
+          <TabsTrigger value="vendors">
+            Vendor Risk ({portfolio.vendorRiskSummary.length})
+          </TabsTrigger>
+          <TabsTrigger value="issues">Issue Mix</TabsTrigger>
         </TabsList>
 
-        {/* Projects Tab */}
-        <TabsContent value="projects" className="space-y-4 mt-6">
+        <TabsContent value="projects" className="mt-5 space-y-3">
           <ProjectStack projects={portfolio.topRiskProjects} />
         </TabsContent>
 
-        {/* Vendors Tab */}
-        <TabsContent value="vendors" className="space-y-4 mt-6">
+        <TabsContent value="vendors" className="mt-5 space-y-4">
           <VendorRiskTable vendors={portfolio.vendorRiskSummary} />
         </TabsContent>
 
-        {/* Issues Tab */}
-        <TabsContent value="issues" className="space-y-4 mt-6">
+        <TabsContent value="issues" className="mt-5 space-y-4">
           <IssueTypeRanking issues={portfolio.issueTypeRanking} />
         </TabsContent>
       </Tabs>
 
-      {/* Recent Activity */}
       <RecentActivityStrip activities={portfolio.recentActivity} />
     </div>
   );
 }
 
-/**
- * Portfolio Status Strip
- * High-level portfolio health at a glance
- */
 function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
+  const anyEvaluatedSnapshot = portfolio.topRiskProjects.some(projectHasEvaluatedSnapshot);
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 divide-y divide-[var(--ef-border-subtle-a80)] overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
       <MetricCard
         label="Requires Verification"
-        value={formatCurrency(portfolio.totalRequiresVerification)}
-        icon={<AlertCircle className="w-5 h-5 text-[var(--ef-critical)]" />}
-        status="critical"
+        value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalRequiresVerification) : 'Not evaluated'}
+        subtext={anyEvaluatedSnapshot ? 'From latest approval snapshots' : 'No approval snapshots published yet'}
+        icon={<AlertCircle className="h-4 w-4 text-[var(--ef-critical)]" />}
+        status={anyEvaluatedSnapshot && portfolio.totalRequiresVerification > 0 ? 'critical' : 'muted'}
       />
       <MetricCard
-        label="At Risk Amount"
-        value={formatCurrency(portfolio.totalAtRisk)}
-        icon={<AlertTriangle className="w-5 h-5 text-[var(--ef-warning)]" />}
-        status="warning"
+        label="At-Risk Exposure"
+        value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalAtRisk) : 'Not evaluated'}
+        subtext={anyEvaluatedSnapshot ? 'Quantified snapshot exposure' : 'Awaiting completed validation run'}
+        icon={<AlertTriangle className="h-4 w-4 text-[var(--ef-warning)]" />}
+        status={anyEvaluatedSnapshot && portfolio.totalAtRisk > 0 ? 'warning' : 'muted'}
       />
       <MetricCard
-        label="Projects Requiring Review"
+        label="Snapshot Review Queue"
         value={portfolio.projectsByStatus.requires_review.toString()}
-        icon={<Clock className="w-5 h-5 text-[var(--ef-purple-primary)]" />}
+        subtext="Projects flagged in approval snapshots"
+        icon={<Clock className="h-4 w-4 text-[var(--ef-purple-primary)]" />}
         status="info"
       />
       <MetricCard
-        label="Healthy Projects"
-        value={portfolio.projectsByStatus.healthy.toString()}
-        icon={<CheckCircle2 className="w-5 h-5 text-[var(--ef-success)]" />}
-        status="success"
+        label={anyEvaluatedSnapshot ? 'Validated / Healthy' : 'Approval Snapshots'}
+        value={anyEvaluatedSnapshot ? portfolio.projectsByStatus.healthy.toString() : '0 evaluated'}
+        subtext={
+          anyEvaluatedSnapshot
+            ? 'Clear in latest approval snapshot'
+            : `${portfolio.totalProjects} project${portfolio.totalProjects === 1 ? '' : 's'} without an approval snapshot`
+        }
+        icon={
+          anyEvaluatedSnapshot ? (
+            <CheckCircle2 className="h-4 w-4 text-[var(--ef-success)]" />
+          ) : (
+            <Clock className="h-4 w-4 text-[var(--ef-text-muted)]" />
+          )
+        }
+        status={anyEvaluatedSnapshot ? 'success' : 'muted'}
       />
     </div>
   );
 }
 
-/**
- * Metric Card
- * Single portfolio metric display
- */
 function MetricCard({
   label,
   value,
+  subtext,
   icon,
   status,
 }: {
   label: string;
   value: string;
+  subtext?: string;
   icon: React.ReactNode;
-  status: 'critical' | 'warning' | 'info' | 'success';
+  status: 'critical' | 'warning' | 'info' | 'success' | 'muted';
 }) {
-  const bgColors = {
-    critical: 'bg-[var(--ef-critical-bg)] dark:bg-[var(--ef-critical-bg)]',
-    warning: 'bg-[var(--ef-warning-bg)] dark:bg-[var(--ef-warning-bg)]',
-    info: 'bg-[var(--ef-purple-primary-a08)] dark:bg-[var(--ef-purple-primary-a10)]',
-    success: 'bg-[var(--ef-success-bg)] dark:bg-[var(--ef-success-bg)]',
+  const toneBorder = {
+    critical: 'border-[var(--ef-critical-a30)]',
+    warning: 'border-[var(--ef-warning-a30)]',
+    info: 'border-[var(--ef-purple-border)]',
+    success: 'border-[var(--ef-success-a30)]',
+    muted: 'border-[var(--ef-border-subtle-a80)]',
+  };
+
+  const valueTone = {
+    critical: 'text-[var(--ef-critical)]',
+    warning: 'text-[var(--ef-warning)]',
+    info: 'text-[var(--ef-purple-accent)]',
+    success: 'text-[var(--ef-success)]',
+    muted: 'text-[var(--ef-text-secondary)]',
   };
 
   return (
-    <Card className={`p-4 ${bgColors[status]}`}>
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-medium text-[var(--ef-text-muted)]">
-            {label}
-          </p>
-          <p className="text-2xl font-bold mt-1">{value}</p>
-        </div>
-        <div className="opacity-75">{icon}</div>
+    <div className="px-5 py-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[12px] font-medium text-[var(--ef-text-muted)]">
+          {label}
+        </p>
+        {icon}
       </div>
-    </Card>
+      <p className={`ef-display ef-tabular mt-2 text-[22px] font-semibold tracking-tight ${valueTone[status]}`}>
+        {value}
+      </p>
+      {subtext ? (
+        <p className="mt-1 text-[11.5px] leading-snug text-[var(--ef-text-muted)]">
+          {subtext}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
-/**
- * Project Stack
- * Full-width ranked project cards
- */
 function ProjectStack({ projects }: { projects: PortfolioMetrics[] }) {
   if (projects.length === 0) {
     return (
-      <Card className="p-12 text-center">
-        <p className="text-[var(--ef-text-muted)]">No projects with risk scoring</p>
+      <Card className="p-10 text-center">
+        <p className="text-[13.5px] text-[var(--ef-text-muted)]">
+          No projects with risk scoring yet.
+        </p>
       </Card>
     );
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {projects.map((project) => (
         <ProjectCard key={project.projectId} project={project} />
       ))}
@@ -158,125 +195,120 @@ function ProjectStack({ projects }: { projects: PortfolioMetrics[] }) {
   );
 }
 
-/**
- * Project Card
- * Pressure card showing project health and risk
- */
 function ProjectCard({ project }: { project: PortfolioMetrics }) {
-  const statusColors = {
-    healthy: 'border-[var(--ef-success-a20)] dark:border-[var(--ef-success-a40)] bg-[var(--ef-success-bg)] dark:bg-[var(--ef-success-bg)]',
-    at_risk:
-      'border-[var(--ef-warning-a20)] dark:border-[var(--ef-warning-a40)] bg-[var(--ef-warning-bg)] dark:bg-[var(--ef-warning-bg)]',
-    blocked: 'border-[var(--ef-critical-a20)] dark:border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] dark:bg-[var(--ef-critical-bg)]',
-    requires_review:
-      'border-[var(--ef-purple-primary-a20)] dark:border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a08)] dark:bg-[var(--ef-purple-primary-a08)]',
+  const evaluated = projectHasEvaluatedSnapshot(project);
+  const statusBorder = {
+    healthy: evaluated ? 'border-l-[var(--ef-success)]' : 'border-l-[var(--ef-border-strong)]',
+    at_risk: 'border-l-[var(--ef-warning)]',
+    blocked: 'border-l-[var(--ef-critical)]',
+    requires_review: 'border-l-[var(--ef-purple-primary)]',
   };
 
-  const priorityColors = {
-    critical:
-      'border border-[var(--ef-critical-a40)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical-soft)]',
-    high:
-      'border border-[var(--ef-warning-a40)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning-soft)]',
-    medium:
-      'border border-[var(--ef-warning-a40)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning-soft)]',
-    low:
-      'border border-[var(--ef-success-a40)] bg-[var(--ef-success-bg)] text-[var(--ef-success-soft)]',
+  const priorityVariant: Record<
+    PortfolioMetrics['priority'],
+    'destructive' | 'secondary' | 'success'
+  > = {
+    critical: 'destructive',
+    high: 'secondary',
+    medium: 'secondary',
+    low: 'success',
   };
 
   return (
-    <div
-      className={`border rounded-lg p-4 ${statusColors[project.status]} cursor-pointer hover:shadow-md transition-shadow`}
+    <Link
+      href={`/platform/projects/${project.projectId}`}
+      className={`ef-precision-card group block border-l-[3.5px] p-4 transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-elevated)] ${statusBorder[project.status]}`}
     >
-      <div className="grid grid-cols-12 gap-4 items-center">
-        {/* Left: Project Identity */}
-        <div className="col-span-3">
-          <h3 className="font-semibold text-sm">{project.projectName}</h3>
-          <p className="text-xs text-[var(--ef-text-muted)]">
-            {project.projectCode}
-          </p>
+      <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[14px] font-semibold text-[var(--ef-text-primary)] group-hover:text-[var(--ef-purple-accent)]">
+              {project.projectName}
+            </h3>
+            {project.projectCode ? (
+              <span className="ef-tabular rounded border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-1.5 py-0.5 text-[11px] text-[var(--ef-text-muted)]">
+                {project.projectCode}
+              </span>
+            ) : null}
+          </div>
+          {project.blockedInvoices > 0 ? (
+            <p className="mt-1 inline-flex items-center gap-1 text-[12px] text-[var(--ef-critical)]">
+              <AlertCircle className="h-3.5 w-3.5" />
+              {project.blockedInvoices} blocked invoice
+              {project.blockedInvoices !== 1 ? 's' : ''}
+            </p>
+          ) : null}
         </div>
 
-        {/* Center: Risk Score & Status */}
-        <div className="col-span-4">
-          <div className="flex items-center gap-4">
-            <div className="flex-shrink-0">
-              <div className="text-center">
-                <div className="text-xl font-bold">{project.riskScore}</div>
-                <div className="text-xs text-[var(--ef-text-muted)]">
-                  Risk
-                </div>
-              </div>
+        <div className="flex flex-wrap items-center gap-3 lg:col-span-4">
+          <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3 py-1.5 text-center">
+            <div className="ef-tabular text-[17px] font-bold text-[var(--ef-text-primary)]">
+              {evaluated ? project.riskScore : '—'}
             </div>
-            <div className="flex-grow">
-              <div className="flex gap-2 mb-1">
-                {project.requiresVerificationAmount > 0 && (
-                  <Badge variant="destructive" className="text-xs">
-                    Verify: {formatCurrency(project.requiresVerificationAmount)}
-                  </Badge>
-                )}
-                {project.atRiskAmount > 0 && (
-                  <Badge variant="secondary" className="text-xs">
-                    At Risk: {formatCurrency(project.atRiskAmount)}
-                  </Badge>
-                )}
-              </div>
-              <div className="flex gap-1">
-                {project.blockedInvoices > 0 && (
-                  <span className="inline-flex items-center gap-1 text-xs">
-                    <AlertCircle className="w-3 h-3" />
-                    {project.blockedInvoices} blocked invoice
-                    {project.blockedInvoices !== 1 ? 's' : ''}
-                  </span>
-                )}
-              </div>
+            <div className="text-[10.5px] text-[var(--ef-text-muted)]">
+              {evaluated ? 'Risk Score' : 'Snapshot'}
             </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {project.requiresVerificationAmount > 0 ? (
+              <Badge variant="destructive">
+                Verify: {formatCurrency(project.requiresVerificationAmount)}
+              </Badge>
+            ) : null}
+            {project.atRiskAmount > 0 ? (
+              <Badge variant="secondary">
+                At Risk: {formatCurrency(project.atRiskAmount)}
+              </Badge>
+            ) : null}
+            {!evaluated ? (
+              <span className="text-[12px] text-[var(--ef-text-muted)]">
+                No approval snapshot yet
+              </span>
+            ) : null}
           </div>
         </div>
 
-        {/* Right: Actions & Metadata */}
-        <div className="col-span-5 text-right">
-          <div className="flex items-center justify-end gap-4">
-            <div className="text-xs text-right">
-              {project.issuesCount > 0 && (
-                <div className="text-[var(--ef-critical)] dark:text-[var(--ef-critical)] font-semibold">
-                  {project.issuesCount} issue{project.issuesCount !== 1 ? 's' : ''}
-                </div>
-              )}
-              {project.overdueActionsCount > 0 && (
-                <div className="text-[var(--ef-warning)] dark:text-[var(--ef-warning)]">
-                  {project.overdueActionsCount} overdue
-                </div>
-              )}
-              {project.issuesCount === 0 && project.overdueActionsCount === 0 && (
-                <div className="text-[var(--ef-success-soft)]">
-                  On track
-                </div>
-              )}
-              <div className="mt-1 text-xs text-[var(--ef-text-muted)]">
-                {new Date(project.lastActivityAt).toLocaleDateString()}
+        <div className="flex items-center justify-between gap-4 lg:col-span-4 lg:justify-end">
+          <div className="text-[12px] lg:text-right">
+            {project.issuesCount > 0 ? (
+              <div className="font-semibold text-[var(--ef-critical)]">
+                {project.issuesCount} issue{project.issuesCount !== 1 ? 's' : ''}
               </div>
+            ) : null}
+            {project.overdueActionsCount > 0 ? (
+              <div className="text-[var(--ef-warning)]">
+                {project.overdueActionsCount} overdue
+              </div>
+            ) : null}
+            {project.issuesCount === 0 && project.overdueActionsCount === 0 ? (
+              evaluated ? (
+                <div className="font-medium text-[var(--ef-success)]">Snapshot clear</div>
+              ) : (
+                <div className="font-medium text-[var(--ef-text-muted)]">Not evaluated</div>
+              )
+            ) : null}
+            <div className="ef-tabular mt-0.5 text-[11.5px] text-[var(--ef-text-muted)]">
+              {new Date(project.lastActivityAt).toLocaleDateString()}
             </div>
-            <Badge
-              className={`text-xs whitespace-nowrap ${priorityColors[project.priority]}`}
-            >
-              {project.priority.toUpperCase()}
-            </Badge>
           </div>
+
+          <Badge variant={evaluated ? priorityVariant[project.priority] : 'outline'}>
+            {evaluated ? project.priority.toUpperCase() : 'NO SNAPSHOT'}
+          </Badge>
+          <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ef-text-muted)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ef-purple-accent)]" />
         </div>
       </div>
-    </div>
+    </Link>
   );
 }
 
-/**
- * Vendor Risk Table
- * Aggregated vendor exposure across portfolio
- */
 function VendorRiskTable({ vendors }: { vendors: VendorRiskItem[] }) {
   if (vendors.length === 0) {
     return (
-      <Card className="p-12 text-center">
-        <p className="text-[var(--ef-text-muted)]">No vendor risk data available</p>
+      <Card className="p-10 text-center">
+        <p className="text-[13.5px] text-[var(--ef-text-muted)]">
+          No vendor risk data available yet.
+        </p>
       </Card>
     );
   }
@@ -284,36 +316,32 @@ function VendorRiskTable({ vendors }: { vendors: VendorRiskItem[] }) {
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="border-b border-[var(--ef-border-subtle)] bg-[var(--ef-surface-panel)]">
+        <table className="w-full text-[13px]">
+          <thead className="border-b border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] text-[12px] font-semibold text-[var(--ef-text-muted)]">
             <tr>
-              <th className="px-4 py-3 text-left font-semibold">Vendor</th>
-              <th className="px-4 py-3 text-right font-semibold">
-                Requires Verification
-              </th>
-              <th className="px-4 py-3 text-right font-semibold">
-                Blocked Invoices
-              </th>
-              <th className="px-4 py-3 text-right font-semibold">
-                Projects
-              </th>
+              <th className="px-4 py-3 text-left">Vendor</th>
+              <th className="px-4 py-3 text-right">Requires Verification</th>
+              <th className="px-4 py-3 text-right">Blocked Invoices</th>
+              <th className="px-4 py-3 text-right">Projects</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--ef-border-subtle)]">
+          <tbody className="divide-y divide-[var(--ef-border-subtle-a60)]">
             {vendors.map((vendor) => (
-              <tr key={vendor.vendor} className="hover:bg-[var(--ef-surface-hover)]">
-                <td className="px-4 py-3 font-medium">{vendor.vendor}</td>
-                <td className="px-4 py-3 text-right text-[var(--ef-critical)] dark:text-[var(--ef-critical)] font-semibold">
+              <tr key={vendor.vendor} className="transition hover:bg-[var(--ef-surface-hover)]">
+                <td className="px-4 py-3.5 font-semibold text-[var(--ef-text-primary)]">
+                  {vendor.vendor}
+                </td>
+                <td className="ef-tabular px-4 py-3.5 text-right font-semibold text-[var(--ef-critical)]">
                   {formatCurrency(vendor.requiresVerificationAmount)}
                 </td>
-                <td className="px-4 py-3 text-right">
-                  <Badge
-                    variant={vendor.blockedInvoices > 0 ? 'destructive' : 'secondary'}
-                  >
+                <td className="px-4 py-3.5 text-right">
+                  <Badge variant={vendor.blockedInvoices > 0 ? 'destructive' : 'outline'}>
                     {vendor.blockedInvoices}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-right">{vendor.projectCount}</td>
+                <td className="ef-tabular px-4 py-3.5 text-right text-[var(--ef-text-secondary)]">
+                  {vendor.projectCount}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -323,10 +351,6 @@ function VendorRiskTable({ vendors }: { vendors: VendorRiskItem[] }) {
   );
 }
 
-/**
- * Issue Type Ranking
- * Distribution of issue types across portfolio
- */
 function IssueTypeRanking({ issues }: { issues: IssueTypeCount[] }) {
   const issueLabels = {
     rate_mismatch: 'Rate Mismatch',
@@ -337,47 +361,45 @@ function IssueTypeRanking({ issues }: { issues: IssueTypeCount[] }) {
   const issueColors = {
     rate_mismatch: 'bg-[var(--ef-critical)]',
     missing_support: 'bg-[var(--ef-warning)]',
-    quantity_mismatch: 'bg-[var(--ef-warning)]',
+    quantity_mismatch: 'bg-[var(--ef-purple-primary)]',
   };
 
   const totalIssues = issues.reduce((sum, i) => sum + i.count, 0);
 
   if (totalIssues === 0) {
     return (
-      <Card className="p-12 text-center">
-        <p className="text-[var(--ef-text-muted)]">No issues reported</p>
+      <Card className="p-10 text-center">
+        <p className="text-[13.5px] text-[var(--ef-text-muted)]">
+          No open issue categories reported across the portfolio.
+        </p>
       </Card>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <Card className="space-y-4 p-5">
       {issues.map((issue) => (
         <div key={issue.type}>
-          <div className="flex items-center justify-between mb-2">
-            <span className="font-medium text-sm">
+          <div className="mb-1.5 flex items-center justify-between text-[13px]">
+            <span className="font-medium text-[var(--ef-text-primary)]">
               {issueLabels[issue.type]}
             </span>
-            <span className="text-sm font-semibold">
+            <span className="ef-tabular font-semibold text-[var(--ef-text-secondary)]">
               {issue.count} ({issue.percentage.toFixed(1)}%)
             </span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--ef-surface-elevated)]">
             <div
-              className={`h-full ${issueColors[issue.type]}`}
+              className={`h-full rounded-full ${issueColors[issue.type]}`}
               style={{ width: `${issue.percentage}%` }}
             />
           </div>
         </div>
       ))}
-    </div>
+    </Card>
   );
 }
 
-/**
- * Recent Activity Strip
- * Timeline of recent portfolio activity
- */
 function RecentActivityStrip({
   activities,
 }: {
@@ -388,24 +410,32 @@ function RecentActivityStrip({
     event: string;
   }>;
 }) {
-  if (activities.length === 0) {
-    return null;
-  }
+  if (activities.length === 0) return null;
 
   return (
-    <Card className="p-4">
-      <h3 className="font-semibold text-sm mb-3">Recent Activity</h3>
-      <div className="space-y-2">
-        {activities.slice(0, 5).map((activity, i) => (
-          <div key={i} className="flex items-start gap-3 text-sm">
-            <Clock className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--ef-text-soft)]" />
-            <div className="flex-grow">
-              <p className="text-[var(--ef-text-primary)]">
+    <Card className="p-5">
+      <h3 className="ef-display mb-3.5 text-[14.5px] font-semibold text-[var(--ef-text-primary)]">
+        Recent Portfolio Activity
+      </h3>
+      <div className="space-y-3">
+        {activities.slice(0, 6).map((activity, i) => (
+          <div
+            key={i}
+            className="flex items-start gap-3 border-b border-[var(--ef-border-subtle-a50)] pb-3 last:border-b-0 last:pb-0"
+          >
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ef-text-muted)]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-[var(--ef-text-primary)]">
                 {activity.event}
               </p>
-              <p className="text-xs text-[var(--ef-text-muted)]">
-                {activity.projectName} •{' '}
-                {new Date(activity.timestamp).toLocaleString()}
+              <p className="mt-0.5 text-[12px] text-[var(--ef-text-muted)]">
+                <Link
+                  href={`/platform/projects/${activity.projectId}`}
+                  className="font-medium text-[var(--ef-purple-accent)] hover:underline"
+                >
+                  {activity.projectName}
+                </Link>{' '}
+                · {new Date(activity.timestamp).toLocaleString()}
               </p>
             </div>
           </div>
@@ -415,15 +445,12 @@ function RecentActivityStrip({
   );
 }
 
-/**
- * Format currency for display
- */
 function formatCurrency(amount: number): string {
-  if (amount >= 1000000) {
-    return `$${(amount / 1000000).toFixed(1)}M`;
+  if (amount >= 1_000_000) {
+    return `$${(amount / 1_000_000).toFixed(1)}M`;
   }
-  if (amount >= 1000) {
-    return `$${(amount / 1000).toFixed(1)}K`;
+  if (amount >= 1_000) {
+    return `$${(amount / 1_000).toFixed(1)}K`;
   }
   return `$${amount.toFixed(0)}`;
 }

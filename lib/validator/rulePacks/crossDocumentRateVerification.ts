@@ -891,7 +891,8 @@ export function evaluateCrossDocumentRateVerification(
         line_total: line.line_total,
         billing_rate_key: line.billing_rate_key,
       }, scheduleIndex);
-    const contractItem = manualRateLink ?? automated?.match ?? null;
+    // Only the selected row counts as the contract item; candidate presence is not a match.
+    const contractItem = manualRateLink ?? (automated ?? { match: null }).match;
     const ambiguousCandidates = automated?.ambiguous ? automated.candidates : [];
     const supportMatch = chooseSupportRows(input, line, supportRows, contractItem);
     const observedSupportCategories = supportCategories(supportMatch.rows);

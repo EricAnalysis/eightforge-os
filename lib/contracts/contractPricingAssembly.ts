@@ -1446,6 +1446,11 @@ function recoverKnownExhibitADisplayCorrection(params: {
   return null;
 }
 
+/** Rows the structured page-priced schedule reader produced (header-role cells). */
+function isPagePricedScheduleRowId(rowId: string | null | undefined): boolean {
+  return typeof rowId === 'string' && rowId.startsWith('page_priced_schedule:');
+}
+
 function rowSourceKind(row: ContractRateScheduleRow): ContractPricingSourceKind {
   const rowId = clean(row.row_id) ?? '';
   if (row.source_kind === 'exhibit_a_table' || rowId.startsWith('exhibit_a_table:')) return 'exhibit_a_table';
@@ -1949,6 +1954,8 @@ function descriptionSlotKey(row: ContractPricingAssemblyRow): string {
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
     `sourceDescription:${normalizeDedupeText(row.sourceDescription)}`,
+    // FRI V1-09: a different stated route is a different slot.
+    ...(row.route ? [`route:${normalizeDedupeText(row.route)}`] : []),
   ].join('|');
 }
 
@@ -2573,14 +2580,22 @@ export function assembleContractPricingRowsWithCandidates(
       const rawRoute = detectRoute(routeSourceText);
       const rawDistance = detectDistance(routeSourceText);
       const explicitOriginDestination = clean(row.origin_destination);
-      const structuredRouteDimensions = sourceKind === 'tdot_appendix_b_stitched_table' && explicitOriginDestination
+      // FRI V1-09: an origin/destination cell a structured table assigned by
+      // header role is the row's route, for every structured page schedule,
+      // not only the stitched TDOT appendix. Two rows that differ only by that
+      // cell are two contractual variants and must not merge.
+      const structuredOriginDestination = sourceKind === 'tdot_appendix_b_stitched_table'
+        || isPagePricedScheduleRowId(row.row_id);
+      const structuredRouteDimensions = structuredOriginDestination && explicitOriginDestination
         ? parseAuthoredPricingDimensions(explicitOriginDestination)
         : null;
       let route = sourceKind === 'tdot_appendix_b_stitched_table'
         ? explicitOriginDestination
-        : categoryAllowsRouteDistance(category)
-          ? rawRoute
-          : null;
+        : structuredOriginDestination && explicitOriginDestination
+          ? explicitOriginDestination
+          : categoryAllowsRouteDistance(category)
+            ? rawRoute
+            : null;
       let distance = categoryAllowsRouteDistance(category)
         ? rawDistance
         : { value: null, ocrAmbiguous: false };

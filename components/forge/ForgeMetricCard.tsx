@@ -16,13 +16,13 @@ function joinClasses(...parts: Array<string | false | null | undefined>): string
 function valueToneClass(tone: ForgeMetricTone): string {
   switch (tone) {
     case 'critical':
-      return 'text-[var(--ef-critical-soft)]';
+      return 'text-[var(--ef-critical)]';
     case 'warning':
-      return 'text-[var(--ef-warning-soft)]';
+      return 'text-[var(--ef-warning)]';
     case 'success':
-      return 'text-[var(--ef-success-soft)]';
+      return 'text-[var(--ef-success)]';
     case 'interactive':
-      return 'text-[var(--ef-purple-glow)]';
+      return 'text-[var(--ef-purple-accent)]';
     case 'neutral':
     default:
       return 'text-[var(--ef-text-primary)]';
@@ -41,22 +41,22 @@ function accentDotClass(tone: ForgeMetricTone): string {
       return 'bg-[var(--ef-purple-primary)]';
     case 'neutral':
     default:
-      return 'bg-[var(--ef-border-subtle)]';
+      return 'bg-[var(--ef-border-strong)]';
   }
 }
 
 function radiusClass(radius: ForgeMetricRadius): string {
-  return radius === 'sm' ? 'rounded-sm' : 'rounded-2xl';
+  return radius === 'sm' ? 'rounded-xl' : 'rounded-2xl';
 }
 
 function valueSizeClass(valueSize: ForgeMetricValueSize): string {
   return valueSize === 'lg'
-    ? 'mt-4 text-[28px] font-bold tracking-tight'
-    : 'mt-4 text-[24px] font-semibold tracking-tight';
+    ? 'ef-display ef-tabular mt-2.5 text-[26px] font-bold tracking-tight leading-tight'
+    : 'ef-display ef-tabular mt-2.5 text-[22px] font-semibold tracking-tight leading-tight';
 }
 
 function labelWeightClass(labelWeight: ForgeMetricLabelWeight): string {
-  return labelWeight === 'bold' ? 'font-bold' : 'font-semibold';
+  return labelWeight === 'bold' ? 'font-semibold' : 'font-medium';
 }
 
 export function ForgeMetricCard(props: {
@@ -86,16 +86,16 @@ export function ForgeMetricCard(props: {
     <div
       className={joinClasses(
         radiusClass(radius),
-        'border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-secondary)] px-4 py-4',
+        'border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-4 py-3.5 transition-colors',
         className,
       )}
     >
       {accent === 'dot' ? (
         <div className="flex items-center gap-2">
-          <span className={joinClasses('h-2 w-2 rounded-full', accentDotClass(tone))} />
+          <span className={joinClasses('h-2 w-2 shrink-0 rounded-full', accentDotClass(tone))} />
           <p
             className={joinClasses(
-              'text-[10px] uppercase tracking-[0.18em] text-[var(--ef-text-muted)]',
+              'text-[12px] tracking-[0.01em] text-[var(--ef-text-muted)]',
               labelWeightClass(labelWeight),
             )}
           >
@@ -105,7 +105,7 @@ export function ForgeMetricCard(props: {
       ) : (
         <p
           className={joinClasses(
-            'text-[10px] uppercase tracking-[0.18em] text-[var(--ef-text-muted)]',
+            'text-[12px] tracking-[0.01em] text-[var(--ef-text-muted)]',
             labelWeightClass(labelWeight),
           )}
         >
@@ -116,7 +116,7 @@ export function ForgeMetricCard(props: {
       <p className={joinClasses(valueSizeClass(valueSize), valueToneClass(tone))}>{value}</p>
 
       {supporting ? (
-        <p className="mt-2 text-[11px] leading-relaxed text-[var(--ef-text-muted)]">
+        <p className="mt-2 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">
           {supporting}
         </p>
       ) : null}

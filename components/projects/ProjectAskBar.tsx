@@ -109,71 +109,70 @@ export function ProjectAskBar({ projectId }: ProjectAskBarProps) {
   }
 
   return (
-    <div className="rounded-sm border border-[#2F3B52]/70 bg-[#111827]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F3B52]/70 px-4 py-3">
-        <div>
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#E5EDF7]">
-            Ask This Project
-          </h3>
-          <p className="mt-1 text-[11px] text-[#94A3B8]">
-            Read-only Claude explanation from scoped canonical project context.
-          </p>
-        </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] text-[var(--ef-text-secondary)]">
+          Read-only ForgeWing explanation from scoped canonical project context.
+        </p>
         {model ? (
-          <span className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">
+          <span className="ef-evidence-chip">
             {model}
           </span>
         ) : null}
       </div>
 
-      <div className="space-y-3 px-4 py-4">
-        {focusFindingId ? (
-          <p className="text-[11px] text-[#94A3B8]">Asking about the finding you opened.</p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          {SUGGESTED_OPERATOR_QUESTIONS.map((suggested) => (
-            <button
-              key={suggested}
-              type="button"
-              disabled={pending}
-              onClick={() => askSuggested(suggested)}
-              className="rounded-sm border border-[#2F3B52]/70 px-2 py-1 text-[11px] text-[#CBD5E1] transition hover:border-[#3B82F6]/70 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {suggested}
-            </button>
-          ))}
-        </div>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
-          <input
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            maxLength={1200}
-            placeholder="Ask for a read-only explanation of the current project truth"
-            className="min-w-0 flex-1 rounded-sm border border-[#2F3B52]/70 bg-[#0B1020] px-3 py-2 text-sm text-[#E5EDF7] outline-none placeholder:text-[#64748B] focus:border-[#3B82F6]/70"
-          />
+      {focusFindingId ? (
+        <p className="text-[12px] font-medium text-[var(--ef-purple-accent)]">
+          Asking about the finding you opened.
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-1.5">
+        {SUGGESTED_OPERATOR_QUESTIONS.map((suggested) => (
           <button
-            type="submit"
-            disabled={pending || question.trim().length === 0}
-            className="rounded-sm border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#93C5FD] transition hover:border-[#3B82F6]/70 disabled:cursor-not-allowed disabled:opacity-50"
+            key={suggested}
+            type="button"
+            disabled={pending}
+            onClick={() => askSuggested(suggested)}
+            className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-surface-elevated)] px-2.5 py-1 text-[12px] text-[var(--ef-text-secondary)] transition hover:border-[var(--ef-purple-border)] hover:text-[var(--ef-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {pending ? 'Asking' : 'Ask'}
+            {suggested}
           </button>
-        </form>
-
-        {error ? (
-          <div className="rounded-sm border border-[#EF4444]/40 bg-[#7F1D1D]/20 px-3 py-2 text-[11px] text-[#FCA5A5]">
-            {error}
-          </div>
-        ) : null}
-
-        {recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
-
-        {answer ? (
-          <div className="rounded-sm border border-[#2F3B52]/70 bg-[#0B1020]/70 px-4 py-3">
-            <p className="whitespace-pre-wrap text-sm leading-6 text-[#DCE6F2]">{answer}</p>
-          </div>
-        ) : null}
+        ))}
       </div>
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
+        <input
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          maxLength={1200}
+          placeholder="Ask for a read-only explanation of the current project truth"
+          className="min-w-0 flex-1 rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-background-inset)] px-3.5 py-2 text-[13.5px] text-[var(--ef-text-primary)] outline-none placeholder:text-[var(--ef-text-muted)] focus:border-[var(--ef-purple-primary)]"
+        />
+        <button
+          type="submit"
+          disabled={pending || question.trim().length === 0}
+          className="ef-btn-primary rounded-lg px-4 py-2 text-[12.5px] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {pending ? 'Asking…' : 'Ask'}
+        </button>
+      </form>
+
+      {error ? (
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-3.5 py-2.5 text-[12.5px] text-[var(--ef-critical)]">
+          {error}
+        </div>
+      ) : null}
+
+      {recommendation ? <OperatorGuidanceCard recommendation={recommendation} /> : null}
+
+      {answer ? (
+        <div className="rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] px-4 py-3.5">
+          <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-[var(--ef-text-primary)]">
+            {answer}
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }

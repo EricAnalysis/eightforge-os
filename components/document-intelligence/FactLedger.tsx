@@ -19,17 +19,17 @@ import type { DocumentFamily } from '@/lib/types/documentIntelligence';
 export function stateClass(state: DocumentFact['reviewState']): string {
   switch (state) {
     case 'reviewed':
-      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success-soft)]';
+      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]';
     case 'conflicted':
-      return 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] text-[var(--ef-critical-soft)]';
+      return 'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]';
     case 'missing':
-      return 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning-soft)]';
+      return 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]';
     case 'derived':
-      return 'border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] text-[var(--ef-text-secondary)]';
+      return 'border-[var(--ef-rel-border)] bg-[var(--ef-rel-bg)] text-[var(--ef-rel-accent)]';
     case 'overridden':
-      return 'border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] text-[var(--ef-text-secondary)]';
+      return 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]';
     default:
-      return 'border-[var(--ef-border-white-10)] bg-white/5 text-[var(--ef-text-secondary)]';
+      return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]';
   }
 }
 
@@ -49,11 +49,11 @@ function confidenceClass(label: DocumentFact['confidenceLabel']): string {
 export function sourceClass(source: DocumentFact['displaySource']): string {
   switch (source) {
     case 'human_added':
-      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success-soft)]';
+      return 'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]';
     case 'human_corrected':
-      return 'border-[var(--ef-border-subtle-a70)] bg-[var(--ef-surface-hover-a70)] text-[var(--ef-text-secondary)]';
+      return 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]';
     default:
-      return 'border-[var(--ef-border-white-10)] bg-white/[0.03] text-[var(--ef-text-secondary)]';
+      return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]';
   }
 }
 

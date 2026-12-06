@@ -1,8 +1,27 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  /* Legacy EightForge tokens (keep for backward compat) */
+  /* Typography */
+  --ef-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  --ef-font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ef-font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Motion */
+  --ef-ease-ui: cubic-bezier(0.2, 0, 0, 1);
+  --ef-ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Comfortable Reading Scale (Default) */
+  --ef-fs-body: 13.5px;
+  --ef-fs-meta: 12px;
+  --ef-fs-table: 13px;
+  --ef-ctl-h: 34px;
+  --ef-pad-card-y: 16px;
+  --ef-pad-card-x: 18px;
+  --ef-cell-py: 10px;
+  --ef-cell-px: 14px;
+
+  /* Legacy EightForge tokens (backward compatibility) */
   --ef-bg: var(--ef-background-primary);
   --ef-surface: var(--ef-background-secondary);
   --ef-border: var(--ef-border-subtle);
@@ -13,8 +32,6 @@
   --ef-muted: var(--ef-text-muted);
   --ef-inactive: var(--ef-text-faint);
   --ef-purple: var(--ef-purple-primary);
-  --ef-purple-glow: var(--ef-purple-glow);
-  --ef-purple-accent: var(--ef-purple-accent);
   --ef-purple-hover: var(--ef-purple-glow);
 
   /* Obsidian Architect surface hierarchy */
@@ -37,42 +54,173 @@
   --foreground: var(--ef-text-primary);
 }
 
+[data-density="compact"] {
+  --ef-fs-body: 12.5px;
+  --ef-fs-meta: 11.5px;
+  --ef-fs-table: 12px;
+  --ef-ctl-h: 30px;
+  --ef-pad-card-y: 11px;
+  --ef-pad-card-x: 13px;
+  --ef-cell-py: 6px;
+  --ef-cell-px: 10px;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--ef-font-sans);
+  --font-mono: var(--ef-font-mono);
+}
+
+html {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--ef-font-sans);
+  font-size: var(--ef-fs-body);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-.glass-panel {
-  background: var(--ef-glass-panel);
-  backdrop-filter: blur(20px);
+/* Accessibility: crisp keyboard focus ring */
+:focus-visible {
+  outline: 2px solid var(--ef-purple-primary);
+  outline-offset: 2px;
 }
 
-/* Obsidian scrollbar */
-::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-track { background: var(--ob-bg); }
-::-webkit-scrollbar-thumb { background: var(--ob-surface-tertiary); }
-::-webkit-scrollbar-thumb:hover { background: var(--ob-brand); }
-
-::selection {
-  background: var(--ef-purple-primary-a30);
-  color: var(--ob-text);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-input[type="date"]::-webkit-calendar-picker-indicator {
-  filter: invert(0.6);
+/* Flagship Synthesis Shared Surface Classes */
+.ef-display {
+  font-family: var(--ef-font-display);
+  letter-spacing: -0.02em;
+}
+
+.ef-tabular {
+  font-family: var(--ef-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-precision-card {
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-radius: 12px;
+}
+
+.ef-intel-canvas {
+  background-color: var(--ef-background-primary);
+  background-image: var(--ef-intel-sheen);
+  background-repeat: no-repeat;
+}
+
+.ef-intel-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-radius: 12px;
+}
+
+.ef-intel-lineage {
+  position: relative;
+  overflow: hidden;
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-radius: 12px;
+}
+
+.ef-fw-surface {
+  background: var(--ef-background-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  border-left: 2.5px solid var(--ef-purple-primary);
+  border-radius: 12px;
+}
+
+.ef-evidence-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--ef-font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  background: var(--ef-surface-elevated);
+  color: var(--ef-text-secondary);
+  border: 1px solid var(--ef-border-subtle-a80);
+  transition: 120ms var(--ef-ease-ui);
+}
+
+.ef-evidence-chip:hover {
+  background: var(--ef-purple-primary-a12);
+  color: var(--ef-purple-accent);
+  border-color: var(--ef-purple-border);
+}
+
+.ef-dot-grid {
+  background-image: var(--ef-intel-dot-grid);
+  background-size: 20px 20px;
+}
+
+.ef-btn-primary {
+  background: var(--ef-purple-primary);
+  color: #ffffff;
+  font-weight: 600;
+  transition: background-color 120ms var(--ef-ease-ui), filter 120ms var(--ef-ease-ui);
+}
+
+.ef-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+@keyframes ef-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.ef-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--ef-surface-elevated) 25%,
+    var(--ef-surface-hover) 50%,
+    var(--ef-surface-elevated) 75%
+  );
+  background-size: 200% 100%;
+  animation: ef-shimmer 1.6s ease-in-out infinite;
 }
 
 .glass-panel {
   background: var(--ef-glass-panel);
   backdrop-filter: blur(18px);
+}
+
+/* Precision scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--ef-surface-contrast); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ef-purple-primary); }
+
+::selection {
+  background: var(--ef-purple-primary-a30);
+  color: var(--ef-text-primary);
+}
+
+html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.75);
 }

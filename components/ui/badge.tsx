@@ -1,26 +1,39 @@
 import type { HTMLAttributes } from 'react';
 
-/**
- * Badge — platform-native stub matching EightForge dark design system.
- * Supports the variant API expected by PortfolioCommandCenter.
- */
-type BadgeVariant = 'default' | 'destructive' | 'secondary' | 'outline';
+type BadgeVariant =
+  | 'default'
+  | 'destructive'
+  | 'secondary'
+  | 'outline'
+  | 'success'
+  | 'info'
+  | 'ai';
 
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'border-[var(--ef-purple-primary-a40)] bg-[var(--ef-purple-primary-a10)] text-[var(--ef-purple-glow)]',
-  destructive: 'border-[var(--ef-critical-a40)] bg-[var(--ef-critical-a10)] text-[var(--ef-critical-soft)]',
-  secondary: 'border-[var(--ef-warning-a40)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning-soft)]',
-  outline: 'border-[var(--ef-border-subtle-a80)] bg-transparent text-[var(--ef-text-muted)]',
+  default:
+    'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]',
+  destructive:
+    'border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] text-[var(--ef-critical)]',
+  secondary:
+    'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]',
+  outline:
+    'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]',
+  success:
+    'border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] text-[var(--ef-success)]',
+  info:
+    'border-[var(--ef-rel-border)] bg-[var(--ef-rel-bg)] text-[var(--ef-rel-accent)]',
+  ai:
+    'border-dashed border-[var(--ef-fw-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]',
 };
 
 export function Badge({ variant = 'default', className, ...props }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${variantClasses[variant]} ${className ?? ''}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold leading-tight tracking-[0.01em] ${variantClasses[variant]} ${className ?? ''}`}
       {...props}
     />
   );

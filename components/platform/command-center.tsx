@@ -52,7 +52,7 @@ type LoadingState = {
 };
 
 const PANEL_CLASS =
-  'rounded-2xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] shadow-[0_24px_90px_-64px_var(--ef-shadow-ambient)]';
+  'rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)]';
 
 function toneTextClass(tone: Tone): string {
   switch (tone) {
@@ -119,17 +119,17 @@ function PanelHeader({
   return (
     <div className="flex items-center justify-between gap-3">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[var(--ef-text-muted)]">
+        <p className="text-[11px] font-medium text-[var(--ef-text-muted)]">
           {eyebrow}
         </p>
-        <h2 className="mt-2 text-[15px] font-semibold tracking-tight text-[var(--ef-text-primary)]">
+        <h2 className="mt-1 text-[15px] font-semibold tracking-tight text-[var(--ef-text-primary)]">
           {title}
         </h2>
       </div>
       {href && ctaLabel ? (
         <Link
           href={href}
-          className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-purple-primary)] transition hover:text-[var(--ef-purple-glow)]"
+          className="text-[12px] font-medium text-[var(--ef-purple-accent)] transition hover:text-[var(--ef-text-primary)]"
         >
           {ctaLabel}
         </Link>

@@ -33,23 +33,32 @@ export default function ReviewsPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <section className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--ef-text-muted)]">
-            Macro intelligence
+    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-12 sm:px-6 lg:px-8">
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-3xl">
+          <p className="text-[12px] font-semibold text-[var(--ef-purple-accent)]">
+            ForgeWing · Operational Intelligence
           </p>
-          <h2 className="mt-1 text-sm font-semibold text-[var(--ef-text-primary)]">Intelligence</h2>
-          <p className="mt-1 text-xs text-[var(--ef-text-muted)]">
-            Pattern, quality, override, and improvement signals derived only from available operational records.
+          <h1 className="ef-display mt-1 text-[26px] font-bold tracking-tight text-[var(--ef-text-primary)]">
+            Operational Intelligence
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[var(--ef-text-secondary)]">
+            Cross-project pattern, extraction quality, human override, and improvement signals derived strictly from persisted operational records.
           </p>
         </div>
+
+        <Link
+          href="/platform/portfolio#portfolio-diagnostics-heading"
+          className="inline-flex items-center rounded-lg border border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-border)] hover:bg-[var(--ef-surface-hover)]"
+        >
+          Open Portfolio Diagnostics →
+        </Link>
       </section>
 
       <AskScopeEntry
         scope="intelligence"
         scopeLabel="Intelligence"
-        placeholder="Ask about patterns, recurring rule failures, extraction quality, overrides, and system improvement signals."
+        placeholder="Ask ForgeWing about recurring patterns, extraction quality, overrides, and improvement signals..."
         chips={[
           'What issues keep recurring?',
           'Which rule fails most often?',
@@ -61,63 +70,74 @@ export default function ReviewsPage() {
       />
 
       {error ? (
-        <div className="rounded-lg border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-a10)] px-4 py-3">
-          <p className="text-[11px] font-medium text-[var(--ef-critical)]">{error}</p>
+        <div className="rounded-xl border border-[var(--ef-critical-a30)] bg-[var(--ef-critical-bg)] px-4 py-3">
+          <p className="text-[12.5px] font-medium text-[var(--ef-critical)]">{error}</p>
         </div>
       ) : null}
 
-      <section className="grid gap-4 xl:grid-cols-2">
-        <PatternSection
-          title="Document Extraction Quality Signals"
-          description="Current low-trust extraction modes from documents already flagged by the operational model."
-          loading={loading}
-          items={lowTrustModes}
-          emptyCopy="No extraction reliability trend is available yet because extraction confidence history is incomplete."
-        />
+      <section className="space-y-3">
+        <div>
+          <h2 className="ef-display text-[15px] font-semibold text-[var(--ef-text-primary)]">
+            Live Operational Aggregates
+          </h2>
+          <p className="mt-0.5 text-[12.5px] text-[var(--ef-text-muted)]">
+            Deterministic counts sourced from the current operational model.
+          </p>
+        </div>
 
-        <PatternSection
-          title="Human Override And Feedback Patterns"
-          description="Recent correction, escalation, and review-error categories from persisted feedback exceptions."
-          loading={loading}
-          items={feedbackReasons}
-          emptyCopy="No human override trend is available yet because no override or correction events were found."
-        />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <PatternSection
+            title="Review Bottlenecks by Document Type"
+            description="Current document types represented in records waiting for review."
+            loading={loading}
+            items={documentTypesNeedingReview}
+            emptyCopy="No document-type review bottleneck can be calculated yet because no linked documents currently need review."
+          />
 
-        <PatternSection
-          title="Review Bottlenecks By Document Type"
-          description="Current document types represented in records waiting for review."
-          loading={loading}
-          items={documentTypesNeedingReview}
-          emptyCopy="No document-type review bottleneck can be calculated yet because no linked documents currently need review."
-        />
+          <PatternSection
+            title="Document Extraction Quality Signals"
+            description="Current low-trust extraction modes flagged by the operational model."
+            loading={loading}
+            items={lowTrustModes}
+            emptyCopy="No extraction reliability trend is available yet because extraction confidence history is incomplete."
+          />
 
-        <EmptyPatternSection
-          title="Rule Failure Leaderboard"
-          description="No recurring validation pattern can be calculated yet because validator history is unavailable to this page."
-        />
-
-        <EmptyPatternSection
-          title="Project Trend Signals"
-          description="No project trend signal is shown because historical validation or readiness snapshots are not wired here."
-        />
-
-        <EmptyPatternSection
-          title="Audit Driven Operational Recommendations"
-          description="No recommendation is generated because this pass does not derive recommendations beyond deterministic exposed aggregates."
-        />
+          <PatternSection
+            title="Human Override & Feedback Patterns"
+            description="Recent correction, escalation, and review-error categories from persisted feedback."
+            loading={loading}
+            items={feedbackReasons}
+            emptyCopy="No human override trend is available yet because no override or correction events were found."
+          />
+        </div>
       </section>
 
-      <section className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] p-4">
-        <h3 className="text-sm font-semibold text-[var(--ef-text-primary)]">Operational Triage Moved</h3>
-        <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">
-          Open decisions, open actions, needs review documents, blocked documents, low trust document queues, high risk counts, and recent feedback exceptions now live in Portfolio diagnostics.
-        </p>
-        <Link
-          href="/platform/portfolio#portfolio-diagnostics-heading"
-          className="mt-3 inline-flex text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-purple-primary)] transition hover:text-[var(--ef-purple-glow)]"
-        >
-          Open Portfolio Diagnostics
-        </Link>
+      <section className="space-y-3">
+        <div>
+          <h2 className="ef-display text-[15px] font-semibold text-[var(--ef-text-secondary)]">
+            Additional Signal Feeds (Not Yet Wired to This View)
+          </h2>
+          <p className="mt-0.5 text-[12.5px] text-[var(--ef-text-muted)]">
+            Historical trend series remain intentionally blank until authoritative telemetry snapshots are connected.
+          </p>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <EmptyPatternSection
+            title="Rule Failure Leaderboard"
+            description="No recurring validation pattern can be calculated yet because validator history is unavailable to this page."
+          />
+
+          <EmptyPatternSection
+            title="Project Trend Signals"
+            description="No project trend signal is shown because historical validation or readiness snapshots are not wired here."
+          />
+
+          <EmptyPatternSection
+            title="Audit-Driven Operational Recommendations"
+            description="No recommendation is generated because this pass does not derive recommendations beyond deterministic exposed aggregates."
+          />
+        </div>
       </section>
     </div>
   );
@@ -137,25 +157,28 @@ function PatternSection({
   emptyCopy: string;
 }) {
   return (
-    <section className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-4">
-      <div className="mb-3 border-b border-[var(--ef-surface-elevated)] pb-3">
-        <h3 className="text-sm font-semibold text-[var(--ef-text-primary)]">{title}</h3>
-        <p className="mt-1 text-[11px] text-[var(--ef-text-muted)]">{description}</p>
+    <section className="ef-precision-card flex flex-col p-5">
+      <div className="mb-3.5 border-b border-[var(--ef-border-subtle-a80)] pb-3">
+        <h3 className="ef-display text-[14.5px] font-semibold text-[var(--ef-text-primary)]">{title}</h3>
+        <p className="mt-1 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">{description}</p>
       </div>
 
       {loading ? (
-        <p className="text-[11px] text-[var(--ef-text-muted)]">Loading...</p>
+        <div className="space-y-2">
+          <div className="ef-skeleton h-9 w-full" />
+          <div className="ef-skeleton h-9 w-3/4" />
+        </div>
       ) : items.length === 0 ? (
-        <p className="text-[11px] text-[var(--ef-text-muted)]">{emptyCopy}</p>
+        <p className="text-[12.5px] leading-relaxed text-[var(--ef-text-muted)]">{emptyCopy}</p>
       ) : (
         <div className="space-y-2">
           {items.map((item) => (
             <div
               key={item.label}
-              className="flex items-center justify-between gap-3 rounded-md border border-[var(--ef-border-subtle-a70)] bg-[var(--ef-background-primary)] px-3 py-3"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3.5 py-2.5"
             >
-              <span className="text-[12px] font-medium capitalize text-[var(--ef-text-primary)]">{item.label}</span>
-              <span className="rounded-full border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-purple-primary-a10)] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ef-purple-glow)]">
+              <span className="text-[13px] font-medium capitalize text-[var(--ef-text-primary)]">{item.label}</span>
+              <span className="ef-tabular rounded-full border border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ef-purple-accent)]">
                 {item.value}
               </span>
             </div>
@@ -174,11 +197,9 @@ function EmptyPatternSection({
   description: string;
 }) {
   return (
-    <section className="rounded-lg border border-[var(--ef-surface-elevated)] bg-[var(--ef-background-secondary)] p-4">
-      <div className="mb-3 border-b border-[var(--ef-surface-elevated)] pb-3">
-        <h3 className="text-sm font-semibold text-[var(--ef-text-primary)]">{title}</h3>
-      </div>
-      <p className="text-[11px] text-[var(--ef-text-muted)]">{description}</p>
+    <section className="rounded-xl border border-dashed border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)]/70 p-4">
+      <h3 className="text-[13.5px] font-semibold text-[var(--ef-text-secondary)]">{title}</h3>
+      <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--ef-text-muted)]">{description}</p>
     </section>
   );
 }

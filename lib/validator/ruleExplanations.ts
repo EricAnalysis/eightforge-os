@@ -473,6 +473,14 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     actions: ['open_evidence_inspector', 'open_linked_documents'],
   },
 
+  MANUAL_RATE_LINK_HELD: {
+    title: 'Manual rate link needs to be chosen again',
+    category: CONTRACT,
+    explanation: 'An operator linked this invoice line to a rate row that is no longer one of the governing, party-consistent rates, has no proven rate, or changed price. The link is kept as history but does not price the line.',
+    requiredAction: 'Open the rate link for this invoice line and choose from the current governing rates, or resolve why the original row was withheld.',
+    actions: ['open_manual_rate_link', 'open_evidence_inspector'],
+  },
+
   // Human-review integrity
   HUMAN_REVIEW_MACHINE_RATE_ROW_WITHHELD: {
     title: 'Machine rate row withheld for review',

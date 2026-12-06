@@ -77,4 +77,34 @@ describe('rate schedule party partition (V1-11)', () => {
     });
     expect(corrected.items.map((row) => row.record_id)).toEqual(['b1']);
   });
+
+  // FRI acceptance (2026-12-06): Codex relational controls.
+  const awarded = () => facts([contractor('base', 'Awarded Hauling Inc'), contractor('awarded', 'Awarded Hauling Inc'),
+    contractor('other-bidder', 'Other Bidder Inc')]);
+  const split = (documentIds: string[]) => {
+    const result = partitionRateScheduleItemsByParty({
+      items: documentIds.map((documentId) => item(documentId, `rate-${documentId}`)),
+      factsByDocumentId: awarded(),
+      contractDocumentIds: ['base'],
+    });
+    return { used: result.items.map((row) => row.source_document_id),
+      withheld: result.withheld.map((entry) => [entry.documentId, entry.reason]) };
+  };
+
+  it('withholds a lone rate document from another party', () => {
+    expect(split(['other-bidder'])).toEqual({ used: [], withheld: [['other-bidder', 'other_party']] });
+  });
+
+  it('withholds an unattributed sheet beside the sole named bidder', () => {
+    expect(split(['awarded', 'blank'])).toEqual({ used: ['awarded'], withheld: [['blank', 'party_unattributed']] });
+  });
+
+  it('withholds several unattributed sheets outside the governing contract', () => {
+    expect(split(['blank-1', 'blank-2']).used).toEqual([]);
+  });
+
+  it("keeps the governing contract's own rows and a lone unattributed sheet when no other party is in play", () => {
+    expect(split(['base'])).toEqual({ used: ['base'], withheld: [] });
+    expect(split(['blank'])).toEqual({ used: ['blank'], withheld: [] });
+  });
 });

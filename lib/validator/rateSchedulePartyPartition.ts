@@ -15,8 +15,16 @@ import type { RateScheduleItem, ValidatorFactRecord } from '@/lib/validator/shar
  * the contract, when the project contractor is unknown); the next run selects
  * again from the corrected facts.
  *
- * Nothing is inferred from content or row counts. When every rate document
- * names the same party, or only one document carries rates, all rows stay.
+ * Nothing is inferred from content or row counts.
+ *
+ * FRI independent acceptance (2026-12-06): the partition no longer switches
+ * off for a single rate document or a single named party. With an
+ * established project contractor, a rate document naming another party is
+ * withheld even when it is the only one, and an unattributed rate document is
+ * withheld beside any attributed one (or beside other unattributed ones
+ * outside the governing contract). A governing contract document is
+ * attributed to the project contractor by definition. Without an established
+ * project contractor, competing named parties withhold everything, as before.
  */
 
 export const RATE_PARTY_CONTRACTOR_FACT_KEYS = ['contractor_name', 'vendor_name'] as const;
@@ -75,26 +83,36 @@ export function partitionRateScheduleItemsByParty(params: {
   contractDocumentIds: readonly string[];
 }): RateSchedulePartyPartition {
   const documentIds = [...new Set(params.items.map((item) => item.source_document_id))];
-  if (documentIds.length < 2) return { items: params.items, withheld: [] };
+  if (documentIds.length === 0) return { items: params.items, withheld: [] };
+  const governing = new Set(params.contractDocumentIds);
 
   const contractorByDocument = new Map(documentIds.map((documentId) =>
     [documentId, documentContractorName(params.factsByDocumentId, documentId)] as const));
   const named = [...contractorByDocument.values()].filter((name): name is string => name != null);
   const distinctParties = named.filter((name, index) =>
     named.findIndex((other) => samePartyName(other, name)) === index);
-  // One party (or none named): no bidder partition exists to apply.
-  if (distinctParties.length < 2) return { items: params.items, withheld: [] };
+  const unattributedOutsideGoverning = documentIds.filter((documentId) =>
+    !governing.has(documentId) && contractorByDocument.get(documentId) == null);
 
   const projectContractor = projectContractorName(params.factsByDocumentId, params.contractDocumentIds);
+  // No established project contractor: only competing named parties can be
+  // shown to conflict; a single party (or none named) cannot be partitioned.
+  if (projectContractor == null && distinctParties.length < 2) return { items: params.items, withheld: [] };
+
   const keptDocuments = new Set<string>();
   const withheld: RateSchedulePartyWithheldDocument[] = [];
   for (const documentId of documentIds) {
     const documentContractor = contractorByDocument.get(documentId) ?? null;
-    const reason: RateSchedulePartyWithheldReason | null = projectContractor == null
-      ? 'project_contractor_unknown'
-      : documentContractor == null
-        ? 'party_unattributed'
-        : samePartyName(documentContractor, projectContractor) ? null : 'other_party';
+    let reason: RateSchedulePartyWithheldReason | null;
+    if (projectContractor == null) {
+      reason = 'project_contractor_unknown';
+    } else if (documentContractor == null) {
+      reason = governing.has(documentId)
+        ? null
+        : (named.length > 0 || unattributedOutsideGoverning.length > 1) ? 'party_unattributed' : null;
+    } else {
+      reason = samePartyName(documentContractor, projectContractor) ? null : 'other_party';
+    }
     if (reason == null) {
       keptDocuments.add(documentId);
       continue;

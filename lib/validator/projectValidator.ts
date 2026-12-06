@@ -191,6 +191,7 @@ import type { SupersededMachineRow } from '@/lib/humanFactAssertions/humanReview
 import { partitionRateScheduleItemsByParty } from '@/lib/validator/rateSchedulePartyPartition';
 import {
   PACK_RATE_SCHEDULE_PARTY_PARTITION,
+  runManualRateLinkHeldRules,
   runRateSchedulePartyPartitionRules,
 } from '@/lib/validator/rulePacks/rateSchedulePartyPartition';
 
@@ -1312,15 +1313,41 @@ async function loadDocumentFactOverrides(
   return (data ?? []) as DocumentFactOverrideRow[];
 }
 
-export function buildManualRateLinkOverrides(params: {
+export type HeldManualRateLink = {
+  linkId: string;
+  invoiceLineSubjectId: string;
+  contractDocumentId: string;
+  contractRateRowId: string;
+  reason:
+    | 'duplicate_active_links'
+    | 'rate_row_not_current'
+    | 'rate_row_other_document'
+    | 'rate_row_unpriced'
+    | 'rate_row_changed';
+};
+
+/**
+ * FRI independent acceptance (2026-12-06), V1-11: a persisted manual link
+ * resurrected a filtered bidder's row as an "operator_supplied" $29 price.
+ * A manual link now selects only among the current authoritative rows (the
+ * same party-partitioned, governing-family pool the matcher and the link
+ * route read). A link whose row is no longer current, is unpriced, belongs to
+ * another document, or whose price changed since the operator chose it is
+ * held for re-linking; it never supplies its own snapshot price.
+ */
+export function classifyManualRateLinks(params: {
   rows: readonly InvoiceLineRateLinkRow[];
   rateScheduleItems: readonly RateScheduleItem[];
-}): Map<string, RateScheduleItem> {
+}): { overrides: Map<string, RateScheduleItem>; held: HeldManualRateLink[] } {
   const overrides = new Map<string, RateScheduleItem>();
+  const held: HeldManualRateLink[] = [];
   const rowsByLineKey = new Map<string, InvoiceLineRateLinkRow[]>();
-  const rateItemsByRecordId = new Map(
-    params.rateScheduleItems.map((item) => [item.record_id, item] as const),
-  );
+  const rateItemsByRecordId = new Map<string, RateScheduleItem[]>();
+  for (const item of params.rateScheduleItems) {
+    const existing = rateItemsByRecordId.get(item.record_id) ?? [];
+    existing.push(item);
+    rateItemsByRecordId.set(item.record_id, existing);
+  }
 
   for (const row of params.rows) {
     const lineKey = [
@@ -1333,81 +1360,51 @@ export function buildManualRateLinkOverrides(params: {
     rowsByLineKey.set(lineKey, existing);
   }
 
+  const hold = (row: InvoiceLineRateLinkRow, reason: HeldManualRateLink['reason']) => held.push({
+    linkId: row.id,
+    invoiceLineSubjectId: row.invoice_line_subject_id,
+    contractDocumentId: row.contract_document_id,
+    contractRateRowId: row.contract_rate_row_id,
+    reason,
+  });
+
   for (const [lineKey, rows] of rowsByLineKey.entries()) {
     if (rows.length > 1) {
       console.error('[projectValidator] multiple active invoice_line_rate_links rows for invoice line', {
         lineKey,
         linkIds: rows.map((row) => row.id),
       });
+      for (const row of rows) hold(row, 'duplicate_active_links');
       continue;
     }
 
     const row = rows[0];
     if (!row) continue;
 
-    const matchedRateItem = rateItemsByRecordId.get(row.contract_rate_row_id) ?? null;
-    if (matchedRateItem) {
-      overrides.set(row.invoice_line_subject_id, {
-        ...matchedRateItem,
-        match_source_kind: 'manual_link',
-        manual_link_resolution: 'record_id_match',
-        manual_rate_link_id: row.id,
-        manual_rate_link_invoice_line_subject_id: row.invoice_line_subject_id,
-        manual_rate_link_contract_rate_row_id: row.contract_rate_row_id,
-        manual_rate_link_reason: row.reason,
-        manual_rate_link_created_at: row.created_at,
-      });
+    const candidates = rateItemsByRecordId.get(row.contract_rate_row_id) ?? [];
+    if (candidates.length === 0) {
+      hold(row, 'rate_row_not_current');
       continue;
     }
-
-    const suppliedRateAmount = toNumber(row.rate_row_rate_amount);
-    const description = typeof row.rate_row_description === 'string' && row.rate_row_description.trim().length > 0
-      ? row.rate_row_description.trim()
-      : null;
-    const unitType = typeof row.rate_row_unit_type === 'string' && row.rate_row_unit_type.trim().length > 0
-      ? row.rate_row_unit_type.trim()
-      : null;
-    const missingFields = [
-      description == null ? 'rate_row_description' : null,
-      unitType == null ? 'rate_row_unit_type' : null,
-      suppliedRateAmount == null ? 'rate_row_rate_amount' : null,
-    ].filter((field): field is string => field != null);
-
-    if (missingFields.length > 0) {
-      console.error('[projectValidator] active invoice_line_rate_links row has insufficient operator-supplied rate data', {
-        linkId: row.id,
-        invoiceLineSubjectId: row.invoice_line_subject_id,
-        contractRateRowId: row.contract_rate_row_id,
-        missingFields,
-      });
+    const matchedRateItem = candidates.find((item) => item.source_document_id === row.contract_document_id) ?? null;
+    if (!matchedRateItem) {
+      hold(row, 'rate_row_other_document');
       continue;
     }
-
-    const keys = deriveBillingKeysForRateScheduleItem({
-      rate_code: null,
-      description,
-      material_type: null,
-      unit_type: unitType,
-    });
+    const currentRate = toNumber(matchedRateItem.rate_amount);
+    if (currentRate == null) {
+      hold(row, 'rate_row_unpriced');
+      continue;
+    }
+    const linkedRate = toNumber(row.rate_row_rate_amount);
+    if (linkedRate != null && Math.round(linkedRate * 100) !== Math.round(currentRate * 100)) {
+      hold(row, 'rate_row_changed');
+      continue;
+    }
     overrides.set(row.invoice_line_subject_id, {
-      source_document_id: row.contract_document_id,
-      record_id: row.contract_rate_row_id,
-      rate_code: null,
-      unit_type: unitType,
-      rate_amount: suppliedRateAmount,
-      material_type: null,
-      description,
-      raw_value: {
-        source: 'invoice_line_rate_links',
-        link_id: row.id,
-        row_id: row.contract_rate_row_id,
-        description,
-        unit_type: unitType,
-        rate_amount: suppliedRateAmount,
-      },
-      ...keys,
+      ...matchedRateItem,
       match_source_kind: 'manual_link',
-      manual_link_resolution: 'operator_supplied',
+      manual_link_resolution: 'record_id_match',
       manual_rate_link_id: row.id,
       manual_rate_link_invoice_line_subject_id: row.invoice_line_subject_id,
       manual_rate_link_contract_rate_row_id: row.contract_rate_row_id,
@@ -1416,7 +1413,14 @@ export function buildManualRateLinkOverrides(params: {
     });
   }
 
-  return overrides;
+  return { overrides, held };
+}
+
+export function buildManualRateLinkOverrides(params: {
+  rows: readonly InvoiceLineRateLinkRow[];
+  rateScheduleItems: readonly RateScheduleItem[];
+}): Map<string, RateScheduleItem> {
+  return classifyManualRateLinks(params).overrides;
 }
 
 /**
@@ -3964,10 +3968,11 @@ export function buildValidatorInputFromSourceSnapshot(
     rateScheduleItems: authoritativeRateScheduleItems,
     contractUploadGuidanceRateScheduleIncluded: snapshot.contractUploadGuidanceRateScheduleIncluded,
   };
-  const manualRateLinkOverrides = buildManualRateLinkOverrides({
+  const manualRateLinkClassification = classifyManualRateLinks({
     rows: snapshot.invoiceLineRateLinkRows,
     rateScheduleItems: factLookups.rateScheduleItems,
   });
+  const manualRateLinkOverrides = manualRateLinkClassification.overrides;
   const mobileToLoadsMap = buildMobileToLoadsMap(snapshot.loadTickets);
   const invoiceLineToRateMap = buildInvoiceLineToRateMap(
     effectiveInvoiceLines,
@@ -4042,6 +4047,7 @@ export function buildValidatorInputFromSourceSnapshot(
     projectTruthAuthority,
     humanReviewDiagnostics,
     rateSchedulePartyWithheld: rateSchedulePartyPartition.withheld,
+    manualRateLinksHeld: manualRateLinkClassification.held,
     documentPageText: snapshot.documentPageText,
   } satisfies ProjectValidatorInput;
   const reconciliationContext = buildValidatorReconciliationContext(baseInput);
@@ -4188,6 +4194,7 @@ export function executeProjectValidation(
   rulesApplied.push(PACK_HUMAN_REVIEW_INTEGRITY);
 
   findings.push(...runRateSchedulePartyPartitionRules(input));
+  findings.push(...runManualRateLinkHeldRules(input));
   rulesApplied.push(PACK_RATE_SCHEDULE_PARTY_PARTITION);
 
   // Canonical ticket-grain conflicts run before the gating packs so a disputed

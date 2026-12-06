@@ -107,7 +107,11 @@ export function manualRateLinkOptionsFromInput(
     throw new ManualRateLinkOptionsError('Invoice line has no source document', 409);
   }
 
+  // FRI acceptance (V1-08/V1-11): only current governing, party-consistent
+  // rows with a proven rate can be chosen; an unpriced (withheld or
+  // role-unproven) row never becomes applicable through a manual link.
   const options = input.factLookups.rateScheduleItems
+    .filter((item) => typeof item.rate_amount === 'number' && Number.isFinite(item.rate_amount))
     .map(optionFromRateItem)
     .sort((left, right) =>
       (left.rateCode ?? '').localeCompare(right.rateCode ?? '', 'en-US')

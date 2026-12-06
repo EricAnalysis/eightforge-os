@@ -1,3 +1,4 @@
+import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
 import { actionNode } from '@/lib/pipeline/nodes/actionNode';
 import { auditNode } from '@/lib/pipeline/nodes/auditNode';
 import { decisionNode } from '@/lib/pipeline/nodes/decisionNode';
@@ -122,6 +123,48 @@ function toIssues(decisions: GeneratedDecision[]): IntelligenceIssue[] {
     }));
 }
 
+/**
+ * FRI independent acceptance (2026-12-06), V1-02/V1-08: the rate-row count is
+ * the number of proof-bearing rows (a published, non-withheld rate). Review-
+ * only candidates (null rate, withheld or role-unproven authority) stay in the
+ * inventory and are reported beside the count, never inside it.
+ */
+export function proofBearingRateRowCounts(rows: readonly unknown[] | null | undefined): { proven: number; review: number } {
+  let proven = 0;
+  let review = 0;
+  for (const entry of rows ?? []) {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    const rate = typeof row.rate === 'number' ? row.rate : typeof row.rate_amount === 'number' ? row.rate_amount : null;
+    const withheld = rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority));
+    if (rate != null && Number.isFinite(rate) && !withheld) proven += 1;
+    else review += 1;
+  }
+  return { proven, review };
+}
+
+/** The persisted count follows the canonical rows, never an earlier assembly stage. */
+function withCanonicalRateRowCount<
+  T extends ReturnType<typeof applyContractorIdentityResolutionToNormalizedDocument>,
+>(document: T, counts: { proven: number; review: number }): T {
+  const fact = document.fact_map.rate_row_count;
+  const count = counts.proven;
+  if (!fact || (fact.value === count && counts.review === 0)) return document;
+  const counted = {
+    ...fact,
+    value: count,
+    display_value: String(count),
+    missing_source_context: counts.review > 0
+      ? [...fact.missing_source_context,
+        `${counts.review} review-only rate candidate(s) withheld: no proven rate; not counted.`]
+      : fact.missing_source_context,
+  };
+  return {
+    ...document,
+    facts: document.facts.map((entry) => (entry.key === 'rate_row_count' ? counted : entry)),
+    fact_map: { ...document.fact_map, rate_row_count: counted },
+  };
+}
+
 export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineResult {
   const extracted = extractNode(input);
   const normalized = normalizeNode(extracted);
@@ -183,7 +226,9 @@ export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineRe
 
   const analyzed = {
     ...normalized,
-    primaryDocument,
+    primaryDocument: contractAnalysis
+      ? withCanonicalRateRowCount(primaryDocument, proofBearingRateRowCounts(contractAnalysis.rate_schedule_rows))
+      : primaryDocument,
     relatedDocuments,
     contractAnalysis,
   };

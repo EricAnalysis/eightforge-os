@@ -55,6 +55,10 @@ export const contractSkill: DocumentFamilySkill = {
     const storedCeilingType = getStringFact(input.primaryDocument, 'contract_ceiling_type');
     const rateSchedulePresent = getBooleanFact(input.primaryDocument, 'rate_schedule_present');
     const ratePages = getStringFact(input.primaryDocument, 'rate_schedule_pages');
+    // FRI V1-08: a schedule is confirmed only with proof-bearing rows; a
+    // present-but-zero proven count (review-only candidates) is not confirmed.
+    const provenRateRowCount = getNumberFact(input.primaryDocument, 'rate_row_count');
+    const rateRowsUnproven = provenRateRowCount === 0;
 
     const contractorEvidence = evidenceForFact(contractorFact, input.allEvidenceById);
     const ceilingEvidence = evidenceForFact(ceilingFact, input.allEvidenceById);
@@ -220,7 +224,43 @@ export const contractSkill: DocumentFamilySkill = {
       }));
     }
 
-    if (rateSchedulePresent && rateCitation) {
+    if (rateSchedulePresent && rateCitation && rateRowsUnproven) {
+      const decisionId = 'contract:rate_schedule_rows_unproven';
+      decisions.push(makeDecision({
+        id: decisionId,
+        family: 'missing',
+        severity: 'warning',
+        title: 'Rate schedule found; no rate proven',
+        detail: ratePages
+          ? `A rate schedule is cited at ${ratePages}, but none of its rows has a proven rate (column roles or amounts are unverified).`
+          : 'A rate schedule is cited, but none of its rows has a proven rate (column roles or amounts are unverified).',
+        confidence: rateFact?.confidence ?? 0.6,
+        fact_refs: ['rate_schedule_present', 'rate_row_count'],
+        evidence_objects: rateEvidence,
+        extra_source_refs: strictRateRefs,
+        missing_source_context: input.primaryDocument.fact_map.rate_row_count?.missing_source_context ?? [],
+        rule_id: 'contract_rate_schedule_rows_unproven',
+        field_key: 'rate_schedule_present',
+        reconciliation_scope: 'single_document',
+        primary_action: primaryActionOnDocument(input.primaryDocument, {
+          id: 'action:rate_schedule_rows_review',
+          type: 'confirm',
+          target_object_type: 'rate_schedule',
+          description: 'Open the withheld rate rows and confirm each rate and its column role from the source page, or record that the page carries no rates.',
+          expected_outcome: 'Each rate used for invoice matching is proven from the source.',
+        }),
+      }));
+      actions.push(makeTask({
+        id: 'task:rate_schedule_rows_review',
+        title: 'Prove rate schedule rows from the source',
+        priority: 'high',
+        verb: 'confirm',
+        entity_type: 'rate_schedule',
+        flow_type: 'validation',
+        expected_outcome: 'Rate rows carry proven rates before invoices are matched to them.',
+        source_decision_ids: [decisionId],
+      }));
+    } else if (rateSchedulePresent && rateCitation) {
       decisions.push(makeDecision({
         id: 'contract:rate_schedule_confirmed',
         family: 'confirmed',

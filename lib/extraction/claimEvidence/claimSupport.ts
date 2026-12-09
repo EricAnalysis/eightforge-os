@@ -414,7 +414,7 @@ const REJECTION_TEXT: Readonly<Record<ClaimEvidenceRejectionReason, string>> = {
   contract_ceiling_context: 'a contractual ceiling or not-to-exceed amount',
   invoice_amount_context: 'an invoice total or amount due',
   other_amount_family: 'another quantity (tax, retainage, credit, payment, rate, quantity, wage or subtotal)',
-  role_unproven: 'a figure with no label naming this field',
+  role_unproven: 'a value with no label naming this field',
   billed_party_role: 'the billed party (bill to, client, customer or owner)',
   vendor_role: 'the issuer (vendor, contractor, payee or checks payable to)',
   other_date_role: 'a date of another role (such as bid, letting or award)',

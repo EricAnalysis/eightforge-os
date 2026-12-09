@@ -4,6 +4,7 @@ import {
   type ClaimContextTest,
   type ClaimRole,
 } from '@/lib/extraction/claimEvidence/claimSupport';
+import { contractDateClaimTest } from '@/lib/extraction/claimEvidence/contractDateClaimRoles';
 import {
   INVOICE_CHECKS_PAYABLE_RE,
   INVOICE_CLIENT_LABEL_ONLY_LINE_RE,
@@ -90,6 +91,9 @@ export function claimRoleForPipelineFact(
 ): ClaimRole {
   const amount = amountClaimRole(family, key);
   const tests: ClaimContextTest[] = [...extraTests];
+  // Contract dates keep the role PR #319's date-role labels give them.
+  const dateTest = family === 'contract' ? contractDateClaimTest(key) : null;
+  if (dateTest) tests.push(dateTest);
   // The issuer / contractor side must not be read from a billed-party label.
   if (key === 'contractor_name') tests.push(statedAsBilledParty);
   // The billed party / owner side must not be read from an issuer label.

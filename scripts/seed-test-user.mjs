@@ -1,3 +1,4 @@
+import { redactSupabaseServerCredentials, resolveSupabaseServerCredential } from '../lib/server/supabaseServerCredential.mjs';
 import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
 
@@ -40,7 +41,6 @@ async function findUserByEmail(admin, email) {
 
 async function main() {
   const supabaseUrl = required('NEXT_PUBLIC_SUPABASE_URL');
-  const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY');
   const anonKey = required('NEXT_PUBLIC_SUPABASE_ANON_KEY');
   if (!TEST_PASSWORD) throw new Error('E2E_TEST_USER_PASSWORD is required and is never stored by this script.');
 
@@ -51,6 +51,8 @@ async function main() {
     );
   }
 
+  const serviceRoleKey = resolveSupabaseServerCredential(supabaseUrl);
+  if (!serviceRoleKey) throw new Error('Supabase server credential is required.');
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -112,6 +114,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(redactSupabaseServerCredentials(error instanceof Error ? error.message : String(error)));
   process.exitCode = 1;
 });

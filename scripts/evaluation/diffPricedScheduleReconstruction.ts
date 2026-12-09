@@ -27,6 +27,7 @@
  * legacy extraction-AI credentials in the environment. Dumps hold row text, so
  * keep them with the corpus, outside the repository.
  */
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from '@/lib/server/supabaseServerCredential.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -194,7 +195,7 @@ function summarizePayload(payload: unknown, sourceDocumentId: string): { parser_
 async function dump(): Promise<void> {
   const out = arg('--out');
   if (!out) throw new Error('--out <file.json> is required');
-  const forbidden = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL',
+  const forbidden = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', ...SUPABASE_SERVER_CREDENTIAL_KEYS, 'SUPABASE_DB_URL',
     'DATABASE_URL', 'OPENAI_API_KEY', 'UNSTRUCTURED_API_KEY'].filter((name) => process.env[name]?.trim());
   if (forbidden.length > 0) throw new Error(`Refusing to run with ${forbidden.join(', ')} set: this diff is offline only`);
   const result: Dump = { parser_version: '', sources: {} };

@@ -23,6 +23,7 @@
  * counts and digests only.
  */
 
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from '@/lib/server/supabaseServerCredential.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -120,7 +121,7 @@ async function main() {
   const env = new Map(readFileSync(arg('--env-file')!, 'utf8').split(/\r?\n/)
     .map((line) => /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/u.exec(line)).filter(Boolean)
     .map((m) => [m![1]!, m![2]!.replace(/^['"]|['"]$/gu, '')]));
-  if (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || SUPABASE_SERVER_CREDENTIAL_KEYS.some((key) => process.env[key]?.trim())) {
     throw new Error('refusing to run with provider or database keys in the environment');
   }
   const admin = readOnlyClient(createClient(env.get('NEXT_PUBLIC_SUPABASE_URL') ?? env.get('SUPABASE_URL')!,

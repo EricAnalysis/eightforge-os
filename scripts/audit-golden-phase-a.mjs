@@ -1,13 +1,14 @@
 /**
  * Read-only Phase A audit for Golden Project. Run: node scripts/audit-golden-phase-a.mjs
  */
+import { redactSupabaseServerCredentials, resolveSupabaseServerCredential } from '../lib/server/supabaseServerCredential.mjs';
 import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
 
 config({ path: '.env.local' });
 
 const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const serviceKey = resolveSupabaseServerCredential(url);
 
 function pickRows(result) {
   if (result.error) throw new Error(result.error.message);
@@ -287,6 +288,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(JSON.stringify({ error: error.message }));
+  console.error(JSON.stringify({ error: redactSupabaseServerCredentials(error.message) }));
   process.exit(1);
 });

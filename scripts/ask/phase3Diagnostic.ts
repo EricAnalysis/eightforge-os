@@ -857,7 +857,7 @@ async function runPhase3Diagnostic(): Promise<void> {
   assert.equal(typeof detectUpstreamGap, 'function');
 
   const admin = getSupabaseAdmin();
-  if (!admin) throw new Error('Server not configured: SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.');
+  if (!admin) throw new Error('Server not configured: SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL and a Supabase server credential are required.');
 
   const preconditions = await runPreconditionGate(admin);
   if (!preconditions.passed) {

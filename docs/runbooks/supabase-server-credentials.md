@@ -1,0 +1,15 @@
+# Supabase server credential scope
+
+EightForge prefers a non-blank `SUPABASE_SECRET_KEY` and uses `SUPABASE_SERVICE_ROLE_KEY` when the preferred variable is unset or blank. A configured preferred key that fails validation or authentication is a configuration error. Keep both server variables out of browser configuration.
+
+A valid-looking Supabase URL or opaque key cannot establish where the key was issued. Before setting an opaque key under either name, identify its owning Supabase project through authorized metadata and verify it against that project's API with a non-mutating admin request. Record the exact approved key, effective URL, and deployment scope using `EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING`. Vercel Preview and custom non-production targets require this binding even with a legacy-only credential. Standard legacy service-role JWTs continue to work in existing standalone and Production environments. A Supabase-hosted JWT presented to a local gateway or a different Supabase-hosted project is rejected. A legacy JWT for a custom API hostname needs a binding because the hostname does not identify its project.
+
+The binding is the lowercase SHA-256 hex digest of the UTF-8 JSON array `[scope, apiUrl, key]`. Use JavaScript `JSON.stringify` without extra formatting. Use the effective API URL canonicalized with `new URL(apiUrl).href` and remove one trailing slash. Trim the selected key before hashing. Compute it in an authorized secure environment and transfer only the digest to the binding variable. The digest is an operator attestation of the verified key, so provision it from the verified scoped key source.
+
+- Vercel Production uses scope `production`.
+- Preview and custom targets use `<VERCEL_TARGET_ENV or VERCEL_ENV>:<VERCEL_GIT_COMMIT_REF or VERCEL_URL>`. Enable the Vercel system environment variables. Use the branch-specific API URL, browser configuration, and server credential from the same isolated Supabase project.
+- Standalone processes, including Docker development, use scope `standalone`. For Docker, use the container-side Supabase URL in the binding and supply the key and binding together in the private dev config.
+
+Before release, establish the effective variables on Production, Preview, and each integration-managed Preview branch that uses database access. Remove inherited Production values from Preview through the authorized configuration owner. Keep `SUPABASE_SECRET_KEY` absent or blank on legacy-only Preview branches and bind the verified branch-specific legacy key there. An integration refresh that changes a key requires re-verification and a matching scoped binding. A planned return to a legacy credential must also update the binding for environments where it is required. Clear a retired binding in a standard legacy-only environment. Verify the intended replacement with a non-mutating admin request before authorizing a release.
+
+Dedicated engineering workers reject application admin keys under either name. Frozen Phase 17 and B4.6/B4.6.1 CLI entrypoints use the repository's `vitest.config.ts`, which rejects an inherited preferred key before their pinned runners start.

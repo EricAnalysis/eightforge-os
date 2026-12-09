@@ -20,6 +20,7 @@
  * explicitly allowed (recorded in the manifest). Outputs hold source row text:
  * keep them outside the repository.
  */
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from '@/lib/server/supabaseServerCredential.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ import {
 import { canonicalJson, sha256Hex } from '@/lib/extraction/domain/hash';
 import { extractDocument } from '@/lib/server/documentExtraction';
 
-const FORBIDDEN_ENV = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL',
+const FORBIDDEN_ENV = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', ...SUPABASE_SERVER_CREDENTIAL_KEYS, 'SUPABASE_DB_URL',
   'DATABASE_URL', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'UNSTRUCTURED_API_KEY', 'LINEAR_API_KEY',
   'GITHUB_TOKEN', 'GH_TOKEN', 'VERCEL_TOKEN'];
 

@@ -11,6 +11,7 @@
 // It reports, but does not require, the provider gates: the worker is useful
 // with them OFF (ADVISORY jobs complete with zero provider calls).
 
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from '../../lib/server/supabaseServerCredential.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -43,7 +44,9 @@ const git = (...gitArgs) => execFileSync('git', ['-C', checkout, ...gitArgs], {
 check('SUPABASE_URL set', env.SUPABASE_URL?.trim());
 check('SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY) set',
   (env.SUPABASE_PUBLISHABLE_KEY ?? env.NEXT_PUBLIC_SUPABASE_ANON_KEY)?.trim());
-check('SUPABASE_SERVICE_ROLE_KEY absent from the worker environment', !env.SUPABASE_SERVICE_ROLE_KEY);
+for (const key of SUPABASE_SERVER_CREDENTIAL_KEYS) {
+  check(`${key} absent from the worker environment`, !env[key]?.trim());
+}
 const token = env.FORGEWING_ENGINEERING_WORKER_ACCESS_TOKEN?.trim();
 const claims = token ? jwtRole(token) : { role: null, exp: null };
 check('worker token role is exactly forgewing_engineering_worker', claims.role === 'forgewing_engineering_worker',

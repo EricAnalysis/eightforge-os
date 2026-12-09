@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { readRepositoryPlanWorkerConfig } from './repositoryPlanWorkerConfig';
 
 describe('repository plan worker configuration', () => {
+  it.each(['SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY'])('rejects inherited %s at startup', (name) => {
+    expect(readRepositoryPlanWorkerConfig({ [name]: 'synthetic-admin-key' }))
+      .toEqual({ ok: false, code: 'privileged_supabase_credential_present' });
+  });
+
   it('requires a worker-owned absolute repository root', () => {
     expect(readRepositoryPlanWorkerConfig({})).toEqual({ ok: false, code: 'repository_root_missing' });
     expect(readRepositoryPlanWorkerConfig({ FORGEWING_REPOSITORY_ROOT: 'relative/repo' }))

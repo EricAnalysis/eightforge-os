@@ -40,6 +40,11 @@ describe('Forgewing worker host preflight (S8)', () => {
     const withKey = run({ SUPABASE_URL: 'x', SUPABASE_PUBLISHABLE_KEY: 'y', SUPABASE_SERVICE_ROLE_KEY: 'k',
       FORGEWING_ENGINEERING_WORKER_ACCESS_TOKEN: token('forgewing_engineering_worker') });
     expect(withKey.output).toContain('FAIL  SUPABASE_SERVICE_ROLE_KEY absent from the worker environment');
+    const withOpaque = run({ SUPABASE_URL: 'x', SUPABASE_PUBLISHABLE_KEY: 'y', SUPABASE_SECRET_KEY: 'sb_secret_worker_fixture',
+      FORGEWING_ENGINEERING_WORKER_ACCESS_TOKEN: token('forgewing_engineering_worker') });
+    expect(withOpaque.code).toBe(1);
+    expect(withOpaque.output).toContain('FAIL  SUPABASE_SECRET_KEY absent from the worker environment');
+    expect(withOpaque.output).not.toContain('sb_secret_worker_fixture');
   }, 60_000);
 
   it('never prints the token', () => {

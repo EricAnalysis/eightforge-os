@@ -22,6 +22,7 @@
  * holds identities and digests only (check keys hashed) and is the file to commit.
  */
 
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from '@/lib/server/supabaseServerCredential.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -51,7 +52,7 @@ import { readInvestigationContext } from '@/lib/server/investigationContextRead'
 import { readResolutionQueue, type ResolutionReadClient } from '@/lib/server/resolutionQueueRead';
 import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 
-const FORBIDDEN_ENV = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL', 'DATABASE_URL'];
+const FORBIDDEN_ENV = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', ...SUPABASE_SERVER_CREDENTIAL_KEYS, 'SUPABASE_DB_URL', 'DATABASE_URL'];
 const PINNED_SOURCES = [
   'lib/server/caseInvestigationRunner.ts',
   'lib/forgewing/runtime/caseInvestigationClient.ts',

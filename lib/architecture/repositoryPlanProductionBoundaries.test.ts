@@ -78,13 +78,13 @@ describe('production repository reasoning boundaries', () => {
   it('keeps repository, provider, persistence, and worker credentials out of control-plane routes', () => {
     for (const file of [ROUTE, READ_ROUTE, SERVICE]) {
       const text = readFileSync(path.join(ROOT, file), 'utf8');
-      expect(text, file).not.toMatch(/FORGEWING_REPOSITORY_ROOT|ANTHROPIC_API_KEY|SUPABASE_SERVICE_ROLE_KEY|collectCommittedContent|runForgewingRepositoryPlanGuidance|recordWorkflowRepositoryPlanV2|claimRepositoryPlanGenerationJob|Linear/i);
+      expect(text, file).not.toMatch(/FORGEWING_REPOSITORY_ROOT|ANTHROPIC_API_KEY|SUPABASE_(?:SERVICE_ROLE_KEY|SECRET_KEY)|collectCommittedContent|runForgewingRepositoryPlanGuidance|recordWorkflowRepositoryPlanV2|claimRepositoryPlanGenerationJob|Linear/i);
     }
   });
 
   it('keeps worker orchestration read-only and separated from review, Linear, deployment, and repository mutation', () => {
     const text = readFileSync(path.join(ROOT, WORKER), 'utf8');
-    expect(text).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY|linear|engineeringReview|approvedEngineeringRequest|deploy|migration/i);
+    expect(text).not.toMatch(/SUPABASE_(?:SERVICE_ROLE_KEY|SECRET_KEY)|linear|engineeringReview|approvedEngineeringRequest|deploy|migration/i);
     expect(text).not.toMatch(/\b(?:writeFile|appendFile|truncate|rename|unlink|mkdir|rm|rmdir)Sync?\b/);
     expect(text).not.toMatch(/\bgit\s+(?:add|commit|push|merge|checkout|reset|restore|clean|stash)\b/i);
     expect(text).not.toMatch(/from\s+['"](?:node:fs|fs)['"]/);

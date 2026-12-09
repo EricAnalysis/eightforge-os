@@ -24,6 +24,7 @@ services:
           # Compose Watch uses the root .dockerignore, if present. Keep these
           # exclusions here as this image uses Dockerfile.dockerignore.
           ignore:
+            - lib/server/supabaseServerCredential.mjs
             - "**/.env*"
             - "**/env.local"
             - "**/.git"
@@ -64,6 +65,7 @@ services:
             - postcss.config.mjs
             - instrumentation-client.ts
             - scripts/docker/verify-dev-supabase.mjs
+            - lib/server/supabaseServerCredential.mjs
 
 secrets:
   docker-dev-supabase:

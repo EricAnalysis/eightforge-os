@@ -23,7 +23,7 @@ async function main() {
   );
 
   const admin = getSupabaseAdmin();
-  if (!admin) throw new Error('Server not configured: SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.');
+  if (!admin) throw new Error('Server not configured: SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL and a Supabase server credential are required.');
 
   const { data: persistedProject, error: projectError } = await admin
     .from('projects')

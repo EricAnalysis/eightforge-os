@@ -3,6 +3,7 @@
 // Use in API routes to eliminate repeated auth + profile lookup boilerplate.
 
 import { createClient } from '@supabase/supabase-js';
+import { redactSupabaseServerCredentials } from '@/lib/server/supabaseServerCredential.mjs';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 export type ActorContext = {
@@ -77,7 +78,7 @@ export async function getActorContext(req: Request): Promise<ActorContextResult>
   // The platform-owner lookup runs beside the profile read (no added latency)
   // and can never fail authentication: on any error the actor is simply not
   // the platform owner.
-  const [{ data: profile, error: profileError }, platformOwner] = await Promise.all([
+  const [{ data: profile, error: profileError, status: profileStatus }, platformOwner] = await Promise.all([
     admin
       .from('user_profiles')
       .select('organization_id, display_name, role')
@@ -90,13 +91,14 @@ export async function getActorContext(req: Request): Promise<ActorContextResult>
     // Diagnostic: distinguish missing row (PGRST116) from admin client misconfiguration (auth error).
     // Check server logs for errorCode to determine root cause:
     //   PGRST116 → no user_profiles row for this user (data problem)
-    //   401/JWT error → SUPABASE_SERVICE_ROLE_KEY is wrong or is the anon key (config problem)
+    //   401/JWT error → the configured server credential is invalid (config problem)
     console.error('[getActorContext] user_profiles lookup failed', {
       userId: user.id,
-      errorCode: profileError?.code ?? null,
-      errorMessage: profileError?.message ?? null,
+      errorCode: profileError?.code ? redactSupabaseServerCredentials(profileError.code) : null,
+      errorMessage: profileError ? redactSupabaseServerCredentials(profileError.message) : null,
       profileNull: !profile,
     });
+    if (profileStatus === 401) return { ok: false, status: 503, error: 'Supabase rejected the server credential' };
     return { ok: false, status: 403, error: 'User profile not found' };
   }
 
@@ -131,7 +133,7 @@ export async function resolvePlatformOwner(admin: PlatformOwnerRpcClient, userId
   try {
     const { data, error } = await admin.rpc('is_platform_owner', { p_user_id: userId });
     if (error) {
-      console.warn('[getActorContext] platform owner lookup failed', { code: error.code ?? null });
+      console.warn('[getActorContext] platform owner lookup failed', { code: error.code ? redactSupabaseServerCredentials(error.code) : null });
       return false;
     }
     return data === true;

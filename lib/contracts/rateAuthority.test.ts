@@ -30,12 +30,19 @@ function cell(role: PricedScheduleCell['role'], rawText: string, x: number,
   };
 }
 
-function pricedRows(rateText: string, rateSource?: 'pdfjs' | 'ocr_fallback', layer?: unknown): ContractRateScheduleRow[] {
+function pricedRows(
+  rateText: string,
+  rateSource?: 'pdfjs' | 'ocr_fallback',
+  layer?: unknown,
+  rateHeader?: { table: string; rate: string },
+): ContractRateScheduleRow[] {
   const reconstruction: PagePricedScheduleReconstruction = {
     parser_version: 'priced_schedule_reconstruction_v3',
     pages: [{
-      status: 'reconstructed', physical_page_number: PAGE, header_raw_text: 'Description Unit Rate', header_y: 120,
-      columns: [], rejected_spines: [], unassigned_lines: [],
+      status: 'reconstructed', physical_page_number: PAGE,
+      header_raw_text: rateHeader?.table ?? 'Description Unit Rate', header_y: 120,
+      columns: rateHeader ? [{ role: 'rate', x_min: 100, x_max: null, header_text: rateHeader.rate }] : [],
+      rejected_spines: [], unassigned_lines: [],
       rows: [{
         row_index: 0, physical_page_number: PAGE, raw_text: `Vegetative Collect, Remove & Haul | Cubic Yard | ${rateText}`,
         cells: [cell('description', 'Vegetative Collect, Remove & Haul', 10, 'pdfjs'), cell('unit', 'Cubic Yard', 60, 'pdfjs'),
@@ -53,6 +60,13 @@ describe('priced schedule rows: a scanned amount is a candidate, not a rate', ()
     const [row] = pricedRows('$8.75', 'pdfjs');
     expect(row).toMatchObject({ rate: 8.75, rate_amount: 8.75, confidence: 'medium',
       rate_authority: { status: 'read', basis: 'native_text' } });
+  });
+
+  it('admits only the contract price column when a wage table also carries a service rate', () => {
+    const table = 'Description | Unit | Base Wage | Contract Service Rate';
+    expect(pricedRows('$19.25', 'pdfjs', undefined, { table, rate: 'Base Wage' })).toEqual([]);
+    const rows = pricedRows('$85.00', 'pdfjs', undefined, { table, rate: 'Contract Service Rate' });
+    expect(assembleContractPricingRows(rows).map((row) => row.rate)).toEqual([85]);
   });
 
   it('withholds an amount read from OCR, whatever it looks like, and keeps it as the reviewer candidate', () => {

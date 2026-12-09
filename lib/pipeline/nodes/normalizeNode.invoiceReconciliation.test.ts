@@ -100,26 +100,40 @@ describe('invoice reconciliation through parser, normalizer and decision', () =>
     expect((typed.raw_sections as Record<string, unknown>).total_amount_basis).toBe('subtotal_fallback');
     expect(facts.billed_amount?.value).toBe(1236);
     expect(facts.billed_amount_basis?.value).toBe('subtotal');
-    expect(decision?.id).toBe('invoice:amount_lines_incomplete');
-    expect(decision?.title).toBe('Invoice total not stated');
+    // A subtotal line is not billed-amount evidence (PR #320's evidence gate),
+    // so the amount is never decided on, let alone confirmed.
+    expect(decision?.id).toBe('invoice:amount_missing');
+    expect(decision?.title).toBe('Billed amount needs source verification');
   });
 
-  it('a billed amount taken from the line sum is recorded as such and not confirmed', () => {
+  it('a billed amount calculated from cited line totals is recorded as such and not confirmed', () => {
+    // Table rows that state each line total under a Total header, cited by the
+    // lines: PR #320 grounds the sum as derived_inputs; the ledger still finds
+    // no stated total to reconcile it to.
+    const row = (id: string, cells: string[]) => ({
+      id, kind: 'table_row' as const, source_type: 'pdf', source_document_id: 'invoice-line-sum',
+      description: cells.join(' '), text: cells.join(' '),
+      location: { page: 1, label: cells[0]!, header_context: ['Description', 'Qty', 'Unit Price', 'Total'] },
+      metadata: { cells }, confidence: 0.9, weak: false,
+    });
     const { facts, decision } = runChain({
       documentId: 'invoice-line-sum',
-      evidence: lineEvidence('invoice-line-sum', 'Haul 10 CYD $6.90 $69.00\nStumps 2 EA $45.50 $91.00', 'table_row'),
+      evidence: [row('r1', ['Haul', '10', '$6.90', '$69.00']), row('r2', ['Stumps', '2', '$45.50', '$91.00'])] as never,
       typedFields: {
         invoice_number: '2026-015',
         line_items: [
-          { description: 'Haul', quantity: 10, unit: 'CYD', unit_price: 6.9, line_total: 69 },
-          { description: 'Stumps', quantity: 2, unit: 'EA', unit_price: 45.5, line_total: 91 },
+          { description: 'Haul', quantity: 10, unit: 'CYD', unit_price: 6.9, line_total: 69, evidence_refs: ['r1'] },
+          { description: 'Stumps', quantity: 2, unit: 'EA', unit_price: 45.5, line_total: 91, evidence_refs: ['r2'] },
         ],
       },
     });
     expect(facts.billed_amount?.value).toBe(160);
+    expect(facts.billed_amount?.evidence_resolution).toBe('derived_inputs');
     expect(facts.billed_amount_basis?.value).toBe('line_sum');
     expect(decision?.id).toBe('invoice:amount_lines_incomplete');
-    expect(decision?.detail).toContain('sum of the parsed lines');
+    expect(decision?.title).toBe('Invoice total not stated');
+    expect(decision?.detail).toContain('sum of the cited line totals');
+    expect((decision as unknown as Record<string, unknown>).evidence_basis).toBe('derived_inputs');
   });
 
   it('G702: Current Payment Due is preserved as the billed amount; with no lines it is not reconciled', () => {

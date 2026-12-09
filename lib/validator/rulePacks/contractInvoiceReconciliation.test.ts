@@ -720,4 +720,127 @@ describe('contract invoice reconciliation validator', () => {
       invoice_total_status: 'MISMATCH',
     });
   });
+  // The Validator reads the same cent-exact ledger as the document decision
+  // (lib/invoices/invoiceReconciliation.ts); the decision half of these cases is
+  // in lib/invoices/invoiceReconciliation.test.ts.
+  const ledgerInput = (params: {
+    total: number | null;
+    lines: Array<Record<string, unknown>>;
+    facts?: ValidatorFactRecord[];
+  }) => {
+    const input = buildInput({
+      rateScheduleItems: [makeRateItem('1A', 125)],
+      invoiceRows: [{ id: 'invoice-row-002', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_number: '2026-002',
+        total_amount: params.total }],
+      invoiceLines: params.lines.map((line, index) => ({ id: `line-${index}`, source_document_id: INVOICE_DOCUMENT_IDS[0],
+        invoice_id: 'invoice-row-002', invoice_number: '2026-002', description: `Service ${index}`, ...line })),
+    });
+    input.factsByDocumentId.set(INVOICE_DOCUMENT_IDS[0], [
+      makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'invoice_number', '2026-002'),
+      ...(params.facts ?? []),
+    ]);
+    const outcome = evaluateContractInvoiceReconciliation(input);
+    return {
+      status: outcome.summary.invoice_total_status,
+      finding: outcome.findings.find((item) => item.rule_id === 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS'),
+    };
+  };
+
+  it.each([
+    { name: 'closed gross', total: 100, lines: [60, 40], retainage: null, status: 'MATCH' },
+    { name: 'supported retainage', total: 90, lines: [100], retainage: 10, status: 'MATCH' },
+    { name: 'unsupported deduction', total: 90, lines: [100], retainage: null, status: 'MISMATCH' },
+    { name: 'sub-dollar difference', total: 99.5, lines: [100], retainage: null, status: 'MISMATCH' },
+    { name: 'missing line amount', total: 90, lines: [90, null], retainage: null, status: 'MISSING' },
+    { name: 'zero parsed lines', total: 1316717.29, lines: [], retainage: null, status: 'MISSING' },
+  ])('shared ledger: $name -> $status', ({ total, lines, retainage, status }) => {
+    const result = ledgerInput({
+      total,
+      lines: lines.map((amount) => ({ line_total: amount })),
+      facts: retainage != null ? [makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'retainage_amount', retainage)] : [],
+    });
+    assert.equal(result.status, status);
+    if (status === 'MATCH') assert.equal(result.finding, undefined);
+    if (status === 'MISSING') {
+      assert.equal(result.finding?.severity, 'warning');
+      assert.equal(result.finding?.field, 'line_items');
+    }
+    if (status === 'MISMATCH') assert.equal(result.finding?.severity, 'critical');
+    if (total === 99.5) assert.equal(result.finding?.variance, 0.5);
+  });
+
+  it('shared ledger: a line whose quantity × unit price is not its extension is a critical line finding', () => {
+    const result = ledgerInput({
+      total: 1050,
+      lines: [{ quantity: 10, unit_price: 100, line_total: 1000 }, { quantity: 2, unit_price: 25.5, line_total: 50 }],
+    });
+    assert.equal(result.status, 'MISMATCH');
+    assert.equal(result.finding?.field, 'line_items');
+    assert.equal(result.finding?.severity, 'critical');
+    assert.equal(result.finding?.evidence.length, 2, 'the offending line and the invoice total');
+  });
+
+  it('shared ledger: a line row repeating an id with other values fails loudly; the same values count once', () => {
+    const conflict = ledgerInput({ total: 300, lines: [{ line_total: 100 }, { line_total: 200 }] });
+    assert.equal(conflict.status, 'MATCH');
+    const input = buildInput({
+      rateScheduleItems: [makeRateItem('1A', 125)],
+      invoiceRows: [{ id: 'invoice-row-002', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_number: '2026-002', total_amount: 300 }],
+      invoiceLines: [
+        { id: 'line-a', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002', invoice_number: '2026-002', line_total: 100 },
+        { id: 'line-b', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002', invoice_number: '2026-002', line_total: 200 },
+        { id: 'line-a', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002', invoice_number: '2026-002', line_total: 100 },
+      ],
+    });
+    assert.equal(evaluateContractInvoiceReconciliation(input).summary.invoice_total_status, 'MATCH');
+    input.invoiceLines[2] = { ...input.invoiceLines[2]!, line_total: 150 };
+    const outcome = evaluateContractInvoiceReconciliation(input);
+    assert.equal(outcome.summary.invoice_total_status, 'MISMATCH');
+    const finding = outcome.findings.find((item) => item.rule_id === 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS');
+    assert.equal(finding?.field, 'line_items');
+    assert.equal(finding?.expected, 'One value per invoice line');
+  });
+
+  it('shared ledger: stated subtotal and tax take part in the closure', () => {
+    const facts = (subtotal: number) => [
+      makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'subtotal_amount', subtotal),
+      makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'tax_amount', 82.5),
+    ];
+    assert.equal(ledgerInput({ total: 1082.5, lines: [{ line_total: 1000 }], facts: facts(1000) }).status, 'MATCH');
+    const subtotalOff = ledgerInput({ total: 1082.5, lines: [{ line_total: 1000 }], facts: facts(1010) });
+    assert.equal(subtotalOff.status, 'MISMATCH');
+    assert.equal(subtotalOff.finding?.field, 'subtotal_amount');
+  });
+
+  it('shared ledger: a billed amount normalizeNode derived from the lines never reconciles them', () => {
+    const result = ledgerInput({
+      total: 100,
+      lines: [{ line_total: 100 }],
+      facts: [makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'billed_amount_basis', 'line_sum')],
+    });
+    assert.equal(result.status, 'MISSING');
+    assert.equal(result.finding, undefined);
+    // An operator who enters the total from the source restores it as stated.
+    const entered = ledgerInput({
+      total: null,
+      lines: [{ line_total: 100 }],
+      facts: [
+        makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'billed_amount_basis', 'line_sum'),
+        makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'billed_amount', 100, 'human_override'),
+      ],
+    });
+    assert.equal(entered.status, 'MATCH');
+  });
+
+  it('a general deduction closes only on an operator source-bound adjustment, never an extracted one', () => {
+    const run = (source: ValidatorFactRecord['source'] | null, value: unknown = 80) => ledgerInput({
+      total: 920,
+      lines: [{ quantity: 10, unit_price: 100, line_total: 1000 }],
+      facts: source ? [makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'invoice_adjustment_amount', value, source)] : [],
+    }).status;
+    assert.equal(run(null), 'MISMATCH');
+    assert.equal(run('normalized_row'), 'MISMATCH');
+    assert.equal(run('human_override', -80), 'MISMATCH');
+    assert.equal(run('human_override'), 'MATCH');
+  });
 });

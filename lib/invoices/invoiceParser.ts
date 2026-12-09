@@ -2337,6 +2337,17 @@ export function extractInvoiceTypedFields(params: {
         ?? resolvedTotalCandidate?.raw_text
         ?? subtotalCandidate?.raw_text
         ?? null,
+      // Which labelled role total_amount was read from. total_amount falls back
+      // to the amount due and then to the subtotal for existing readers; a
+      // subtotal copy is not a total the invoice states, so it never reconciles
+      // its own lines (lib/invoices/invoiceReconciliation.ts).
+      total_amount_basis: totalCandidate
+        ? 'stated_total'
+        : currentDueCandidate
+          ? 'current_due'
+          : subtotalCandidate
+            ? 'subtotal_fallback'
+            : null,
     },
   };
 }

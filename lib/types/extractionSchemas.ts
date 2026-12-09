@@ -51,6 +51,11 @@ export type InvoiceRawSections = {
   invoice_number_text: string | null;
   service_period_text: string | null;
   invoice_totals_text: string | null;
+  /**
+   * The labelled role total_amount was read from. 'subtotal_fallback' means the
+   * invoice states no total or amount due and total_amount copies the subtotal.
+   */
+  total_amount_basis?: 'stated_total' | 'current_due' | 'subtotal_fallback' | null;
 };
 
 export type Finding = {

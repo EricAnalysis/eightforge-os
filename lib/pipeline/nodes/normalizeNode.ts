@@ -10,6 +10,10 @@ import {
 import { buildDocumentQualifiedEvidenceIndex, checkEvidenceRefIdentity, evidenceForDocumentRefs } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import { claimRoleForPipelineFact, INVOICE_DATE_VALUE_RE } from '@/lib/pipeline/claimEvidenceRoles';
 import {
+  INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  type InvoiceBilledAmountBasis,
+} from '@/lib/invoices/invoiceReconciliation';
+import {
   RATE_BASED_CEILING_EVIDENCE_REGEXES,
   classifyContractCeiling,
   contractCeilingDisplay,
@@ -4290,6 +4294,15 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
     .filter((value): value is number => value != null)
     .reduce((sum, value) => sum + value, 0);
   const billedAmount = explicitTotalAmount ?? (lineTotalSum > 0 ? Number(lineTotalSum.toFixed(2)) : null) ?? subtotalAmount;
+  // A billed amount the invoice does not state as a total (the line sum, the
+  // subtotal, or the parser's subtotal copy in total_amount) cannot reconcile
+  // those same lines (lib/invoices/invoiceReconciliation.ts). The value is kept.
+  const totalAmountBasis = asRecord(document.typed_fields.raw_sections)?.total_amount_basis;
+  const billedAmountBasis: InvoiceBilledAmountBasis | null = billedAmount == null
+    ? null
+    : explicitTotalAmount == null
+      ? (lineTotalSum > 0 ? 'line_sum' : 'subtotal')
+      : totalAmountBasis === 'subtotal_fallback' ? 'subtotal' : null;
   let contractor = String(
     invoiceRow.vendor_name ??
     document.typed_fields.vendor_name ??
@@ -4370,6 +4383,9 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
   addFact(document, facts, 'subtotal_amount', 'Subtotal Amount', subtotalAmount, amountEvidenceIds, subtotalAmount != null ? 0.84 : 0.4);
   addFact(document, facts, 'total_amount', 'Total Amount', billedAmount, billedRefs, billedAmount != null ? 0.9 : 0.4, billedDerivation);
   addFact(document, facts, 'billed_amount', 'Billed Amount', billedAmount, billedRefs, billedAmount != null ? 0.9 : 0.4, billedDerivation);
+  if (billedAmountBasis != null) {
+    addFact(document, facts, INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, 'Billed Amount Basis', billedAmountBasis, billedRefs, 0.9);
+  }
   addFact(document, facts, 'contractor_name', 'Contractor', contractor, [...anchorRefsFor('vendor_name'), ...contractorEvidence.map((evidence) => evidence.id)], contractor ? 0.84 : 0.39);
   addFact(document, facts, 'client_name', 'Client', client, [...anchorRefsFor('client_name'), ...clientEvidence.map((evidence) => evidence.id)], client ? 0.82 : 0.38);
   addFact(document, facts, 'invoice_date', 'Invoice Date', invoiceDate, [...anchorRefsFor('invoice_date'), ...(dateEvidence?.evidence.map((evidence) => evidence.id) ?? [])], invoiceDate ? 0.8 : 0.37);

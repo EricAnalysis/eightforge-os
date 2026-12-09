@@ -6,6 +6,11 @@ import {
   normalizeInvoiceNumber,
 } from '@/lib/validator/billingKeys';
 import {
+  INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  invoiceTotalIsSourceStated,
+} from '@/lib/invoices/invoiceReconciliation';
+import {
+  findFactRecords,
   findFirstNumberFact,
   makeEvidenceInput,
   makeFinding,
@@ -672,7 +677,18 @@ export function evaluateProjectExposure(
   }
 
   for (const invoice of invoiceContexts.values()) {
-    if (invoice.row) {
+    const invoiceDocId = resolveInvoiceSourceDocumentId(invoice, lineContexts);
+    // normalizeNode records billed_amount_basis when the invoice states no
+    // total and its billed amount was taken from the lines or the subtotal (an
+    // operator's entered total outranks it); the same reading the shared
+    // invoice ledger uses. That amount is not an invoice total, so it falls
+    // through to the line-total fallback.
+    const totalNotStated = invoiceDocId != null && !invoiceTotalIsSourceStated(
+      findFactRecords(input.factsByDocumentId, [invoiceDocId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS]),
+      INVOICE_TOTAL_KEYS,
+    );
+
+    if (invoice.row && !totalNotStated) {
       const billedAmount = readRowNumber(invoice.row, INVOICE_TOTAL_KEYS);
       if (billedAmount != null) {
         invoice.billed_amount = billedAmount;
@@ -681,8 +697,7 @@ export function evaluateProjectExposure(
       }
     }
 
-    const invoiceDocId = resolveInvoiceSourceDocumentId(invoice, lineContexts);
-    if (invoiceDocId) {
+    if (invoiceDocId && !totalNotStated) {
       const fromFacts = findFirstNumberFact(
         input.factsByDocumentId,
         [invoiceDocId],

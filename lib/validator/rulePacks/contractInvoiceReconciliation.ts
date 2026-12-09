@@ -227,6 +227,7 @@ type CanonicalInvoiceLine = {
   service_item: string | null;
   material: string | null;
   unit_price: number | null;
+  rejected_unit_price: number | null;
   quantity: number | null;
   line_total: number | null;
   row: InvoiceLineRow;
@@ -663,6 +664,7 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
       service_item: serviceItemRaw,
       material: materialRaw,
       unit_price: readSemanticInvoiceUnitPrice(row),
+      rejected_unit_price: readRowNumber(row, ['rejected_unit_price']),
       quantity: readRowNumber(row, INVOICE_LINE_QUANTITY_KEYS),
       line_total: readRowNumber(row, INVOICE_LINE_TOTAL_KEYS),
       row,
@@ -1044,6 +1046,7 @@ export function evaluateContractInvoiceReconciliation(
         line_total: line.line_total,
         quantity: line.quantity,
         unit_price: line.unit_price,
+        rejected_unit_price: line.rejected_unit_price,
       })),
     });
     const ledgerDetail = describeInvoiceReconciliation(ledger, (value) => `$${value.toFixed(2)}`);

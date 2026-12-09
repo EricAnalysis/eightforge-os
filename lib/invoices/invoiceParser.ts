@@ -2441,6 +2441,12 @@ function normalizeTypedInvoiceLine(
     quantity,
     unit,
     unit_price,
+    // Additive provenance: a stated price withheld above because quantity ×
+    // it contradicts the extension. unit_price itself is unchanged.
+    rejected_unit_price:
+      unit_price == null && structuredUnitPrice != null && quantity != null && line_total != null
+        ? structuredUnitPrice
+        : null,
     line_total,
     total_amount: line_total,
     billing_rate_key: recordString(record.billing_rate_key) ?? billingKeys.billing_rate_key,

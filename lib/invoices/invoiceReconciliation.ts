@@ -96,6 +96,8 @@ export type InvoiceLedgerLine = {
   total?: unknown;
   quantity?: unknown;
   unit_price?: unknown;
+  /** A stated unit price the parser withheld because it contradicts the extension. */
+  rejected_unit_price?: unknown;
 };
 
 export type InvoiceLedgerInput = {
@@ -208,7 +210,9 @@ function readLine(line: InvoiceLedgerLine | null | undefined): ReadLine {
   return {
     amount: ledgerAmount(record.line_total) ?? ledgerAmount(record.total),
     quantity: ledgerAmount(record.quantity),
-    unitPrice: ledgerAmount(record.unit_price),
+    // A withheld stated price still has to agree with the extension: it makes
+    // the line inconsistent, never merely unchecked.
+    unitPrice: ledgerAmount(record.unit_price) ?? ledgerAmount(record.rejected_unit_price),
   };
 }
 

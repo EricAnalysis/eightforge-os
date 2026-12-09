@@ -780,6 +780,16 @@ describe('contract invoice reconciliation validator', () => {
     assert.equal(result.finding?.evidence.length, 2, 'the offending line and the invoice total');
   });
 
+  it('shared ledger: a stated unit price the parser withheld makes its line a critical line finding', () => {
+    const result = ledgerInput({
+      total: 1000,
+      lines: [{ quantity: 10, unit_price: null, rejected_unit_price: 90, line_total: 1000 }],
+    });
+    assert.equal(result.status, 'MISMATCH');
+    assert.equal(result.finding?.field, 'line_items');
+    assert.equal(result.finding?.severity, 'critical');
+  });
+
   it('shared ledger: a line row repeating an id with other values fails loudly; the same values count once', () => {
     const conflict = ledgerInput({ total: 300, lines: [{ line_total: 100 }, { line_total: 200 }] });
     assert.equal(conflict.status, 'MATCH');

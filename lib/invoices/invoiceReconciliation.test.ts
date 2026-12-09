@@ -184,6 +184,21 @@ describe('shared invoice ledger: arithmetic to the cent', () => {
     expect(reconcileInvoiceLedger({ total: 1000, lines: [{ quantity: 10, line_total: 1000 }, { line_total: 0 }] }))
       .toMatchObject({ status: 'reconciled', lines_arithmetic_unverified: [0], lines_arithmetic_inconsistent: [] });
   });
+
+  it('a stated unit price the parser withheld still has to agree with the extension', () => {
+    // 10 × $90 = $900, printed $1,000: the parser withholds $90 from unit_price
+    // and keeps it as rejected_unit_price; the line is inconsistent, not unchecked.
+    expect(reconcileInvoiceLedger({
+      total: 1000, lines: [{ quantity: 10, unit_price: null, rejected_unit_price: 90, line_total: 1000 }],
+    })).toMatchObject({
+      status: 'unreconciled', reason: 'line_arithmetic_inconsistent',
+      lines_arithmetic_inconsistent: [0], lines_arithmetic_unverified: [], eligible_amount: null,
+    });
+    // A resolved unit_price takes precedence over a withheld one.
+    expect(reconcileInvoiceLedger({
+      total: 1000, lines: [{ quantity: 10, unit_price: 100, rejected_unit_price: 90, line_total: 1000 }],
+    })).toMatchObject({ status: 'reconciled', lines_arithmetic_inconsistent: [] });
+  });
 });
 
 describe('shared invoice ledger: subtotal, tax, retainage, credits and adjustments', () => {

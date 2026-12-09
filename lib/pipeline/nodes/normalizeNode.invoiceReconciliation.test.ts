@@ -90,6 +90,20 @@ describe('invoice reconciliation through parser, normalizer and decision', () =>
     expect(decision?.detail).toContain('$50.00 difference is unexplained');
   });
 
+  it('a printed unit price that contradicts its extension is not confirmed', () => {
+    // 10 × $90.00 is $900.00, printed $1,000.00. The parser withholds $90 from
+    // unit_price (unchanged behavior) and keeps it as rejected_unit_price.
+    const { facts, decision } = runChain({
+      documentId: 'invoice-contradicted-price',
+      text: [...HEADER, 'Hazardous tree removal 10 EA $90.00 $1,000.00', 'Stump removal 12 EA $45.50 $546.00', 'Invoice Total $1,546.00'].join('\n'),
+    });
+    const line = (facts.line_items?.value as Array<Record<string, unknown>>)[0];
+    expect(line).toMatchObject({ quantity: 10, unit_price: null, rejected_unit_price: 90, line_total: 1000 });
+    expect(facts.billed_amount?.value).toBe(1546);
+    expect(decision?.id).toBe('invoice:amount_unreconciled');
+    expect(decision?.detail).toContain('not quantity × unit price');
+  });
+
   it('a subtotal the parser copied into total_amount is not a stated total', () => {
     const { typed, facts, decision } = runChain({
       documentId: 'invoice-subtotal-only',

@@ -19,6 +19,12 @@ export type InvoiceLineItem = {
   /** Origin/destination as the line states it ("From DMS to FDS"); never the unit. */
   route?: string | null;
   unit_price: number | null;
+  /**
+   * A unit price the source stated but the parser withheld from `unit_price`
+   * because quantity × it contradicts the stated extension. Kept so the
+   * invoice ledger reports the line as inconsistent instead of unchecked.
+   */
+  rejected_unit_price?: number | null;
   line_total: number | null;
   billing_rate_key: string | null;
   description_match_key: string | null;

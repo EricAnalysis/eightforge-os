@@ -29,6 +29,18 @@ describe('bounded provisions', () => {
     const p = price.indexOf('$14.45');
     expect(isWageContext(price, p, p + 6)).toBe(false);
   });
+
+  it('keeps a price in the next sentence and an overtime price row as prices', () => {
+    const next = 'Under Executive Order 14026 the minimum wage is $17.75 per hour. Bid item 1 Vegetative debris removal $14.45 per CY.';
+    const p = next.indexOf('$14.45');
+    expect(isWageContext(next, p, p + 6)).toBe(false);
+    const w = next.indexOf('$17.75');
+    expect(isWageContext(next, w, w + 6)).toBe(true);
+
+    const overtime = 'Laborer, overtime $45.00 per hour\nLaborer, regular $30.00 per hour';
+    const o = overtime.indexOf('$45.00');
+    expect(isWageContext(overtime, o, o + 6)).toBe(false);
+  });
 });
 
 describe('party name plausibility', () => {

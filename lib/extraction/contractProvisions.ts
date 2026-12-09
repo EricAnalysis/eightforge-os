@@ -82,10 +82,25 @@ export function findBoundedProvision(
 }
 
 // Labor-standard wage figures (Davis-Bacon, prevailing or minimum wage, EO
-// 14026 and similar) are compliance terms, never contract prices.
-const WAGE_CONTEXT_RE = /\b(?:wages?|prevailing|Davis[\s-]+Bacon|minimum\s+(?:hourly\s+)?(?:wage|rate|pay)|fringe|laborers?\s+and\s+mechanics|Executive\s+Order\s+1\d{4}|rate\s+of\s+pay|hours\s+worked|overtime|Service\s+Contract\s+Act|wage\s+determination)\b/i;
+// 14026 and similar) are compliance terms, never contract prices. "overtime"
+// alone is not a cue: price schedules list overtime rates as prices.
+const WAGE_CONTEXT_RE = /\b(?:wages?|prevailing|Davis[\s-]+Bacon|minimum\s+(?:hourly\s+)?(?:wage|rate|pay)|fringe|laborers?\s+and\s+mechanics|Executive\s+Order\s+1\d{4}|rate\s+of\s+pay|hours\s+worked|Service\s+Contract\s+Act|wage\s+determination)\b/i;
 
-/** True when the text around [start, end) is a labor-wage statement, not a price. */
+// A sentence ends at a terminator followed by whitespace, or at a blank line.
+// A decimal point inside "$17.75" is not a terminator.
+const SENTENCE_BREAK_RE = /[.!?](?=\s)|\n[ \t]*\n/g;
+
+/**
+ * True when the sentence holding [start, end) (capped at `radius` characters
+ * each side) is a labor-wage statement, not a price. A price in the next
+ * sentence of the same paragraph stays a price.
+ */
 export function isWageContext(text: string, start: number, end: number, radius = 200): boolean {
-  return WAGE_CONTEXT_RE.test(text.slice(Math.max(0, start - radius), Math.min(text.length, end + radius)));
+  const before = text.slice(Math.max(0, start - radius), start);
+  const after = text.slice(end, Math.min(text.length, end + radius));
+  let from = 0;
+  for (const m of before.matchAll(SENTENCE_BREAK_RE)) from = (m.index ?? 0) + m[0].length;
+  const stop = after.search(SENTENCE_BREAK_RE);
+  const sentence = `${before.slice(from)}${text.slice(start, end)}${stop === -1 ? after : after.slice(0, stop)}`;
+  return WAGE_CONTEXT_RE.test(sentence);
 }

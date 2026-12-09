@@ -31,6 +31,8 @@ describe('typed contract fields: source-backed project truth', () => {
     const amounts = (fields.rate_table ?? []).map((r) => r.rate_amount);
     expect(amounts).not.toContain(17.75);
     expect(amounts).not.toContain(13.3);
+    // The price in the next sentence is still a contract price.
+    expect(amounts).toContain(14.45);
   });
 
   it('never stores a sentence fragment as the vendor (TDOT class)', () => {

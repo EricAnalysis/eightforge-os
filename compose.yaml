@@ -1,0 +1,70 @@
+services:
+  app:
+    build:
+      context: .
+      target: development
+    image: eightforge-app:dev
+    ports:
+      - "127.0.0.1:3000:3000"
+    secrets:
+      - docker-dev-supabase
+    init: true
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          initial_sync: true
+          include:
+            - app/**
+            - components/**
+            - lib/**
+            - public/**
+            - types/**
+          # Compose Watch uses the root .dockerignore, if present. Keep these
+          # exclusions here as this image uses Dockerfile.dockerignore.
+          ignore:
+            - "**/.env*"
+            - "**/env.local"
+            - "**/.git"
+            - "**/.git-credentials"
+            - "**/.npmrc"
+            - "**/.vercel"
+            - "**/.aws"
+            - "**/.ssh"
+            - "**/.benchmark-*"
+            - "**/.playwright-cli"
+            - "**/.next"
+            - "**/node_modules"
+            - "**/coverage"
+            - "**/out"
+            - "**/output"
+            - "**/test-results"
+            - "**/playwright-report"
+            - "**/*.log"
+            - "**/*.tmp"
+            - "**/*.tsbuildinfo"
+            - "**/*.pem"
+            - "**/*.key"
+            - "**/*.p12"
+            - "**/*.pfx"
+            - "**/*.bundle"
+            - "**/*.bak"
+            - "**/*.backup"
+            - "**/backups"
+        - action: rebuild
+          path: .
+          include:
+            - Dockerfile
+            - Dockerfile.dockerignore
+            - package.json
+            - package-lock.json
+            - next.config.ts
+            - tsconfig.json
+            - postcss.config.mjs
+            - instrumentation-client.ts
+            - scripts/docker/verify-dev-supabase.mjs
+
+secrets:
+  docker-dev-supabase:
+    file: ./.env.docker-dev.local

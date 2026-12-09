@@ -1,5 +1,124 @@
 # Claude continuation: EightForge / Forgewing (2026-10-10)
 
+## Active handoff — production stabilization closed, 2026-12-09
+
+### Production baseline and release policy
+
+The owner closed production stabilization and lifted the general `V1_RELEASE_HOLD`
+on December 9, 2026. V1 engineering resumes through independently qualified,
+scoped PRs with required CI and controlled promotion. Qualification and release
+decisions apply to each batch. Commercial V1 readiness remains a separate
+acceptance decision. Carry forward [the Human Resolution Rule](../../PRODUCT_ALIGNMENT.md):
+operators resolve operational ambiguity through verified evidence and explicitly
+authorized actions in the redesigned workbench. ForgeWing may investigate and
+propose within its existing authority. Customer roles and expanded RBAC are
+deferred. Preserve session identity, organization scoping and platform-owner
+engineering authority.
+
+| Record | Verified baseline |
+| --- | --- |
+| Main | `3d0c2b19ababb5d58f62784d70d5ba60843cc45b` |
+| Credential release | [#314](https://github.com/EricAnalysis/eightforge-os/pull/314), tested `7f9e885de9ee850f85494790b5b8a3b5af9b812a`, promoted first as `dpl_95n7ZjyQQZErtGnyF1UsWQ1gXXzA` |
+| Settings and Portfolio | [#315](https://github.com/EricAnalysis/eightforge-os/pull/315), tested `644230a500b4435a9f187799c80dcc1c86cab205`, promoted second as `dpl_D35TSdv3RAMXA8qXfeiK47HbkB6K` |
+| Live aliases | `eightforge.app`, `www.eightforge.app` (redirect), `eightforge-os.vercel.app`; all verified on the final deployment |
+| Rollback | Pre-release `dpl_AkhMxsCai3DHUo2BVRRKc6zN4jpi` was verified READY and previously passed an authenticated read. Keep it and the tested credential-only deployment available. For an incident, use Vercel's supported rollback to the selected known-good deployment, verify aliases and run the affected authenticated checks. Treat any future DB rollback separately. |
+| Evidence | [Final full CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48342887643): type-check and 7,490 enabled tests passed, 147 skipped. [Ask harness](https://github.com/EricAnalysis/eightforge-os/actions/runs/48342888214) passed. Both merged trees matched the tested artifacts. |
+| Live acceptance | Authenticated read-only checks passed for Command Center, Portfolio, Projects, Decision Queue, Documents, Intelligence, Workflows & FDE, Engineering Signals, Audit History and Workspace Settings. Settings showed the verified account, persisted organization and 11 scoped profiles without role labels. Portfolio showed recorded snapshot status and unquantified exposure. Session capabilities and Portfolio GETs returned 200, with no errors or credential disclosure in the sampled logs. |
+| Isolation | [#313 Docker development isolation](https://github.com/EricAnalysis/eightforge-os/pull/313), [development runbook](../runbooks/docker-development.md) and [credential scope runbook](../runbooks/supabase-server-credentials.md). |
+
+Preserve Vercel Authentication on historical Previews and the active exact-host
+deny rule `rule_credential_release_containment_historical_shared_preview_MaDO9p`
+for the retained historical share link. The containment review covered all
+retained historical deployments. Production custom domain auto-assignment is
+disabled. Git can still build Previews despite the saved deployment setting.
+Promote the independently tested artifact explicitly. The Supabase integration
+is scoped to Production. Future provider sync behavior remains uncertain. After
+a sync, inspect saved environment scope, independently verify the selected key,
+refresh the binding if needed and pass a protected staged privileged read before
+promotion. Branch-specific bindings for unused Previews remain deferred.
+
+Operational backlog: stored test-labeled team records, mixed Documents status
+chips (separate #309 work), explicitly unavailable Intelligence feeds and known
+shadow projection mismatch warnings. The recorded Production organization name
+comes from persisted data. These items did not fail the production smoke gate.
+This release used no schema changes. The existing document-processing hold and
+database write fence are separate controls and stay in force. Each future
+migration, extraction change, canonical publication change, autonomous AI
+execution change and unresolved security-sensitive change retains its own
+qualification and applicable production gate.
+
+### Backend convergence verdict
+
+**Pass with concerns for scoped integration planning.** Preserve the two local
+branch tips as source material. The working directories recorded in Git are
+unavailable on this host, but the refs and committed reports are readable.
+
+- `claude/project-truth-corrective` at `7f053b7e9f4756373a8e5554ee98a92a06557461`.
+  Evidence: `docs/audits/project-truth-corrective-2026-12-04/README.md` on that
+  ref, followed by the decision concurrency, typed identifier, atomic publication
+  and Golden-scope commits through its tip. The report records targeted tests and
+  disposable anchor replay, with browser and production build gaps on that stack.
+- `claude/field-relational-intelligence` at
+  `8addf27e11028c143279bcc1906f009e739d681a` descends from that exact project-truth
+  tip. Evidence: `docs/audits/fri-acceptance-closure-2026-12-06/CLOSURE-REPORT.md`,
+  its `GEMINI-FRONTEND-REQUIREMENTS.md`, and the subsequent commits. The report is
+  implementer evidence after a prior 1/16 acceptance result. Later commits change
+  the scope of V1-09, V1-12 and V1-13 and need independent verification.
+- The branches diverge from current main at `56a3906`. They predate production's
+  Flagship UI, credential, Docker and Settings/Portfolio releases. Use the backend
+  changes as inputs and adapt their contracts into the current UI. In particular,
+  `bb3ddc6` includes Settings and Portfolio hunks that overlap shipped #315.
+  Preserve #315's scoped reads and snapshot presentation. Assess uncoded-project
+  behavior independently if reproducible. The missing-source guidance hunk
+  applies cleanly, but current main lacks its `SOURCES_OPERATOR_CONFIRMED_MISSING`
+  producer. Land the `edfe83b` producer, guidance and existing workbench
+  integration as one later slice.
+- Branch migration inventories diverge substantially from main. Establish
+  individual prerequisites against fresh replay of main, then qualify upgrade
+  from a disposable baseline, grants, locking and backout. The main repository
+  workflow performs disposable migration replay. Fresh replay success does not
+  establish hosted migration application. Use the existing
+  [migration runbook](../runbooks/production-migration-apply.md) when applicable.
+
+### Implementation and integration batches
+
+| Batch | Implemented on preserved refs and remaining deficiency | Direction and acceptance boundary |
+| --- | --- | --- |
+| 1. Canonical truth and source authority | `cf3e448` journals fact anchors atomically; `21c0f80` and the identifier portion of `3cc1a27` surface contradictory typed IDs. FRI `7615202`, `7c9c6b0`, `e1ab89d` add namespace, party and SHA gates. Legacy persisted pricing has no exact-source parity proof in the closure report. Golden scope remains an owner decision even with the `8ed4cf6` harness gate. | Separate anchor writer, identifier and source-binding slices. Trace existing authoritative writers and compatibility readers. Keep observations, human assertions and effective selection distinct. Refuse contradicted references and unavailable evidence. Independently verify exact source, provenance, tenant isolation, failure atomicity and retained history. Any schema or publication change gets separate approval. |
+| 2. Extraction reliability and evidence integrity | `479f7a6`, `06815e2`, `6d6f83f` implement typed dates/parties, clause boundaries, invoice vendor/unit/route and document routing. `3b1b11b` and `e0fccdd` tighten token and digest-bound region checks; `49c276b` surfaces unread priced pages. Remaining gaps include complete party role spans, original invoice column-role errors, same-sign wrong-role anchors and the stale region fixture. | Take the classification slice below first. Then reuse preserved fixtures to qualify extraction cases with exact source spans, immutable artifact identity, rejected evidence and explicit gaps. Align JS and SQL evidence semantics before altering A1/A2 gates. Test page regions with in-bounds, out-of-bounds, unavailable and mismatched digests. |
+| 3. Field and relational intelligence | `2b0db6a` shares an exact-cent ledger; `4902fc9` selects dated ceilings; `f9b6cc7` and post-report `747c0b1` carry routes; `fcbd9ad` requires proven rows. Post-report `c7d21d4` and `8addf27` implement cited amendment proposals and correspondence review. V1-14 estimate-versus-ceiling recovery remains open. TDOT route cardinality, original invoice roles, persisted compatible rows and the original V1-12/13 probes remain unverified. | Qualify ledger parity and relationship selection separately. Keep quotes, original row dimensions, date applicability and supporting documents visible. Use the existing reviewed proposal flow for amendments; hold unsupported rates and wrong-party links. Verify exact TDOT p46/MOU #4 variants, the cited instrument and Neenah/PPDR paths. Represent an estimate separately from a binding limit in recovery. |
+| 4. Validator and human operator resolution | `edfe83b` plus the guidance hunk of `bb3ddc6` preserve confirmed missing as a source gap. `c5a91aa` through `8de0700` preserve human dispositions, use system suppression and fence concurrent/duplicate successors. `3cc1a27` adds atomic publication; `7d1327d` adds atomic final execution outcomes. Isolated SQL proofs exist. Current-main migration compatibility and redesigned workbench acceptance for G-1 through G-7 remain outstanding. | Integrate each service contract through existing workbench controls and shared status surfaces. Confirm missing without inventing a value; require permission, source evidence, reason and expected version for applicable actions. Keep publication, lifecycle fencing and execution RPCs reviewable separately. Prove stale refusal, one live successor, idempotent replay, audit attribution, transaction rollback and retained human history on disposable DB before browser acceptance. |
+| 5. ForgeWing operational reliability | `971afe9`, `36e7185`, `07e31ae` contain model-gate, bounded runtime, typed Investigator value, connection-failure and spend changes. Historical Sonnet/Opus checks recorded gaps. Current v5 request/timeout paths lack live proof. Spend RPC must precede its caller, Workflow Assessment is outside that dollar cap, and nested processing calls share the 300-second host budget. | Port refusal and telemetry fixes independently of changing the model default; preserve frozen evaluation pins and production gates. Test worker, Ask, investigation and document processing under bounded deadline and cost conditions. Qualify spend and migration order separately. Explicitly accept or close budget exclusions before enabling broader runtime use. Paid verification and activation require their own scoped authorization. |
+| 6. Integrated V1 acceptance | Production smoke is complete for the stabilization baseline. The combined backend has no independent current-main acceptance. FRI closure used focused tests and disposable SQL with reported full-run timeouts. | Reuse unchanged acceptance evidence. Rerun only affected original FRI probes and pinned fixtures on the integrated build, then run one required full regression gate. Demonstrate source intake through evidence, effective truth, validation, an authorized resolution, reconciliation and auditable history in the current UI. Capture refuse/hold cases, recovery and rollback. Record internal acceptance separately from a commercial decision. |
+
+### Next executable assignment
+
+**Open a scoped PR for ENG-4 structural invoice routing.** Start from current main
+and port `6d6f83f`, limited to
+`lib/ai/instructor/classifyDocumentFamily.ts` and its preserved focused test.
+A dry apply against `3d0c2b1` succeeded. The production classifier currently
+matches invoice wording before contract cues. Its callers in
+`lib/server/documentExtraction.ts` make this an extraction routing change.
+
+1. Port the existing guard and reproduce the original contract/scope-of-work
+   false route in an authorized local fixture or a pinned sanitized equivalent.
+2. Preserve structural invoices that reference a contract, pay applications,
+   existing fallback activation behavior and ambiguous-source handling. Check
+   negative examples for contractual prose that merely contains invoice terms.
+3. Run the focused classification and dependent extraction routing tests with
+   the isolated Docker setup. In independent acceptance, verify parser dispatch
+   through the normal extraction entry point without hosted reprocessing, paid
+   provider calls or canonical publication. Keep fixture and gate identities.
+4. Submit the limited PR with the build and required CI, the change in route
+   behavior, and the acceptance evidence. Only independently qualified code is
+   eligible for controlled promotion. A failed regression blocks this slice
+   rather than reopening the stabilization investigation.
+
+**Positive note:** The first correction is already implemented in two files and its
+patch applies cleanly to the production baseline.
+
+---
+
 ## Ask gate and active-fact conflict: completed (2026-10-11)
 
 Production acceptance remains Golden / Hillsdale / DN VERIFIED with the bounded

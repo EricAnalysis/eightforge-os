@@ -1,3 +1,5 @@
+import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
+import { contractPriceText } from '@/lib/extraction/contractProvisions';
 // lib/documentIntelligence.ts
 // Pure client-safe computation function that maps raw extraction data → DocumentIntelligenceOutput.
 // No server imports. Runs in the browser after data is fetched by the page.
@@ -3727,28 +3729,30 @@ function buildCanonicalContractOutput(params: BuildIntelligenceParams): Document
   const evFields = evidence?.structured_fields ?? {};
   const evSignals = evidence?.section_signals ?? {};
 
-  const contractorName =
-    (typed.vendor_name as string | null) ??
-    (typed.contractor_name as string | null) ??
-    (typed.contractorName as string | null) ??
-    (evFields.contractor_name as string | null) ??
-    (evFields.contractorName as string | null) ??
-    (evFields.contractor as string | null) ??
-    extractContractPartyFromText(text) ??
-    extractContractPartyFromDocumentLabel(documentTitle, documentName) ??
-    null;
+  const qualifiedExtraction = hasContractDateResolution(typed, evFields);
+  const contractorName = qualifiedExtraction
+    ? (evFields.contractor_name as string | null | undefined) ?? (typed.vendor_name as string | null) ?? null
+    : (typed.vendor_name as string | null) ??
+      (typed.contractor_name as string | null) ??
+      (typed.contractorName as string | null) ??
+      (evFields.contractor_name as string | null) ??
+      (evFields.contractorName as string | null) ??
+      (evFields.contractor as string | null) ??
+      extractContractPartyFromText(text) ??
+      extractContractPartyFromDocumentLabel(documentTitle, documentName) ??
+      null;
   const ownerName =
     (evFields.owner_name as string | null) ??
-    (typed.owner as string | null) ??
-    (typed.county as string | null) ??
+    (qualifiedExtraction ? null : (typed.owner as string | null) ?? (typed.county as string | null)) ??
     null;
   const contractNumber = inferProjectCode(typed, documentTitle, text);
-  const contractDate =
-    (evFields.executed_date as string | null) ??
-    (evFields.executedDate as string | null) ??
-    (typed.contract_date as string | null) ??
-    (typed.executedDate as string | null) ??
-    null;
+  const contractDate = qualifiedExtraction && Object.hasOwn(evFields, 'executed_date')
+    ? (evFields.executed_date as string | null)
+    : (evFields.executed_date as string | null) ??
+      (evFields.executedDate as string | null) ??
+      (typed.contract_date as string | null) ??
+      (typed.executedDate as string | null) ??
+      null;
   const termDaysRaw =
     (typed.term_days as string | null) ??
     scanTextForField(text, /term\s+of\s+(\d+)\s+days?/i) ??
@@ -3762,10 +3766,11 @@ function buildCanonicalContractOutput(params: BuildIntelligenceParams): Document
     parseMoney(evFields.nte_amount) ??
     parseMoney(evFields.notToExceedAmount) ??
     extractNTE(typed, text);
+  const pricingText = qualifiedExtraction ? contractPriceText(text) : text;
   const rateSchedulePresent =
     (evSignals.rate_section_present === true) ||
     (evSignals.unit_price_structure_present === true) ||
-    detectRateSchedule(text);
+    detectRateSchedule(pricingText);
   const timeAndMaterialsPresent =
     (evSignals.time_and_materials_present === true) ||
     detectTandM(text);
@@ -3778,12 +3783,12 @@ function buildCanonicalContractOutput(params: BuildIntelligenceParams): Document
   });
   const contractCeilingDisplayValue = contractCeilingDisplay(contractCeilingType);
   const contractCeilingSummaryValue = contractCeilingSummary(contractCeilingType);
-  const permissiveRateFactRefs = collectPermissiveContractRateFactRefs(evSignals, text);
+  const permissiveRateFactRefs = collectPermissiveContractRateFactRefs(evSignals, pricingText);
   const strictRateGroundingRefs = collectStrictContractRateGroundingRefs(evSignals);
   const rateScheduleFromSignals =
     evSignals.rate_section_present === true || evSignals.unit_price_structure_present === true;
   const tmFromSignals = evSignals.time_and_materials_present === true;
-  const rateScheduleFromText = detectRateSchedule(text);
+  const rateScheduleFromText = detectRateSchedule(pricingText);
   const tmFromText = detectTandM(text);
   const rateInferenceOnly =
     (billingModel === 'unit_rate' || billingModel === 'time_and_materials' || billingModel === 'mixed') &&

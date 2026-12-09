@@ -16,14 +16,14 @@ import type {
   Finding,
 } from '@/lib/types/extractionSchemas';
 import { extractInvoiceTypedFields } from '@/lib/invoices/invoiceParser';
-import { PARTY_CAPTURE_STOP, isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
+import { isPlausiblePartyName, trimPartyCapture } from '@/lib/invoices/invoiceFieldIdentity';
 import {
   findContractTermObservations,
   resolveContractDateFields,
   storedDateRoles,
   storedTermObservations,
 } from '@/lib/extraction/contractDateRoles';
-import { findBoundedProvision, isWageContext } from '@/lib/extraction/contractProvisions';
+import { contractPriceText, findBoundedProvision } from '@/lib/extraction/contractProvisions';
 import {
   buildEvidenceV1,
   type PageTextEvidence,
@@ -171,7 +171,7 @@ const COMPLIANCE_KEYWORDS = [
 // lowercase, so "acting by and through the duly authorized Executive Director…"
 // or "Contractor to add lines…" became the vendor. Bare labels now need an
 // explicit ':' or '=' delimiter, "company"/"firm" are no longer labels, and a
-// labeled capture stops before the next field's label (PARTY_CAPTURE_STOP).
+// labeled capture stops before the next field.
 function ciLiteral(words: string): string {
   return words.trim().split(/\s+/)
     .map((word) => word.replace(/[a-z]/gi, (ch) => `[${ch.toUpperCase()}${ch.toLowerCase()}]`))
@@ -182,7 +182,7 @@ const DEFINED_CONTRACTOR_SUFFIX =
   `\\s*,?\\s*\\(\\s*(?:${ciLiteral('hereinafter')}\\s+(?:${ciLiteral('referred to as')}\\s+)?)?(?:${ciLiteral('the')}\\s+)?`
   + `${PARTY_QUOTE}?(?:Contractor|CONTRACTOR)${PARTY_QUOTE}?\\s*\\)`;
 const VENDOR_NAME_RE = new RegExp(
-  `(?:${ciLiteral('contractor')}|${ciLiteral('vendor')}|${ciLiteral('consultant')})\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'-]){2,60})`, 'g');
+  `\\b(?:${ciLiteral('contractor')}|${ciLiteral('vendor')}|${ciLiteral('consultant')})\\s*[:=]\\s*([A-Z0-9][A-Za-z0-9 &.,':=-]{2,60})`, 'g');
 // Contract party language varies a lot across PDF generators.
 // Keep these deterministic + keyword-scoped (no OCR; no broad “named entity” logic).
 const CONTRACT_PARTY_CAPTURE = `([A-Z][A-Za-z0-9 &.,'-]{2,120})`;
@@ -196,7 +196,7 @@ const CONTRACT_PARTY_PATTERNS = [
   new RegExp(`${ciLiteral('agreement between')}[\\s\\S]{0,250}?${PARTY_AND_LINK}${CONTRACT_PARTY_CAPTURE}`),
   new RegExp(`${ciLiteral('contract between')}[\\s\\S]{0,250}?${PARTY_AND_LINK}${CONTRACT_PARTY_CAPTURE}`),
 ];
-const CONTRACTOR_LABEL_RE = new RegExp(`${ciLiteral('contractor')}\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'-]){2,80})`, 'g');
+const CONTRACTOR_LABEL_RE = new RegExp(`\\b${ciLiteral('contractor')}\\s*[:=]\\s*([A-Z0-9][A-Za-z0-9 &.,':=-]{2,80})`, 'g');
 const DATE_RE = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})/gi;
 const RATE_AMOUNT_RE = /\$\s?([\d,]+(?:\.\d{1,2})?)\s*(?:per|\/)\s*(ton|cubic yard|cy|mile|hour|load|each)/gi;
 // ENG-3: requirement phrases before generic words, so a distribution list or
@@ -575,7 +575,8 @@ const CONTRACT_PARTY_ATTEMPTS: readonly RegExp[] = [...CONTRACT_PARTY_PATTERNS, 
  */
 function extractContractPartyName(text: string): string | null {
   for (const pattern of CONTRACT_PARTY_ATTEMPTS) {
-    const candidate = cleanContractPartyName(firstMatch(text, pattern));
+    const raw = firstMatch(text, pattern);
+    const candidate = raw && cleanContractPartyName(trimPartyCapture(raw));
     if (isPlausiblePartyName(candidate)) return candidate;
   }
   return null;
@@ -589,10 +590,10 @@ function collapseWhitespace(text: string): string {
 /** RATE_AMOUNT_RE matches that are prices, not labor-standard wage figures (ENG-7). */
 function contractRateMatches(text: string): RegExpExecArray[] {
   const rateRe = new RegExp(RATE_AMOUNT_RE.source, RATE_AMOUNT_RE.flags);
+  const priceText = contractPriceText(text);
   const out: RegExpExecArray[] = [];
   let rm: RegExpExecArray | null;
-  while ((rm = rateRe.exec(text)) !== null && out.length < 15) {
-    if (isWageContext(text, rm.index, rm.index + rm[0].length)) continue;
+  while ((rm = rateRe.exec(priceText)) !== null && out.length < 15) {
     out.push(rm);
   }
   return out;
@@ -634,17 +635,15 @@ export function extractContractFields(text: string): ContractExtraction {
   const vendor_name = extractContractPartyName(text);
 
   // Dates (ENG-1): each field only from a date the source labels with that
-  // role. Position is never a role; letting, award, amendment and reference
-  // dates are kept as observations and never fill a contract date.
-  const flat = collapseWhitespace(text);
-  const dateFields = resolveContractDateFields(flat);
+  // role. Letting, award, amendment and completion remain observations.
+  const dateFields = resolveContractDateFields(text);
   const contract_date = dateFields.contract_date?.value ?? null;
   const effective_date = dateFields.effective_date?.value ?? null;
   const expiration_date = dateFields.expiration_date?.value ?? null;
 
   // Termination clause (ENG-3): the bounded provision, not a fixed-width slice.
-  const terminationRange = findBoundedProvision(flat, TERMINATION_CLAUSE_KEYWORDS);
-  const termination_clause = terminationRange ? flat.slice(terminationRange.start, terminationRange.end) : null;
+  const terminationRange = findBoundedProvision(text, TERMINATION_CLAUSE_KEYWORDS);
+  const termination_clause = terminationRange ? collapseWhitespace(text.slice(terminationRange.start, terminationRange.end)) : null;
 
   // Rate table
   const rate_table: RateTableEntry[] = [];
@@ -675,10 +674,10 @@ export function extractContractFields(text: string): ContractExtraction {
   const fema_reference = textIncludesAny(lower, ['fema', 'federal emergency management']);
 
   // Insurance & bonding (ENG-3): the bounded provision a requirement keyword opens.
-  const insuranceRange = findBoundedProvision(flat, INSURANCE_KEYWORDS);
-  const insurance_requirements = insuranceRange ? flat.slice(insuranceRange.start, insuranceRange.end) : null;
-  const bondingRange = findBoundedProvision(flat, BONDING_KEYWORDS);
-  const bonding_requirements = bondingRange ? flat.slice(bondingRange.start, bondingRange.end) : null;
+  const insuranceRange = findBoundedProvision(text, INSURANCE_KEYWORDS);
+  const insurance_requirements = insuranceRange ? collapseWhitespace(text.slice(insuranceRange.start, insuranceRange.end)) : null;
+  const bondingRange = findBoundedProvision(text, BONDING_KEYWORDS);
+  const bonding_requirements = bondingRange ? collapseWhitespace(text.slice(bondingRange.start, bondingRange.end)) : null;
 
   return {
     schema_type: 'contract',
@@ -695,7 +694,7 @@ export function extractContractFields(text: string): ContractExtraction {
     insurance_requirements,
     bonding_requirements,
     date_roles: storedDateRoles(dateFields.roles),
-    term_observations: storedTermObservations(findContractTermObservations(flat)),
+    term_observations: storedTermObservations(findContractTermObservations(text)),
   };
 }
 
@@ -777,7 +776,8 @@ function deriveTypedFields(
 
 function applyDerivedFields(
   payload: ExtractionPayload,
-  fullText: string
+  fullText: string,
+  contractPageText?: PageTextEvidence[],
 ): void {
   const derived = deriveHeuristicFields(fullText);
   payload.fields.rate_mentions = derived.rate_mentions;
@@ -788,9 +788,12 @@ function applyDerivedFields(
 
   // Typed extraction based on document_type
   const docType = payload.fields.detected_document_type ?? null;
+  const contractText = docType === 'contract'
+    ? contractPageText?.map((page) => page.text).filter((text) => text.trim()).join('\n\n')
+    : null;
   payload.fields.typed_fields = deriveTypedFields(
     docType,
-    fullText,
+    contractText || fullText,
     (payload.extraction.content_layers_v1 as Record<string, unknown> | undefined) ?? null,
   );
 }
@@ -2536,7 +2539,7 @@ export async function extractDocument(
         layoutDiagnostics: reconciledLayoutMerge.diagnostics,
         pageExtractionCoverage: pageExtractionCoverageLayer,
       });
-      applyDerivedFields(payload, extractedText ?? '');
+      applyDerivedFields(payload, extractedText ?? '', evidencePageText);
       const extractionAssist = await maybeAssistTypedExtraction({
         detectedDocumentType: payload.fields.detected_document_type ?? null,
         currentTypedFields: payload.fields.typed_fields ?? null,
@@ -2659,7 +2662,7 @@ export async function extractDocument(
       layoutDiagnostics: reconciledLayoutMerge.diagnostics,
       pageExtractionCoverage: pageExtractionCoverageLayer,
     });
-    applyDerivedFields(payload, extractedText ?? textPreview ?? '');
+    applyDerivedFields(payload, extractedText ?? textPreview ?? '', evidencePageText);
     const extractionAssist = await maybeAssistTypedExtraction({
       detectedDocumentType: payload.fields.detected_document_type ?? null,
       currentTypedFields: payload.fields.typed_fields ?? null,

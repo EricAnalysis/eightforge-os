@@ -336,8 +336,8 @@ describe('document evidence pipeline v1', () => {
     assert.equal(result.structured_fields.owner_name, 'New Mexico Department of Transportation');
     assert.equal(result.structured_fields.executed_date, '8/12/2024');
     assert.equal(result.structured_fields.term_start_date, '2024-08-12');
-    assert.equal(result.structured_fields.term_end_date, '2025-02-12');
-    assert.equal(result.structured_fields.expiration_date, '2025-02-12');
+    assert.equal(result.structured_fields.term_end_date, null);
+    assert.equal(result.structured_fields.expiration_date, null);
     assert.equal(result.structured_fields.nte_amount, 30000000);
   });
 
@@ -358,9 +358,7 @@ describe('document evidence pipeline v1', () => {
     });
     assert.equal(result.structured_fields.contractor_name, 'Phillips Heavy, Inc.');
     assert.equal(result.structured_fields.contractor_name_source, 'explicit_definition');
-    const owner = result.structured_fields.owner_name ?? '';
-    assert.equal(/County/.test(owner), false);
-    assert.equal(/acting|through/i.test(owner), false);
+    assert.equal(result.structured_fields.owner_name, 'State of Tennessee');
   });
 
   it('leaves a party unknown when every candidate is a fragment', () => {

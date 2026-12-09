@@ -1,28 +1,21 @@
 // Contract date roles (project truth review ENG-1, 2026-12-04).
 //
-// A contract date is assigned to a legal role only when the source text names
-// that role next to the date: an agreement or execution label, an effective
-// label, a notice-to-proceed or contract-time-start label, an expiration or
-// scheduled-completion label. A date's position in the document is never a
-// role. Letting, bid-opening, award and amendment dates are recorded as their
-// own observations and never fill a contractual role, and a date inside an
-// emergency declaration, executive order or statute citation is a reference,
-// never a contract date.
-//
-// Pure and deterministic. The typed contract extractor and its located-span
-// proof replay call the same function over their own text, so a proof is
-// recorded only for the exact labeled match that produced the stored value.
-// Role observations are kept as objects (never scalar typed fields), so they
-// add nothing to the A2 candidate inventory.
+// Keep written contract dates with the role supported by their source context.
+// Bid, letting, award, amendment and completion dates are observations.
+// A record can carry conflicting or conditional dates without resolving a
+// scalar date field. The observation objects are skipped by scalar fact
+// normalization.
 
 export type ContractDateRole =
   | 'executed'
+  | 'agreement'
   | 'effective'
   | 'notice_to_proceed'
   | 'contract_time_start'
   | 'expiration'
   | 'scheduled_completion'
   | 'letting'
+  | 'bid'
   | 'award'
   | 'amendment';
 
@@ -70,32 +63,36 @@ const MONTH_ALT = MONTH_NAMES.join('|');
 
 // A written date. Numeric dates need a 2- or 4-digit year (a statute citation
 // such as "12-3-309" is not a date); the capture is always a real calendar date.
-const DATE_PATTERN =
-  `(?:\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-](?:\\d{4}|\\d{2})(?![\\d\\-\\/])`
+export const CONTRACT_WRITTEN_DATE_PATTERN =
+  `(?:\\d{4}-\\d{2}-\\d{2}(?![\\d\\-/])|\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-](?:\\d{4}|\\d{2})(?![\\d\\-\\/])`
   + `|(?:${MONTH_ALT})\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}`
   + `|\\d{1,2}(?:st|nd|rd|th)?\\s+day\\s+of\\s+(?:${MONTH_ALT}),?\\s+\\d{4})`;
 
 // Small connective words allowed between a label and its date.
-const LINK = `(?:[^0-9A-Za-z]{0,30}(?:(?:on|this|the|as\\s+of|is|was|of)\\b[^0-9A-Za-z]{0,6}){0,3})`;
+const LINK = `(?:[^0-9A-Za-z\n.!?;]{0,30}(?:(?:on|this|the|as\\s+of|is|was|of)\\b[^0-9A-Za-z]{0,6}){0,3})`;
 
 type RoleRule = { role: ContractDateRole; label: string };
 
 // Order matters only for overlapping labels at the same position: the more
 // specific role is listed first.
 const ROLE_RULES: readonly RoleRule[] = [
+  { role: 'executed', label: String.raw`(?:contractor|owner|authorized)\s+signature(?:[ \t]*\n[ \t]*|[ \t]*[:|]?[ \t]+)[^\n.!?]{0,100}?\bdate` },
   { role: 'letting', label: String.raw`letting(?:\s+date)?|bid\s+opening(?:\s+date)?|date\s+of\s+(?:bid\s+)?opening|bids?\s+(?:will|shall)\s+be\s+(?:received|opened)(?:\s+(?:until|on))?` },
+  { role: 'bid', label: String.raw`(?:bid|bidding)\s+(?:date|deadline|due)|bids?\s+due` },
   { role: 'award', label: String.raw`date\s+of\s+award|award\s+date|awarded(?:\s+on)?|authoriz(?:ed|ation)\s+to\s+award(?:\s+on)?` },
   { role: 'amendment', label: String.raw`amendment\s+date|modification\s+date|(?:last\s+)?(?:modified|revised|amended)(?:\s+on)?|rev\.` },
   { role: 'notice_to_proceed', label: String.raw`notice\s+to\s+proceed(?:\s+date)?(?:\s+(?:issued|dated|effective))?|NTP\s+date` },
   { role: 'contract_time_start', label: String.raw`contract\s+time\s+(?:shall\s+)?(?:begins?|commences?|starts?)|beginning\s+of\s+contract\s+time|commencement\s+date|date\s+of\s+commencement|(?:work|services)\s+(?:shall|will)\s+(?:begin|commence|start)` },
   { role: 'scheduled_completion', label: String.raw`(?:final\s+|substantial\s+)?completion\s+date|contract\s+time\s+(?:shall\s+)?(?:ends?|expires?)|(?:shall|must)\s+be\s+completed\s+(?:on\s+or\s+before|by|no\s+later\s+than)` },
   { role: 'effective', label: String.raw`effective\s+date(?:\s+of\s+(?:this|the)\s+(?:agreement|contract))?(?:\s+shall\s+be|\s*:)?|effective\s+(?:as\s+of|on)|(?:shall\s+)?become\s+effective(?:\s+(?:on|as\s+of))?|effective` },
-  { role: 'expiration', label: String.raw`expiration\s+date|expir(?:es|e)\s+on|(?:term|contract|agreement)\s+(?:shall\s+)?(?:ends?|terminates?|expires?)(?:\s+on)?|termination\s+date` },
-  { role: 'executed', label: String.raw`contract\s+date|agreement\s+date|date\s+of\s+(?:this\s+)?(?:agreement|contract)|executed(?:\s+(?:on|this|as\s+of))?|dated(?:\s+(?:this|as\s+of))?|(?:made\s+and\s+)?entered\s+into(?:\s+(?:on|as\s+of|this))?` },
+  { role: 'expiration', label: String.raw`expiration\s+date|expir(?:es|e)\s+on|(?:term|contract|agreement)\s+(?:shall\s+)?(?:ends?|terminates?|expires?)(?:\s+on)?|termination\s+date|(?:this\s+)?(?:contract|agreement|term)\s+(?:shall\s+)?(?:remain\s+in\s+effect|continue)\s+(?:through|until)` },
+  { role: 'executed', label: String.raw`execution\s+date|(?:(?:(?:this|the)\s+)?(?:contract|agreement)\s+(?:was\s+|is\s+)?)?executed(?:\s+(?:on|this|as\s+of))?|dated\s+this` },
+  { role: 'agreement', label: String.raw`contract\s+date|agreement\s+date|date\s+of\s+(?:this\s+)?(?:agreement|contract)|(?:made\s+and\s+)?entered\s+into(?:\s+(?:on|as\s+of|this))?|(?:this\s+)?(?:agreement|contract)\s+(?:is\s+)?(?:made|dated)(?:\s+(?:on|as\s+of|this))?` },
 ];
 
-// A sentence that cites one of these is a reference, never a contract date.
+// Reference language disqualifies locally ambiguous date labels.
 const REFERENCE_CONTEXT_RE = new RegExp(String.raw`\b(?:declar(?:ed|ation|ing)|proclamation|executive\s+order|state\s+of\s+emergency|presidential|governor|emergency\s+(?:declaration|order)|DR-\d{3,5}|statute|public\s+law|U\.?\s?S\.?\s?C|T\.?\s?C\.?\s?A|C\.?F\.?R|code\s+of\s+federal|ordinance\s+no|resolution\s+no)\b|§`, 'i');
+const NON_CONTRACT_DATE_CONTEXT_RE = /\b(?:policy|certificate\s+of\s+liability|subscribed\s+and\s+sworn|notary|acknowledgment|wage\s+(?:rates?|determination)|prevailing\s+wages?)\b/i;
 const EXTENSION_QUALIFIER_RE = /\b(?:subject\s+to\s+(?:an?\s+)?(?:approved\s+)?extension|unless\s+(?:otherwise\s+)?extended|as\s+(?:may\s+be\s+)?extended|extension\s+of\s+(?:contract\s+)?time|108\.06)\b/i;
 const APPROVAL_QUALIFIER_RE = /\b(?:upon\s+(?:all\s+)?(?:necessary|required)\s+approvals?|upon\s+approval|subject\s+to\s+(?:the\s+)?approval|when\s+(?:fully\s+)?approved)\b/i;
 
@@ -123,6 +120,8 @@ function calendarIso(year: number, month: number, day: number): string | null {
 /** YYYY-MM-DD for a written date, or null when it is not a real calendar date. */
 export function writtenDateToIso(raw: string): string | null {
   const value = raw.replace(/\s+/g, ' ').trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (iso) return calendarIso(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const numeric = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})$/.exec(value);
   if (numeric) {
     const yy = numeric[3].length === 2 ? 2000 + Number(numeric[3]) : Number(numeric[3]);
@@ -147,33 +146,31 @@ function sentenceBounds(text: string, start: number, end: number): [number, numb
   const floor = Math.max(0, start - 300);
   while (s > floor) {
     const ch = text[s - 1];
-    if (ch === ';' || (ch === '.' && /\s/.test(text[s] ?? ' ') && !/\b(?:Inc|Co|Corp|Ltd|No|St|Mr|Ms|Dr|Jr|Sr|U\.S|Sec)$/i.test(text.slice(Math.max(floor, s - 6), s - 1)))) break;
-    if (ch === '\n' && text[s - 2] === '\n') break;
+    if (ch === '\n' || ch === ';' || (ch === '.' && /\s/.test(text[s] ?? ' ') && !/\b(?:Inc|Co|Corp|Ltd|No|St|Mr|Ms|Dr|Jr|Sr|U\.S|Sec)$/i.test(text.slice(Math.max(floor, s - 6), s - 1)))) break;
     s -= 1;
   }
   let e = end;
   const ceiling = Math.min(text.length, end + 300);
   while (e < ceiling) {
     const ch = text[e];
-    if (ch === ';' || (ch === '.' && /\s/.test(text[e + 1] ?? ' ') && !/\b(?:Inc|Co|Corp|Ltd|No|St|Mr|Ms|Dr|Jr|Sr|U\.S|Sec)$/i.test(text.slice(Math.max(start, e - 5), e)))) break;
-    if (ch === '\n' && text[e + 1] === '\n') break;
+    if (ch === '\n' || ch === ';' || (ch === '.' && /\s/.test(text[e + 1] ?? ' ') && !/\b(?:Inc|Co|Corp|Ltd|No|St|Mr|Ms|Dr|Jr|Sr|U\.S|Sec)$/i.test(text.slice(Math.max(start, e - 5), e)))) break;
     e += 1;
   }
   return [s, e];
 }
 
 function buildRoleRegex(rule: RoleRule): RegExp {
-  return new RegExp(`\\b(?:${rule.label})${LINK}(${DATE_PATTERN})`, 'gid');
+  return new RegExp(`\\b(?:${rule.label})${LINK}(${CONTRACT_WRITTEN_DATE_PATTERN})`, 'gid');
 }
 
+const ALTERNATIVE_DATE_RE = new RegExp(`^\\s*(?:,\\s*)?(?:or|and|/)\\s*(${CONTRACT_WRITTEN_DATE_PATTERN})`, 'id');
 const ROLE_REGEXES: ReadonlyArray<{ rule: RoleRule; re: RegExp }> = ROLE_RULES.map((rule) => ({ rule, re: buildRoleRegex(rule) }));
 
 /**
  * Every role-labeled date in the text, in document order. A date carries the
- * role of the label immediately before it; a date in a reference sentence
- * (declaration, executive order, statute) is dropped; a date that is not a
- * real calendar date is dropped. A date claimed by two labels keeps the more
- * specific rule's role (rule order).
+ * role of the label immediately before it. Retain an invalid calendar date
+ * as an unresolved observation. When two labels identify the same written
+ * date, the more specific rule wins.
  */
 export function findContractDateRoles(text: string): ContractDateRoleHit[] {
   if (!text) return [];
@@ -190,15 +187,20 @@ export function findContractDateRoles(text: string): ContractDateRoleHit[] {
       const capEnd = capStart + value.length;
       if (byCapture.has(capStart)) continue;
       const iso = writtenDateToIso(value);
-      if (!iso) continue;
       const [ss, se] = sentenceBounds(text, m.index, capEnd);
       const sentence = text.slice(ss, se);
-      if (REFERENCE_CONTEXT_RE.test(sentence)) continue;
+      const preceding = text.slice(ss, m.index);
+      const localClause = preceding.split(/\b(?:and|while|whereas)\b/i).at(-1) ?? '';
+      if (NON_CONTRACT_DATE_CONTEXT_RE.test(localClause)) continue;
       const labelMatch = new RegExp(`^(?:${rule.label})`, 'i').exec(text.slice(m.index));
+      const genericLabel = /^(?:effective(?:\s+on|\s+as\s+of)?|dated\s+this|executed(?:\s+on|\s+this)?|(?:made\s+and\s+)?entered\s+into(?:\s+this)?)$/i.test(labelMatch?.[0] ?? '');
+      if (genericLabel && (REFERENCE_CONTEXT_RE.test(localClause) || NON_CONTRACT_DATE_CONTEXT_RE.test(sentence))) continue;
+      const furtherRole = text.slice(capEnd, se).search(/\b(?:effective(?:\s+date)?|executed|agreement\s+date|contract\s+date|completion\s+date|expiration\s+date|expires?|notice\s+to\s+proceed)\b/i);
+      const qualifierText = text.slice(capEnd, furtherRole === -1 ? se : capEnd + furtherRole);
       const qualifier: ContractDateQualifier | null =
-        (rule.role === 'expiration' || rule.role === 'scheduled_completion') && EXTENSION_QUALIFIER_RE.test(sentence)
+        (rule.role === 'expiration' || rule.role === 'scheduled_completion') && EXTENSION_QUALIFIER_RE.test(qualifierText)
           ? 'subject_to_extension'
-          : (rule.role === 'effective' || rule.role === 'executed') && APPROVAL_QUALIFIER_RE.test(sentence)
+          : (rule.role === 'effective' || rule.role === 'executed' || rule.role === 'agreement') && APPROVAL_QUALIFIER_RE.test(qualifierText)
             ? 'conditional_on_approval'
             : null;
       byCapture.set(capStart, {
@@ -212,16 +214,38 @@ export function findContractDateRoles(text: string): ContractDateRoleHit[] {
         capStart,
         capEnd,
       });
+      const alternative = ALTERNATIVE_DATE_RE.exec(text.slice(capEnd, se));
+      const second = alternative?.indices?.[1];
+      if (alternative && second && !byCapture.has(capEnd + second[0])) {
+        byCapture.set(capEnd + second[0], {
+          role: rule.role,
+          value: alternative[1],
+          iso: writtenDateToIso(alternative[1]),
+          label: (labelMatch?.[0] ?? '').replace(/\s+/g, ' ').trim(),
+          qualifier,
+          matchStart: m.index,
+          matchEnd: capEnd + second[1],
+          capStart: capEnd + second[0],
+          capEnd: capEnd + second[1],
+        });
+      }
     }
   }
   return [...byCapture.values()].sort((a, b) => a.capStart - b.capStart);
 }
 
+/** Whether the contract extraction has already evaluated its date roles. */
+export function hasContractDateResolution(
+  typed: Record<string, unknown>,
+  structured: Record<string, unknown>,
+): boolean {
+  return Array.isArray(typed.date_roles)
+    || (Object.hasOwn(structured, 'effective_date') && Object.hasOwn(structured, 'executed_date'));
+}
+
 /**
- * The first labeled date for each typed contract date field. A field whose
- * role has no labeled date stays null (unknown), never a nearby date. An
- * effective date conditioned on approvals is not served as a plain effective
- * date (its observation is kept).
+ * Resolve a role only when its observations agree. Retain conflicts and
+ * conditional dates as observations for review.
  */
 export function resolveContractDateFields(text: string): {
   contract_date: ContractDateRoleHit | null;
@@ -230,12 +254,17 @@ export function resolveContractDateFields(text: string): {
   roles: ContractDateRoleHit[];
 } {
   const roles = findContractDateRoles(text);
-  const first = (role: ContractDateRole) =>
-    roles.find((hit) => hit.role === role && hit.qualifier !== 'conditional_on_approval') ?? null;
+  const unique = (role: ContractDateRole) => {
+    const hits = roles.filter((hit) => hit.role === role);
+    const first = hits[0];
+    return first?.iso && hits.every((hit) => hit.iso === first.iso && hit.qualifier !== 'conditional_on_approval')
+      ? first
+      : null;
+  };
   return {
-    contract_date: first(CONTRACT_DATE_FIELD_ROLE.contract_date),
-    effective_date: first(CONTRACT_DATE_FIELD_ROLE.effective_date),
-    expiration_date: first(CONTRACT_DATE_FIELD_ROLE.expiration_date),
+    contract_date: roles.some((hit) => hit.role === 'executed') ? unique('executed') : unique('agreement'),
+    effective_date: unique(CONTRACT_DATE_FIELD_ROLE.effective_date),
+    expiration_date: unique(CONTRACT_DATE_FIELD_ROLE.expiration_date),
     roles,
   };
 }

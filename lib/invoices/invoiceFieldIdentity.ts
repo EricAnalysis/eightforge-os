@@ -40,12 +40,12 @@ const STREET_RE = /\b(?:street|st\.|avenue|ave\.?|road|rd\.|suite|ste\.?|p\.?\s?
 // the next field's label (preserved Project Truth 3cc1a27: a bid form served
 // "Description" after "Owner:" and "CTC Disaster Repsonse, Inc Address" with
 // the next field's label run into the name). The same vocabulary bounds
-// labeled-field captures through PARTY_CAPTURE_STOP.
+// labeled-field captures with trimPartyCapture.
 export const PARTY_FIELD_LABEL_WORDS: readonly string[] = [
   'address', 'phone', 'telephone', 'tel', 'fax', 'email', 'e-mail', 'title', 'signature', 'date', 'dated',
   'attn', 'attention', 'contact', 'name', 'by', 'city', 'state', 'zip', 'description', 'quantity', 'qty',
   'unit', 'units', 'price', 'amount', 'total', 'item', 'items', 'no', 'number', 'rate', 'cost', 'extension',
-  'owner', 'client', 'contractor', 'vendor', 'consultant', 'bidder', 'project', 'location', 'none', 'n/a', 'tbd',
+  'classification', 'service', 'services', 'uom', 'owner', 'client', 'contractor', 'vendor', 'consultant', 'bidder', 'project', 'location', 'none', 'n/a', 'tbd',
 ];
 const PARTY_LABEL_SET = new Set(PARTY_FIELD_LABEL_WORDS);
 // Words that, as the last word of a capture, are the next field's label.
@@ -55,14 +55,15 @@ const TRAILING_LABEL_WORDS = [
 ];
 const TRAILING_LABEL_SET = new Set(TRAILING_LABEL_WORDS.map((word) => word.toLowerCase()));
 
-/**
- * Regex fragment (tempered token): a party capture never runs into the next
- * field's label or a "hereinafter" definition. Use as
- * `([A-Z](?:${PARTY_CAPTURE_STOP}[class]){n,m})`.
- */
-export const PARTY_CAPTURE_STOP =
-  String.raw`(?!\s*,?\s*\(?\s*[Hh][Ee][Rr][Ee][Ii][Nn][Aa][Ff][Tt][Ee][Rr]\b)`
-  + String.raw`(?!\s+(?:` + [...TRAILING_LABEL_WORDS, ...TRAILING_LABEL_WORDS.map((word) => word.toUpperCase())].join('|') + String.raw`)\b)`;
+const PARTY_CAPTURE_BOUNDARY_RE = new RegExp(
+  String.raw`\bhereinafter\b|(?<!\s)\s+(?:` + [...TRAILING_LABEL_WORDS, 'Owner', 'Client', 'Contractor', 'Vendor', 'Consultant', 'Name', 'Title'].join('|') + String.raw`)\b(?=\s*[:=]|\s*$)`,
+  'i',
+);
+
+// Apply boundaries once to the bounded name capture.
+export function trimPartyCapture(value: string): string {
+  return value.split(PARTY_CAPTURE_BOUNDARY_RE, 1)[0]!.trim().replace(/[, (]+$/, '');
+}
 
 function partyWords(value: string): string[] {
   return value.split(/\s+/).map((word) => word.replace(/^[^A-Za-z0-9/]+|[^A-Za-z0-9/]+$/g, '').toLowerCase()).filter(Boolean);
@@ -77,11 +78,14 @@ function partyWords(value: string): string[] {
 export function isPlausiblePartyName(name: string | null | undefined): name is string {
   if (!name) return false;
   const value = name.trim();
-  if (value.length < 3 || !/^[A-Z0-9]/.test(value)) return false;
+  if (!/\p{L}/u.test(value) || value.length < 3 || !/^[\p{Lu}0-9]/u.test(value)) return false;
+  if (/^(?:not applicable|to be (?:determined|provided|completed|named|inserted)|unknown|pending|blank|enter (?:name|here)|insert (?:name|here)|x{3,}|n\s*\/?\s*a)$/i.test(value)) return false;
+  if (/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}$/i.test(value)) return false;
+  if (value.includes(':') || /^(?:\d[/-])/.test(value)) return false;
   if (value.split(/\s+/).length > 12) return false;
   if (CLAUSE_WORD_RE.test(value)) return false;
   if (MONEY_OR_QUANTITY_RE.test(value) || ROUTE_RE.test(value)) return false;
-  if (/^\d+\s+[A-Za-z]/.test(value) || (STREET_RE.test(value) && /\d/.test(value))) return false;
+  if (/^\d+\s/.test(value) && STREET_RE.test(value)) return false;
   if ((value.match(/\bCount(?:y|ies)\b/gi) ?? []).length >= 2) return false;
   if ((value.match(/\b(?:Parish|Municipality)\b/gi) ?? []).length >= 2) return false;
   if (/\bhereinafter\b|\breferred\s+to\s+as\b/i.test(value)) return false;

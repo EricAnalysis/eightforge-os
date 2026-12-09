@@ -14,22 +14,15 @@
 
 const MAX_PROVISION_CHARS = 1500;
 
-// The next heading after the provision start, in whitespace-collapsed text.
-const NEXT_HEADING_RE = new RegExp(
-  [
-    String.raw`\s(?:Section|SECTION|Article|ARTICLE)\s+[\dIVXLC]+[.:)]?\s`,
-    String.raw`\s\d{1,2}\.\d{0,2}\.?\s+[A-Z][A-Za-z]`,
-    String.raw`\s\(\s?[a-z]{1,2}\s?\)\s+[A-Z]`,
-  ].join('|'),
-  'g',
-);
+// Section and subsection markers in the source text.
+const NEXT_HEADING_RE = /(?:^|[ \t\n])(?:[Ss]ection|SECTION|[Aa]rticle|ARTICLE)\s+(?:\d+(?:\.\d+)*|[IVXLC]+)[.:)]?(?=\s|$)|(?:^|[ \t\n])(?:\d{1,3}(?:\.\d{1,3})+\.?|\d{1,3}[.)]|\([a-z]{1,2}\))\s+(?=[A-Z])|(?:^|\n)[ \t]*[A-Z][A-Z &/-]{3,80}(?=[ \t]*(?:\n|$))/gm;
 
 function sentenceStart(text: string, at: number): number {
   let s = at;
   const floor = Math.max(0, at - 400);
   while (s > floor) {
     const ch = text[s - 1];
-    if (ch === ';' || ch === ':') break;
+    if (ch === ';' || ch === ':' || (ch === '\n' && text[s - 2] === '\n')) break;
     if (ch === '.' && /\s/.test(text[s] ?? ' ')
       && !/\b(?:Inc|Co|Corp|Ltd|No|St|Mr|Ms|Dr|Jr|Sr|U\.S|Sec|v)$/i.test(text.slice(Math.max(floor, s - 6), s - 1))) break;
     s -= 1;
@@ -49,12 +42,8 @@ export function boundedProvisionRange(text: string, keywordAt: number): [number,
   const start = sentenceStart(text, keywordAt);
   const limit = Math.min(text.length, start + MAX_PROVISION_CHARS);
   NEXT_HEADING_RE.lastIndex = keywordAt + 1;
-  let end = limit;
-  let m: RegExpExecArray | null;
-  while ((m = NEXT_HEADING_RE.exec(text)) !== null) {
-    if (m.index >= limit) break;
-    if (m.index > keywordAt + 20) { end = m.index; break; }
-  }
+  const heading = NEXT_HEADING_RE.exec(text.slice(0, limit));
+  let end = heading?.index ?? limit;
   if (end === limit && limit < text.length) {
     const window = text.slice(start, limit);
     const lastStop = Math.max(window.lastIndexOf('. '), window.lastIndexOf('; '));
@@ -81,26 +70,64 @@ export function findBoundedProvision(
   return null;
 }
 
-// Labor-standard wage figures (Davis-Bacon, prevailing or minimum wage, EO
-// 14026 and similar) are compliance terms, never contract prices. "overtime"
-// alone is not a cue: price schedules list overtime rates as prices.
-const WAGE_CONTEXT_RE = /\b(?:wages?|prevailing|Davis[\s-]+Bacon|minimum\s+(?:hourly\s+)?(?:wage|rate|pay)|fringe|laborers?\s+and\s+mechanics|Executive\s+Order\s+1\d{4}|rate\s+of\s+pay|hours\s+worked|Service\s+Contract\s+Act|wage\s+determination)\b/i;
+// A price can share a sentence or table with a wage. Identify the role
+// closest to the amount and carry explicit wage headings across table rows.
+const WAGE_CONTEXT_RE = /\b(?:wages?|Davis[\s-]+Bacon|minimum\s+(?:hourly\s+)?(?:rate|pay)|fringe|laborers?\s+and\s+mechanics|Executive\s+Order\s+1\d{4}|rate\s+of\s+pay|hours\s+worked|overtime\s+pay|(?:employees?|workers?)\s+(?:must|shall)\s+be\s+paid|Service\s+Contract\s+Act)\b/i;
+export const WAGE_RATE_HEADER_RE = /\b(?:prevailing\s+wages?|minimum\s+wages?|living\s+wages?|wage\s+(?:rates?|determination|schedule|table)|(?:base|basic|hourly)\s+(?:wage|pay)|fringe(?:\s+benefits?)?)\b/i;
+export const CONTRACT_PRICE_HEADER_RE = /\b(?:(?:contract(?:ual)?|service|billable|billing|bid)\s+(?:unit\s+)?(?:prices?|rates?|pricing|schedule)|schedule\s+of\s+(?:prices|values)|unit\s+prices?)\b/i;
+const PRICE_CONTEXT_RE = /\b(?:bid\s+item|(?:contract(?:ual)?|service|billable|billing|bid)\s+(?:unit\s+)?(?:prices?|rates?)|unit\s+prices?|(?:county|owner|client|authority)\s+(?:shall|will|must)\s+pay|price\s+for)\b/i;
+const SENTENCE_BREAK_RE = /[.!?](?=\s)|\n/g;
+const AMOUNT_ROLE_RE = new RegExp(`(${WAGE_CONTEXT_RE.source})|(${PRICE_CONTEXT_RE.source})`, 'gi');
+const AMOUNT_RE = /\$\s?[\d,]+(?:\.\d{1,2})?/g;
+const HAS_AMOUNT_RE = /\d+(?:,\d{3})*\.\d{2}\b|\$\s?\d/;
 
-// A sentence ends at a terminator followed by whitespace, or at a blank line.
-// A decimal point inside "$17.75" is not a terminator.
-const SENTENCE_BREAK_RE = /[.!?](?=\s)|\n[ \t]*\n/g;
-
-/**
- * True when the sentence holding [start, end) (capped at `radius` characters
- * each side) is a labor-wage statement, not a price. A price in the next
- * sentence of the same paragraph stays a price.
- */
+/** Classify a figure by its sentence and the closest explicit clause roles. */
 export function isWageContext(text: string, start: number, end: number, radius = 200): boolean {
   const before = text.slice(Math.max(0, start - radius), start);
   const after = text.slice(end, Math.min(text.length, end + radius));
   let from = 0;
-  for (const m of before.matchAll(SENTENCE_BREAK_RE)) from = (m.index ?? 0) + m[0].length;
+  for (const match of before.matchAll(SENTENCE_BREAK_RE)) from = match.index + match[0].length;
   const stop = after.search(SENTENCE_BREAK_RE);
-  const sentence = `${before.slice(from)}${text.slice(start, end)}${stop === -1 ? after : after.slice(0, stop)}`;
-  return WAGE_CONTEXT_RE.test(sentence);
+  const prefix = before.slice(from);
+  const tail = stop === -1 ? after : after.slice(0, stop);
+  const lastAmount = [...prefix.matchAll(AMOUNT_RE)].at(-1);
+  const sameClausePrefix = lastAmount ? prefix.slice(lastAmount.index + lastAmount[0].length) : prefix;
+  const sameClauseTail = tail.split(/;|\b(?:but|while|whereas)\b|\band\b(?=[^$]*\$)/i, 1)[0]!;
+  const nearestCue = [...sameClausePrefix.matchAll(AMOUNT_ROLE_RE)].at(-1);
+  if (nearestCue) return nearestCue[1] != null;
+  if (WAGE_CONTEXT_RE.test(sameClauseTail)) return true;
+  return [...prefix.matchAll(AMOUNT_ROLE_RE)].at(-1)?.[1] != null;
+}
+
+/**
+ * Mask wage figures in the input to price detection. Keep offsets and line
+ * breaks so the caller can still quote the original source text.
+ */
+export function contractPriceText(text: string): string {
+  let wageTable = false;
+  let wageColumns = new Set<number>();
+  return text.split('\n').map((line) => {
+    const columns = line.split('|');
+    const looksLikeHeader = !HAS_AMOUNT_RE.test(line)
+      && (columns.length > 1 || (line.trim().split(/\s+/).length <= 12 && !/[.!?]\s*$/.test(line)));
+    const wageHeader = looksLikeHeader && WAGE_RATE_HEADER_RE.test(line);
+    const priceHeader = looksLikeHeader && CONTRACT_PRICE_HEADER_RE.test(line);
+    if (wageHeader || priceHeader) {
+      wageColumns = new Set(columns.flatMap((column, index) => WAGE_RATE_HEADER_RE.test(column) ? [index] : []));
+      wageTable = wageHeader && !priceHeader;
+      return wageTable ? line.replace(/[^\r]/g, ' ') : line;
+    }
+    if (/^\s*(?:section|article|exhibit|schedule)\s+\w+/i.test(line) || PRICE_CONTEXT_RE.test(line)) {
+      wageTable = false;
+      wageColumns.clear();
+    }
+    let offset = 0;
+    return columns.map((column, index) => {
+      const columnStart = offset;
+      offset += column.length + 1;
+      if (wageTable || wageColumns.has(index)) return column.replace(/[^\r]/g, ' ');
+      return column.replace(AMOUNT_RE, (amount, at: number) =>
+        isWageContext(line, columnStart + at, columnStart + at + amount.length) ? ' '.repeat(amount.length) : amount);
+    }).join('|');
+  }).join('\n');
 }

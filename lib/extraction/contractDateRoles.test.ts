@@ -72,6 +72,21 @@ describe('contract date roles', () => {
     ]);
   });
 
+  it('keeps an explicitly dated signature and agreement form separate from incidental dates', () => {
+    const dates = resolveContractDateFields([
+      'Agreement dated 04/15/2026.',
+      'CONTRACTOR SIGNATURE',
+      'Jo Example, President | Date: 04/16/2026',
+      'Notary acknowledgment dated this 17th day of April, 2026.',
+      'Expiration date: 02/30/2027.',
+    ].join('\n'));
+    expect(dates.contract_date?.iso).toBe('2026-04-16');
+    expect(dates.expiration_date).toBeNull();
+    expect(dates.roles.map(({ role, iso }) => [role, iso])).toEqual([
+      ['agreement', '2026-04-15'], ['executed', '2026-04-16'], ['expiration', null],
+    ]);
+  });
+
   it('treats an unlabeled date as unknown', () => {
     const fields = resolveContractDateFields('Meeting minutes, May 5, 2026.');
     expect(fields.contract_date).toBeNull();

@@ -86,8 +86,8 @@ export type ContractExtraction = {
 };
 
 export type ContractDateRoleObservation = {
-  role: 'executed' | 'effective' | 'notice_to_proceed' | 'contract_time_start' | 'expiration'
-    | 'scheduled_completion' | 'letting' | 'award' | 'amendment';
+  role: 'executed' | 'agreement' | 'effective' | 'notice_to_proceed' | 'contract_time_start' | 'expiration'
+    | 'scheduled_completion' | 'letting' | 'bid' | 'award' | 'amendment';
   value: string;
   iso: string | null;
   label: string;

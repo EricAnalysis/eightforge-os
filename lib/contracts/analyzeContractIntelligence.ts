@@ -1,3 +1,4 @@
+import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
 import { CLAUSE_PATTERN_LIBRARY_V1_BY_ID } from '@/lib/contracts/clausePatternLibrary.v1';
 import { resolveRateScheduleRowCategory } from '@/lib/contracts/rateScheduleRowCategory';
 import { isSupportedPricedScheduleVersion, LEGACY_PRICED_SCHEDULE_RECONSTRUCTION_VERSION } from '@/lib/extraction/pdf/pricedScheduleVersion';
@@ -759,11 +760,14 @@ function buildFieldFamilies(
     confidence: executedFact?.confidence ?? null,
   });
 
-  const effectiveDateDetection = findFirstRegexValue(document, [
+  const qualifiedExtraction = hasContractDateResolution(document.typed_fields, document.structured_fields);
+  const effectiveDateDetection = qualifiedExtraction ? { value: null, evidenceAnchors: [] } : findFirstRegexValue(document, [
     /effective\s+(?:date\s+of\s+(?:this|the)\s+(?:agreement|contract)\s+is|as\s+of)\s*[:#-]?\s*([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
   ]);
-  const typedEffectiveDate = asString(document.typed_fields.effective_date);
-  const effectiveInheritsExecution =
+  const typedEffectiveDate = Object.hasOwn(document.structured_fields, 'effective_date')
+    ? asString(document.structured_fields.effective_date)
+    : asString(document.typed_fields.effective_date);
+  const effectiveInheritsExecution = !qualifiedExtraction &&
     /\beffective\s+(?:date|upon)\b[^.]{0,80}\bexecution\b/i.test(document.text_preview)
       && executedFact?.value != null;
   setField(families, 'effective_date', {
@@ -809,7 +813,7 @@ function buildFieldFamilies(
   });
 
   const expirationFact = document.fact_map.expiration_date ?? null;
-  const termEndFact = document.fact_map.term_end_date ?? null;
+  const termEndFact = qualifiedExtraction ? null : document.fact_map.term_end_date ?? null;
   setField(families, 'expiration_date', {
     value: expirationFact?.value ?? termEndFact?.value ?? null,
     state: stateFromFact(

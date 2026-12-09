@@ -2,8 +2,14 @@
 // Deterministic, inspectable evidence layer for contracts (v1).
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
+import {
+  CONTRACT_WRITTEN_DATE_PATTERN,
+  resolveContractDateFields,
+  writtenDateToIso,
+} from '@/lib/extraction/contractDateRoles';
+import { contractPriceText } from '@/lib/extraction/contractProvisions';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
-import { PARTY_CAPTURE_STOP, isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
+import { isPlausiblePartyName, trimPartyCapture } from '@/lib/invoices/invoiceFieldIdentity';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
 export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text';
@@ -22,6 +28,7 @@ export type ContractStructuredFieldsV1 = {
   owner_name: string | null;
   executed_date: string | null;
   expiration_date: string | null;
+  effective_date?: string | null;
   term_start_date?: string | null;
   term_end_date?: string | null;
   nte_amount: number | null;
@@ -85,9 +92,9 @@ function uniqStrings(values: string[]): string[] {
 
 function takeBestNameCandidate(raw: string | null): string | null {
   if (!raw) return null;
-  const cleaned = raw
+  const cleaned = trimPartyCapture(raw)
     .replace(/\s{2,}/g, ' ')
-    .replace(/\b(the)\b/gi, '')
+    .replace(/^the\s+/i, '')
     .replace(/[“”"]/g, '')
     .trim();
   if (cleaned.length < 3) return null;
@@ -164,7 +171,7 @@ function matchesRateScheduleHeaderSignal(value: string): boolean {
 // any case, but a captured party name must begin with a real capital (a
 // whole-pattern `i` flag let [A-Z] match "acting by and through…" or "to add
 // lines…"). A bare owner/contractor label needs an explicit ':' or '='
-// delimiter and stops before the next field's label (PARTY_CAPTURE_STOP);
+// delimiter and stops before the next field's label;
 // geographic words (county, city, town, authority, agency) and "company"/"firm"
 // are no longer role cues, so a county option list never becomes the owner.
 function ciLiteral(words: string): string {
@@ -173,9 +180,9 @@ function ciLiteral(words: string): string {
     .join('\\s+');
 }
 const PARTY_OWNER_RE = new RegExp(
-  `\\b(?:${ciLiteral('owner')}|${ciLiteral('client')})\\b\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'()-]){2,120})`, 'm');
+  `\\b(?:${ciLiteral('owner')}|${ciLiteral('client')})\\b\\s*[:=]\\s*([A-Z0-9][A-Za-z0-9 &.,'():=-]{2,120})`, 'm');
 const PARTY_CONTRACTOR_RE = new RegExp(
-  `\\b(?:${ciLiteral('contractor')}|${ciLiteral('vendor')}|${ciLiteral('consultant')})\\b\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'()-]){2,120})`, 'm');
+  `\\b(?:${ciLiteral('contractor')}|${ciLiteral('vendor')}|${ciLiteral('consultant')})\\b\\s*[:=]\\s*([A-Z0-9][A-Za-z0-9 &.,'():=-]{2,120})`, 'm');
 // Matches the common government contract pattern: "[NAME] ("Contractor")" anywhere in the intro/signature text.
 // This is more reliable than "between ..." because owner clauses often include "by and through" which confuses simple BETWEEN patterns.
 const QUOTE = `["'“”‘’]`;
@@ -193,97 +200,16 @@ const DEFINED_OWNER_RE = new RegExp(
   `\\b([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)${DEFINED_ROLE_PREFIX}`
   + `(?:County|City|Town|Village|State|Owner|Client|Commission|Department|Authority|University|Agency|Parish|District|COUNTY|CITY|TOWN|STATE|OWNER|CLIENT|COMMISSION|DEPARTMENT)${QUOTE}?\\s*\\)`,
 );
+const REPRESENTED_OWNER_RE = /\b(?:this\s+(?:contract|agreement)\s+is\s+between|by\s+and\s+between)\s+(?:the\s+)?([\p{L}\d][\p{L}\d &.'’-]{2,110}),?\s+acting\s+by\s+and\s+through\b[^()\n]{1,180}\(\s*(?:the\s+)?["“']?(?:State|Owner|Client|County|City|Authority|Commission|Department)["”']?\s*\)/iu;
 const BETWEEN_RE = new RegExp(
-  `\\b(?:${ciLiteral('by and between')}|${ciLiteral('contract between')})\\b[\\s\\S]{0,200}?\\b${ciLiteral('and')}\\b\\s+([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'()-]){2,120})`);
-// A numeric date needs a 2- or 4-digit year (a citation such as "12-3-309" is not a date).
-const NUMERIC_DATE = `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-](?:\\d{4}|\\d{2})(?![\\d\\-\\/])`;
-// ENG-1: an execution label only; an "effective" label is the effective date
-// (term_start_date below), never the execution date.
-const EXECUTED_DATE_RE = new RegExp(`\\b(?:executed\\s+(?:on|this)?|dated\\s+this)\\b[^0-9A-Za-z]{0,30}(${NUMERIC_DATE}|\\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2},?\\s+\\d{4})`, 'i');
-// Matches "this 28th day of August, 2025" — common government contract date format.
-// \s+ intentionally matches newlines so it works when "of" and the month are on adjacent lines.
-const ORDINAL_EXECUTED_DATE_RE = /\bthis\s+(\d{1,2}(?:st|nd|rd|th)\s+day\s+of\s+(?:January|February|March|April|May|June|July|August|September|October|November|December),?\s+\d{4})/i;
-const EXPIRATION_DATE_RE = new RegExp(`\\b(?:expires?\\s+on|expiration\\s+date|term\\s+ends?\\s+on)\\b[^0-9A-Za-z]{0,30}(${NUMERIC_DATE}|\\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2},?\\s+\\d{4})`, 'i');
-// Allow hyphens in "not-to-exceed" (government contracts use the hyphenated form).
+  `\\b(?:${ciLiteral('by and between')}|${ciLiteral('contract between')})\\b[\\s\\S]{0,200}?\\b${ciLiteral('and')}\\b\\s+([A-Z0-9][A-Za-z0-9 &.,'():=-]{2,120})`);
 const NTE_RE = /\b(?:not[\s\-]+(?:to[\s\-]+)?exceed|nte|maximum\s+(?:amount|contract|price))\b[\s\S]{0,120}?\$\s*([\d,]+(?:\.\d{1,2})?)/i;
-
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-] as const;
-const MONTH_MAP: Record<string, number> = Object.fromEntries(
-  MONTHS.map((name, idx) => [name.toLowerCase(), idx + 1]),
-) as Record<string, number>;
-
-const DATE_CAPTURE = `(` +
-  `${NUMERIC_DATE}` +
-  `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
-  `|\\d{1,2}(?:st|nd|rd|th)\\s+day\\s+of\\s+(?:${MONTHS.join('|')}),?\\s+\\d{4}` +
-`)`;
 
 // ENG-2: case-insensitive keywords, case-sensitive name captures.
 const OPENING_PARTY_PAIR_RE = new RegExp(
   `\\b${ciLiteral('between')}\\b[\\s\\S]{0,40}?(?:${ciLiteral('the')}\\s+)?([A-Z][A-Za-z0-9 &.,'()-]{2,160}?)\\s+\\b${ciLiteral('and')}\\b\\s+([A-Z][A-Za-z0-9 &.,'()-]{2,160}?)`
   + `(?=[.;]|\\s+(?:${ciLiteral('agreement date')}|${ciLiteral('effective date')}|${ciLiteral('hereinafter')}\\b|${ciLiteral('for')}\\b)|$)`,
 );
-const AGREEMENT_DATE_RE = new RegExp(`\\bagreement\\s+date\\b[^0-9A-Za-z]{0,24}${DATE_CAPTURE}`, 'i');
-const MADE_ENTERED_DATE_RE = new RegExp(`\\b(?:made\\s+and\\s+entered\\s+into|entered\\s+into)\\b[^0-9A-Za-z]{0,24}(?:this\\s+)?${DATE_CAPTURE}`, 'i');
-const EFFECTIVE_DATE_ONLY_RE = new RegExp(
-  `\\beffective\\s+date(?:\\s+of\\s+(?:this|the)\\s+(?:agreement|contract))?(?:\\s+is|\\s*:|\\s+shall\\s+be)?[^0-9A-Za-z]{0,24}${DATE_CAPTURE}`,
-  'i',
-);
-const RELATIVE_TERM_FROM_EFFECTIVE_RE = /\bnot\s+to\s+exceed\s+(?:(\d+)|([A-Za-z]+))\s+(day|month|year)s?\s+from\s+(?:the\s+)?effective\s+date\b/i;
-const SMALL_NUMBER_WORDS: Record<string, number> = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  eleven: 11,
-  twelve: 12,
-};
-
-function monthDayYearToIso(value: string): string | null {
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  const m = /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})$/i.exec(normalized);
-  if (!m) return null;
-  const month = MONTH_MAP[m[1].toLowerCase()] ?? 0;
-  const day = Number(m[2]);
-  const year = Number(m[3]);
-  if (!month || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function numericDateToIso(value: string): string | null {
-  const normalized = value.trim();
-  const m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(normalized);
-  if (!m) return null;
-  const month = Number(m[1]);
-  const day = Number(m[2]);
-  const yearRaw = Number(m[3]);
-  const year = yearRaw < 100 ? 2000 + yearRaw : yearRaw;
-  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function anyDateToIso(value: string): string | null {
-  const cleaned = value
-    .replace(/\b(?:the\s+date\s+of|date\s+of)\b/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return (
-    ordinalDayMonthYearToIso(cleaned) ??
-    monthDayYearToIso(cleaned) ??
-    numericDateToIso(cleaned) ??
-    null
-  );
-}
-
 function extractOpeningPartyPair(text: string): { owner: string | null; contractor: string | null } | null {
   const match = OPENING_PARTY_PAIR_RE.exec(text);
   if (!match) return null;
@@ -293,110 +219,22 @@ function extractOpeningPartyPair(text: string): { owner: string | null; contract
   };
 }
 
-function parseSmallInt(rawDigits: string | undefined, rawWord: string | undefined): number | null {
-  if (rawDigits) {
-    const value = Number(rawDigits);
-    return Number.isFinite(value) && value > 0 ? value : null;
-  }
-  if (!rawWord) return null;
-  return SMALL_NUMBER_WORDS[rawWord.toLowerCase()] ?? null;
-}
-
-function addRelativeDurationToIsoDate(
-  isoDate: string,
-  amount: number,
-  unit: 'day' | 'month' | 'year',
-): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
-  if (!match) return null;
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (unit === 'day') {
-    date.setUTCDate(date.getUTCDate() + amount);
-  } else if (unit === 'month') {
-    date.setUTCMonth(date.getUTCMonth() + amount);
-  } else {
-    date.setUTCFullYear(date.getUTCFullYear() + amount);
-  }
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
-}
-
 const TERM_RANGE_RE = new RegExp(
-  `\\b(?:from|beginning|effective\\s+from)\\s+` +
-    `(?:the\\s+date\\s+of\\s+(?:the\\s+)?|date\\s+of\\s+(?:the\\s+)?)?(` +
-    `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
-    `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
-  `)\\s*,?\\s*(?:to|through|thru|until)\\s+(` +
-    `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
-    `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
-  `)\\b`,
-  'i',
-);
-const BETWEEN_RANGE_RE = new RegExp(
-  `\\bbetween\\s+(` +
-    `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
-    `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
-  `)\\s+and\\s+(` +
-    `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
-    `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
-  `)\\b`,
-  'i',
-);
-const THROUGH_UNTIL_RE = new RegExp(
-  `\\b(?:through|thru|until)\\s+(` +
-    `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
-    `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
-  `)\\b`,
-  'i',
+  `\\b(?:term(?:\\s+of\\s+(?:this|the)\\s+(?:contract|agreement))?|(?:this|the)\\s+(?:contract|agreement))\\s+`
+  + `(?:(?:shall\\s+)?(?:be|run|remain\\s+in\\s+effect)\\s+)?(?:from|beginning|effective\\s+from|between)\\s+`
+  + `(?:(?:the\\s+)?date\\s+of\\s+(?:the\\s+)?)?(${CONTRACT_WRITTEN_DATE_PATTERN})\\s*,?\\s*`
+  + `(?:to|through|thru|until|and)\\s+(${CONTRACT_WRITTEN_DATE_PATTERN})`,
+  'gi',
 );
 
-type TermRangePatternId = 'TERM_RANGE' | 'BETWEEN';
-
-function findTermRangeInHaystacks(
-  haystacks: Array<{ label: string; text: string }>,
-): { match: RegExpExecArray; pattern: TermRangePatternId; haystackLabel: string; sourceText: string } | null {
-  for (const { label, text } of haystacks) {
-    const t = text.trim();
-    if (!t) continue;
-    let m = TERM_RANGE_RE.exec(t);
-    if (m) return { match: m, pattern: 'TERM_RANGE', haystackLabel: label, sourceText: t };
-    m = BETWEEN_RANGE_RE.exec(t);
-    if (m) return { match: m, pattern: 'BETWEEN', haystackLabel: label, sourceText: t };
+function readExplicitTermRanges(text: string): { start: string; end: string }[] {
+  const ranges = new Map<string, { start: string; end: string }>();
+  for (const match of text.matchAll(TERM_RANGE_RE)) {
+    const start = writtenDateToIso(match[1]);
+    const end = writtenDateToIso(match[2]);
+    if (start && end && start <= end) ranges.set(`${start}/${end}`, { start, end });
   }
-  return null;
-}
-
-function termClauseDebugWindow(sourceText: string, rawMatch: string | null | undefined): string {
-  if (rawMatch && sourceText.includes(rawMatch)) {
-    const i = sourceText.indexOf(rawMatch);
-    return sourceText.slice(Math.max(0, i - 50), Math.min(sourceText.length, i + rawMatch.length + 140));
-  }
-  return (
-    sourceText.match(/\bterm of this agreement\b[\s\S]{0,220}/i)?.[0] ??
-    sourceText.match(/\bfrom the date of\b[\s\S]{0,160}/i)?.[0] ??
-    sourceText.slice(0, 320)
-  );
-}
-
-function ordinalDayMonthYearToIso(value: string): string | null {
-  // Input shape (from ORDINAL_EXECUTED_DATE_RE capture):
-  // "28th day of August, 2025"
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  const m = /^(\d{1,2})(?:st|nd|rd|th)\s+day\s+of\s+(January|February|March|April|May|June|July|August|September|October|November|December),?\s+(\d{4})$/i.exec(normalized);
-  if (!m) return null;
-  const day = Number(m[1]);
-  const year = Number(m[3]);
-  if (!Number.isFinite(day) || day < 1 || day > 31) return null;
-  if (!Number.isFinite(year) || year < 1900 || year > 2100) return null;
-  const monthName = m[2].toLowerCase();
-  const monthMap: Record<string, number> = {
-    january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
-    july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
-  };
-  const month = monthMap[monthName];
-  if (!month) return null;
-  const mm = String(month).padStart(2, '0');
-  const dd = String(day).padStart(2, '0');
-  return `${year}-${mm}-${dd}`;
+  return [...ranges.values()];
 }
 
 const RATE_HEADING_KEYWORDS = [
@@ -694,18 +532,22 @@ function scoreStrictRateSchedulePage(pageText: string): StrictRateSchedulePageDe
   };
 }
 
-function scoreRateBearingPage(pageText: string): {
+function scoreRateBearingPage(sourceText: string): {
+  qualifies: boolean;
   score: number;
   labelCandidate: string | null;
   rateRows: number;
   units: string[];
 } {
+  const pageText = contractPriceText(sourceText);
   const reference = scorePricingReferencePage(pageText);
   const strict = scoreStrictRateSchedulePage(pageText);
-
+  const candidate = strict.labelCandidate ?? (reference.present ? reference.labelCandidate : null);
+  const labelCandidate = candidate && sourceText.includes(candidate) ? candidate : null;
   return {
+    qualifies: strict.qualifies,
     score: strict.qualifies ? Math.max(10, strict.score) : (reference.present ? reference.score : 0),
-    labelCandidate: strict.labelCandidate ?? (reference.present ? reference.labelCandidate : null),
+    labelCandidate,
     rateRows: strict.qualifies ? strict.rateRows : 0,
     units: strict.qualifies ? strict.units : [],
   };
@@ -799,6 +641,7 @@ export function parseContractEvidenceV1(params: {
   ]);
   const ownerPick = resolveParty([
     // The contracting authority the agreement defines by role ("County", "State", ...).
+    read(firstPartySearch, REPRESENTED_OWNER_RE, true), read(firstNormalized, REPRESENTED_OWNER_RE, true),
     read(firstPartySearch, DEFINED_OWNER_RE, true), read(firstNormalized, DEFINED_OWNER_RE, true),
     { explicit: false, read: () => openingPair?.owner ?? null },
     read(firstPartySearch, PARTY_OWNER_RE), read(firstNormalized, PARTY_OWNER_RE), read(combined, PARTY_OWNER_RE),
@@ -806,84 +649,26 @@ export function parseContractEvidenceV1(params: {
   const contractor = contractorPick.value;
   const owner = ownerPick.value;
 
-  // Term range extraction (explicit ranges win; do not allow unrelated later dates to override once found).
-  // Haystacks: native page text first, then optional pdf.js layout combined (often closer to on-screen reading order).
-  const layoutNorm = params.layoutCombinedText ? normalizeWhitespace(params.layoutCombinedText) : '';
-  const termHaystacks: Array<{ label: string; text: string }> = [
-    { label: 'first_pages', text: firstNormalized },
-    { label: 'all_pages', text: combined },
-  ];
-  if (layoutNorm.trim().length > 0 && !termHaystacks.some((h) => h.text === layoutNorm)) {
-    termHaystacks.push({ label: 'layout_combined', text: layoutNorm });
-  }
-  const termRangeHit = findTermRangeInHaystacks(termHaystacks);
-  const termRange = termRangeHit?.match ?? null;
-  const explicitTermStartDate = termRange?.[1] ? (anyDateToIso(termRange[1]) ?? termRange[1].replace(/\s+/g, ' ').trim()) : null;
-  const explicitTermEndDate = termRange?.[2] ? (anyDateToIso(termRange[2]) ?? termRange[2].replace(/\s+/g, ' ').trim()) : null;
-  const termDebug = process.env.EIGHTFORGE_PDF_EXTRACT_DEBUG === '1' || process.env.EIGHTFORGE_OCR_DEBUG === '1';
-  if (termDebug) {
-    const dbgSource =
-      termRangeHit?.sourceText ??
-      (layoutNorm.trim().length > 0 ? layoutNorm : firstNormalized || combined);
-    console.log('[pdf-extract][term-range]', {
-      matched: Boolean(termRange),
-      pattern: termRangeHit?.pattern ?? null,
-      haystack: termRangeHit?.haystackLabel ?? null,
-      raw_match: termRange?.[0] ?? null,
-      raw_start: termRange?.[1] ?? null,
-      raw_end: termRange?.[2] ?? null,
-      normalized_start: explicitTermStartDate,
-      normalized_end: explicitTermEndDate,
-      text_window: termClauseDebugWindow(dbgSource, termRange?.[0]),
-    });
-  }
-
-  // Normalize captured date value to collapse any mid-value newlines (e.g. "28th day of\nAugust").
-  const rawExecutedDate =
-    firstGroup(firstPartySearch, AGREEMENT_DATE_RE) ??
-    firstGroup(firstPartySearch, MADE_ENTERED_DATE_RE) ??
-    firstGroup(firstNormalized, EXECUTED_DATE_RE) ??
-    firstGroup(firstNormalized, ORDINAL_EXECUTED_DATE_RE) ??
-    firstGroup(firstNormalized, AGREEMENT_DATE_RE) ??
-    firstGroup(firstNormalized, MADE_ENTERED_DATE_RE) ??
-    firstGroup(combined, EXECUTED_DATE_RE) ??
-    firstGroup(combined, ORDINAL_EXECUTED_DATE_RE);
-  const executed_date = rawExecutedDate
-    ? (ordinalDayMonthYearToIso(rawExecutedDate) ?? rawExecutedDate.replace(/\s+/g, ' ').trim())
+  // Native page text takes precedence. Layout is a fallback for a term
+  // clause missing from the native extraction.
+  const nativeTermRanges = readExplicitTermRanges(combined);
+  const termRanges = nativeTermRanges.length > 0
+    ? nativeTermRanges
+    : readExplicitTermRanges(params.layoutCombinedText ?? '');
+  const termRange = termRanges.length === 1 ? termRanges[0] : null;
+  const dates = resolveContractDateFields(combined);
+  const executed = dates.contract_date;
+  const executed_date = executed
+    ? (/\bday\s+of\b/i.test(executed.value) ? executed.iso : executed.value.replace(/\s+/g, ' '))
     : null;
-
-  const effectiveDateRaw =
-    firstGroup(firstNormalized, EFFECTIVE_DATE_ONLY_RE) ??
-    firstGroup(combined, EFFECTIVE_DATE_ONLY_RE);
-  const effective_date = effectiveDateRaw
-    ? (anyDateToIso(effectiveDateRaw) ?? effectiveDateRaw.replace(/\s+/g, ' ').trim())
-    : null;
-  const relativeTermMatch = effective_date && termRange == null
-    ? (
-        RELATIVE_TERM_FROM_EFFECTIVE_RE.exec(firstNormalized) ??
-        RELATIVE_TERM_FROM_EFFECTIVE_RE.exec(combined)
-      )
-    : null;
-  const derivedTermEndDate =
-    effective_date && relativeTermMatch
-      ? addRelativeDurationToIsoDate(
-          effective_date,
-          parseSmallInt(relativeTermMatch[1], relativeTermMatch[2]) ?? 0,
-          (relativeTermMatch[3]?.toLowerCase() as 'day' | 'month' | 'year') ?? 'day',
-        )
-      : null;
-  const term_start_date = explicitTermStartDate ?? effective_date;
-  const term_end_date = explicitTermEndDate ?? derivedTermEndDate;
-
-  // Expiration: prefer explicit term end when present; otherwise fall back to explicit expiry language.
-  const expirationRaw =
-    term_end_date ??
-    firstGroup(combined, EXPIRATION_DATE_RE) ??
-    (termRange == null ? firstGroup(firstNormalized, THROUGH_UNTIL_RE) : null) ??
-    null;
-  const expiration_date = expirationRaw
-    ? (anyDateToIso(expirationRaw) ?? expirationRaw.replace(/\s+/g, ' ').trim())
-    : null;
+  const effectiveObserved = dates.roles.some((hit) => hit.role === 'effective');
+  const expirationObserved = dates.roles.some((hit) => hit.role === 'expiration');
+  const term_start_date = effectiveObserved ? dates.effective_date?.iso ?? null : termRange?.start ?? null;
+  const resolvedExpiry = dates.expiration_date?.iso ?? null;
+  const term_end_date = termRange?.end ?? null;
+  const expiration_date = expirationObserved
+    ? term_end_date == null || term_end_date === resolvedExpiry ? resolvedExpiry : null
+    : term_end_date;
 
   const nteRaw =
     firstGroup(firstNormalized, NTE_RE) ??
@@ -905,8 +690,7 @@ export function parseContractEvidenceV1(params: {
     }
     totalRateRows += r.rateRows;
     allUnits.push(...r.units);
-    // Threshold chosen to avoid “Exhibit A” dependency while still requiring multiple signals.
-    if (r.score >= 10) {
+    if (r.qualifies) {
       ratePages.push({ page: p.page_number, score: r.score, label: r.labelCandidate, rateRows: r.rateRows, units: r.units });
     }
   }
@@ -926,7 +710,7 @@ export function parseContractEvidenceV1(params: {
   const unit_price_structure_present =
     rate_section_pages.length > 0 ||
     bestLabelScore >= 3 ||
-    matchesAnyRegex(combined, RATE_PRICE_STRUCTURE_HEADER_SIGNAL_REGEXES);
+    matchesAnyRegex(contractPriceText(combined), RATE_PRICE_STRUCTURE_HEADER_SIGNAL_REGEXES);
 
   const fema_reference_present =
     /\bfema\b/.test(lower) ||
@@ -949,7 +733,8 @@ export function parseContractEvidenceV1(params: {
     contractor_name: contractor,
     owner_name: owner,
     executed_date: executed_date ?? null,
-    expiration_date: (term_end_date ?? expiration_date) ?? null,
+    expiration_date,
+    effective_date: dates.effective_date?.iso ?? null,
     term_start_date: term_start_date ?? null,
     term_end_date: term_end_date ?? null,
     nte_amount,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PARTY_CAPTURE_STOP, isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
+import { isPlausiblePartyName, trimPartyCapture } from '@/lib/invoices/invoiceFieldIdentity';
 import { extractContractFields } from '@/lib/server/documentExtraction';
 
 // Preserved Project Truth 3cc1a27 (party entity boundary), on synthetic text:
@@ -27,9 +27,8 @@ describe('contract party entity boundary', () => {
   });
 
   it('labeled-field captures stop before the adjacent label', () => {
-    const re = new RegExp(String.raw`(?:contractor|vendor)\s*[:=]\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'-]){2,60})`, 'i');
-    expect(re.exec('Contractor: CTC Disaster Repsonse, Inc Address: 123 Main St')?.[1]).toBe('CTC Disaster Repsonse, Inc');
-    expect(re.exec('Vendor: Acme Hauling LLC Phone: 555-0100')?.[1]).toBe('Acme Hauling LLC');
+    expect(trimPartyCapture('CTC Disaster Repsonse, Inc Address: 123 Main St')).toBe('CTC Disaster Repsonse, Inc');
+    expect(trimPartyCapture('Acme Hauling LLC Phone: 555-0100')).toBe('Acme Hauling LLC');
   });
 
   it('typed vendor from a bid form omits the next field label; a heading never becomes a party', () => {

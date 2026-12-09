@@ -559,6 +559,8 @@ export function FactEvidencePanel({
   }
 
   const machineMissing = fact.machineValue == null || fact.machineDisplay === 'Missing';
+  const unsupportedMachineValue = !machineMissing && Boolean(fact.evidenceDiagnostic)
+    && !fact.anchors.some((anchor) => anchor.anchorSource === 'human');
   const primaryAction: DocumentFactOverrideActionType = machineMissing ? 'add' : 'correct';
   const activeOverrideId = fact.overrideHistory.find((item) => item.isActive)?.id ?? null;
   const activeOverride =
@@ -791,7 +793,7 @@ export function FactEvidencePanel({
           ) : null}
 
           {normalizationExplain.length > 0 ? (
-            <details className="mt-3 rounded-xl border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-3">
+            <details open={fact.evidenceDiagnostic ? true : undefined} className="mt-3 rounded-xl border border-[var(--ef-border-white-10)] bg-[var(--ef-background-primary)] px-3 py-3">
               <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ef-text-soft)]">
                 Diagnostics
               </summary>
@@ -813,7 +815,7 @@ export function FactEvidencePanel({
                 onClick={() => {
                   void saveReviewStatus(machineMissing ? 'missing_confirmed' : 'confirmed');
                 }}
-                disabled={reviewSaving}
+                disabled={reviewSaving || unsupportedMachineValue}
                 className="rounded-lg border border-[var(--ef-success-a30)] bg-[var(--ef-success-bg)] px-3 py-2 text-[11px] font-medium text-[var(--ef-success-soft)] hover:bg-[var(--ef-success)]/15 disabled:cursor-default disabled:opacity-50"
               >
                 {machineMissing ? 'Confirm missing' : 'Confirm'}

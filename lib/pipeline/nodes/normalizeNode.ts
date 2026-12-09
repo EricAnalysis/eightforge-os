@@ -1,16 +1,21 @@
-import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
+import { findContractDateRoles, hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
 import { isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
+import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
 import {
-  findEvidenceByValueMatch,
-  hasInspectableValue,
-} from '@/lib/extraction/evidenceValueMatch';
+  assessValueEvidence,
+  describeClaimEvidenceDiagnostic,
+  type ClaimEvidenceDiagnostic,
+  type ClaimEvidenceRejection,
+} from '@/lib/extraction/claimEvidence/claimSupport';
+import { buildDocumentQualifiedEvidenceIndex, checkEvidenceRefIdentity, evidenceForDocumentRefs } from '@/lib/extraction/claimEvidence/evidenceIdentity';
+import { claimRoleForPipelineFact, INVOICE_DATE_VALUE_RE } from '@/lib/pipeline/claimEvidenceRoles';
 import {
   RATE_BASED_CEILING_EVIDENCE_REGEXES,
   classifyContractCeiling,
   contractCeilingDisplay,
   contractCeilingSummary,
 } from '@/lib/contracts/contractCeiling';
-import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
+import { buildCanonicalInvoiceRowsFromTypedFields, invoiceEvidenceStatesLineTotal } from '@/lib/invoices/invoiceParser';
 import {
   assembleCanonicalOperationalTableRows,
   type CanonicalOperationalTableRow,
@@ -2699,7 +2704,16 @@ function ticketRowFieldGaps(document: ExtractedNodeDocument): ExtractionGap[] {
   return gaps;
 }
 
-function missingAnchorReason(document: ExtractedNodeDocument, value: unknown): string {
+function missingAnchorReason(
+  document: ExtractedNodeDocument,
+  value: unknown,
+  diagnostic: ClaimEvidenceDiagnostic | null,
+  rejections: readonly ClaimEvidenceRejection[],
+): string {
+  if (diagnostic === 'source_page_unreadable' || diagnostic === 'source_identity_mismatch'
+    || diagnostic === 'evidence_semantically_insufficient' || diagnostic === 'evidence_ambiguous_or_contradictory') {
+    return describeClaimEvidenceDiagnostic(diagnostic, rejections);
+  }
   if (document.evidence.length === 0) {
     return 'No evidence objects were produced for this document (empty parser output).';
   }
@@ -2726,21 +2740,51 @@ function addFact(
     };
   },
 ): void {
-  let refs = [...new Set(evidenceRefs)];
+  const requestedRefs = [...new Set(evidenceRefs)];
+  const deriv = options?.derivation;
+  const calculated = deriv?.status === 'calculated';
+  const role = claimRoleForPipelineFact(document.family, key);
+  const verifyDirect = role.verifyExplicit && !calculated
+    && options?.machine_classification !== 'rate_price_no_ceiling';
+  const identity = checkEvidenceRefIdentity(requestedRefs, document.document_id, document.evidence);
+  let refs = requestedRefs.length > 0 && !verifyDirect
+    ? evidenceForDocumentRefs(requestedRefs, document.document_id, buildDocumentQualifiedEvidenceIndex(document.evidence, document.document_id))
+      .map((item) => item.id)
+    : [];
+  // A calculation cites its inputs. Partial provenance is insufficient.
+  if (calculated && refs.length !== requestedRefs.length) refs = [];
   let resolution: NonNullable<PipelineFact['evidence_resolution']> =
-    refs.length > 0 ? 'primary' : 'none';
+    refs.length > 0 ? (calculated ? 'derived_inputs' : 'primary') : 'none';
+  const evidenceRejections: ClaimEvidenceRejection[] = verifyDirect ? [] : identity.mismatched
+    .map((ref) => ({ evidence_id: ref, reason: 'source_identity_mismatch' }));
+  let evidenceDiagnostic: ClaimEvidenceDiagnostic | null = null;
 
-  if (refs.length === 0 && hasInspectableValue(value)) {
-    const fallback = findEvidenceByValueMatch(document.evidence, value);
-    refs = fallback.map((evidence) => evidence.id);
-    if (refs.length > 0) resolution = 'value_fallback';
+  if (!calculated && refs.length === 0) {
+    const assessment = assessValueEvidence({
+      documentId: document.document_id,
+      value,
+      evidence: document.evidence,
+      role,
+      gaps: document.gaps,
+      preferredRefs: verifyDirect ? requestedRefs : undefined,
+    });
+    refs = assessment.supported.map((evidence) => evidence.id);
+    evidenceRejections.push(...assessment.rejections);
+    if (refs.length > 0) {
+      resolution = refs.some((ref) => requestedRefs.includes(ref)) ? 'primary' : 'value_fallback';
+    } else {
+      evidenceDiagnostic = identity.mismatched.length > 0
+        && (assessment.diagnostic === 'field_not_explicitly_present' || assessment.diagnostic === 'source_identity_mismatch')
+        ? 'source_identity_mismatch'
+        : assessment.diagnostic;
+    }
   }
 
-  const deriv = options?.derivation;
   let derivationStatus: DerivationStatus | undefined = deriv?.status;
   const derivationDependency = deriv?.dependency;
   if (derivationStatus === 'calculated' && refs.length === 0) {
     derivationStatus = 'low_confidence';
+    evidenceDiagnostic = 'evidence_semantically_insufficient';
   }
 
   let missingSourceContext: string[];
@@ -2748,8 +2792,10 @@ function addFact(
     missingSourceContext = [];
   } else if (derivationStatus === 'upstream_missing' && deriv?.upstream_missing_reason) {
     missingSourceContext = [deriv.upstream_missing_reason];
+  } else if (calculated) {
+    missingSourceContext = ['The calculation is missing source evidence for one or more inputs.'];
   } else {
-    missingSourceContext = [missingAnchorReason(document, value)];
+    missingSourceContext = [missingAnchorReason(document, value, evidenceDiagnostic, evidenceRejections)];
   }
 
   const machineClassification = options?.machine_classification;
@@ -2766,6 +2812,8 @@ function addFact(
     source_document_id: document.document_id,
     document_family: document.family,
     evidence_resolution: resolution,
+    ...(evidenceDiagnostic != null && hasInspectableValue(value) ? { evidence_diagnostic: evidenceDiagnostic } : {}),
+    ...(evidenceRejections.length > 0 ? { evidence_rejections: evidenceRejections.slice(0, 8) } : {}),
     ...(machineClassification != null ? { machine_classification: machineClassification } : {}),
     ...(derivationStatus != null ? { derivation_status: derivationStatus } : {}),
     ...(derivationDependency != null ? { derivation_dependency: derivationDependency } : {}),
@@ -3437,26 +3485,46 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   addFact(document, facts, 'executed_date', 'Executed Date', executedDate, executedDateEvidenceRefs, executedDate ? 0.78 : 0.36, {
     derivation: executedDerivation,
   });
-  addFact(document, facts, 'term_start_date', 'Term Start', termStartDate, termStartDateEvidenceRefs, termStartDate ? 0.76 : 0.42, {
+  const executedRefs = facts[facts.length - 1]!.evidence_refs;
+  const effectiveIso = normalizeContractDateForDerivedAnchor(effectiveDateForDuration);
+  const effectiveRefs = effectiveDateInheritedFromExecuted && executedRefs.length > 0
+    ? [...executedRefs, ...effectiveDateInheritedFromExecutedEvidenceRefs]
+    : effectiveIso == null ? [] : document.evidence
+    .filter((item) => item.source_document_id === document.document_id
+      && findContractDateRoles(evidenceText(item)).some((hit) =>
+        hit.role === 'effective' && hit.iso === effectiveIso && hit.qualifier == null))
+    .map((item) => item.id);
+  const startInputRefs = termStartDerivation.dependency?.source_field === 'executed_date' ? executedRefs : effectiveRefs;
+  const verifiedStartRefs = termStartDerivation.status === 'calculated'
+    ? (startInputRefs.length > 0 ? [...termStartDateEvidenceRefs, ...startInputRefs] : [])
+    : termStartDateEvidenceRefs;
+  addFact(document, facts, 'term_start_date', 'Term Start', termStartDate, verifiedStartRefs, termStartDate ? 0.76 : 0.42, {
     derivation: termStartDerivation,
   });
+  const termStartRefs = facts[facts.length - 1]!.evidence_refs;
+  const endInputRefs = termEndDerivation.dependency?.source_field === 'executed_date' ? executedRefs
+    : termEndDerivation.dependency?.source_field === 'effective_date' ? effectiveRefs : termStartRefs;
+  const verifiedEndRefs = termEndDerivation.status === 'calculated'
+    ? (endInputRefs.length > 0 && termEndDateEvidenceRefs.length > 0 ? [...termEndDateEvidenceRefs, ...endInputRefs] : [])
+    : termEndDateEvidenceRefs;
   addFact(
     document,
     facts,
     'term_end_date',
     'Term End',
     termEndDate,
-    termEndDateEvidenceRefs,
+    verifiedEndRefs,
     termEndDate ? (termEndFromDurationDerivation ? 0.7 : 0.76) : 0.42,
     { derivation: termEndDerivation },
   );
+  const termEndRefs = facts[facts.length - 1]!.evidence_refs;
   addFact(
     document,
     facts,
     'expiration_date',
     'Expiration Date',
     expirationDate,
-    expirationEvidenceRefs,
+    expirationDerivation.status === 'calculated' ? termEndRefs : expirationEvidenceRefs,
     expirationDate
       ? (expirationEvidenceRefs.length > 0 && termEndFromDurationDerivation ? 0.7 : 0.78)
       : 0.44,
@@ -4123,6 +4191,26 @@ function invoiceShadowAssemblyWarnings(params: {
   return warnings;
 }
 
+function invoiceLineTotalInputRefs(document: ExtractedNodeDocument, lines: Record<string, unknown>[]): string[] {
+  const index = buildDocumentQualifiedEvidenceIndex(document.evidence, document.document_id);
+  const usedRows = new Set<string>();
+  for (const line of lines) {
+    const amount = parseNumber(line.line_total);
+    if (amount == null) return [];
+    const refs = asArray<string>(line.evidence_refs);
+    const row = evidenceForDocumentRefs(refs, document.document_id, index).find((item) =>
+      item.kind === 'table_row' && invoiceEvidenceStatesLineTotal(
+        item.location.header_context ?? [],
+        asArray<unknown>(item.metadata?.cells),
+        amount,
+      ),
+    );
+    if (!row || usedRows.has(row.id)) return [];
+    usedRows.add(row.id);
+  }
+  return [...usedRows];
+}
+
 function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFact[]; extracted: Record<string, unknown> } {
   const facts: PipelineFact[] = [];
   const pdf = asRecord(document.content_layers?.pdf);
@@ -4165,14 +4253,17 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
     }),
   ];
   const invoiceEvidence = findEvidenceByLabel(document, ['invoice', 'invoice #', 'invoice number']);
+  // A figure signed by a minus or an accounting parenthesis ("-$25.00", "(25.00)")
+  // is another number; it never reads as a positive total (same sign rule as
+  // evidenceValueMatch.containsWholeValue).
   const amountEvidence = findEvidenceByRegex(document, [
-    /(?:current\s+amount\s+due|current\s+payment\s+due|total\s+amount|amount\s+due|invoice\s+total|grand\s+total)[^$0-9]{0,24}\$?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    /(?:current\s+amount\s+due|current\s+payment\s+due|total\s+amount|amount\s+due|invoice\s+total|grand\s+total)[^$0-9]{0,24}\$?\s*(?<![-\u2212(]\s?\$?\s?)([\d,]+(?:\.\d{1,2})?)/i,
   ]);
   const contractorEvidence = findEvidenceByLabel(document, ['vendor', 'contractor', 'payee']);
   const clientEvidence = findEvidenceByLabel(document, ['bill to', 'client', 'customer', 'owner', 'invoice to']);
-  const dateEvidence = findEvidenceByRegex(document, [
-    /(?:invoice\s+date|date)[^0-9A-Za-z]{0,24}(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
-  ]);
+  // A bare "Date" label is the invoice date; a date of another role (due, bid,
+  // service period, shipping, award, ...) is not.
+  const dateEvidence = findEvidenceByRegex(document, [INVOICE_DATE_VALUE_RE]);
 
   const invoiceNumber = String(
     invoiceRow.invoice_number ??
@@ -4269,13 +4360,19 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
     ? anchorRefsFor('invoice_number')
     : invoiceEvidence.map((evidence) => evidence.id);
 
+  const billedFromLines = explicitTotalAmount == null && lineTotalSum > 0;
+  const lineTotalInputRefs = billedFromLines ? invoiceLineTotalInputRefs(document, invoiceLines) : [];
+  const billedDerivation = billedFromLines
+    ? { derivation: { status: 'calculated' as const, dependency: { source_field: 'line_items', anchor_inheritance: 'sum_line_totals' } } }
+    : undefined;
+  const billedRefs = billedFromLines ? lineTotalInputRefs : amountEvidenceIds;
   addFact(document, facts, 'invoice_number', 'Invoice Number', invoiceNumber, invoiceNumberEvidenceIds, invoiceNumber ? 0.9 : 0.42);
   addFact(document, facts, 'subtotal_amount', 'Subtotal Amount', subtotalAmount, amountEvidenceIds, subtotalAmount != null ? 0.84 : 0.4);
-  addFact(document, facts, 'total_amount', 'Total Amount', billedAmount, amountEvidenceIds, billedAmount != null ? 0.9 : 0.4);
-  addFact(document, facts, 'billed_amount', 'Billed Amount', billedAmount, amountEvidenceIds, billedAmount != null ? 0.9 : 0.4);
-  addFact(document, facts, 'contractor_name', 'Contractor', contractor, contractorEvidence.map((evidence) => evidence.id), contractor ? 0.84 : 0.39);
-  addFact(document, facts, 'client_name', 'Client', client, clientEvidence.map((evidence) => evidence.id), client ? 0.82 : 0.38);
-  addFact(document, facts, 'invoice_date', 'Invoice Date', invoiceDate, dateEvidence?.evidence.map((evidence) => evidence.id) ?? [], invoiceDate ? 0.8 : 0.37);
+  addFact(document, facts, 'total_amount', 'Total Amount', billedAmount, billedRefs, billedAmount != null ? 0.9 : 0.4, billedDerivation);
+  addFact(document, facts, 'billed_amount', 'Billed Amount', billedAmount, billedRefs, billedAmount != null ? 0.9 : 0.4, billedDerivation);
+  addFact(document, facts, 'contractor_name', 'Contractor', contractor, [...anchorRefsFor('vendor_name'), ...contractorEvidence.map((evidence) => evidence.id)], contractor ? 0.84 : 0.39);
+  addFact(document, facts, 'client_name', 'Client', client, [...anchorRefsFor('client_name'), ...clientEvidence.map((evidence) => evidence.id)], client ? 0.82 : 0.38);
+  addFact(document, facts, 'invoice_date', 'Invoice Date', invoiceDate, [...anchorRefsFor('invoice_date'), ...(dateEvidence?.evidence.map((evidence) => evidence.id) ?? [])], invoiceDate ? 0.8 : 0.37);
   addFact(document, facts, 'invoice_status', 'Invoice Status', invoiceStatus, [], invoiceStatus ? 0.74 : 0.35);
   addFact(document, facts, 'period_start', 'Period Start', periodStart, servicePeriodEvidenceIds, periodStart ? 0.82 : 0.36);
   addFact(document, facts, 'period_end', 'Period End', periodEnd, servicePeriodEvidenceIds, periodEnd ? 0.82 : 0.36);

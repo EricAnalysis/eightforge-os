@@ -866,7 +866,7 @@ describe('normalizeNode anchor resolution', () => {
     assert.equal(facts.expiration_date?.value, null);
   });
 
-  it('derives term_end_date and expiration from N days from fully executed when no explicit end date exists', () => {
+  it('preserves an execution-relative calculation with an uncited date as an observation', () => {
     const documentId = 'williamson-duration-term';
     const page2 = [
       'This agreement defines the work scope.',
@@ -904,8 +904,9 @@ describe('normalizeNode anchor resolution', () => {
     assert.equal(facts.executed_date?.value, '3/15/2025');
     assert.equal(facts.term_end_date?.value, '2025-06-13');
     assert.equal(facts.expiration_date?.value, '2025-06-13');
-    assert.equal(facts.term_end_date?.derivation_status, 'calculated');
-    assert.ok(facts.term_end_date?.evidence_refs.includes('ev-will-term-p2'));
+    assert.equal(facts.term_end_date?.derivation_status, 'low_confidence');
+    assert.deepEqual(facts.term_end_date?.evidence_refs, []);
+    assert.deepEqual(facts.expiration_date?.evidence_refs, []);
   });
 
   it('derives Williamson OCR-style term dates from the executed-date clause and rejects malformed expiration junk', () => {
@@ -1057,7 +1058,7 @@ describe('normalizeNode anchor resolution', () => {
       documentId,
       page: 2,
       text: [
-        'Estimated Liability ($100,000,000.00)',
+        'Estimated Liability: $100,000,000.00',
         'Compensation shall be based on the attached price schedule.',
         'Purchase Order issued by the State is required for payment.',
       ].join(' '),
@@ -1284,6 +1285,8 @@ describe('normalizeNode anchor resolution', () => {
     assert.equal(facts.executed_date?.value, '9/15/2025');
     assert.equal(facts.term_end_date?.value, '2025-12-14');
     assert.equal(facts.expiration_date?.value, '2025-12-14');
+    assert.deepEqual(facts.term_end_date?.evidence_refs, ['ev-duration-only-p2', 'ev-exec-only-p1']);
+    assert.equal(facts.term_end_date?.evidence_resolution, 'derived_inputs');
   });
 
   it('uses pdf.text.pages plain_text_blocks for executed-relative duration when evidence blobs omit the clause', () => {

@@ -1,7 +1,11 @@
+import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
+import { buildDocumentQualifiedEvidenceIndex, evidenceForDocumentRefs } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import {
-  findEvidenceByValueMatch,
-  hasInspectableValue,
-} from '@/lib/extraction/evidenceValueMatch';
+  assessValueEvidence,
+  describeClaimEvidenceDiagnostic,
+  type ValueEvidenceAssessment,
+} from '@/lib/extraction/claimEvidence/claimSupport';
+import { claimRoleForPipelineFact } from '@/lib/pipeline/claimEvidenceRoles';
 import { hasUsableExtractionBlobData } from '@/lib/blobExtractionSelection';
 import {
   type DocumentFactAnchorType,
@@ -218,7 +222,8 @@ export type DocumentFact = {
   humanDefinedSchedule: boolean;
   overrideHistory: DocumentFactOverrideHistoryItem[];
   /** Pipeline normalizeNode resolution path (undefined for adapter-only facts). */
-  pipelineEvidenceResolution?: 'primary' | 'value_fallback' | 'none';
+  pipelineEvidenceResolution?: PipelineFact['evidence_resolution'];
+  evidenceDiagnostic?: PipelineFact['evidence_diagnostic'];
   relatedDecisionIds: string[];
   relatedDecisionTitles: string[];
   /**
@@ -2990,6 +2995,13 @@ function applyFactReviews(
   }
 
   if (latest.reviewStatus === 'confirmed') {
+    // A historical status-only review is not an independent source for a value
+    // whose machine citation has since failed verification.
+    if (latest.reviewedValueJson == null && (
+      fact.evidenceDiagnostic === 'evidence_semantically_insufficient'
+      || fact.evidenceDiagnostic === 'evidence_ambiguous_or_contradictory'
+      || fact.evidenceDiagnostic === 'source_identity_mismatch'
+    )) return reviewedBase;
     if (latest.reviewedValueJson != null) {
       const resolvedValueType = resolvedValueTypeForDisplay(
         fact.fieldKey,
@@ -3862,6 +3874,8 @@ function factState(params: {
     return anchors.length > 0 ? 'auto' : 'derived';
   }
   if (value == null || comparableValue(value).length === 0) return 'missing';
+  if (fact?.evidence_diagnostic === 'evidence_ambiguous_or_contradictory') return 'conflicted';
+  if (fact?.evidence_diagnostic) return 'derived';
   const reviewed = decisionMeta?.ids.some((id) => reviewedDecisionIds.has(id)) ?? false;
   if (decisionMeta?.families.has('mismatch')) return reviewed ? 'overridden' : 'conflicted';
   if (reviewed) return 'reviewed';
@@ -3894,8 +3908,9 @@ function confidenceReason(params: {
   decisionMeta: DecisionMeta | undefined;
 }): string | null {
   const { fact, anchors, decisionMeta } = params;
-  if (decisionMeta?.details.length) return decisionMeta.details[0] ?? null;
   if (fact?.missing_source_context.length) return fact.missing_source_context[0] ?? null;
+  if (fact?.evidence_resolution === 'derived_inputs') return 'Calculated from the cited source inputs.';
+  if (decisionMeta?.details.length) return decisionMeta.details[0] ?? null;
   if (anchors.length === 0) return 'No direct evidence anchor was captured for this fact.';
 
   const pageOnly = anchors.filter(
@@ -4026,7 +4041,9 @@ function buildAdditionalFacts(params: {
     const valueType = inferValueType(entry.key, fieldValue);
     const fieldText = scalarToString(fieldValue);
     const prefersValueGrounding = Boolean(fieldText) && hasInspectableValue(fieldValue);
-    let candidateEvidence = params.evidence
+    const role = claimRoleForPipelineFact(params.family, entry.key);
+    let candidateEvidence = (role.verifyExplicit ? [] : params.evidence)
+      .filter((item) => item.source_document_id === params.documentId)
       .map((evidence) => {
         const snippet = snippetFromEvidence(evidence);
         if (!snippet) return null;
@@ -4043,10 +4060,19 @@ function buildAdditionalFacts(params: {
       .map((item) => item.evidence);
 
     let adapterValueFallback = false;
+    let adapterAssessment: ValueEvidenceAssessment | null = null;
     if (candidateEvidence.length === 0 && hasInspectableValue(fieldValue)) {
-      const fallback = findEvidenceByValueMatch(params.evidence, fieldValue, { max: 3 });
-      candidateEvidence = fallback;
-      if (fallback.length > 0) adapterValueFallback = true;
+      // Same claim-evidence support the pipeline applies: this document's
+      // evidence, the value as a whole token, in the field's own role.
+      adapterAssessment = assessValueEvidence({
+        documentId: params.documentId,
+        value: fieldValue,
+        evidence: params.evidence,
+        role,
+        max: 3,
+      });
+      candidateEvidence = adapterAssessment.supported;
+      if (candidateEvidence.length > 0) adapterValueFallback = true;
     }
 
     const anchors = dedupeAnchors(candidateEvidence.map((evidence) =>
@@ -4087,12 +4113,19 @@ function buildAdditionalFacts(params: {
       notes.push('Evidence matched by field value (adapter value fallback).');
     }
 
+    const rejectedDiagnostic = adapterAssessment?.diagnostic === 'evidence_semantically_insufficient'
+      || adapterAssessment?.diagnostic === 'evidence_ambiguous_or_contradictory'
+      || adapterAssessment?.diagnostic === 'source_identity_mismatch'
+      ? adapterAssessment.diagnostic
+      : null;
     const missingCtx =
       anchors.length === 0
         ? [
-            hasInspectableValue(fieldValue)
-              ? 'No evidence anchor after adapter scoring and value fallback; field value could not be matched to any evidence span.'
-              : 'No evidence anchor available for this field.',
+            rejectedDiagnostic
+              ? describeClaimEvidenceDiagnostic(rejectedDiagnostic, adapterAssessment?.rejections ?? [])
+              : hasInspectableValue(fieldValue)
+                ? 'No evidence anchor after adapter scoring and value fallback; field value could not be matched to any evidence span.'
+                : 'No evidence anchor available for this field.',
           ]
         : [];
 
@@ -5821,13 +5854,11 @@ export function buildDocumentIntelligenceViewModel(params: BuildParams): Documen
     (persistedAnchorsByField.get(RATE_SCHEDULE_CONTROL_FIELD_KEY) ?? []).find(
       isRateScheduleControlAnchorRecord,
     ) ?? null;
-  const evidenceById = new Map(normalizedNodeForFacts.evidence.map((evidence) => [evidence.id, evidence] as const));
+  const evidenceById = buildDocumentQualifiedEvidenceIndex(normalizedNodeForFacts.evidence, params.documentId);
 
   const pipelineFacts = dedupePipelineAliasFacts(primaryDocument.facts.map((fact) => {
     const anchors = dedupeAnchors(
-      fact.evidence_refs
-        .map((ref) => evidenceById.get(ref) ?? null)
-        .filter((evidence): evidence is EvidenceObject => evidence != null)
+      (fact.evidence_diagnostic ? [] : evidenceForDocumentRefs(fact.evidence_refs, fact.source_document_id, evidenceById))
         .map((evidence) =>
           buildAnchorFromEvidence({
             factId: fact.id,
@@ -5861,6 +5892,7 @@ export function buildDocumentIntelligenceViewModel(params: BuildParams): Documen
     const notes: string[] = [];
     if (rawValue && rawValue !== normalizedDisplay) notes.push(`Raw source: ${rawValue}`);
     if (fact.missing_source_context.length > 0) notes.push(...fact.missing_source_context);
+    if (fact.evidence_resolution === 'derived_inputs') notes.push('Calculated from the cited source inputs.');
     if (ratePriceNoOverallCeiling) {
       notes.push(CONTRACT_CEILING_RATE_PRICE_LEDGER_NOTE);
     }
@@ -5903,12 +5935,15 @@ export function buildDocumentIntelligenceViewModel(params: BuildParams): Documen
       normalizationNotes: notes,
       missingSourceContext: fact.missing_source_context,
       derivationKind:
-        anchors.length === 0
+        fact.evidence_resolution === 'derived_inputs'
+          ? 'derived_inputs'
+          : anchors.length === 0
           ? 'derived'
           : fact.evidence_resolution === 'value_fallback'
             ? 'pipeline_value_fallback'
             : 'direct',
       pipelineEvidenceResolution: fact.evidence_resolution ?? 'none',
+      evidenceDiagnostic: fact.evidence_diagnostic,
       relatedDecisionIds: decision?.ids ?? [],
       relatedDecisionTitles: decision?.titles ?? [],
     });

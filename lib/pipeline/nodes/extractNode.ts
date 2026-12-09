@@ -1,4 +1,7 @@
 import { withSourceDocument } from '@/lib/extraction/withSourceDocument';
+import { buildEvidenceMap } from '@/lib/extraction/pdf/buildEvidenceMap';
+import type { PdfFormField } from '@/lib/extraction/pdf/extractForms';
+import type { PdfTable } from '@/lib/extraction/pdf/extractTables';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import type {
   ExtractNodeInput,
@@ -204,6 +207,20 @@ function parseEvidence(
   };
   const provenanceAwarePdfEvidence = pdfEvidence.map(withPageProvenance);
   const provenanceAwareRehydratedPdfTextEvidence = rehydratedPdfTextEvidence.map(withPageProvenance);
+  const nativePdfArtifacts = pdfEvidence.length === 0 && pdfLayer
+    ? buildEvidenceMap({
+      sourceDocumentId: documentId,
+      text: { pages: [], page_count: 0, combined_text: '', confidence: 0, gaps: [] },
+      tables: {
+        tables: asArray<PdfTable>(asRecord(pdfLayer.tables)?.tables)
+          .filter((table) => Array.isArray(table.headers) && Array.isArray(table.rows)
+            && table.rows.every((row) => Array.isArray(row.cells))),
+        confidence: 0,
+        gaps: [],
+      },
+      forms: { fields: asArray<PdfFormField>(asRecord(pdfLayer.forms)?.fields), confidence: 0, gaps: [] },
+    }).evidence.map(withPageProvenance)
+    : [];
   const legacy = pageText.map((page, index) => {
     const pageNum = typeof page.page_number === 'number' ? page.page_number : index + 1;
     return {
@@ -229,11 +246,12 @@ function parseEvidence(
     };
   });
 
-  if (pdfEvidence.length > 0 || rehydratedPdfTextEvidence.length > 0 || spreadsheetEvidence.length > 0) {
+  if (pdfEvidence.length > 0 || rehydratedPdfTextEvidence.length > 0 || nativePdfArtifacts.length > 0 || spreadsheetEvidence.length > 0) {
     return withSourceDocument(
       [
         ...provenanceAwarePdfEvidence,
         ...provenanceAwareRehydratedPdfTextEvidence,
+        ...nativePdfArtifacts,
         ...legacy,
         ...spreadsheetEvidence,
       ] as EvidenceObject[],

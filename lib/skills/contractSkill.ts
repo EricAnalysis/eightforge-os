@@ -1,5 +1,4 @@
 import {
-  collectContractStructuredFieldRefs,
   collectStrictContractRateGroundingRefs,
   collectTextOnlyRateInferenceRef,
 } from '@/lib/intelligence/groundingRefs';
@@ -61,15 +60,9 @@ export const contractSkill: DocumentFamilySkill = {
     const ceilingEvidence = evidenceForFact(ceilingFact, input.allEvidenceById);
     const rateEvidence = evidenceForFact(rateFact, input.allEvidenceById);
 
-    const structuredRefs = collectContractStructuredFieldRefs({
-      contractorFromStructured: typeof input.primaryDocument.structured_fields.contractor_name === 'string',
-      nteFromStructured: typeof input.primaryDocument.structured_fields.nte_amount === 'number',
-    });
     const strictRateRefs = collectStrictContractRateGroundingRefs(input.primaryDocument.section_signals);
-    const contractorCitation =
-      contractorEvidence.length > 0 || structuredRefs.contractor.length > 0;
-    const ceilingCitation =
-      ceilingEvidence.length > 0 || structuredRefs.nte.length > 0;
+    const contractorCitation = contractorEvidence.length > 0;
+    const ceilingCitation = ceilingEvidence.length > 0;
     const rateCitation = rateEvidence.length > 0 || strictRateRefs.length > 0;
     const textRateHint =
       /rate schedule|unit price|compensation shall be based on|exhibit a\b/i.test(
@@ -127,7 +120,6 @@ export const contractSkill: DocumentFamilySkill = {
         confidence: contractorFact?.confidence ?? 0.86,
         fact_refs: ['contractor_name'],
         evidence_objects: contractorEvidence,
-        extra_source_refs: structuredRefs.contractor,
         missing_source_context: [],
         rule_id: 'contract_contractor_confirmed',
         field_key: 'contractor_name',
@@ -330,7 +322,6 @@ export const contractSkill: DocumentFamilySkill = {
         confidence: ceilingFact?.confidence ?? 0.84,
         fact_refs: ['contract_ceiling'],
         evidence_objects: ceilingEvidence,
-        extra_source_refs: structuredRefs.nte,
         missing_source_context: [],
         rule_id: 'contract_ceiling_confirmed',
         field_key: 'contract_ceiling',
@@ -467,7 +458,7 @@ function buildContractIssueOutput(params: {
   const actions: SkillExecutionOutput['actions'] = [];
 
   for (const issue of params.analysis.issues) {
-    const evidenceObjects = collectEvidenceByIdsFromMap(issue.evidence_anchors, params.allEvidenceById);
+    const evidenceObjects = collectEvidenceByIdsFromMap(issue.evidence_anchors, params.allEvidenceById, params.document.document_id);
     const baseId = `contract:intelligence:${issue.issue_id}`;
     const severity =
       issue.priority === 'P1' ? 'critical' :

@@ -1,3 +1,4 @@
+import { qualifiedEvidenceKey } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import type {
   NormalizedNodeDocument,
@@ -73,9 +74,19 @@ export function evidenceForFact(
   fact: PipelineFact | null,
   evidenceById: Map<string, EvidenceObject>,
 ): EvidenceObject[] {
-  if (!fact) return [];
+  if (!fact || fact.evidence_diagnostic) return [];
+  // A ref is the fact's own document's evidence: resolve it through that
+  // document, and never accept a bare-id hit that carries another document's
+  // identity (evidence ids are only unique within a document).
+  const documentId = fact.source_document_id;
   return fact.evidence_refs
-    .map((id) => evidenceById.get(id) ?? null)
+    .map((id) => {
+      const qualified = documentId ? evidenceById.get(qualifiedEvidenceKey(documentId, id)) : undefined;
+      if (qualified) return qualified;
+      const bare = evidenceById.get(id);
+      if (!bare) return null;
+      return !documentId || !bare.source_document_id || bare.source_document_id === documentId ? bare : null;
+    })
     .filter((evidence): evidence is EvidenceObject => evidence != null);
 }
 
@@ -83,13 +94,16 @@ export function evidenceForFact(
 export function collectEvidenceByIds(
   ids: string[],
   evidenceById: Map<string, EvidenceObject>,
+  documentId: string,
 ): EvidenceObject[] {
   const out: EvidenceObject[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<EvidenceObject>();
   for (const id of ids) {
-    const evidence = evidenceById.get(id);
-    if (!evidence || seen.has(evidence.id)) continue;
-    seen.add(evidence.id);
+    const bare = evidenceById.get(id);
+    const evidence = evidenceById.get(qualifiedEvidenceKey(documentId, id))
+      ?? (bare?.source_document_id === documentId ? bare : undefined);
+    if (!evidence || seen.has(evidence)) continue;
+    seen.add(evidence);
     out.push(evidence);
   }
   return out;
@@ -160,6 +174,7 @@ export function makeDecision(input: {
   confidence: number;
   fact_refs?: string[];
   evidence_objects?: EvidenceObject[];
+  evidence_basis?: PipelineDecision['evidence_basis'];
   /** Machine citations (evidence_v1 paths, xrefs) prepended before evidence object ids. */
   extra_source_refs?: string[];
   missing_source_context?: string[];
@@ -174,7 +189,16 @@ export function makeDecision(input: {
   suggested_actions?: PipelineDecision['suggested_actions'];
   reconciliation_scope?: PipelineDecision['reconciliation_scope'];
 }): PipelineDecision {
-  const evidenceIds = (input.evidence_objects ?? []).map((evidence) => evidence.id);
+  const evidenceObjects = input.evidence_objects ?? [];
+  const ownersById = new Map<string, Set<string>>();
+  for (const item of evidenceObjects) {
+    const owners = ownersById.get(item.id) ?? new Set<string>();
+    owners.add(item.source_document_id);
+    ownersById.set(item.id, owners);
+  }
+  const evidenceIds = evidenceObjects.map((item) =>
+    (ownersById.get(item.id)?.size ?? 0) > 1 ? qualifiedEvidenceKey(item.source_document_id, item.id) : item.id,
+  );
   const extras = input.extra_source_refs ?? [];
   const merged: string[] = [];
   const seen = new Set<string>();
@@ -192,6 +216,7 @@ export function makeDecision(input: {
     confidence: input.confidence,
     fact_refs: input.fact_refs ?? [],
     evidence_objects: input.evidence_objects ?? [],
+    ...(input.evidence_basis ? { evidence_basis: input.evidence_basis } : {}),
     missing_source_context: input.missing_source_context ?? [],
     rule_id: input.rule_id,
     field_key: input.field_key,

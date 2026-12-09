@@ -144,6 +144,7 @@ export interface PipelineTraceNode {
 export type ReconciliationScope = 'single_document' | 'cross_document';
 
 export interface NormalizedDecision {
+  evidence_basis?: 'derived_inputs';
   id: string;
   family: DecisionFamily;
   severity: 'info' | 'warning' | 'critical';

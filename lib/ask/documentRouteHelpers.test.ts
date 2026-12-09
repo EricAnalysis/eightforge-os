@@ -4,9 +4,42 @@ import { describe, it } from 'vitest';
 import {
   effectiveReviewedFactForAskDocument,
   findingSupportRowsForAskDocument,
+  matchingDocumentFactEvidence,
 } from '@/app/api/ask/document/route';
+import type { EvidenceObject } from '@/lib/extraction/types';
+import type { DocumentExecutionTrace } from '@/lib/types/documentIntelligence';
 
 describe('ask document retrieval helpers', () => {
+  it('does not restore rejected citations and keeps inputs for a traceable line sum', () => {
+    const own: EvidenceObject = {
+      id: 'r1', kind: 'table_row', source_type: 'pdf', source_document_id: 'invoice',
+      text: 'Line Total: $25.00', description: 'Line Total: $25.00', location: { page: 1 },
+      confidence: 0.9, weak: false,
+    };
+    const foreign = { ...own, source_document_id: 'another', text: 'Invoice Total: $50.00' };
+    const second = { ...own, id: 'r2', location: { page: 2 } };
+    const trace: DocumentExecutionTrace = {
+      facts: { billed_amount: 50 },
+      decisions: [],
+      flow_tasks: [],
+      generated_at: '',
+      engine_version: 'fixture',
+      evidence: [own, foreign, second],
+    };
+    assert.deepEqual(matchingDocumentFactEvidence(trace, 'invoice', 'invoice', 'billed_amount'), []);
+    trace.decisions = [{
+      id: 'sum', family: 'confirmed', severity: 'info', field_key: 'billed_amount',
+      title: 'Calculated invoice amount', detail: '', observed_value: 50,
+      evidence_objects: [own, second], evidence_basis: 'derived_inputs',
+    }];
+    assert.deepEqual(matchingDocumentFactEvidence(trace, 'invoice', 'invoice', 'billed_amount'), [own, second]);
+    trace.extraction_gaps = [{
+      id: 'gap:fact:invoice:billed_amount:0', category: 'missing_fact_citation',
+      severity: 'warning', message: 'Rejected evidence', source: 'pipeline',
+    }];
+    assert.deepEqual(matchingDocumentFactEvidence(trace, 'invoice', 'invoice', 'billed_amount'), []);
+  });
+
   it('resolves reviewed and overridden facts before trace fallback while preserving evidence', () => {
     const result = effectiveReviewedFactForAskDocument({
       factKey: 'contractor_name',

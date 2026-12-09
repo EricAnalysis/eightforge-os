@@ -2,7 +2,7 @@
 
 ## Active handoff — production stabilization closed, 2026-12-09
 
-### Production baseline and release policy
+### Stabilization baseline and release policy
 
 The owner closed production stabilization and lifted the general `V1_RELEASE_HOLD`
 on December 9, 2026. V1 engineering resumes through independently qualified,
@@ -17,10 +17,10 @@ engineering authority.
 
 | Record | Verified baseline |
 | --- | --- |
-| Main | `3d0c2b19ababb5d58f62784d70d5ba60843cc45b` |
+| Main at stabilization closure | `3d0c2b19ababb5d58f62784d70d5ba60843cc45b` |
 | Credential release | [#314](https://github.com/EricAnalysis/eightforge-os/pull/314), tested `7f9e885de9ee850f85494790b5b8a3b5af9b812a`, promoted first as `dpl_95n7ZjyQQZErtGnyF1UsWQ1gXXzA` |
 | Settings and Portfolio | [#315](https://github.com/EricAnalysis/eightforge-os/pull/315), tested `644230a500b4435a9f187799c80dcc1c86cab205`, promoted second as `dpl_D35TSdv3RAMXA8qXfeiK47HbkB6K` |
-| Live aliases | `eightforge.app`, `www.eightforge.app` (redirect), `eightforge-os.vercel.app`; all verified on the final deployment |
+| Aliases at stabilization closure | `eightforge.app`, `www.eightforge.app` (redirect), `eightforge-os.vercel.app` all resolved to the Settings and Portfolio release. |
 | Rollback | Pre-release `dpl_AkhMxsCai3DHUo2BVRRKc6zN4jpi` was verified READY and previously passed an authenticated read. Keep it and the tested credential-only deployment available. For an incident, use Vercel's supported rollback to the selected known-good deployment, verify aliases and run the affected authenticated checks. Treat any future DB rollback separately. |
 | Evidence | [Final full CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48342887643): type-check and 7,490 enabled tests passed, 147 skipped. [Ask harness](https://github.com/EricAnalysis/eightforge-os/actions/runs/48342888214) passed. Both merged trees matched the tested artifacts. |
 | Live acceptance | Authenticated read-only checks passed for Command Center, Portfolio, Projects, Decision Queue, Documents, Intelligence, Workflows & FDE, Engineering Signals, Audit History and Workspace Settings. Settings showed the verified account, persisted organization and 11 scoped profiles without role labels. Portfolio showed recorded snapshot status and unquantified exposure. Session capabilities and Portfolio GETs returned 200, with no errors or credential disclosure in the sampled logs. |
@@ -46,6 +46,52 @@ database write fence are separate controls and stay in force. Each future
 migration, extraction change, canonical publication change, autonomous AI
 execution change and unresolved security-sensitive change retains its own
 qualification and applicable production gate.
+
+### Completed V1 production releases
+
+Both releases were independently qualified and promoted on December 9, 2026.
+Production serves the invoice field integrity release at
+`dpl_8MyukY7gV6T7r3dVQyoEqTdKt2nM` (main
+`4c50e0f47fd44ba7eba4ccc84c329839038a26ce`). Verified aliases are
+`eightforge.app`, `www.eightforge.app` (redirect), and
+`eightforge-os.vercel.app`. Custom-domain auto-assignment is disabled.
+
+- **ENG-4 structural invoice routing.** Qualified
+  `8877f923a2371bc9a3de1211c057b74639d7a3b2` and merged as
+  `6d6355c7cb8295ab927823b3541ec62680ed8643`. The promoted deployment
+  `dpl_CmJas8M9Fcm3CvfCj9UrKFQvc6aQ` matched the merged tree. Corroborated
+  billing evidence distinguishes invoices and pay applications from contracts
+  that mention invoicing. Independent acceptance covered native PDF dispatch,
+  a blank fallback PDF, a raster input with simulated local OCR output, and
+  G702 Current Payment Due. The Golden transaction quantity grain, fixture
+  identity, and canonical authority gate passed in the 104-test run. The
+  optional original Golden full-source corpus was outside the run. Authenticated
+  production reads covered Documents, a stored contract, a stored invoice, and
+  session capabilities. The prior rollback deployment is the Settings and
+  Portfolio release `dpl_D35TSdv3RAMXA8qXfeiK47HbkB6K`.
+  [PR #317](https://github.com/EricAnalysis/eightforge-os/pull/317) · [Full Vitest](https://github.com/EricAnalysis/eightforge-os/actions/runs/48360232700)
+- **Invoice field extraction integrity.** Qualified
+  `b1878602d7eece5ae6bf86882e644271f5d0d3be` and merged as
+  `4c50e0f47fd44ba7eba4ccc84c329839038a26ce`. The promoted production
+  deployment matched the qualified tree. The parser distinguishes vendor and
+  billed party, invoice number and date, and the quantity, unit, route, and code
+  roles of line items. The independent correction keeps leading unit and route
+  cells out of line codes and keeps descriptions out of unit fallbacks. Type-check
+  and 182 focused tests passed, including ENG-4 routing and G702 Current Payment
+  Due. Both PR Full Vitest runs, Vercel checks, and post-merge main CI passed.
+  Original real-corpus parity remains unverified and vendor claim evidence remains
+  deferred. Authenticated production smoke opened the stored invoice with one
+  billed line and the expected billed amount, and opened and cancelled the
+  upload dialog. Signed-out access reached login and the file API returned 401.
+  The smoke window had zero error or fatal log entries.
+  [PR #318](https://github.com/EricAnalysis/eightforge-os/pull/318) · [Main CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48375404307)
+
+For a #318 incident, roll traffic back to the verified Ready ENG-4 deployment
+`dpl_CmJas8M9Fcm3CvfCj9UrKFQvc6aQ`, verify aliases, and repeat the affected
+authenticated reads. To undo #318 in Git, revert merge commit `4c50e0f` with
+`git revert -m 1 4c50e0f` through the usual PR checks. Neither release requires
+schema or data rollback. Both live smoke runs used stored data and left
+processing untouched.
 
 ### Backend convergence verdict
 
@@ -85,37 +131,19 @@ unavailable on this host, but the refs and committed reports are readable.
 | Batch | Implemented on preserved refs and remaining deficiency | Direction and acceptance boundary |
 | --- | --- | --- |
 | 1. Canonical truth and source authority | `cf3e448` journals fact anchors atomically; `21c0f80` and the identifier portion of `3cc1a27` surface contradictory typed IDs. FRI `7615202`, `7c9c6b0`, `e1ab89d` add namespace, party and SHA gates. Legacy persisted pricing has no exact-source parity proof in the closure report. Golden scope remains an owner decision even with the `8ed4cf6` harness gate. | Separate anchor writer, identifier and source-binding slices. Trace existing authoritative writers and compatibility readers. Keep observations, human assertions and effective selection distinct. Refuse contradicted references and unavailable evidence. Independently verify exact source, provenance, tenant isolation, failure atomicity and retained history. Any schema or publication change gets separate approval. |
-| 2. Extraction reliability and evidence integrity | `479f7a6`, `06815e2`, `6d6f83f` implement typed dates/parties, clause boundaries, invoice vendor/unit/route and document routing. `3b1b11b` and `e0fccdd` tighten token and digest-bound region checks; `49c276b` surfaces unread priced pages. Remaining gaps include complete party role spans, original invoice column-role errors, same-sign wrong-role anchors and the stale region fixture. | Take the classification slice below first. Then reuse preserved fixtures to qualify extraction cases with exact source spans, immutable artifact identity, rejected evidence and explicit gaps. Align JS and SQL evidence semantics before altering A1/A2 gates. Test page regions with in-bounds, out-of-bounds, unavailable and mismatched digests. |
+| 2. Extraction reliability and evidence integrity | `479f7a6`, `06815e2`, `6d6f83f` implement typed dates/parties, clause boundaries, invoice vendor/unit/route and document routing. `3b1b11b` and `e0fccdd` tighten token and digest-bound region checks; `49c276b` surfaces unread priced pages. PRs #317 and #318 shipped structural routing and the scoped invoice attribution corrections. Remaining gaps include complete party role spans, invoice real-corpus parity, same-sign wrong-role anchors and the stale region fixture. | Reuse preserved fixtures to qualify the remaining extraction cases with exact source spans, immutable artifact identity, rejected evidence and explicit gaps. Align JS and SQL evidence semantics before altering A1/A2 gates. Test page regions with in-bounds, out-of-bounds, unavailable and mismatched digests. |
 | 3. Field and relational intelligence | `2b0db6a` shares an exact-cent ledger; `4902fc9` selects dated ceilings; `f9b6cc7` and post-report `747c0b1` carry routes; `fcbd9ad` requires proven rows. Post-report `c7d21d4` and `8addf27` implement cited amendment proposals and correspondence review. V1-14 estimate-versus-ceiling recovery remains open. TDOT route cardinality, original invoice roles, persisted compatible rows and the original V1-12/13 probes remain unverified. | Qualify ledger parity and relationship selection separately. Keep quotes, original row dimensions, date applicability and supporting documents visible. Use the existing reviewed proposal flow for amendments; hold unsupported rates and wrong-party links. Verify exact TDOT p46/MOU #4 variants, the cited instrument and Neenah/PPDR paths. Represent an estimate separately from a binding limit in recovery. |
 | 4. Validator and human operator resolution | `edfe83b` plus the guidance hunk of `bb3ddc6` preserve confirmed missing as a source gap. `c5a91aa` through `8de0700` preserve human dispositions, use system suppression and fence concurrent/duplicate successors. `3cc1a27` adds atomic publication; `7d1327d` adds atomic final execution outcomes. Isolated SQL proofs exist. Current-main migration compatibility and redesigned workbench acceptance for G-1 through G-7 remain outstanding. | Integrate each service contract through existing workbench controls and shared status surfaces. Confirm missing without inventing a value; require permission, source evidence, reason and expected version for applicable actions. Keep publication, lifecycle fencing and execution RPCs reviewable separately. Prove stale refusal, one live successor, idempotent replay, audit attribution, transaction rollback and retained human history on disposable DB before browser acceptance. |
 | 5. ForgeWing operational reliability | `971afe9`, `36e7185`, `07e31ae` contain model-gate, bounded runtime, typed Investigator value, connection-failure and spend changes. Historical Sonnet/Opus checks recorded gaps. Current v5 request/timeout paths lack live proof. Spend RPC must precede its caller, Workflow Assessment is outside that dollar cap, and nested processing calls share the 300-second host budget. | Port refusal and telemetry fixes independently of changing the model default; preserve frozen evaluation pins and production gates. Test worker, Ask, investigation and document processing under bounded deadline and cost conditions. Qualify spend and migration order separately. Explicitly accept or close budget exclusions before enabling broader runtime use. Paid verification and activation require their own scoped authorization. |
-| 6. Integrated V1 acceptance | Production smoke is complete for the stabilization baseline. The combined backend has no independent current-main acceptance. FRI closure used focused tests and disposable SQL with reported full-run timeouts. | Reuse unchanged acceptance evidence. Rerun only affected original FRI probes and pinned fixtures on the integrated build, then run one required full regression gate. Demonstrate source intake through evidence, effective truth, validation, an authorized resolution, reconciliation and auditable history in the current UI. Capture refuse/hold cases, recovery and rollback. Record internal acceptance separately from a commercial decision. |
+| 6. Integrated V1 acceptance | Production smoke is complete for the stabilization baseline and both invoice releases. Integrated backend acceptance remains pending. FRI closure used focused tests and disposable SQL with reported full-run timeouts. | Reuse unchanged acceptance evidence. Rerun only affected original FRI probes and pinned fixtures on the integrated build, then run one required full regression gate. Demonstrate source intake through evidence, effective truth, validation, an authorized resolution, reconciliation and auditable history in the current UI. Capture refuse/hold cases, recovery and rollback. Record internal acceptance separately from a commercial decision. |
 
-### Next executable assignment
+### Next convergence work
 
-**Open a scoped PR for ENG-4 structural invoice routing.** Start from current main
-and port `6d6f83f`, limited to
-`lib/ai/instructor/classifyDocumentFamily.ts` and its preserved focused test.
-A dry apply against `3d0c2b1` succeeded. The production classifier currently
-matches invoice wording before contract cues. Its callers in
-`lib/server/documentExtraction.ts` make this an extraction routing change.
-
-1. Port the existing guard and reproduce the original contract/scope-of-work
-   false route in an authorized local fixture or a pinned sanitized equivalent.
-2. Preserve structural invoices that reference a contract, pay applications,
-   existing fallback activation behavior and ambiguous-source handling. Check
-   negative examples for contractual prose that merely contains invoice terms.
-3. Run the focused classification and dependent extraction routing tests with
-   the isolated Docker setup. In independent acceptance, verify parser dispatch
-   through the normal extraction entry point without hosted reprocessing, paid
-   provider calls or canonical publication. Keep fixture and gate identities.
-4. Submit the limited PR with the build and required CI, the change in route
-   behavior, and the acceptance evidence. Only independently qualified code is
-   eligible for controlled promotion. A failed regression blocks this slice
-   rather than reopening the stabilization investigation.
-
-**Positive note:** The first correction is already implemented in two files and its
-patch applies cleanly to the production baseline.
+Continue Batch 2 from current main with the remaining contract date and party
+evidence, digest-bound region checks, and unread priced-page handling. Qualify
+each change as a scoped PR. Reuse #317's routing and #318's invoice attribution
+proof wherever the tested dependencies still match. Keep original-source parity
+and vendor claim evidence open until their own evidence gates pass.
 
 ---
 

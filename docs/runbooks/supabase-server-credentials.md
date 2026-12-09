@@ -1,15 +1,56 @@
 # Supabase server credential scope
 
-EightForge prefers a non-blank `SUPABASE_SECRET_KEY` and uses `SUPABASE_SERVICE_ROLE_KEY` when the preferred variable is unset or blank. A configured preferred key that fails validation or authentication is a configuration error. Keep both server variables out of browser configuration.
+The server selects a non-blank `SUPABASE_SECRET_KEY` first and uses `SUPABASE_SERVICE_ROLE_KEY` when the preferred value is absent or blank. A failure of the selected credential stops the request.
 
-A valid-looking Supabase URL or opaque key cannot establish where the key was issued. Before setting an opaque key under either name, identify its owning Supabase project through authorized metadata and verify it against that project's API with a non-mutating admin request. Record the exact approved key, effective URL, and deployment scope using `EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING`. Vercel Preview and custom non-production targets require this binding even with a legacy-only credential. Standard legacy service-role JWTs continue to work in existing standalone and Production environments. A Supabase-hosted JWT presented to a local gateway or a different Supabase-hosted project is rejected. A legacy JWT for a custom API hostname needs a binding because the hostname does not identify its project.
+Opaque credentials under either variable name are supported only at the verified EightForge Supabase Production origin in the Vercel Production scope. Vercel Preview, Vercel Development, and custom non-production scopes require a legacy service-role JWT whose project reference matches the isolated native Supabase URL. They refuse the EightForge Production endpoint. Docker development continues to use its own local legacy service-role JWT.
 
-The binding is the lowercase SHA-256 hex digest of the UTF-8 JSON array `[scope, apiUrl, key]`. Use JavaScript `JSON.stringify` without extra formatting. Use the effective API URL canonicalized with `new URL(apiUrl).href` and remove one trailing slash. Trim the selected key before hashing. Compute it in an authorized secure environment and transfer only the digest to the binding variable. The digest is an operator attestation of the verified key, so provision it from the verified scoped key source.
+## Generate the binding securely
 
-- Vercel Production uses scope `production`.
-- Preview and custom targets use `<VERCEL_TARGET_ENV or VERCEL_ENV>:<VERCEL_GIT_COMMIT_REF or VERCEL_URL>`. Enable the Vercel system environment variables. Use the branch-specific API URL, browser configuration, and server credential from the same isolated Supabase project.
-- Standalone processes, including Docker development, use scope `standalone`. For Docker, use the container-side Supabase URL in the binding and supply the key and binding together in the private dev config.
+`EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING` is a lowercase, 64-character SHA-256 hex digest of UTF-8 `JSON.stringify([scope, apiUrl, key])`. The digest detects configuration drift. It is not proof of issuance. Verify the candidate independently against its intended Supabase project with a non-mutating admin request before generating the digest. A successful admin `listUsers({ page: 1, perPage: 1 })` can be recorded as HTTP status only.
 
-Before release, establish the effective variables on Production, Preview, and each integration-managed Preview branch that uses database access. Remove inherited Production values from Preview through the authorized configuration owner. Keep `SUPABASE_SECRET_KEY` absent or blank on legacy-only Preview branches and bind the verified branch-specific legacy key there. An integration refresh that changes a key requires re-verification and a matching scoped binding. A planned return to a legacy credential must also update the binding for environments where it is required. Clear a retired binding in a standard legacy-only environment. Verify the intended replacement with a non-mutating admin request before authorizing a release.
+Run the following in PowerShell with Node 24. Use an access-controlled dotenv file for exactly one intended deployment scope. Supply a new output filename in an access-controlled directory. The command writes the digest without displaying it.
 
-Dedicated engineering workers reject application admin keys under either name. Frozen Phase 17 and B4.6/B4.6.1 CLI entrypoints use the repository's `vitest.config.ts`, which rejects an inherited preferred key before their pinned runners start.
+```powershell
+$source = 'C:\private\verified-supabase.env'
+$output = 'C:\private\verified-supabase-binding.txt'
+$scope = 'production' # Or, for example, 'preview:your-branch'
+@'
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+
+try {
+  const [source, output, scope] = process.argv.slice(2);
+  const env = parseEnv(readFileSync(source, 'utf8'));
+  const apiUrl = new URL(env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL).href.replace(/\/$/, '');
+  const credential = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!scope || !credential) throw new Error();
+  const digest = createHash('sha256').update(JSON.stringify([scope, apiUrl, credential]), 'utf8').digest('hex');
+  writeFileSync(output, digest + '\n', { flag: 'wx', mode: 0o600 });
+  console.log('Binding saved to the protected file.');
+} catch {
+  console.error('Binding generation failed.');
+  process.exitCode = 1;
+}
+'@ | node --input-type=module - $source $output $scope
+```
+
+The runtime accepts the binding as either a Vercel Config or Secret variable. Prefer Secret where available to limit access to the credential fingerprint. Server credential values themselves belong in Secret variables. Keep the binding and both server keys out of browser-facing configuration.
+
+## Configure each environment
+
+| Environment | Configuration |
+| --- | --- |
+| Production | Scope the verified opaque key to Production as `SUPABASE_SECRET_KEY`. Set the matching binding in Production with scope `production`. Use the verified EightForge Production URL and its corresponding public configuration. If retaining a legacy fallback, scope it to Production. |
+| Default Preview | Remove inherited Production database URLs, browser configuration, and both server credentials from Preview. Leave the default server keys and binding unset. A binding for one branch cannot authorize another. |
+| Branch-specific Preview and custom non-production | Use an isolated native Supabase project and its matching public settings and verified legacy `SUPABASE_SERVICE_ROLE_KEY`. Leave `SUPABASE_SECRET_KEY` unset. Bind the legacy key only on that branch. With Vercel system variables enabled, the scope is `<VERCEL_TARGET_ENV or VERCEL_ENV>:<VERCEL_GIT_COMMIT_REF or VERCEL_URL>`. |
+| Development | Keep Production values out of Development. Use the local stack's legacy JWT for ordinary development and Docker. Vercel Development with a hosted database uses an isolated legacy credential and the corresponding Development scope and branch in the binding. |
+| Existing `.env.local` | A working standalone legacy JWT paired with its corresponding native or local endpoint requires no new binding. An isolated local workflow should use separate local configuration and local credentials. A legacy key for a custom hostname requires a binding. |
+
+## Rotate and clear older Preview exposure
+
+Verify the issuing project and perform the admin check again when a key changes. Set the new credential and regenerate the matching scoped binding before allowing a deployment. An integration refresh that changes a credential requires the same re-verification. A legacy rollback requires a matching binding in scopes that require one. Clear a retired binding in a standard legacy-only environment.
+
+Vercel applies changes only to new deployments. Review older deployments from affected Preview scopes, including direct deployment URLs. Have the authorized owner restrict or retire any deployment retaining an inappropriate credential. A corrected alias or a new deployment does not update an older deployment's environment. Verify effective scope isolation and the actual replacement before pushing this change.
+
+Dedicated engineering workers reject admin keys under either variable name. Frozen evaluation commands reject inherited preferred keys while preserving their pinned sources.

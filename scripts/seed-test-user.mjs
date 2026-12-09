@@ -1,11 +1,14 @@
-import { redactSupabaseServerCredentials, resolveSupabaseServerCredential } from '../lib/server/supabaseServerCredential.mjs';
+import {
+  EIGHTFORGE_PRODUCTION_SUPABASE_ORIGIN,
+  redactSupabaseServerCredentials,
+  resolveSupabaseServerCredential,
+} from '../lib/server/supabaseServerCredential.mjs';
 import { config } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
 
 config({ path: '.env.local' });
 config({ path: '.env.test.local', override: false });
 
-const DEV_PROJECT_REF = 'jpzeckefppmiujwajgvk';
 const DEV_ORGANIZATION_ID = '11111111-1111-1111-1111-111111111111';
 const GOLDEN_PROJECT_ID = '437502f2-d46d-447f-81e3-f26fa7ba0c14';
 const TEST_EMAIL = process.env.E2E_TEST_USER_EMAIL ?? 'e2e-verifier@eightforge.test';
@@ -16,14 +19,6 @@ function required(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required.`);
   return value;
-}
-
-function projectRef(url) {
-  try {
-    return new URL(url).hostname.split('.')[0] ?? null;
-  } catch {
-    return null;
-  }
 }
 
 async function findUserByEmail(admin, email) {
@@ -44,11 +39,16 @@ async function main() {
   const anonKey = required('NEXT_PUBLIC_SUPABASE_ANON_KEY');
   if (!TEST_PASSWORD) throw new Error('E2E_TEST_USER_PASSWORD is required and is never stored by this script.');
 
-  const resolvedProjectRef = projectRef(supabaseUrl);
-  if (resolvedProjectRef !== DEV_PROJECT_REF && !force) {
-    throw new Error(
-      `Refusing to seed ${resolvedProjectRef ?? 'an invalid Supabase URL'}. Expected dev project ${DEV_PROJECT_REF}. Re-run with --force only after explicitly verifying the target.`,
-    );
+  const target = new URL(supabaseUrl);
+  if (target.hostname === new URL(EIGHTFORGE_PRODUCTION_SUPABASE_ORIGIN).hostname) {
+    throw new Error('The test-user seeder is disabled for the EightForge Production project.');
+  }
+
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
+  const isolatedHosted = /^[a-z0-9-]+\.supabase\.co$/.test(target.hostname)
+    && target.href === `https://${target.hostname}/`;
+  if ((!local && !(force && isolatedHosted)) || target.username || target.password) {
+    throw new Error('Use local Supabase, or pass --force after verifying a separate hosted test project.');
   }
 
   const serviceRoleKey = resolveSupabaseServerCredential(supabaseUrl);

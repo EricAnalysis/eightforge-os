@@ -55,8 +55,8 @@ export function validateConfig(config) {
   }
 
   const serverKey = resolveSupabaseServerCredential(server, config);
-  if (!serverKey || (!/^sb_secret_[\w-]+$/.test(serverKey) && !isLocalLegacyKey(serverKey, 'service_role'))) {
-    throw new Error('Use the local Supabase secret or legacy service-role key for the server.');
+  if (!serverKey || !isLocalLegacyKey(serverKey, 'service_role')) {
+    throw new Error('Use the local Supabase legacy service-role key for the server.');
   }
 
   return { ...config, NEXT_PUBLIC_SUPABASE_URL: browser, SUPABASE_URL: server };

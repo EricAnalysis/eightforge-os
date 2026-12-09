@@ -3,13 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  EIGHTFORGE_PRODUCTION_SUPABASE_ORIGIN,
   redactSupabaseServerCredentials,
   resolveSupabaseServerCredential,
 } from '@/lib/server/supabaseServerCredential.mjs';
 import { validateConfig } from '../../scripts/docker/verify-dev-supabase.mjs';
 
 const sandboxUrl = 'https://sandbox.supabase.co';
-const productionUrl = 'https://production.supabase.co';
+const productionUrl = EIGHTFORGE_PRODUCTION_SUPABASE_ORIGIN;
+const productionRef = new URL(productionUrl).hostname.split('.')[0];
 const preferred = 'sb_secret_synthetic';
 const legacy = 'legacy-fixture';
 const bind = (scope: string, url: string, key: string) =>
@@ -22,11 +24,12 @@ const jwt = (ref?: string) => 'fixture.' +
 describe('Supabase server credential selection', () => {
   it('uses scoped secret-only and mixed configurations', () => {
     const env = {
+      VERCEL_ENV: 'production',
       SUPABASE_SECRET_KEY: preferred,
-      EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('standalone', sandboxUrl, preferred),
+      EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('production', productionUrl, preferred),
     };
-    expect(resolveSupabaseServerCredential(sandboxUrl, env)).toBe(preferred);
-    expect(resolveSupabaseServerCredential(sandboxUrl, { ...env, SUPABASE_SERVICE_ROLE_KEY: legacy })).toBe(preferred);
+    expect(resolveSupabaseServerCredential(productionUrl, env)).toBe(preferred);
+    expect(resolveSupabaseServerCredential(productionUrl, { ...env, SUPABASE_SERVICE_ROLE_KEY: legacy })).toBe(preferred);
   });
 
   it('preserves legacy-only environments and falls back for a blank preferred value', () => {
@@ -57,8 +60,8 @@ describe('Supabase server credential selection', () => {
       SUPABASE_SERVICE_ROLE_KEY: jwt('sandbox'),
       EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('production', productionUrl, preferred),
     };
-    expect(() => resolveSupabaseServerCredential(sandboxUrl, env)).toThrow('not bound');
-    expect(() => resolveSupabaseServerCredential(productionUrl, env)).toThrow('not bound');
+    expect(() => resolveSupabaseServerCredential(sandboxUrl, env)).toThrow('restricted to the verified Production endpoint');
+    expect(() => resolveSupabaseServerCredential(productionUrl, env)).toThrow('restricted to the verified Production endpoint');
 
     const branchLegacy = env.SUPABASE_SERVICE_ROLE_KEY;
     const isolated = {
@@ -72,17 +75,57 @@ describe('Supabase server credential selection', () => {
     })).toThrow('not bound');
     expect(() => resolveSupabaseServerCredential(sandboxUrl, {
       ...isolated, SUPABASE_SECRET_KEY: preferred,
-    })).toThrow('not bound');
+    })).toThrow('restricted to the verified Production endpoint');
   });
 
   it('rejects opaque or hosted legacy credentials inherited into local acceptance', () => {
     expect(() => resolveSupabaseServerCredential('http://127.0.0.1:54321', {
       SUPABASE_SERVICE_ROLE_KEY: preferred,
-      EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('production', productionUrl, preferred),
-    })).toThrow('not bound');
+      EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('standalone', 'http://127.0.0.1:54321', preferred),
+    })).toThrow('restricted to the verified Production endpoint');
     expect(() => resolveSupabaseServerCredential('http://127.0.0.1:54321', {
       SUPABASE_SERVICE_ROLE_KEY: jwt('production'),
     })).toThrow('does not match');
+  });
+
+
+  it('refuses rebound Production and opaque Preview credentials even with current digests', () => {
+    const preview = { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'branch' };
+    for (const url of [productionUrl, sandboxUrl]) {
+      expect(() => resolveSupabaseServerCredential(url, {
+        ...preview,
+        SUPABASE_SECRET_KEY: preferred,
+        EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('preview:branch', url, preferred),
+      })).toThrow('restricted to the verified Production endpoint');
+    }
+
+    const productionLegacy = jwt(productionRef);
+    expect(() => resolveSupabaseServerCredential(productionUrl, {
+      ...preview,
+      SUPABASE_SERVICE_ROLE_KEY: productionLegacy,
+      EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('preview:branch', productionUrl, productionLegacy),
+    })).toThrow('isolated Supabase project');
+  });
+
+  it('rejects stale, changed, wrong-scope and wrong-endpoint Production bindings', () => {
+    const production = { VERCEL_ENV: 'production', SUPABASE_SECRET_KEY: preferred };
+    const current = bind('production', productionUrl, preferred);
+    for (const digest of [
+      bind('production', sandboxUrl, preferred),
+      bind('preview:branch', productionUrl, preferred),
+      bind('production', productionUrl, 'sb_secret_old_fixture'),
+    ]) {
+      expect(() => resolveSupabaseServerCredential(productionUrl, {
+        ...production, EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: digest,
+      })).toThrow('not bound');
+    }
+    expect(() => resolveSupabaseServerCredential(productionUrl, {
+      ...production, SUPABASE_SECRET_KEY: 'sb_secret_changed_fixture',
+      EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: current,
+    })).toThrow('not bound');
+    expect(() => resolveSupabaseServerCredential(sandboxUrl, {
+      ...production, EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('production', sandboxUrl, preferred),
+    })).toThrow('restricted to the verified Production endpoint');
   });
 
   it('redacts configured credentials without selecting either one', () => {
@@ -156,7 +199,7 @@ describe('Supabase admin SDK authentication', () => {
 });
 
 describe('isolated entrypoints', () => {
-  it('requires a local binding for Docker opaque credentials and keeps its target allowlist', () => {
+  it('keeps Docker on local legacy keys even with a recomputed binding', () => {
     const target = 'http://host.docker.internal:54321';
     const env = {
       NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
@@ -165,14 +208,35 @@ describe('isolated entrypoints', () => {
       SUPABASE_SERVICE_ROLE_KEY: jwt(),
     };
     expect(validateConfig(env)).toEqual(env);
-    expect(() => validateConfig({ ...env, SUPABASE_SECRET_KEY: preferred })).toThrow('not bound');
+    expect(() => validateConfig({ ...env, SUPABASE_SECRET_KEY: preferred })).toThrow('restricted to the verified Production endpoint');
     const modern = {
       ...env,
       SUPABASE_SECRET_KEY: preferred,
       EIGHTFORGE_SUPABASE_CREDENTIAL_BINDING: bind('standalone', target, preferred),
     };
-    expect(validateConfig(modern)).toEqual(modern);
+    expect(() => validateConfig(modern)).toThrow('restricted to the verified Production endpoint');
     expect(() => validateConfig({ ...modern, SUPABASE_URL: productionUrl })).toThrow('approved pair');
+  });
+
+
+  it('blocks the test-user seeder from Production even with --force', () => {
+    let failure: { status?: number; stderr?: string } | undefined;
+    try {
+      execFileSync(process.execPath, ['scripts/seed-test-user.mjs', '--force'], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          NEXT_PUBLIC_SUPABASE_URL: productionUrl,
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_fixture',
+          E2E_TEST_USER_PASSWORD: 'synthetic-password',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      failure = error as typeof failure;
+    }
+    expect(failure?.status).toBe(1);
+    expect(failure?.stderr).toContain('test-user seeder is disabled for the EightForge Production project');
   });
 
   it('stops a byte-pinned evaluation at its CLI boundary without reporting the secret', () => {

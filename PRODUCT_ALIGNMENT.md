@@ -216,6 +216,22 @@ Intended Validator workflow:
 > Finding → inspect evidence and canonical truth → correct an extracted fact when necessary →
 > accept, reject, resolve or otherwise decide → preserve decision and provenance → audit
 
+### V1 rollout decision rule: operational completeness
+
+An automation limitation is not a V1 blocker if a safe, actionable, traceable
+human-resolution pathway exists. Evaluate that pathway for the specific finding;
+the presence of a generic review or override control is not sufficient proof.
+
+The pathway must detect and withhold unsupported conclusions, explain what remains
+undetermined and why, identify the relevant evidence and document to review (or
+documentation to obtain), and offer an authorized operator action or explicit
+hold. The action must preserve its source and decision history, revalidate any
+changed canonical truth, and leave downstream approval and execution consistent
+with the resulting state. Verify the path through a representative case before
+reclassifying the automation limitation as operationally covered. If coverage is
+not yet demonstrated, record it as unverified. Recurring cases can be considered
+for later automation through the existing improvement process.
+
 **Do not remove a working capability merely because it currently lives in a route being retired.**
 Fact correction is core. Before removing or redirecting the global document-detail route, either
 (1) port the correction experience into project Documents or Validator, or (2) retain the

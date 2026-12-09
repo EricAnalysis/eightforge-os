@@ -29,7 +29,7 @@ export type EffectiveInvoiceLineCodeResolution = {
   rejected_candidates: Array<{
     source_field: string;
     value: string;
-    reason: 'matches_quantity' | 'missing_alpha_character' | 'invalid_format';
+    reason: 'matches_quantity' | 'missing_alpha_character' | 'invalid_format' | 'unit_of_measure';
   }>;
   evidence_refs: unknown[];
   rate_code_origin: EffectiveInvoiceLineRateCodeOrigin;

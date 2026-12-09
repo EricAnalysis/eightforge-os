@@ -1671,7 +1671,7 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
     && cellText(row, pluralUnitsIdx) != null
     && toAmount(cellText(row, pluralUnitsIdx)) == null
     && /[A-Za-z]/.test(cellText(row, pluralUnitsIdx) ?? '');
-  const unitIdx = unitHeaderIndex(headers) ?? (pluralUnitsTextCell ? pluralUnitsIdx : null);
+  let unitIdx = unitHeaderIndex(headers) ?? (pluralUnitsTextCell ? pluralUnitsIdx : null);
   const routeIdx = routeHeaderIndex(headers);
   const unitPriceIdx = headerIndex(headers, HEADER_UNIT_PRICE_ALIASES);
   const totalIdx = headerIndex(headers, HEADER_TOTAL_ALIASES);
@@ -1681,11 +1681,21 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
       .filter((value): value is number => typeof value === 'number'),
   );
 
-  // Without a code column the first cell is a code only when it is not the
-  // description column itself ("Haul out" is a description, never a code).
-  const line_code = codeLikeValue(
-    cellText(row, codeIdx) ?? (descriptionIdx === 0 ? null : row.cells[0]?.text ?? null),
-  );
+  // Reserve an inferred unit before trying the other positional fallbacks.
+  if (unitIdx == null) {
+    const inferredUnitIdx = row.cells.findIndex(
+      (cell, index) => !usedIndexes.has(index) && isUnitOfMeasureToken(cell.text),
+    );
+    if (inferredUnitIdx >= 0) {
+      unitIdx = inferredUnitIdx;
+      usedIndexes.add(inferredUnitIdx);
+    }
+  }
+
+  const line_code = codeLikeValue(cellText(
+    row,
+    codeIdx ?? (usedIndexes.has(0) ? null : 0),
+  ));
   const line_description =
     cellText(row, descriptionIdx)
     ?? fallbackLineDescription(row, usedIndexes)
@@ -1697,16 +1707,9 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
       .find((cell) => cell.value != null && !usedIndexes.has(cell.index))
       ?.value
     ?? null;
-  // The unit is the unit column; route text ("From DMS to FDS") is the route,
-  // never the unit. Without a unit column, a cell holding only a unit of
-  // measure is the unit.
   const rawUnit = cellText(row, unitIdx);
   const unitIsRoute = rawUnit != null && ROUTE_VALUE_RE.test(rawUnit) && !isUnitOfMeasureToken(rawUnit);
-  const unit = unitIsRoute
-    ? null
-    : rawUnit ?? (unitIdx == null
-      ? row.cells.map((cell) => normalizeWhitespace(cell.text)).find((text) => isUnitOfMeasureToken(text)) ?? null
-      : null);
+  const unit = unitIsRoute ? null : rawUnit;
   const route = cellText(row, routeIdx) ?? (unitIsRoute ? rawUnit : null);
 
   const amountCells = row.cells

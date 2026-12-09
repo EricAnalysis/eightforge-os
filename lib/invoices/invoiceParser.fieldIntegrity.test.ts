@@ -293,6 +293,42 @@ describe('invoice billing unit, route and line code', () => {
     expect(resolution.rejectedCandidates[0]?.reason).toBe('unit_of_measure');
     expect(resolveInvoiceLineCode({ line_code: '1A', quantity: 3 }).value).toBe('1A');
   });
+
+  it.each([
+    ['Units', 'Cubic Yards', 'unit'],
+    ['Route', 'From DMS to FDS', 'route'],
+  ])('does not treat a leading %s cell as a line code', (header, value, fieldName) => {
+    const typed = extractInvoiceTypedFields({
+      text: 'INVOICE\nTotal $70.00',
+      contentLayers: withTables([
+        table('t8', [header, 'Description', 'Qty', 'Rate', 'Amount'], [
+          row('t8:r1', 1, [value, 'Haul out', '10', '7.00', '70.00']),
+        ]),
+      ]),
+    });
+    expect(typed.line_items).toHaveLength(1);
+    expect(typed.line_items[0]).toMatchObject({
+      [fieldName]: value,
+      line_code: null,
+      line_description: 'Haul out',
+      quantity: 10,
+      unit_price: 7,
+      line_total: 70,
+    });
+  });
+
+  it('does not use a labeled description as the unit when the unit column is absent', () => {
+    const typed = extractInvoiceTypedFields({
+      text: 'INVOICE\nTotal $70.00',
+      contentLayers: withTables([
+        table('t9', ['Description', 'Qty', 'Rate', 'Amount'], [
+          row('t9:r1', 1, ['Load', '10', '7.00', '70.00']),
+        ]),
+      ]),
+    });
+    expect(typed.line_items).toHaveLength(1);
+    expect(typed.line_items[0]).toMatchObject({ line_description: 'Load', unit: null });
+  });
 });
 
 describe('invoiceFieldIdentity gates', () => {

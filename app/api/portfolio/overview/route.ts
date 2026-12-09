@@ -5,7 +5,8 @@
  */
 
 import { buildPortfolioCommandCenter } from '@/lib/server/portfolioCommandCenter';
-import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
+import { getActorContext } from '@/lib/server/getActorContext';
+import { redactSupabaseServerCredentials } from '@/lib/server/supabaseServerCredential.mjs';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -15,21 +16,11 @@ export async function GET(request: Request) {
     return Response.json({ error: 'organizationId is required' }, { status: 400 });
   }
 
-  const admin = getSupabaseAdmin();
-  if (!admin) {
-    return Response.json({ error: 'Service unavailable' }, { status: 503 });
-  }
-
   try {
-    // Verify the organization exists before running the full computation
-    const { data: org } = await admin
-      .from('organizations')
-      .select('id')
-      .eq('id', organizationId)
-      .single();
-
-    if (!org) {
-      return Response.json({ error: 'Organization not found' }, { status: 404 });
+    const context = await getActorContext(request);
+    if (!context.ok) return Response.json({ error: context.error }, { status: context.status });
+    if (organizationId !== context.actor.organizationId) {
+      return Response.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const portfolio = await buildPortfolioCommandCenter(organizationId);
@@ -40,11 +31,11 @@ export async function GET(request: Request) {
 
     return Response.json(portfolio, {
       headers: {
-        'Cache-Control': 'private, max-age=300, stale-while-revalidate=60',
+        'Cache-Control': 'private, no-store',
       },
     });
   } catch (err) {
-    console.error('[api/portfolio/overview] Error:', err);
+    console.error('[api/portfolio/overview] Error:', redactSupabaseServerCredentials(err instanceof Error ? err.message : 'Unknown error'));
     return Response.json({ error: 'Internal error' }, { status: 500 });
   }
 }

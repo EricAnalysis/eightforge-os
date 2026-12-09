@@ -9,20 +9,23 @@ import { ForgeSurfaceState } from '@/components/forge/ForgeSurfaceState';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
 import { useOperationalModel } from '@/lib/useOperationalModel';
 import type { PortfolioOverview } from '@/lib/server/portfolioCommandCenter';
+import { usePlatformSessionToken } from '@/components/platform/PlatformSessionContext';
 
 export default function PortfolioPage() {
   const { organization, loading: orgLoading } = useCurrentOrg();
+  const sessionToken = usePlatformSessionToken();
   const {
     data: operationalModel,
     loading: operationalLoading,
     error: operationalError,
   } = useOperationalModel(!orgLoading && !!organization?.id);
-  const [portfolio, setPortfolio] = useState<PortfolioOverview | null>(null);
+  const [portfolioState, setPortfolio] = useState<{ organizationId: string; data: PortfolioOverview } | null>(null);
+  const portfolio = portfolioState?.organizationId === organization?.id ? portfolioState?.data : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (orgLoading || !organization?.id) return;
+    if (orgLoading || !organization?.id || !sessionToken) return;
 
     let cancelled = false;
 
@@ -32,6 +35,7 @@ export default function PortfolioPage() {
       try {
         const response = await fetch(
           `/api/portfolio/overview?organizationId=${organization.id}`,
+          { headers: { Authorization: `Bearer ${sessionToken}` } },
         );
         if (!response.ok) {
           if (!cancelled) {
@@ -40,7 +44,7 @@ export default function PortfolioPage() {
           return;
         }
         const data: PortfolioOverview = await response.json();
-        if (!cancelled) setPortfolio(data);
+        if (!cancelled) setPortfolio({ organizationId: organization.id, data });
       } catch {
         if (!cancelled) setError('Failed to load portfolio data.');
       } finally {
@@ -52,7 +56,7 @@ export default function PortfolioPage() {
     return () => {
       cancelled = true;
     };
-  }, [organization?.id, orgLoading]);
+  }, [organization?.id, orgLoading, sessionToken]);
 
   if (orgLoading || loading) {
     return (

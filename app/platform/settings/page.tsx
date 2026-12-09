@@ -73,17 +73,6 @@ export default function SettingsPage() {
 
   const truncateUuid = (uuid: string) => uuid.slice(0, 8) + '…';
 
-  const getRoleBadgeClasses = (role: string | null) => {
-    switch (role?.toLowerCase()) {
-      case 'admin':
-        return 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]';
-      case 'owner':
-        return 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]';
-      default:
-        return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]';
-    }
-  };
-
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <section>
@@ -246,14 +235,6 @@ export default function SettingsPage() {
                   {userProfile.email || '—'}
                 </span>
               </div>
-              <div className="flex items-center justify-between py-2.5 text-[13px]">
-                <span className="text-[var(--ef-text-muted)]">Role</span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${getRoleBadgeClasses(userProfile.role)}`}
-                >
-                  {userProfile.role || '—'}
-                </span>
-              </div>
             </>
           ) : (
             <p className="py-2 text-[13px] text-[var(--ef-text-muted)]">
@@ -294,11 +275,6 @@ export default function SettingsPage() {
                     Joined {formatDate(member.created_at)}
                   </p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${getRoleBadgeClasses(member.role)}`}
-                >
-                  {member.role || '—'}
-                </span>
               </div>
             ))}
           </div>

@@ -12,7 +12,9 @@ export type PortfolioMetrics = {
   projectId: string;
   projectName: string;
   projectCode: string;
-  status: 'healthy' | 'at_risk' | 'blocked' | 'requires_review';
+  status: 'healthy' | 'at_risk' | 'blocked' | 'requires_review' | 'not_evaluated';
+  hasApprovalSnapshot?: boolean;
+  hasFinancialSnapshot?: boolean;
 
   // Approval amounts
   requiresVerificationAmount: number;
@@ -42,6 +44,7 @@ export type PortfolioMetrics = {
  * Portfolio overview
  */
 export type PortfolioOverview = {
+  snapshotCoverage?: { published: number; financial: number };
   totalProjects: number;
   totalRequiresVerification: number;
   totalAtRisk: number;
@@ -52,6 +55,7 @@ export type PortfolioOverview = {
     at_risk: number;
     blocked: number;
     requires_review: number;
+    not_evaluated?: number;
   };
 
   topRiskProjects: PortfolioMetrics[];
@@ -112,11 +116,12 @@ export async function buildPortfolioCommandCenter(
 
     if (projects.length === 0) {
       return {
+        snapshotCoverage: { published: 0, financial: 0 },
         totalProjects: 0,
         totalRequiresVerification: 0,
         totalAtRisk: 0,
         totalBlocked: 0,
-        projectsByStatus: { healthy: 0, at_risk: 0, blocked: 0, requires_review: 0 },
+        projectsByStatus: { healthy: 0, at_risk: 0, blocked: 0, requires_review: 0, not_evaluated: 0 },
         topRiskProjects: [],
         vendorRiskSummary: [],
         issueTypeRanking: [],
@@ -170,6 +175,7 @@ export async function buildPortfolioCommandCenter(
         .lt('due_date', new Date().toISOString()),
     ]);
 
+    requireQuerySuccess('[buildPortfolioCommandCenter] approval snapshot query failed', snapshotsResult.error);
     requireQuerySuccess(
       '[buildPortfolioCommandCenter] decision_detections resolved-count query failed',
       issueCountsResult.error
@@ -253,6 +259,10 @@ export async function buildPortfolioCommandCenter(
       const requiresVerification = (latestSnapshot?.blocked_amount as number) ?? 0;
       const atRisk = (latestSnapshot?.at_risk_amount as number) ?? 0;
       const blockedInvoiceCount = (latestSnapshot?.blocked_invoice_count as number) ?? 0;
+      const hasFinancialSnapshot = typeof latestSnapshot?.blocked_amount === 'number'
+        && Number.isFinite(latestSnapshot.blocked_amount)
+        && typeof latestSnapshot.at_risk_amount === 'number'
+        && Number.isFinite(latestSnapshot.at_risk_amount);
 
       const riskScore = Math.min(
         100,
@@ -268,17 +278,23 @@ export async function buildPortfolioCommandCenter(
       else if (riskScore >= 40) priority = 'medium';
       else priority = 'low';
 
-      let status: 'healthy' | 'at_risk' | 'blocked' | 'requires_review';
-      if (requiresVerification > 0) status = 'requires_review';
+      let status: PortfolioMetrics['status'];
+      if (!latestSnapshot) status = 'not_evaluated';
+      else if (latestSnapshot.approval_status === 'blocked') status = 'blocked';
+      else if (latestSnapshot.approval_status === 'needs_review') status = 'requires_review';
+      else if (requiresVerification > 0) status = 'requires_review';
       else if (blockedInvoiceCount > 0) status = 'blocked';
       else if (atRisk > 0) status = 'at_risk';
-      else status = 'healthy';
+      else if (latestSnapshot.approval_status === 'approved' || latestSnapshot.approval_status === 'approved_with_exceptions') status = 'healthy';
+      else status = 'not_evaluated';
 
       projectMetrics.push({
         projectId: project.id,
         projectName: project.name,
         projectCode: project.code,
         status,
+        hasApprovalSnapshot: latestSnapshot !== null,
+        hasFinancialSnapshot,
         requiresVerificationAmount: requiresVerification,
         atRiskAmount: atRisk,
         blockedAmount: 0, // For future enhancement
@@ -380,6 +396,7 @@ export async function buildPortfolioCommandCenter(
 
     // 9. Compute portfolio summary
     const statusCounts = {
+      not_evaluated: projectMetrics.filter((p) => p.status === 'not_evaluated').length,
       healthy: projectMetrics.filter((p) => p.status === 'healthy').length,
       at_risk: projectMetrics.filter((p) => p.status === 'at_risk').length,
       blocked: projectMetrics.filter((p) => p.status === 'blocked').length,
@@ -389,6 +406,10 @@ export async function buildPortfolioCommandCenter(
     };
 
     return {
+      snapshotCoverage: {
+        published: projectMetrics.filter((p) => p.hasApprovalSnapshot).length,
+        financial: projectMetrics.filter((p) => p.hasFinancialSnapshot).length,
+      },
       totalProjects: projectMetrics.length,
       totalRequiresVerification: projectMetrics.reduce(
         (sum, p) => sum + p.requiresVerificationAmount,

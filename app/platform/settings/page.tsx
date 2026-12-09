@@ -4,83 +4,65 @@ import { useEffect, useState } from 'react';
 import { Moon, SlidersHorizontal, Sun } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useCurrentOrg } from '@/lib/useCurrentOrg';
+import { readSettingsDirectory, type SettingsDirectory } from '@/lib/settingsDirectory';
 import { useRouter } from 'next/navigation';
 import { useUiPreferences } from '@/components/platform/UiPreferencesContext';
 import { ForgeSurfaceState } from '@/components/forge/ForgeSurfaceState';
-
-interface UserProfile {
-  id: string;
-  display_name: string;
-  email: string;
-  role: string;
-  created_at: string;
-}
-
-interface TeamMember extends UserProfile {
-  organization_id: string;
-}
 
 export default function SettingsPage() {
   const router = useRouter();
   const { organization, userId, loading: orgLoading } = useCurrentOrg();
   const { theme, setTheme, density, setDensity } = useUiPreferences();
 
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const organizationId = organization?.id;
+  const [directory, setDirectory] = useState<{
+    userId: string;
+    organizationId: string;
+    data: SettingsDirectory;
+  } | null>(null);
+  const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
+  const current = directory?.userId === userId && directory?.organizationId === organizationId
+    ? directory?.data
+    : null;
+  const dataLoading = orgLoading || Boolean(userId && organizationId && !current);
+  const userProfile = current?.profile;
+  const team = current?.team;
+  const directoryError = !dataLoading && (!userProfile || !team);
+  const directoryMessage = !userProfile && !team
+    ? 'Profile and team information could not be loaded.'
+    : !userProfile ? 'Profile information could not be loaded.' : 'Team membership could not be loaded.';
+
   useEffect(() => {
-    if (orgLoading || !userId || !organization?.id) return;
+    if (orgLoading || !userId || !organizationId) return;
 
-    const fetchData = async () => {
-      try {
-        setDataLoading(true);
-        setError(null);
-
-        const [profileRes, teamRes] = await Promise.all([
-          supabase
-            .from('user_profiles')
-            .select('id, display_name, email, role, created_at')
-            .eq('id', userId)
-            .single(),
-          supabase
-            .from('user_profiles')
-            .select('id, display_name, email, role, created_at, organization_id')
-            .eq('organization_id', organization.id)
-            .order('created_at', { ascending: true })
-            .limit(50),
-        ]);
-
-        if (profileRes.error) throw profileRes.error;
-        if (teamRes.error) throw teamRes.error;
-
-        setUserProfile(profileRes.data);
-        setTeamMembers(teamRes.data || []);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load profile data');
-      } finally {
-        setDataLoading(false);
-      }
+    const controller = new AbortController();
+    const publish = (data: SettingsDirectory) => {
+      if (!controller.signal.aborted) setDirectory({ userId, organizationId, data });
     };
+    void readSettingsDirectory(supabase, userId, organizationId, controller.signal).then(
+      publish,
+      () => publish({ profile: null, team: null }),
+    );
 
-    fetchData();
-  }, [orgLoading, userId, organization?.id]);
+    return () => controller.abort();
+  }, [orgLoading, userId, organizationId]);
 
   const handleSignOut = async () => {
     try {
       setSigningOut(true);
+      setSignOutError(false);
       await supabase.auth.signOut();
       router.replace('/login');
     } catch {
-      setError('Failed to sign out');
+      setSignOutError(true);
     } finally {
       setSigningOut(false);
     }
   };
 
-  const formatDate = (date: string | undefined) => {
+  const formatDate = (date: string | null) => {
     if (!date) return '—';
     return new Date(date).toLocaleDateString('en-US', {
       year: 'numeric',
@@ -90,17 +72,6 @@ export default function SettingsPage() {
   };
 
   const truncateUuid = (uuid: string) => uuid.slice(0, 8) + '…';
-
-  const getRoleBadgeClasses = (role: string) => {
-    switch (role?.toLowerCase()) {
-      case 'admin':
-        return 'border-[var(--ef-purple-border)] bg-[var(--ef-purple-primary-a12)] text-[var(--ef-purple-accent)]';
-      case 'owner':
-        return 'border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] text-[var(--ef-warning)]';
-      default:
-        return 'border-[var(--ef-border-strong)] bg-[var(--ef-surface-elevated)] text-[var(--ef-text-secondary)]';
-    }
-  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -199,13 +170,13 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {error ? (
+      {signOutError || directoryError ? (
         <ForgeSurfaceState
           state="error"
-          title="Profile Directory Query Unavailable"
-          message={error}
+          title={signOutError ? 'Sign-out unavailable' : 'Profile Directory Query Unavailable'}
+          message={signOutError ? 'Could not sign out.' : directoryMessage}
           actionLabel="Retry"
-          onAction={() => window.location.reload()}
+          onAction={signOutError ? handleSignOut : () => window.location.reload()}
         />
       ) : null}
 
@@ -264,18 +235,10 @@ export default function SettingsPage() {
                   {userProfile.email || '—'}
                 </span>
               </div>
-              <div className="flex items-center justify-between py-2.5 text-[13px]">
-                <span className="text-[var(--ef-text-muted)]">Role</span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${getRoleBadgeClasses(userProfile.role)}`}
-                >
-                  {userProfile.role}
-                </span>
-              </div>
             </>
           ) : (
             <p className="py-2 text-[13px] text-[var(--ef-text-muted)]">
-              Profile details unavailable in current schema view.
+              Profile details unavailable.
             </p>
           )}
         </div>
@@ -288,7 +251,7 @@ export default function SettingsPage() {
             Team Members
           </h2>
           <span className="ef-tabular rounded-full border border-[var(--ef-border-strong)] bg-[var(--ef-background-secondary)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ef-text-secondary)]">
-            {dataLoading ? '—' : teamMembers.length}
+            {dataLoading ? '—' : team?.count ?? '—'}
           </span>
         </div>
         {dataLoading ? (
@@ -296,29 +259,28 @@ export default function SettingsPage() {
             <div className="ef-skeleton h-10 w-full" />
             <div className="ef-skeleton h-10 w-full" />
           </div>
-        ) : teamMembers.length > 0 ? (
+        ) : !team ? (
+          <p className="p-5 text-[13px] text-[var(--ef-text-muted)]">
+            Team membership is currently unavailable.
+          </p>
+        ) : team.members.length > 0 ? (
           <div className="divide-y divide-[var(--ef-border-subtle-a60)]">
-            {teamMembers.map((member) => (
+            {team.members.map((member) => (
               <div key={member.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-[var(--ef-text-primary)]">
-                    {member.display_name}
+                    {member.display_name || 'Team member'}
                   </p>
                   <p className="truncate text-[12px] text-[var(--ef-text-muted)]">
-                    {member.email} · Joined {formatDate(member.created_at)}
+                    Joined {formatDate(member.created_at)}
                   </p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold capitalize ${getRoleBadgeClasses(member.role)}`}
-                >
-                  {member.role}
-                </span>
               </div>
             ))}
           </div>
         ) : (
           <p className="p-5 text-[13px] text-[var(--ef-text-muted)]">
-            No organization team members returned.
+            No organization team members found.
           </p>
         )}
       </section>

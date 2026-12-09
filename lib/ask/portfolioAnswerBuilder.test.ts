@@ -8,11 +8,13 @@ function fixture(): Parameters<typeof buildPortfolioAskAnswer>[0] {
       promptVersion: 'test',
       stalenessByProjectId: new Map(),
       portfolio: {
+        snapshotCoverage: { published: 2, financial: 2 },
         totalProjects: 2,
         totalRequiresVerification: 0,
         totalAtRisk: 1000,
         totalBlocked: 0,
         projectsByStatus: {
+          not_evaluated: 0,
           healthy: 0,
           at_risk: 1,
           blocked: 1,
@@ -24,6 +26,8 @@ function fixture(): Parameters<typeof buildPortfolioAskAnswer>[0] {
             projectName: 'Project One',
             projectCode: 'P1',
             status: 'blocked',
+            hasApprovalSnapshot: true,
+            hasFinancialSnapshot: true,
             requiresVerificationAmount: 0,
             atRiskAmount: 100,
             blockedAmount: 0,
@@ -128,6 +132,15 @@ function fixture(): Parameters<typeof buildPortfolioAskAnswer>[0] {
 }
 
 describe('portfolio ask answer builder', () => {
+  it('does not report ready or zero quantified exposure when snapshot evidence is absent', () => {
+    const input = fixture();
+    input.portfolio.snapshotCoverage = { published: 0, financial: 0 };
+    input.portfolio.totalAtRisk = 0;
+    input.portfolio.projectsByStatus = { healthy: 0, at_risk: 0, blocked: 0, requires_review: 0, not_evaluated: 2 };
+    const response = buildPortfolioAskAnswer(input);
+    assert.equal(response.portfolioSignalState, 'No Verified Data');
+    assert.match(response.answer ?? '', /Total at risk amount: Not quantified/);
+  });
   it('presents upstream portfolio exposure and pattern aggregates without recomputing them from affected projects', () => {
     const response = buildPortfolioAskAnswer(fixture());
     assert.equal(response.portfolioSections?.financialExposure.totalAtRiskAmount, 1000);

@@ -71,6 +71,9 @@ function portfolioSignalStateFromAggregate(portfolio: PortfolioOverview): Portfo
   if (portfolio.projectsByStatus.blocked > 0 || portfolio.totalBlocked > 0) return 'Portfolio Blocked';
   if (portfolio.projectsByStatus.requires_review > 0 || portfolio.totalRequiresVerification > 0) return 'Portfolio Needs Review';
   if (portfolio.projectsByStatus.at_risk > 0 || portfolio.totalAtRisk > 0) return 'Portfolio Exposure';
+  const notEvaluated = portfolio.projectsByStatus.not_evaluated ?? portfolio.totalProjects;
+  if (notEvaluated >= portfolio.totalProjects) return 'No Verified Data';
+  if (notEvaluated > 0) return 'Portfolio Needs Review';
   return 'Portfolio Ready';
 }
 
@@ -209,6 +212,10 @@ export function buildPortfolioAskAnswer(params: {
     ),
   ).slice(0, 5);
   const totalExposure = params.portfolio.totalAtRisk;
+  // Older aggregate contracts can substantiate positive exposure, but an
+  // unqualified legacy zero must never become quantified zero or readiness.
+  const exposureLabel = (params.portfolio.snapshotCoverage?.financial ?? (totalExposure > 0 ? 1 : 0)) > 0
+    ? formatCurrency(totalExposure) : 'Not quantified in published snapshots';
   const top = affected[0] ?? null;
   const repeatedIssueType = params.portfolio.issueTypeRanking.find((issue) => issue.count > 1) ?? null;
   const patternExists = repeatedIssueType != null;
@@ -229,7 +236,7 @@ export function buildPortfolioAskAnswer(params: {
     ? `${workflowName} for ${top.projectName} because it ranks first by validation state, exposure, and execution need.`
     : 'No action required.';
   const portfolioSignal = affected.length > 0
-    ? `${affected.length} project${affected.length === 1 ? '' : 's'} require portfolio attention from current aggregate truth. Total exposure is ${formatCurrency(totalExposure)}.`
+    ? `${affected.length} project${affected.length === 1 ? '' : 's'} require portfolio attention from current aggregate truth. Total exposure: ${exposureLabel}.`
     : `No portfolio attention signal was found across ${params.portfolio.totalProjects} project${params.portfolio.totalProjects === 1 ? '' : 's'}.`;
   const projectsAffected = affected.length > 0
     ? affected.map((signal, index) =>
@@ -290,7 +297,7 @@ export function buildPortfolioAskAnswer(params: {
       projectsAffected,
       '',
       'Financial Exposure:',
-      `Total at risk amount: ${formatCurrency(totalExposure)}.`,
+      `Total at risk amount: ${exposureLabel}.`,
       exposureBreakdown,
       '',
       'Pattern Detected:',

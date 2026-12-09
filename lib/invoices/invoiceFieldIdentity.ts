@@ -4,8 +4,10 @@
 // Recovered from the preserved Project Truth branch (06815e2 / 479f7a6,
 // ENG-2 / ENG-7 invoice side) without its claim-evidence dependencies, which
 // are not part of main. `isPlausiblePartyName` is the same selection gate as
-// the preserved lib/extraction/claimEvidence/partyNames.ts; if that module
-// lands later it should re-export this one rather than fork it.
+// the preserved lib/extraction/claimEvidence/partyNames.ts (with its 3cc1a27
+// entity-boundary rules) and is the one gate the typed contract extractors
+// also use; if that module lands later it should re-export this one rather
+// than fork it.
 //
 // Nothing here invents a value. A candidate that fails a gate is dropped and
 // the field stays null for operator review.
@@ -34,10 +36,43 @@ const MONEY_OR_QUANTITY_RE = /\$|\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+\.\d{2}\b
 const ROUTE_RE = /\b(?:ROW|DMS|FDS|TDSR|landfill)\s+to\b|\bto\s+(?:DMS|FDS|final\s+disposal)\b/i;
 const STREET_RE = /\b(?:street|st\.|avenue|ave\.?|road|rd\.|suite|ste\.?|p\.?\s?o\.?\s+box|drive|dr\.|boulevard|blvd|highway|hwy|parkway|pkwy)\b/i;
 
+// A name is an entity, not a form label or table heading, and it ends before
+// the next field's label (preserved Project Truth 3cc1a27: a bid form served
+// "Description" after "Owner:" and "CTC Disaster Repsonse, Inc Address" with
+// the next field's label run into the name). The same vocabulary bounds
+// labeled-field captures through PARTY_CAPTURE_STOP.
+export const PARTY_FIELD_LABEL_WORDS: readonly string[] = [
+  'address', 'phone', 'telephone', 'tel', 'fax', 'email', 'e-mail', 'title', 'signature', 'date', 'dated',
+  'attn', 'attention', 'contact', 'name', 'by', 'city', 'state', 'zip', 'description', 'quantity', 'qty',
+  'unit', 'units', 'price', 'amount', 'total', 'item', 'items', 'no', 'number', 'rate', 'cost', 'extension',
+  'owner', 'client', 'contractor', 'vendor', 'consultant', 'bidder', 'project', 'location', 'none', 'n/a', 'tbd',
+];
+const PARTY_LABEL_SET = new Set(PARTY_FIELD_LABEL_WORDS);
+// Words that, as the last word of a capture, are the next field's label.
+const TRAILING_LABEL_WORDS = [
+  'Address', 'Phone', 'Telephone', 'Fax', 'Email', 'E-mail', 'Signature', 'Date', 'Attn', 'Attention',
+  'Contact', 'Description',
+];
+const TRAILING_LABEL_SET = new Set(TRAILING_LABEL_WORDS.map((word) => word.toLowerCase()));
+
+/**
+ * Regex fragment (tempered token): a party capture never runs into the next
+ * field's label or a "hereinafter" definition. Use as
+ * `([A-Z](?:${PARTY_CAPTURE_STOP}[class]){n,m})`.
+ */
+export const PARTY_CAPTURE_STOP =
+  String.raw`(?!\s*,?\s*\(?\s*[Hh][Ee][Rr][Ee][Ii][Nn][Aa][Ff][Tt][Ee][Rr]\b)`
+  + String.raw`(?!\s+(?:` + [...TRAILING_LABEL_WORDS, ...TRAILING_LABEL_WORDS.map((word) => word.toUpperCase())].join('|') + String.raw`)\b)`;
+
+function partyWords(value: string): string[] {
+  return value.split(/\s+/).map((word) => word.replace(/^[^A-Za-z0-9/]+|[^A-Za-z0-9/]+$/g, '').toLowerCase()).filter(Boolean);
+}
+
 /**
  * Whether a cleaned candidate can be a party's name: it starts with a capital
  * or digit and is not a clause or sentence fragment, a price or quantity row,
- * a route, a street address, or a list of jurisdictions.
+ * a route, a street address, a list of jurisdictions, a definition clause, or
+ * a form label or table heading.
  */
 export function isPlausiblePartyName(name: string | null | undefined): name is string {
   if (!name) return false;
@@ -49,6 +84,10 @@ export function isPlausiblePartyName(name: string | null | undefined): name is s
   if (/^\d+\s+[A-Za-z]/.test(value) || (STREET_RE.test(value) && /\d/.test(value))) return false;
   if ((value.match(/\bCount(?:y|ies)\b/gi) ?? []).length >= 2) return false;
   if ((value.match(/\b(?:Parish|Municipality)\b/gi) ?? []).length >= 2) return false;
+  if (/\bhereinafter\b|\breferred\s+to\s+as\b/i.test(value)) return false;
+  const words = partyWords(value);
+  if (words.length === 0 || words.every((word) => PARTY_LABEL_SET.has(word))) return false;
+  if (words.length > 1 && TRAILING_LABEL_SET.has(words[words.length - 1]!)) return false;
   return true;
 }
 

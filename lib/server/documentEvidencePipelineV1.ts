@@ -3,6 +3,7 @@
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
+import { PARTY_CAPTURE_STOP, isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
 export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text';
@@ -159,25 +160,50 @@ function matchesRateScheduleHeaderSignal(value: string): boolean {
   return matchesAnyRegex(value, CONTRACT_FAILURE_MODES.rateSchedules.headerSignals);
 }
 
-const PARTY_OWNER_RE = /\b(?:owner|client|county|city|town|authority|agency)\b\s*[:=\-]?\s*([A-Z][A-Za-z0-9 &.,'()-]{2,120})/mi;
-const PARTY_CONTRACTOR_RE = /\b(?:contractor|vendor|consultant|company|firm)\b\s*[:=\-]?\s*([A-Z][A-Za-z0-9 &.,'()-]{2,120})/mi;
+// Project truth review ENG-2 (preserved 479f7a6 / 3cc1a27): keywords match in
+// any case, but a captured party name must begin with a real capital (a
+// whole-pattern `i` flag let [A-Z] match "acting by and through…" or "to add
+// lines…"). A bare owner/contractor label needs an explicit ':' or '='
+// delimiter and stops before the next field's label (PARTY_CAPTURE_STOP);
+// geographic words (county, city, town, authority, agency) and "company"/"firm"
+// are no longer role cues, so a county option list never becomes the owner.
+function ciLiteral(words: string): string {
+  return words.trim().split(/\s+/)
+    .map((word) => word.replace(/[a-z]/gi, (ch) => `[${ch.toUpperCase()}${ch.toLowerCase()}]`))
+    .join('\\s+');
+}
+const PARTY_OWNER_RE = new RegExp(
+  `\\b(?:${ciLiteral('owner')}|${ciLiteral('client')})\\b\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'()-]){2,120})`, 'm');
+const PARTY_CONTRACTOR_RE = new RegExp(
+  `\\b(?:${ciLiteral('contractor')}|${ciLiteral('vendor')}|${ciLiteral('consultant')})\\b\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'()-]){2,120})`, 'm');
 // Matches the common government contract pattern: "[NAME] ("Contractor")" anywhere in the intro/signature text.
 // This is more reliable than "between ..." because owner clauses often include "by and through" which confuses simple BETWEEN patterns.
 const QUOTE = `["'“”‘’]`;
+const DEFINED_ROLE_PREFIX =
+  `\\s*,?\\s*\\(\\s*(?:${ciLiteral('hereinafter')}\\s+(?:${ciLiteral('referred to as')}\\s+)?)?(?:${ciLiteral('the')}\\s+)?${QUOTE}?`;
 const DEFINED_CONTRACTOR_RE = new RegExp(
-  `\\b([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)\\s*,?\\s*\\(\\s*${QUOTE}?[Cc]ontractor${QUOTE}?\\s*\\)`,
+  `\\b([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)${DEFINED_ROLE_PREFIX}(?:Contractor|CONTRACTOR)${QUOTE}?\\s*\\)`,
 );
 // Matches "between ... and [NAME] ("Contractor")" (contractor appears after the conjunction).
 const AND_DEFINED_CONTRACTOR_RE = new RegExp(
-  `\\bbetween\\b[\\s\\S]{0,260}?\\band\\b\\s+([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)\\s*,?\\s*\\(\\s*${QUOTE}?[Cc]ontractor${QUOTE}?\\s*\\)`,
-  'i',
+  `\\b${ciLiteral('between')}\\b[\\s\\S]{0,260}?\\b${ciLiteral('and')}\\b\\s+([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)${DEFINED_ROLE_PREFIX}(?:Contractor|CONTRACTOR)${QUOTE}?\\s*\\)`,
 );
-const BETWEEN_RE = /\b(?:by\s+and\s+between|contract\s+between)\b[\s\S]{0,200}?\band\b\s+([A-Z][A-Za-z0-9 &.,'()-]{2,120})/i;
-const EXECUTED_DATE_RE = /\b(?:executed\s+(?:on|this)?|dated\s+this|effective\s+as\s+of|effective\s+date)\b[^0-9A-Za-z]{0,30}(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})/i;
+// The contracting authority the agreement defines by its role ("County", "City", "State", ...).
+const DEFINED_OWNER_RE = new RegExp(
+  `\\b([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)${DEFINED_ROLE_PREFIX}`
+  + `(?:County|City|Town|Village|State|Owner|Client|Commission|Department|Authority|University|Agency|Parish|District|COUNTY|CITY|TOWN|STATE|OWNER|CLIENT|COMMISSION|DEPARTMENT)${QUOTE}?\\s*\\)`,
+);
+const BETWEEN_RE = new RegExp(
+  `\\b(?:${ciLiteral('by and between')}|${ciLiteral('contract between')})\\b[\\s\\S]{0,200}?\\b${ciLiteral('and')}\\b\\s+([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'()-]){2,120})`);
+// A numeric date needs a 2- or 4-digit year (a citation such as "12-3-309" is not a date).
+const NUMERIC_DATE = `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-](?:\\d{4}|\\d{2})(?![\\d\\-\\/])`;
+// ENG-1: an execution label only; an "effective" label is the effective date
+// (term_start_date below), never the execution date.
+const EXECUTED_DATE_RE = new RegExp(`\\b(?:executed\\s+(?:on|this)?|dated\\s+this)\\b[^0-9A-Za-z]{0,30}(${NUMERIC_DATE}|\\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2},?\\s+\\d{4})`, 'i');
 // Matches "this 28th day of August, 2025" — common government contract date format.
 // \s+ intentionally matches newlines so it works when "of" and the month are on adjacent lines.
 const ORDINAL_EXECUTED_DATE_RE = /\bthis\s+(\d{1,2}(?:st|nd|rd|th)\s+day\s+of\s+(?:January|February|March|April|May|June|July|August|September|October|November|December),?\s+\d{4})/i;
-const EXPIRATION_DATE_RE = /\b(?:expires?\s+on|expiration\s+date|term\s+ends?\s+on)\b[^0-9A-Za-z]{0,30}(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})/i;
+const EXPIRATION_DATE_RE = new RegExp(`\\b(?:expires?\\s+on|expiration\\s+date|term\\s+ends?\\s+on)\\b[^0-9A-Za-z]{0,30}(${NUMERIC_DATE}|\\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2},?\\s+\\d{4})`, 'i');
 // Allow hyphens in "not-to-exceed" (government contracts use the hyphenated form).
 const NTE_RE = /\b(?:not[\s\-]+(?:to[\s\-]+)?exceed|nte|maximum\s+(?:amount|contract|price))\b[\s\S]{0,120}?\$\s*([\d,]+(?:\.\d{1,2})?)/i;
 
@@ -190,14 +216,15 @@ const MONTH_MAP: Record<string, number> = Object.fromEntries(
 ) as Record<string, number>;
 
 const DATE_CAPTURE = `(` +
-  `\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}` +
+  `${NUMERIC_DATE}` +
   `|(?:${MONTHS.join('|')})\\s+\\d{1,2},?\\s+\\d{4}` +
   `|\\d{1,2}(?:st|nd|rd|th)\\s+day\\s+of\\s+(?:${MONTHS.join('|')}),?\\s+\\d{4}` +
 `)`;
 
+// ENG-2: case-insensitive keywords, case-sensitive name captures.
 const OPENING_PARTY_PAIR_RE = new RegExp(
-  `\\bbetween\\b[\\s\\S]{0,40}?(?:the\\s+)?([A-Z][A-Za-z0-9 &.,'()-]{2,160}?)\\s+\\band\\b\\s+([A-Z][A-Za-z0-9 &.,'()-]{2,160}?)(?=[.;]|\\s+(?:agreement\\s+date|effective\\s+date|hereinafter\\b|for\\b)|$)`,
-  'i',
+  `\\b${ciLiteral('between')}\\b[\\s\\S]{0,40}?(?:${ciLiteral('the')}\\s+)?([A-Z][A-Za-z0-9 &.,'()-]{2,160}?)\\s+\\b${ciLiteral('and')}\\b\\s+([A-Z][A-Za-z0-9 &.,'()-]{2,160}?)`
+  + `(?=[.;]|\\s+(?:${ciLiteral('agreement date')}|${ciLiteral('effective date')}|${ciLiteral('hereinafter')}\\b|${ciLiteral('for')}\\b)|$)`,
 );
 const AGREEMENT_DATE_RE = new RegExp(`\\bagreement\\s+date\\b[^0-9A-Za-z]{0,24}${DATE_CAPTURE}`, 'i');
 const MADE_ENTERED_DATE_RE = new RegExp(`\\b(?:made\\s+and\\s+entered\\s+into|entered\\s+into)\\b[^0-9A-Za-z]{0,24}(?:this\\s+)?${DATE_CAPTURE}`, 'i');
@@ -741,32 +768,43 @@ export function parseContractEvidenceV1(params: {
   const firstNormalized = normalizeWhitespace(firstPages);
   const firstPartySearch = partySearchText(firstPages);
   const firstLower = safeLower(firstNormalized);
-  const openingPartyPair =
+  // Party chains (project truth review ENG-2). One ordered attempt list per
+  // role: the first attempt whose cleaned capture is a plausible party name
+  // wins. A capture that is a clause fragment, an address, a quantity or a
+  // form label ("acting by and through…", "to add lines…", "Description") is
+  // passed over, never stored; when nothing qualifies the field stays null for
+  // a human to supply.
+  type PartyAttempt = { explicit: boolean; read: () => string | null };
+  const openingPair =
     extractOpeningPartyPair(firstPartySearch) ??
     extractOpeningPartyPair(firstNormalized);
-
-  const explicitContractorRaw =
-    firstGroup(firstPartySearch, AND_DEFINED_CONTRACTOR_RE) ??
-    firstGroup(firstPartySearch, DEFINED_CONTRACTOR_RE) ??
-    firstGroup(firstNormalized, AND_DEFINED_CONTRACTOR_RE) ??
-    firstGroup(firstNormalized, DEFINED_CONTRACTOR_RE) ??
-    firstGroup(combined, AND_DEFINED_CONTRACTOR_RE) ??
-    firstGroup(combined, DEFINED_CONTRACTOR_RE);
-  const contractor =
+  const read = (text: string, re: RegExp, explicit = false): PartyAttempt =>
+    ({ explicit, read: () => takeBestNameCandidate(firstGroup(text, re)) });
+  const resolveParty = (attempts: readonly PartyAttempt[]): { value: string | null; explicit: boolean } => {
+    for (const attempt of attempts) {
+      const candidate = attempt.read();
+      if (candidate !== null && isPlausiblePartyName(candidate)) return { value: candidate, explicit: attempt.explicit };
+    }
+    return { value: null, explicit: false };
+  };
+  const contractorPick = resolveParty([
     // Highest precision: explicit ("Contractor") definition, preferring the "and [Name]" side.
-    takeBestNameCandidate(explicitContractorRaw) ??
-    openingPartyPair?.contractor ??
-    takeBestNameCandidate(firstGroup(firstPartySearch, PARTY_CONTRACTOR_RE)) ??
-    takeBestNameCandidate(firstGroup(firstPartySearch, BETWEEN_RE)) ??
-    takeBestNameCandidate(firstGroup(firstNormalized, PARTY_CONTRACTOR_RE)) ??
-    takeBestNameCandidate(firstGroup(firstNormalized, BETWEEN_RE)) ??
-    takeBestNameCandidate(firstGroup(combined, PARTY_CONTRACTOR_RE));
-
-  const owner =
-    openingPartyPair?.owner ??
-    takeBestNameCandidate(firstGroup(firstPartySearch, PARTY_OWNER_RE)) ??
-    takeBestNameCandidate(firstGroup(firstNormalized, PARTY_OWNER_RE)) ??
-    takeBestNameCandidate(firstGroup(combined, PARTY_OWNER_RE));
+    read(firstPartySearch, AND_DEFINED_CONTRACTOR_RE, true), read(firstPartySearch, DEFINED_CONTRACTOR_RE, true),
+    read(firstNormalized, AND_DEFINED_CONTRACTOR_RE, true), read(firstNormalized, DEFINED_CONTRACTOR_RE, true),
+    read(combined, AND_DEFINED_CONTRACTOR_RE, true), read(combined, DEFINED_CONTRACTOR_RE, true),
+    { explicit: false, read: () => openingPair?.contractor ?? null },
+    read(firstPartySearch, PARTY_CONTRACTOR_RE), read(firstPartySearch, BETWEEN_RE),
+    read(firstNormalized, PARTY_CONTRACTOR_RE), read(firstNormalized, BETWEEN_RE),
+    read(combined, PARTY_CONTRACTOR_RE),
+  ]);
+  const ownerPick = resolveParty([
+    // The contracting authority the agreement defines by role ("County", "State", ...).
+    read(firstPartySearch, DEFINED_OWNER_RE, true), read(firstNormalized, DEFINED_OWNER_RE, true),
+    { explicit: false, read: () => openingPair?.owner ?? null },
+    read(firstPartySearch, PARTY_OWNER_RE), read(firstNormalized, PARTY_OWNER_RE), read(combined, PARTY_OWNER_RE),
+  ]);
+  const contractor = contractorPick.value;
+  const owner = ownerPick.value;
 
   // Term range extraction (explicit ranges win; do not allow unrelated later dates to override once found).
   // Haystacks: native page text first, then optional pdf.js layout combined (often closer to on-screen reading order).
@@ -915,7 +953,7 @@ export function parseContractEvidenceV1(params: {
     term_start_date: term_start_date ?? null,
     term_end_date: term_end_date ?? null,
     nte_amount,
-    contractor_name_source: explicitContractorRaw ? 'explicit_definition' : (contractor ? 'heuristic' : null),
+    contractor_name_source: contractor && contractorPick.explicit ? 'explicit_definition' : (contractor ? 'heuristic' : null),
   };
 
   const section_signals: ContractSectionSignalsV1 = {

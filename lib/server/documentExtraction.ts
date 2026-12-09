@@ -16,6 +16,14 @@ import type {
   Finding,
 } from '@/lib/types/extractionSchemas';
 import { extractInvoiceTypedFields } from '@/lib/invoices/invoiceParser';
+import { PARTY_CAPTURE_STOP, isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
+import {
+  findContractTermObservations,
+  resolveContractDateFields,
+  storedDateRoles,
+  storedTermObservations,
+} from '@/lib/extraction/contractDateRoles';
+import { findBoundedProvision, isWageContext } from '@/lib/extraction/contractProvisions';
 import {
   buildEvidenceV1,
   type PageTextEvidence,
@@ -157,21 +165,47 @@ const COMPLIANCE_KEYWORDS = [
 // ── Typed extraction patterns ────────────────────────────────────────────────
 
 // Contract patterns
-const VENDOR_NAME_RE = /(?:contractor|vendor|company|firm|consultant)\s*[:=]\s*([A-Z][A-Za-z0-9 &.,'-]{2,60})/gi;
+// Project truth review ENG-2 (preserved 479f7a6 / 3cc1a27): keyword text is
+// matched without regard to case, but a captured party name must start with a
+// real capital. With a whole-pattern `i` flag the capture's [A-Z] also matched
+// lowercase, so "acting by and through the duly authorized Executive Director…"
+// or "Contractor to add lines…" became the vendor. Bare labels now need an
+// explicit ':' or '=' delimiter, "company"/"firm" are no longer labels, and a
+// labeled capture stops before the next field's label (PARTY_CAPTURE_STOP).
+function ciLiteral(words: string): string {
+  return words.trim().split(/\s+/)
+    .map((word) => word.replace(/[a-z]/gi, (ch) => `[${ch.toUpperCase()}${ch.toLowerCase()}]`))
+    .join('\\s+');
+}
+const PARTY_QUOTE = `["'“”‘’]`;
+const DEFINED_CONTRACTOR_SUFFIX =
+  `\\s*,?\\s*\\(\\s*(?:${ciLiteral('hereinafter')}\\s+(?:${ciLiteral('referred to as')}\\s+)?)?(?:${ciLiteral('the')}\\s+)?`
+  + `${PARTY_QUOTE}?(?:Contractor|CONTRACTOR)${PARTY_QUOTE}?\\s*\\)`;
+const VENDOR_NAME_RE = new RegExp(
+  `(?:${ciLiteral('contractor')}|${ciLiteral('vendor')}|${ciLiteral('consultant')})\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'-]){2,60})`, 'g');
 // Contract party language varies a lot across PDF generators.
 // Keep these deterministic + keyword-scoped (no OCR; no broad “named entity” logic).
 const CONTRACT_PARTY_CAPTURE = `([A-Z][A-Za-z0-9 &.,'-]{2,120})`;
+const PARTY_AND_LINK = `\\b${ciLiteral('and')}\\b[\\s|,:;()"'\\-]*`;
 const CONTRACT_PARTY_PATTERNS = [
-  new RegExp(`entered\\s+into\\s+by\\s+and\\s+between[\\s\\S]{0,250}?and[\\s|,:;()"'\\-]*${CONTRACT_PARTY_CAPTURE}`, 'i'),
-  new RegExp(`by\\s+and\\s+between[\\s\\S]{0,250}?and[\\s|,:;()"'\\-]*${CONTRACT_PARTY_CAPTURE}`, 'i'),
-  new RegExp(`agreement\\s+between[\\s\\S]{0,250}?and[\\s|,:;()"'\\-]*${CONTRACT_PARTY_CAPTURE}`, 'i'),
-  new RegExp(`contract\\s+between[\\s\\S]{0,250}?and[\\s|,:;()"'\\-]*${CONTRACT_PARTY_CAPTURE}`, 'i'),
+  // The executing party the agreement itself defines as "Contractor".
+  new RegExp(`\\b${ciLiteral('between')}\\b[\\s\\S]{0,260}?\\b${ciLiteral('and')}\\s+([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)${DEFINED_CONTRACTOR_SUFFIX}`),
+  new RegExp(`\\b([A-Z][A-Za-z0-9 &.,'\\-]{2,160}?)${DEFINED_CONTRACTOR_SUFFIX}`),
+  new RegExp(`${ciLiteral('entered into by and between')}[\\s\\S]{0,250}?${PARTY_AND_LINK}${CONTRACT_PARTY_CAPTURE}`),
+  new RegExp(`${ciLiteral('by and between')}[\\s\\S]{0,250}?${PARTY_AND_LINK}${CONTRACT_PARTY_CAPTURE}`),
+  new RegExp(`${ciLiteral('agreement between')}[\\s\\S]{0,250}?${PARTY_AND_LINK}${CONTRACT_PARTY_CAPTURE}`),
+  new RegExp(`${ciLiteral('contract between')}[\\s\\S]{0,250}?${PARTY_AND_LINK}${CONTRACT_PARTY_CAPTURE}`),
 ];
-const CONTRACTOR_LABEL_RE = /(?:contractor)\s*[:=\-]?\s*([A-Z][A-Za-z0-9 &.,'-]{2,80})/gi;
+const CONTRACTOR_LABEL_RE = new RegExp(`${ciLiteral('contractor')}\\s*[:=]\\s*([A-Z](?:${PARTY_CAPTURE_STOP}[A-Za-z0-9 &.,'-]){2,80})`, 'g');
 const DATE_RE = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})/gi;
 const RATE_AMOUNT_RE = /\$\s?([\d,]+(?:\.\d{1,2})?)\s*(?:per|\/)\s*(ton|cubic yard|cy|mile|hour|load|each)/gi;
-const INSURANCE_KEYWORDS = ['insurance', 'liability', 'coverage', 'indemnification', 'general liability', 'workers compensation'];
-const BONDING_KEYWORDS = ['bond', 'bonding', 'surety', 'performance bond', 'payment bond'];
+// ENG-3: requirement phrases before generic words, so a distribution list or
+// a surety mention in a withholding clause does not open the excerpt.
+const INSURANCE_KEYWORDS = [
+  'insurance requirements', 'required insurance', 'commercial general liability', 'certificate of insurance',
+  'general liability', 'workers compensation', "workers' compensation", 'insurance', 'indemnification',
+];
+const BONDING_KEYWORDS = ['performance and payment bond', 'performance bond', 'payment bond', 'bonding', 'bond'];
 const TERMINATION_CLAUSE_KEYWORDS = ['termination for convenience', 'termination for cause', 'right to terminate', 'termination clause'];
 const TIPPING_FEE_RE = /(?:tipping\s+fee|disposal\s+fee|landfill\s+fee)\s*[:=]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/gi;
 const HAULING_RATE_RE = /(?:haul(?:ing)?\s+rate|transport(?:ation)?\s+rate)\s*[:=]?\s*\$?\s*([\d,]+(?:\.\d{1,2})?)/gi;
@@ -530,15 +564,38 @@ function cleanContractPartyName(value: string | null): string | null {
   return cleaned.length >= 3 ? cleaned : null;
 }
 
-function extractContractPartyName(text: string): string | null {
-  for (const pattern of CONTRACT_PARTY_PATTERNS) {
-    const candidate = cleanContractPartyName(firstMatch(text, pattern));
-    if (candidate) return candidate;
-  }
+/** The party attempts in order: the first with a plausible cleaned capture wins. */
+const CONTRACT_PARTY_ATTEMPTS: readonly RegExp[] = [...CONTRACT_PARTY_PATTERNS, CONTRACTOR_LABEL_RE, VENDOR_NAME_RE];
 
-  return cleanContractPartyName(
-    firstMatch(text, CONTRACTOR_LABEL_RE) ?? firstMatch(text, VENDOR_NAME_RE),
-  );
+/**
+ * The first attempt whose cleaned capture is a plausible party name (ENG-2).
+ * A clause fragment, price row, route, address, jurisdiction list, definition
+ * clause or form label is passed over; when none qualifies the vendor stays
+ * unknown rather than taking a nearby phrase.
+ */
+function extractContractPartyName(text: string): string | null {
+  for (const pattern of CONTRACT_PARTY_ATTEMPTS) {
+    const candidate = cleanContractPartyName(firstMatch(text, pattern));
+    if (isPlausiblePartyName(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** Whitespace-collapsed text: the form the date-role and provision helpers read. */
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** RATE_AMOUNT_RE matches that are prices, not labor-standard wage figures (ENG-7). */
+function contractRateMatches(text: string): RegExpExecArray[] {
+  const rateRe = new RegExp(RATE_AMOUNT_RE.source, RATE_AMOUNT_RE.flags);
+  const out: RegExpExecArray[] = [];
+  let rm: RegExpExecArray | null;
+  while ((rm = rateRe.exec(text)) !== null && out.length < 15) {
+    if (isWageContext(text, rm.index, rm.index + rm[0].length)) continue;
+    out.push(rm);
+  }
+  return out;
 }
 
 function allMatches(text: string, re: RegExp, group = 1, max = 15): string[] {
@@ -569,33 +626,29 @@ function parseAmount(raw: string): number | null {
   return isNaN(num) ? null : num;
 }
 
-function extractContractFields(text: string): ContractExtraction {
+/** Typed contract fields from the document text (exported for focused tests). */
+export function extractContractFields(text: string): ContractExtraction {
   const lower = text.toLowerCase();
 
   // Vendor name
   const vendor_name = extractContractPartyName(text);
 
-  // Dates
-  const dates = allMatches(text, DATE_RE, 1, 10);
-  const contract_date = dates[0] ?? null;
-  const effective_date = dates.length > 1 ? dates[1] : null;
-  const expiration_date = dates.length > 2 ? dates[2] : null;
+  // Dates (ENG-1): each field only from a date the source labels with that
+  // role. Position is never a role; letting, award, amendment and reference
+  // dates are kept as observations and never fill a contract date.
+  const flat = collapseWhitespace(text);
+  const dateFields = resolveContractDateFields(flat);
+  const contract_date = dateFields.contract_date?.value ?? null;
+  const effective_date = dateFields.effective_date?.value ?? null;
+  const expiration_date = dateFields.expiration_date?.value ?? null;
 
-  // Termination clause
-  let termination_clause: string | null = null;
-  for (const kw of TERMINATION_CLAUSE_KEYWORDS) {
-    const idx = lower.indexOf(kw.toLowerCase());
-    if (idx !== -1) {
-      termination_clause = text.slice(idx, idx + 200).trim();
-      break;
-    }
-  }
+  // Termination clause (ENG-3): the bounded provision, not a fixed-width slice.
+  const terminationRange = findBoundedProvision(flat, TERMINATION_CLAUSE_KEYWORDS);
+  const termination_clause = terminationRange ? flat.slice(terminationRange.start, terminationRange.end) : null;
 
   // Rate table
   const rate_table: RateTableEntry[] = [];
-  const rateRe = new RegExp(RATE_AMOUNT_RE.source, RATE_AMOUNT_RE.flags);
-  let rm: RegExpExecArray | null;
-  while ((rm = rateRe.exec(text)) !== null && rate_table.length < 15) {
+  for (const rm of contractRateMatches(text)) {
     const amount = parseAmount(rm[1]);
     const unit = rm[2]?.toLowerCase() ?? null;
     rate_table.push({
@@ -621,24 +674,11 @@ function extractContractFields(text: string): ContractExtraction {
   // FEMA reference
   const fema_reference = textIncludesAny(lower, ['fema', 'federal emergency management']);
 
-  // Insurance & bonding
-  let insurance_requirements: string | null = null;
-  for (const kw of INSURANCE_KEYWORDS) {
-    const idx = lower.indexOf(kw.toLowerCase());
-    if (idx !== -1) {
-      insurance_requirements = text.slice(idx, idx + 150).trim();
-      break;
-    }
-  }
-
-  let bonding_requirements: string | null = null;
-  for (const kw of BONDING_KEYWORDS) {
-    const idx = lower.indexOf(kw.toLowerCase());
-    if (idx !== -1) {
-      bonding_requirements = text.slice(idx, idx + 150).trim();
-      break;
-    }
-  }
+  // Insurance & bonding (ENG-3): the bounded provision a requirement keyword opens.
+  const insuranceRange = findBoundedProvision(flat, INSURANCE_KEYWORDS);
+  const insurance_requirements = insuranceRange ? flat.slice(insuranceRange.start, insuranceRange.end) : null;
+  const bondingRange = findBoundedProvision(flat, BONDING_KEYWORDS);
+  const bonding_requirements = bondingRange ? flat.slice(bondingRange.start, bondingRange.end) : null;
 
   return {
     schema_type: 'contract',
@@ -654,6 +694,8 @@ function extractContractFields(text: string): ContractExtraction {
     fema_reference,
     insurance_requirements,
     bonding_requirements,
+    date_roles: storedDateRoles(dateFields.roles),
+    term_observations: storedTermObservations(findContractTermObservations(flat)),
   };
 }
 

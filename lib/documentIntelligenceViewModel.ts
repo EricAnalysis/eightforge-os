@@ -1,7 +1,10 @@
+import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
 import {
-  findEvidenceByValueMatch,
-  hasInspectableValue,
-} from '@/lib/extraction/evidenceValueMatch';
+  assessValueEvidence,
+  describeClaimEvidenceDiagnostic,
+  type ValueEvidenceAssessment,
+} from '@/lib/extraction/claimEvidence/claimSupport';
+import { claimRoleForPipelineFact } from '@/lib/pipeline/claimEvidenceRoles';
 import { hasUsableExtractionBlobData } from '@/lib/blobExtractionSelection';
 import {
   type DocumentFactAnchorType,
@@ -4043,10 +4046,19 @@ function buildAdditionalFacts(params: {
       .map((item) => item.evidence);
 
     let adapterValueFallback = false;
+    let adapterAssessment: ValueEvidenceAssessment | null = null;
     if (candidateEvidence.length === 0 && hasInspectableValue(fieldValue)) {
-      const fallback = findEvidenceByValueMatch(params.evidence, fieldValue, { max: 3 });
-      candidateEvidence = fallback;
-      if (fallback.length > 0) adapterValueFallback = true;
+      // Same claim-evidence support the pipeline applies: this document's
+      // evidence, the value as a whole token, in the field's own role.
+      adapterAssessment = assessValueEvidence({
+        documentId: params.documentId,
+        value: fieldValue,
+        evidence: params.evidence,
+        role: claimRoleForPipelineFact(params.family, entry.key),
+        max: 3,
+      });
+      candidateEvidence = adapterAssessment.supported;
+      if (candidateEvidence.length > 0) adapterValueFallback = true;
     }
 
     const anchors = dedupeAnchors(candidateEvidence.map((evidence) =>
@@ -4087,12 +4099,19 @@ function buildAdditionalFacts(params: {
       notes.push('Evidence matched by field value (adapter value fallback).');
     }
 
+    const rejectedDiagnostic = adapterAssessment?.diagnostic === 'evidence_semantically_insufficient'
+      || adapterAssessment?.diagnostic === 'evidence_ambiguous_or_contradictory'
+      || adapterAssessment?.diagnostic === 'source_identity_mismatch'
+      ? adapterAssessment.diagnostic
+      : null;
     const missingCtx =
       anchors.length === 0
         ? [
-            hasInspectableValue(fieldValue)
-              ? 'No evidence anchor after adapter scoring and value fallback; field value could not be matched to any evidence span.'
-              : 'No evidence anchor available for this field.',
+            rejectedDiagnostic
+              ? describeClaimEvidenceDiagnostic(rejectedDiagnostic, adapterAssessment?.rejections ?? [])
+              : hasInspectableValue(fieldValue)
+                ? 'No evidence anchor after adapter scoring and value fallback; field value could not be matched to any evidence span.'
+                : 'No evidence anchor available for this field.',
           ]
         : [];
 

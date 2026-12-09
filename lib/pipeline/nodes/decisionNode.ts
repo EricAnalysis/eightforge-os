@@ -1,3 +1,4 @@
+import { buildDocumentQualifiedEvidenceIndex } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import { contractSkill } from '@/lib/skills/contractSkill';
 import { invoiceSkill } from '@/lib/skills/invoiceSkill';
 import { paymentRecommendationSkill } from '@/lib/skills/paymentRecommendationSkill';
@@ -71,7 +72,9 @@ export function decisionNode(input: NormalizeNodeOutput): DecisionNodeOutput {
     primaryDocument: input.primaryDocument,
     relatedDocuments: input.relatedDocuments,
     projectName: null,
-    allEvidenceById: new Map(input.evidence.map((evidence) => [evidence.id, evidence])),
+    // Evidence ids repeat across documents; index them document-qualified so a
+    // related document's evidence never stands in for the primary's.
+    allEvidenceById: buildDocumentQualifiedEvidenceIndex(input.evidence, input.primaryDocument.document_id),
     contractAnalysis: input.contractAnalysis ?? null,
   });
 

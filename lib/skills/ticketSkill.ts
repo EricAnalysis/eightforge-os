@@ -2,6 +2,7 @@ import { xrefPrimaryFact, xrefRelatedDocumentFact } from '@/lib/intelligence/gro
 import type { DocumentFamilySkill, NormalizedNodeDocument, SkillExecutionOutput } from '@/lib/pipeline/types';
 import {
   collectEvidenceByIds,
+  evidenceForFact,
   findRelatedDocument,
   getArrayFact,
   getFact,
@@ -339,10 +340,15 @@ export const ticketSkill: DocumentFamilySkill = {
           const uniqueCodes = [...new Set(mismatchCodes)];
           const decisionId = 'ticket:invoice_line_qty_mismatch';
           const evidence_objects = collectEvidenceByIds([...new Set(ticketEvidenceIds)], input.allEvidenceById);
-          const invLineRefs = relatedInvoice.fact_map.line_item_count?.evidence_refs ?? [];
-          const invLineEvidence = collectEvidenceByIds(invLineRefs.slice(0, 12), input.allEvidenceById);
+          // The related invoice's refs resolve through the invoice document itself.
+          const invLineFact = relatedInvoice.fact_map.line_item_count ?? null;
+          const invLineRefs = invLineFact?.evidence_refs ?? [];
+          const invLineEvidence = evidenceForFact(
+            invLineFact ? { ...invLineFact, evidence_refs: invLineFact.evidence_refs.slice(0, 12) } : null,
+            input.allEvidenceById,
+          );
           const bundle = [...evidence_objects, ...invLineEvidence].filter(
-            (item, index, self) => self.findIndex((x) => x.id === item.id) === index,
+            (item, index, self) => self.indexOf(item) === index,
           );
           decisions.push(makeDecision({
             id: decisionId,

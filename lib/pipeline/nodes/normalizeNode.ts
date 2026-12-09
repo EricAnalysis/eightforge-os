@@ -1,7 +1,12 @@
+import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
 import {
-  findEvidenceByValueMatch,
-  hasInspectableValue,
-} from '@/lib/extraction/evidenceValueMatch';
+  assessValueEvidence,
+  describeClaimEvidenceDiagnostic,
+  type ClaimEvidenceDiagnostic,
+  type ClaimEvidenceRejection,
+} from '@/lib/extraction/claimEvidence/claimSupport';
+import { checkEvidenceRefIdentity } from '@/lib/extraction/claimEvidence/evidenceIdentity';
+import { claimRoleForPipelineFact } from '@/lib/pipeline/claimEvidenceRoles';
 import {
   RATE_BASED_CEILING_EVIDENCE_REGEXES,
   classifyContractCeiling,
@@ -2688,7 +2693,16 @@ function ticketRowFieldGaps(document: ExtractedNodeDocument): ExtractionGap[] {
   return gaps;
 }
 
-function missingAnchorReason(document: ExtractedNodeDocument, value: unknown): string {
+function missingAnchorReason(
+  document: ExtractedNodeDocument,
+  value: unknown,
+  diagnostic: ClaimEvidenceDiagnostic | null,
+  rejections: readonly ClaimEvidenceRejection[],
+): string {
+  if (diagnostic === 'source_page_unreadable' || diagnostic === 'source_identity_mismatch'
+    || diagnostic === 'evidence_semantically_insufficient' || diagnostic === 'evidence_ambiguous_or_contradictory') {
+    return describeClaimEvidenceDiagnostic(diagnostic, rejections);
+  }
   if (document.evidence.length === 0) {
     return 'No evidence objects were produced for this document (empty parser output).';
   }
@@ -2715,14 +2729,35 @@ function addFact(
     };
   },
 ): void {
-  let refs = [...new Set(evidenceRefs)];
+  // A cited ref that names another document's evidence is not this fact's evidence.
+  const identity = checkEvidenceRefIdentity([...new Set(evidenceRefs)], document.document_id, document.evidence);
+  let refs = identity.bound;
   let resolution: NonNullable<PipelineFact['evidence_resolution']> =
     refs.length > 0 ? 'primary' : 'none';
+  const evidenceRejections: ClaimEvidenceRejection[] = identity.mismatched
+    .map((ref) => ({ evidence_id: ref, reason: 'source_identity_mismatch' as const }));
+  let evidenceDiagnostic: ClaimEvidenceDiagnostic | null = null;
 
-  if (refs.length === 0 && hasInspectableValue(value)) {
-    const fallback = findEvidenceByValueMatch(document.evidence, value);
-    refs = fallback.map((evidence) => evidence.id);
-    if (refs.length > 0) resolution = 'value_fallback';
+  if (refs.length === 0) {
+    // Value fallback: only evidence of this document that states the value as a
+    // whole token in the field's own role supports it (claimEvidence/claimSupport).
+    const assessment = assessValueEvidence({
+      documentId: document.document_id,
+      value,
+      evidence: document.evidence,
+      role: claimRoleForPipelineFact(document.family, key),
+      gaps: document.gaps,
+    });
+    refs = assessment.supported.map((evidence) => evidence.id);
+    if (refs.length > 0) {
+      resolution = 'value_fallback';
+    } else {
+      evidenceRejections.push(...assessment.rejections);
+      evidenceDiagnostic = identity.mismatched.length > 0
+        && (assessment.diagnostic === 'field_not_explicitly_present' || assessment.diagnostic === 'source_identity_mismatch')
+        ? 'source_identity_mismatch'
+        : assessment.diagnostic;
+    }
   }
 
   const deriv = options?.derivation;
@@ -2738,7 +2773,7 @@ function addFact(
   } else if (derivationStatus === 'upstream_missing' && deriv?.upstream_missing_reason) {
     missingSourceContext = [deriv.upstream_missing_reason];
   } else {
-    missingSourceContext = [missingAnchorReason(document, value)];
+    missingSourceContext = [missingAnchorReason(document, value, evidenceDiagnostic, evidenceRejections)];
   }
 
   const machineClassification = options?.machine_classification;
@@ -2755,6 +2790,8 @@ function addFact(
     source_document_id: document.document_id,
     document_family: document.family,
     evidence_resolution: resolution,
+    ...(evidenceDiagnostic != null && hasInspectableValue(value) ? { evidence_diagnostic: evidenceDiagnostic } : {}),
+    ...(evidenceRejections.length > 0 ? { evidence_rejections: evidenceRejections.slice(0, 8) } : {}),
     ...(machineClassification != null ? { machine_classification: machineClassification } : {}),
     ...(derivationStatus != null ? { derivation_status: derivationStatus } : {}),
     ...(derivationDependency != null ? { derivation_dependency: derivationDependency } : {}),

@@ -1,3 +1,4 @@
+import { qualifiedEvidenceKey } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import type {
   NormalizedNodeDocument,
@@ -74,8 +75,18 @@ export function evidenceForFact(
   evidenceById: Map<string, EvidenceObject>,
 ): EvidenceObject[] {
   if (!fact) return [];
+  // A ref is the fact's own document's evidence: resolve it through that
+  // document, and never accept a bare-id hit that carries another document's
+  // identity (evidence ids are only unique within a document).
+  const documentId = fact.source_document_id;
   return fact.evidence_refs
-    .map((id) => evidenceById.get(id) ?? null)
+    .map((id) => {
+      const qualified = documentId ? evidenceById.get(qualifiedEvidenceKey(documentId, id)) : undefined;
+      if (qualified) return qualified;
+      const bare = evidenceById.get(id);
+      if (!bare) return null;
+      return !documentId || !bare.source_document_id || bare.source_document_id === documentId ? bare : null;
+    })
     .filter((evidence): evidence is EvidenceObject => evidence != null);
 }
 
@@ -85,11 +96,11 @@ export function collectEvidenceByIds(
   evidenceById: Map<string, EvidenceObject>,
 ): EvidenceObject[] {
   const out: EvidenceObject[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<EvidenceObject>();
   for (const id of ids) {
     const evidence = evidenceById.get(id);
-    if (!evidence || seen.has(evidence.id)) continue;
-    seen.add(evidence.id);
+    if (!evidence || seen.has(evidence)) continue;
+    seen.add(evidence);
     out.push(evidence);
   }
   return out;

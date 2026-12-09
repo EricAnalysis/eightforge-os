@@ -4,6 +4,10 @@ import type { ContractAnalysisResult } from '@/lib/contracts/types';
 import type { DocumentFactReviewRow } from '@/lib/documentFactReviews';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import type {
+  ClaimEvidenceDiagnostic,
+  ClaimEvidenceRejection,
+} from '@/lib/extraction/claimEvidence/claimSupport';
+import type {
   DetectedEntity,
   DocumentFamily,
   DocumentSummary,
@@ -38,6 +42,18 @@ export interface PipelineFact {
   document_family: DocumentFamily;
   /** How evidence_refs were attached: primary grounding vs value-in-text fallback. */
   evidence_resolution?: 'primary' | 'value_fallback' | 'none';
+  /**
+   * Why a value carries no supporting evidence (claimEvidence/claimSupport):
+   * source unavailable or unreadable, not explicitly present, ambiguous or
+   * contradictory, another document's evidence, or text of another role.
+   * Set only when the fact has a value and no evidence was attached.
+   */
+  evidence_diagnostic?: ClaimEvidenceDiagnostic;
+  /**
+   * Evidence that contained the value but was not attached, with the reason
+   * (bounded). Kept so an operator can open the rejected text and page.
+   */
+  evidence_rejections?: ClaimEvidenceRejection[];
   /**
    * Machine-only classification (not a separate ledger fact). Example: rate/price agreement with no overall cap.
    * Surfaced on the parent fact in the document intelligence view model for operators and retained for debug/evals.

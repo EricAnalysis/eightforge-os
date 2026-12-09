@@ -200,14 +200,19 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
     requires_review: 'border-l-[var(--ef-purple-primary)]',
   };
 
-  const priorityVariant: Record<
-    PortfolioMetrics['priority'],
-    'destructive' | 'secondary' | 'success'
-  > = {
-    critical: 'destructive',
-    high: 'secondary',
-    medium: 'secondary',
-    low: 'success',
+  const snapshotVariant = {
+    blocked: 'destructive',
+    requires_review: 'secondary',
+    at_risk: 'secondary',
+    healthy: 'success',
+    not_evaluated: 'outline',
+  } as const;
+  const snapshotLabel = {
+    blocked: 'Snapshot blocked',
+    requires_review: 'Snapshot needs review',
+    at_risk: 'Snapshot has exposure',
+    healthy: 'Snapshot clear',
+    not_evaluated: 'Not evaluated',
   };
 
   return (
@@ -278,7 +283,7 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
             ) : null}
             {project.issuesCount === 0 && project.overdueActionsCount === 0 ? (
               evaluated ? (
-                <div className="font-medium text-[var(--ef-success)]">Snapshot clear</div>
+                <div className={project.status === 'healthy' ? 'font-medium text-[var(--ef-success)]' : 'font-medium text-[var(--ef-warning)]'}>{snapshotLabel[project.status]}</div>
               ) : (
                 <div className="font-medium text-[var(--ef-text-muted)]">Not evaluated</div>
               )
@@ -288,7 +293,7 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
             </div>
           </div>
 
-          <Badge variant={evaluated ? priorityVariant[project.priority] : 'outline'}>
+          <Badge variant={evaluated ? snapshotVariant[project.status] : 'outline'}>
             {evaluated ? project.status.replace(/_/g, ' ').toUpperCase() : 'NO SNAPSHOT'}
           </Badge>
           <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ef-text-muted)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ef-purple-accent)]" />

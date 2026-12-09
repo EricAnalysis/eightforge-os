@@ -2995,6 +2995,13 @@ function applyFactReviews(
   }
 
   if (latest.reviewStatus === 'confirmed') {
+    // A historical status-only review is not an independent source for a value
+    // whose machine citation has since failed verification.
+    if (latest.reviewedValueJson == null && (
+      fact.evidenceDiagnostic === 'evidence_semantically_insufficient'
+      || fact.evidenceDiagnostic === 'evidence_ambiguous_or_contradictory'
+      || fact.evidenceDiagnostic === 'source_identity_mismatch'
+    )) return reviewedBase;
     if (latest.reviewedValueJson != null) {
       const resolvedValueType = resolvedValueTypeForDisplay(
         fact.fieldKey,

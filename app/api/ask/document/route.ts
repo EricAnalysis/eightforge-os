@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { buildGuardedQueryPlan, sanitizeAskQuestion, sanitizeScopedIdentifier } from '@/lib/ask/sqlGuardrails';
-import { factLabel, factTerms, resolveDocumentTemplate, type AskFactKey } from '@/lib/ask/queryTemplates';
+import { factLabel, resolveDocumentTemplate, type AskFactKey } from '@/lib/ask/queryTemplates';
+import { assessValueEvidence } from '@/lib/extraction/claimEvidence/claimSupport';
+import { buildDocumentQualifiedEvidenceIndex, evidenceForDocumentRefs } from '@/lib/extraction/claimEvidence/evidenceIdentity';
+import { claimRoleForPipelineFact } from '@/lib/pipeline/claimEvidenceRoles';
 import { getActorContext } from '@/lib/server/getActorContext';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import type { DocumentExecutionTrace } from '@/lib/types/documentIntelligence';
@@ -125,23 +128,39 @@ function evidenceLocationLabel(evidence: EvidenceObject): string {
   return parts.length > 0 ? parts.join(' • ') : 'Source context limited';
 }
 
-function matchingEvidence(trace: DocumentExecutionTrace | null, factKey: AskFactKey): EvidenceObject[] {
-  if (!trace?.evidence) return [];
-  const terms = factTerms(factKey);
-  return trace.evidence.filter((evidence) => {
-    const haystack = [
-      evidence.description,
-      evidence.text,
-      evidence.value == null ? '' : String(evidence.value),
-      evidence.location.label,
-      evidence.location.section,
-      evidence.location.nearby_text,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    return terms.some((term) => haystack.includes(term));
-  });
+export function matchingDocumentFactEvidence(
+  trace: DocumentExecutionTrace,
+  documentId: string,
+  family: string,
+  factKey: AskFactKey,
+): EvidenceObject[] {
+  const evidence = (trace.evidence ?? []).filter((item) => item.source_document_id === documentId);
+  if (trace.extraction_gaps?.some((gap) =>
+    gap.category === 'missing_fact_citation' && gap.id.startsWith(`gap:fact:${documentId}:${factKey}:`),
+  )) return [];
+
+  const value = trace.facts[factKey];
+  const calculation = trace.decisions.find((decision) =>
+    decision.family === 'confirmed' && decision.field_key === factKey
+    && decision.evidence_basis === 'derived_inputs' && decision.observed_value === value,
+  );
+  if (calculation) {
+    const objects = calculation.evidence_objects ?? [];
+    if (objects.some((item) => item.source_document_id !== documentId)) return [];
+    const ids = [...new Set(objects.map((item) => item.id))];
+    const inputs = evidenceForDocumentRefs(ids, documentId, buildDocumentQualifiedEvidenceIndex(evidence, documentId));
+    return inputs.length === ids.length ? inputs : [];
+  }
+  return assessValueEvidence({
+    documentId,
+    value,
+    evidence,
+    role: claimRoleForPipelineFact(
+      factKey === 'billed_amount' || factKey === 'invoice_number' ? 'invoice'
+        : factKey === 'approved_amount' ? 'payment_recommendation' : family,
+      factKey,
+    ),
+  }).supported;
 }
 
 function latestReview(
@@ -449,18 +468,21 @@ export async function POST(request: Request) {
       }
 
       support.push(`${factName}: ${formatFactValue(factKey, value)}`);
-      const evidence = matchingEvidence(trace, factKey).slice(0, 3);
+      const family = trace.classification?.family ?? document.document_type ?? 'generic';
+      const evidence = matchingDocumentFactEvidence(trace, document.id, family, factKey).slice(0, 3);
       if (evidence.length > 0) {
         support.push(
           ...evidence.map((item) => `${item.description} (${evidenceLocationLabel(item)}).`),
         );
       } else {
-        support.push(`No direct evidence object is stored for ${factName.toLowerCase()}.`);
+        support.push(`No supporting source evidence is available for ${factName.toLowerCase()}.`);
       }
 
       return NextResponse.json({
         status: 'answered',
-        answer: `${factName} resolves to ${formatFactValue(factKey, value)}.`,
+        answer: evidence.length > 0
+          ? `${factName} resolves to ${formatFactValue(factKey, value)}.`
+          : `${factName} was extracted as ${formatFactValue(factKey, value)} and needs source verification.`,
         support,
         trace: plan,
       });

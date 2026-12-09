@@ -1,4 +1,6 @@
 import type { EvidenceObject } from '@/lib/extraction/types';
+import { assessValueEvidence, describeClaimEvidenceDiagnostic } from '@/lib/extraction/claimEvidence/claimSupport';
+import { claimRoleForPipelineFact } from '@/lib/pipeline/claimEvidenceRoles';
 import type { NormalizedNodeDocument, PipelineFact } from '@/lib/pipeline/types';
 
 function factDisplayValue(value: unknown): string {
@@ -652,7 +654,14 @@ export function applyContractorIdentityResolutionToNormalizedDocument(
     return document;
   }
 
-  const mergedEvidence = [...new Set([...existing.evidence_refs, ...selected.evidenceAnchors])];
+  const assessment = assessValueEvidence({
+    documentId: document.document_id,
+    value: nextValue,
+    evidence: document.evidence,
+    role: claimRoleForPipelineFact(document.family, existing.key),
+    gaps: document.gaps,
+    preferredRefs: selected.evidenceAnchors,
+  });
   const confidence = Math.max(
     existing.confidence,
     resolution.confidence ?? 0,
@@ -662,7 +671,13 @@ export function applyContractorIdentityResolutionToNormalizedDocument(
     ...existing,
     value: selected.value,
     display_value: factDisplayValue(selected.value),
-    evidence_refs: mergedEvidence,
+    evidence_refs: assessment.supported.map((item) => item.id),
+    evidence_resolution: assessment.supported.length > 0 ? 'value_fallback' : 'none',
+    evidence_diagnostic: assessment.diagnostic ?? undefined,
+    evidence_rejections: assessment.rejections.slice(0, 8),
+    missing_source_context: assessment.diagnostic
+      ? [describeClaimEvidenceDiagnostic(assessment.diagnostic, assessment.rejections)]
+      : [],
     confidence,
     ...(prevStr.length > 0 ? { identity_resolution_source_value: prevStr } : {}),
   };

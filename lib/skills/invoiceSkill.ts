@@ -155,6 +155,8 @@ export const invoiceSkill: DocumentFamilySkill = {
         confidence: input.primaryDocument.fact_map.billed_amount?.confidence ?? 0.85,
         fact_refs: ['billed_amount'],
         evidence_objects: amountEvidence,
+        evidence_basis: calculated ? 'derived_inputs' : undefined,
+        observed_value: billedAmount,
         missing_source_context: amountEvidence.length > 0 ? [] : ['billed_amount fact has no evidence_refs.'],
         rule_id: 'invoice_amount_confirmed',
         field_key: 'billed_amount',

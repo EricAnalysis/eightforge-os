@@ -174,6 +174,7 @@ export function makeDecision(input: {
   confidence: number;
   fact_refs?: string[];
   evidence_objects?: EvidenceObject[];
+  evidence_basis?: PipelineDecision['evidence_basis'];
   /** Machine citations (evidence_v1 paths, xrefs) prepended before evidence object ids. */
   extra_source_refs?: string[];
   missing_source_context?: string[];
@@ -215,6 +216,7 @@ export function makeDecision(input: {
     confidence: input.confidence,
     fact_refs: input.fact_refs ?? [],
     evidence_objects: input.evidence_objects ?? [],
+    ...(input.evidence_basis ? { evidence_basis: input.evidence_basis } : {}),
     missing_source_context: input.missing_source_context ?? [],
     rule_id: input.rule_id,
     field_key: input.field_key,

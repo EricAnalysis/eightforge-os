@@ -1889,7 +1889,10 @@ function extractAmountCandidates(params: {
     if (looksLikeTextLineItem(line)) continue;
     const label = trailingAmountLabel(line);
     if (!label) continue;
-    if (isSubtotalLabel(label)) {
+    // PDF text can be one flattened line. Once a label has an adjacent
+    // amount, do not offer the last number elsewhere on that line as a rival.
+    const labeledAmounts = collectLabeledAmounts(line);
+    if (isSubtotalLabel(label) && !labeledAmounts.some(({ kind }) => kind === 'subtotal')) {
       addAmountCandidate(buckets, 'subtotal', {
         value: amount,
         label,
@@ -1898,7 +1901,7 @@ function extractAmountCandidates(params: {
         score: subtotalLabelScore(label),
       });
     }
-    if (isCurrentAmountDueLabel(label)) {
+    if (isCurrentAmountDueLabel(label) && !labeledAmounts.some(({ kind }) => kind === 'current_due')) {
       addAmountCandidate(buckets, 'current_due', {
         value: amount,
         label,
@@ -1907,7 +1910,7 @@ function extractAmountCandidates(params: {
         score: currentAmountDueLabelScore(label),
       });
     }
-    if (isBilledTotalLabel(label)) {
+    if (isBilledTotalLabel(label) && !labeledAmounts.some(({ kind }) => kind === 'total')) {
       addAmountCandidate(buckets, 'total', {
         value: amount,
         label,

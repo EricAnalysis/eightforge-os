@@ -141,28 +141,30 @@ function deterministicClassification(params: {
     };
   }
 
-  // Project truth review ENG-4 (2026-12-04): an incidental "invoice" mention
-  // (a scope of work describing how the contractor will invoice) is not an
-  // invoice. When the text carries contractual cues, invoice routing needs a
-  // structural invoice signal: an invoice-labeled file or title, an INVOICE
-  // heading, an invoice number field, an amount-due / bill-to / remit-to
-  // block, or a numbered pay application. Without contractual cues the prior
-  // routing is unchanged.
+  // An invoice word in a filename, early heading, or contract clause is not
+  // enough when the document also carries contract cues. Use populated fields
+  // from source text to distinguish the billing record from its instructions.
+  const source = normalizeWhitespace(params.textPreview ?? '').toLowerCase();
   const invoiceWording = haystack.includes('invoice') || haystack.includes('pay app') || haystack.includes('application for payment');
-  const invoiceNamed = /invoice/i.test(params.fileName) || /invoice/i.test(params.title ?? '');
-  // Labels need a value, so prose a scope of work uses to describe invoicing
-  // ("the invoice number and date", "invoice no later than", "a pay
-  // application each month", "remittance will be made") is not read as an
-  // invoice field. An identifier is a token that contains a digit.
-  const invoiceHeading = /\bINVOICE\b/.test((params.textPreview ?? '').slice(0, 200));
-  const invoiceNumberField = /\binvoice\s*(?:#|no\b\.?|number\b|num\b\.?)\s*[:=]?\s*#?\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+/.test(haystack);
-  const amountBlock = /\b(?:amount due|balance due|total due|invoice total)\s*:?\s*\$?\s*\d|\b(?:invoice date|bill to|billed to|remit to|remittance advice)\s*:/.test(haystack);
-  const payApplicationNumber = /\b(?:pay app(?:lication)?|application for payment)\s*(?:#|no\b\.?|number\b)?\s*[:=]?\s*#?\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+/.test(haystack);
-  const structuralInvoice = invoiceNamed || invoiceHeading || invoiceNumberField || amountBlock || payApplicationNumber;
+  const invoiceNumberField = /\binvoice\s*(?:#|(?:no\.?|number|num\.?)\s*[:=#])\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+\b/.test(source);
+  const amountDue = /\b(?:amount due|balance due|total due|invoice total|current payment due)\s*:?\s*(?:\$\s*\d|\d[\d,]*\.\d{2}\b)/.test(source);
+  const billedTotal = /\btotal\s*:?\s*(?:\$\s*\d|\d[\d,]*\.\d{2}\b)/.test(source);
+  const billingLabel = /\b(?:bill to|billed to|remit to|invoice date)\s*:/.test(source);
+  const sourceInvoiceWording = /\binvoice\b/.test(source);
+  const invoiceHeading = /^invoice\b/.test(source);
+  const payeeInstruction = /\bmake (?:all )?checks payable to\s+[a-z0-9]/.test(source);
+  const numberedPayApplication = /^(?:pay app(?:lication)?|application for payment)\s*(?:#|no\b\.?|number\b)?\s*[:=]?\s*#?\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+\b/.test(source);
+  const paymentCertificate = /\bapplication and certificate for payment\b/.test(source)
+    && /\b(?:g702|application\s*(?:#|no\b\.?|number\b)\s*:?\s*\d+)\b/.test(source)
+    && amountDue;
+  const numberedInvoice = invoiceNumberField && (invoiceHeading || billingLabel || amountDue || billedTotal);
+  const structuralInvoice = numberedInvoice || numberedPayApplication || paymentCertificate
+    || (amountDue && (billingLabel || sourceInvoiceWording))
+    || (billedTotal && (invoiceHeading || (sourceInvoiceWording && (billingLabel || payeeInstruction))));
   const contractualCues = /\b(?:contract|agreement|scope of work|statement of work|rate schedule|unit rates|exhibit a|terms and conditions)\b/.test(haystack);
   const incidentalInvoiceMention = invoiceWording && !structuralInvoice && contractualCues;
 
-  if (invoiceWording && !incidentalInvoiceMention) {
+  if (structuralInvoice || (invoiceWording && !contractualCues)) {
     return {
       parser_version: 'instructor_classification_v1',
       status: 'skipped',

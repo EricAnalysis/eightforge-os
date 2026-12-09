@@ -27,13 +27,13 @@ describe('document family: incidental invoice mention', () => {
     expect(result.family).toBe('invoice');
   });
 
-  it('keeps an invoice-named file an invoice', async () => {
+  it('does not let an invoice filename override contractual content', async () => {
     const result = await classifyDocumentFamily({
       ...base,
       fileName: 'Invoice 2026-002.pdf',
       textPreview: 'Emergency agreement for disaster debris removal services. 1A Vegetative collect remove haul.',
     });
-    expect(result.family).toBe('invoice');
+    expect(result.family).toBe('contract');
   });
 
   it('leaves prior routing unchanged when there are no contractual cues', async () => {

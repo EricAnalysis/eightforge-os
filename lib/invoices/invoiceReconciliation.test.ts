@@ -305,15 +305,26 @@ describe('shared invoice ledger: completeness, zeros and line identity', () => {
 
 describe('shared invoice ledger: is the billed total source-stated', () => {
   const totalKeys = ['billed_amount', 'total_amount'];
+  const stated = (records: Array<{ key: string; source: string }>, row?: Record<string, unknown>) =>
+    invoiceTotalIsSourceStated({ records, totalKeys, row });
   it('a derived-basis marker withholds the total until an operator enters it', () => {
-    expect(invoiceTotalIsSourceStated([{ key: 'billed_amount', source: 'normalized_row' }], totalKeys)).toBe(true);
-    expect(invoiceTotalIsSourceStated([
+    expect(stated([{ key: 'billed_amount', source: 'normalized_row' }])).toBe(true);
+    expect(stated([
       { key: 'billed_amount', source: 'normalized_row' },
       { key: 'billed_amount_basis', source: 'normalized_row' },
-    ], totalKeys)).toBe(false);
-    expect(invoiceTotalIsSourceStated([
+    ])).toBe(false);
+    expect(stated([
       { key: 'billed_amount', source: 'human_override' },
       { key: 'billed_amount_basis', source: 'normalized_row' },
-    ], totalKeys)).toBe(true);
+    ])).toBe(true);
+  });
+
+  it('a canonical row whose total is the parser subtotal copy is not a stated total', () => {
+    expect(stated([], { total_amount: 100, raw_sections: { total_amount_basis: 'subtotal_fallback' } })).toBe(false);
+    expect(stated([], { total_amount: 100, raw_sections: { total_amount_basis: 'stated_total' } })).toBe(true);
+    expect(stated([], { total_amount: 100, raw_sections: { total_amount_basis: 'current_due' } })).toBe(true);
+    expect(stated([], { total_amount: 100 })).toBe(true);
+    expect(stated([{ key: 'total_amount', source: 'human_assertion' }],
+      { total_amount: 100, raw_sections: { total_amount_basis: 'subtotal_fallback' } })).toBe(true);
   });
 });

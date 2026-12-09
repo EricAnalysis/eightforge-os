@@ -678,15 +678,18 @@ export function evaluateProjectExposure(
 
   for (const invoice of invoiceContexts.values()) {
     const invoiceDocId = resolveInvoiceSourceDocumentId(invoice, lineContexts);
-    // normalizeNode records billed_amount_basis when the invoice states no
-    // total and its billed amount was taken from the lines or the subtotal (an
-    // operator's entered total outranks it); the same reading the shared
-    // invoice ledger uses. That amount is not an invoice total, so it falls
-    // through to the line-total fallback.
-    const totalNotStated = invoiceDocId != null && !invoiceTotalIsSourceStated(
-      findFactRecords(input.factsByDocumentId, [invoiceDocId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS]),
-      INVOICE_TOTAL_KEYS,
-    );
+    // A billed amount the invoice does not state as a total (normalizeNode's
+    // billed_amount_basis, or the parser's subtotal copy on the canonical row)
+    // is not an invoice total; an operator's entered total outranks both. The
+    // same reading the shared invoice ledger uses. It falls through to the
+    // line-total fallback.
+    const totalNotStated = !invoiceTotalIsSourceStated({
+      records: invoiceDocId != null
+        ? findFactRecords(input.factsByDocumentId, [invoiceDocId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS])
+        : [],
+      totalKeys: INVOICE_TOTAL_KEYS,
+      row: invoice.row,
+    });
 
     if (invoice.row && !totalNotStated) {
       const billedAmount = readRowNumber(invoice.row, INVOICE_TOTAL_KEYS);

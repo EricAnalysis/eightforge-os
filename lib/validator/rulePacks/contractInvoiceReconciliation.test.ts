@@ -832,6 +832,21 @@ describe('contract invoice reconciliation validator', () => {
     assert.equal(entered.status, 'MATCH');
   });
 
+  it('shared ledger: a canonical row whose total is the parser subtotal copy is not a stated total', () => {
+    const run = (basis: string) => {
+      const input = buildInput({
+        rateScheduleItems: [makeRateItem('1A', 125)],
+        invoiceRows: [{ id: 'invoice-row-002', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_number: '2026-002',
+          total_amount: 100, subtotal_amount: 100, raw_sections: { total_amount_basis: basis } }],
+        invoiceLines: [{ id: 'line-0', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002',
+          invoice_number: '2026-002', description: 'Haul', line_total: 100 }],
+      });
+      return evaluateContractInvoiceReconciliation(input).summary.invoice_total_status;
+    };
+    assert.equal(run('stated_total'), 'MATCH');
+    assert.equal(run('subtotal_fallback'), 'MISSING');
+  });
+
   it('a general deduction closes only on an operator source-bound adjustment, never an extracted one', () => {
     const run = (source: ValidatorFactRecord['source'] | null, value: unknown = 80) => ledgerInput({
       total: 920,

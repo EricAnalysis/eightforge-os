@@ -200,8 +200,8 @@ type InvoiceMetadata = {
   retainage_amount: number | null;
   /** An operator's source-bound deduction (never an extracted value). */
   reviewed_adjustment_amount: number | null;
-  /** False when normalizeNode recorded that the billed amount is not a total the invoice states. */
-  total_source_stated: boolean;
+  /** Fact records that say whether the total is source-stated (lib/invoices/invoiceReconciliation.ts). */
+  total_basis_records: ValidatorFactRecord[];
   row: InvoiceRow | null;
   line_items: CanonicalInvoiceLine[];
   vendor_facts: ValidatorFactRecord[];
@@ -436,7 +436,7 @@ function createInvoiceMetadata(params: {
     tax_amount: null,
     retainage_amount: null,
     reviewed_adjustment_amount: null,
-    total_source_stated: true,
+    total_basis_records: [],
     row: null,
     line_items: [],
     vendor_facts: [],
@@ -558,10 +558,8 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
     metadata.retainage_amount = ledgerFact('retainage_amount');
     metadata.reviewed_adjustment_amount = reviewedInvoiceAdjustment(
       findFactRecords(input.factsByDocumentId, [documentId], [INVOICE_ADJUSTMENT_FACT_KEY]));
-    metadata.total_source_stated = invoiceTotalIsSourceStated(
-      findFactRecords(input.factsByDocumentId, [documentId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS]),
-      INVOICE_TOTAL_KEYS,
-    );
+    metadata.total_basis_records = findFactRecords(
+      input.factsByDocumentId, [documentId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS]);
     metadata.vendor_facts = vendorFacts;
     metadata.client_facts = clientFacts;
     metadata.period_start_facts = periodStartFacts;
@@ -1032,7 +1030,11 @@ export function evaluateContractInvoiceReconciliation(
     // (lib/invoices/invoiceReconciliation.ts). A missing line amount or a
     // line-less invoice is incomplete, never a MATCH.
     const ledger = reconcileInvoiceLedger({
-      total: invoice.total_source_stated ? invoice.total_amount : null,
+      total: invoiceTotalIsSourceStated({
+        records: invoice.total_basis_records,
+        totalKeys: INVOICE_TOTAL_KEYS,
+        row: invoice.row,
+      }) ? invoice.total_amount : null,
       subtotal: invoice.subtotal_amount,
       tax: invoice.tax_amount,
       retainage: invoice.retainage_amount,

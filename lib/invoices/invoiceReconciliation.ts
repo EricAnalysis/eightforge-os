@@ -47,18 +47,26 @@ export type InvoiceBilledAmountBasis = 'line_sum' | 'subtotal';
 const HUMAN_FACT_SOURCES = new Set(['human_override', 'human_assertion', 'human_review']);
 
 /**
- * Whether an invoice's billed total is one the source states, from one
- * document's fact records: false only when normalizeNode recorded a derived
- * basis and no operator has since entered the total. An operator's value for
- * any of `totalKeys` is a source-bound human record and outranks the marker.
+ * Whether an invoice's billed total is one the source states. It is not when
+ * normalizeNode recorded a derived basis (pipeline facts), or when the
+ * canonical invoice row's total is the parser's subtotal copy
+ * (raw_sections.total_amount_basis = 'subtotal_fallback'; persisted fact rows
+ * do not carry raw_sections, the row does). An operator's value for any of
+ * `totalKeys` is a source-bound human record and outranks both markers.
  */
-export function invoiceTotalIsSourceStated(
-  records: ReadonlyArray<{ key: string; source: string }>,
-  totalKeys: readonly string[],
-): boolean {
-  if (!records.some((record) => record.key === INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY)) return true;
-  const keys = new Set(totalKeys);
-  return records.some((record) => keys.has(record.key) && HUMAN_FACT_SOURCES.has(record.source));
+export function invoiceTotalIsSourceStated(params: {
+  records: ReadonlyArray<{ key: string; source: string }>;
+  totalKeys: readonly string[];
+  row?: Record<string, unknown> | null;
+}): boolean {
+  const keys = new Set(params.totalKeys);
+  if (params.records.some((record) => keys.has(record.key) && HUMAN_FACT_SOURCES.has(record.source))) return true;
+  if (params.records.some((record) => record.key === INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY)) return false;
+  const rawSections = params.row?.raw_sections;
+  const rowBasis = rawSections != null && typeof rawSections === 'object' && !Array.isArray(rawSections)
+    ? (rawSections as Record<string, unknown>).total_amount_basis
+    : null;
+  return rowBasis !== 'subtotal_fallback';
 }
 
 /**

@@ -52,6 +52,7 @@ export type ClaimEvidenceRejectionReason =
   | 'vendor_role'
   /** The value is stated as a date of another role (bid, letting, award, ...). */
   | 'other_date_role'
+  | 'conditional_date'
   | 'cited_value_not_stated'
   | 'cited_evidence_unavailable'
   | 'contradictory_value';
@@ -192,6 +193,8 @@ export type ClaimRole = Readonly<{
   allowUnlabeledAmount?: boolean;
   /** Further role tests (party roles, date roles) composed by the caller. */
   contextTests?: readonly ClaimContextTest[];
+  /** Find contradictory source statements when a supported candidate has been identified. */
+  contradictions?: (value: unknown, evidence: readonly EvidenceObject[], supported: readonly EvidenceObject[]) => EvidenceObject[];
 }>;
 
 const INVOICE_TOTAL_FAMILIES: readonly AmountLabelFamily[] = ['invoice_total', 'invoice_amount_due'];
@@ -394,6 +397,19 @@ export function assessValueEvidence(params: Readonly<{
     }
   }
 
+  if (supported.length > 0 && params.role.contradictions) {
+    const contradictions = params.role.contradictions(
+      params.value,
+      params.evidence.filter((item) => item.source_document_id === params.documentId),
+      supported,
+    );
+    if (contradictions.length > 0) {
+      rejections.push(...contradictions.map((item) => ({
+        evidence_id: item.id, reason: 'contradictory_value' as const, page: item.location.page,
+      })));
+      return { supported: [], rejections, diagnostic: 'evidence_ambiguous_or_contradictory' };
+    }
+  }
   if (supported.length > 0) {
     const explicit = supported.filter((item) => preferred.has(item.id));
     return { supported: (explicit.length > 0 ? explicit : supported).slice(0, max), rejections, diagnostic: null };
@@ -414,10 +430,11 @@ const REJECTION_TEXT: Readonly<Record<ClaimEvidenceRejectionReason, string>> = {
   contract_ceiling_context: 'a contractual ceiling or not-to-exceed amount',
   invoice_amount_context: 'an invoice total or amount due',
   other_amount_family: 'another quantity (tax, retainage, credit, payment, rate, quantity, wage or subtotal)',
-  role_unproven: 'a figure with no label naming this field',
+  role_unproven: 'a value with no label naming this field',
   billed_party_role: 'the billed party (bill to, client, customer or owner)',
   vendor_role: 'the issuer (vendor, contractor, payee or checks payable to)',
   other_date_role: 'a date of another role (such as bid, letting or award)',
+  conditional_date: 'a date that depends on a pending approval',
   cited_value_not_stated: 'a citation that does not state the extracted value',
   cited_evidence_unavailable: 'a citation that could not be resolved',
   contradictory_value: 'a conflicting value for this field',

@@ -71,7 +71,7 @@ const CONTRACT_WRITTEN_DATE_PATTERN =
 // Small connective words allowed between a label and its date.
 const LINK = `(?:[^0-9A-Za-z\n.!?;]{0,30}(?:(?:on|this|the|as\\s+of|is|was|of)\\b[^0-9A-Za-z]{0,6}){0,3})`;
 
-type RoleRule = { role: ContractDateRole; label: string };
+type RoleRule = { role: ContractDateRole; label: string; suffix?: string };
 
 // Order matters only for overlapping labels at the same position: the more
 // specific role is listed first.
@@ -82,11 +82,13 @@ const ROLE_RULES: readonly RoleRule[] = [
   { role: 'award', label: String.raw`date\s+of\s+award|award\s+date|awarded(?:\s+on)?|authoriz(?:ed|ation)\s+to\s+award(?:\s+on)?` },
   { role: 'amendment', label: String.raw`amendment\s+date|modification\s+date|(?:last\s+)?(?:modified|revised|amended)(?:\s+on)?|rev\.` },
   { role: 'notice_to_proceed', label: String.raw`notice\s+to\s+proceed(?:\s+date)?(?:\s+(?:issued|dated|effective))?|NTP\s+date` },
-  { role: 'contract_time_start', label: String.raw`contract\s+time\s+(?:shall\s+)?(?:begins?|commences?|starts?)|beginning\s+of\s+contract\s+time|commencement\s+date|date\s+of\s+commencement|(?:work|services)\s+(?:shall|will)\s+(?:begin|commence|start)` },
-  { role: 'scheduled_completion', label: String.raw`(?:final\s+|substantial\s+)?completion\s+date|contract\s+time\s+(?:shall\s+)?(?:ends?|expires?)|(?:shall|must)\s+be\s+completed\s+(?:on\s+or\s+before|by|no\s+later\s+than)` },
+  { role: 'contract_time_start', label: String.raw`(?:contract\s+)?date\s+of\s+availability(?:\s+for\s+(?:this|the)\s+contract)?|contract\s+time\s+(?:shall\s+)?(?:begins?|commences?|starts?)|beginning\s+of\s+contract\s+time|commencement\s+date|date\s+of\s+commencement|(?:work|services)\s+(?:shall|will)\s+(?:begin|commence|start)` },
+  { role: 'scheduled_completion', label: String.raw`(?:final\s+|substantial\s+)?completion\s+date(?:\s+for\s+(?:this|the)\s+contract)?|contract\s+time\s+(?:shall\s+)?(?:ends?|expires?)|(?:shall|must)\s+be\s+completed\s+(?:on\s+or\s+before|by|no\s+later\s+than)` },
   { role: 'effective', label: String.raw`effective\s+date(?:\s+of\s+(?:this|the)\s+(?:agreement|contract))?(?:\s+shall\s+be|\s*:)?|effective\s+(?:as\s+of|on)|(?:shall\s+)?become\s+effective(?:\s+(?:on|as\s+of))?|effective` },
   { role: 'expiration', label: String.raw`expiration\s+date|expir(?:es|e)\s+on|(?:term|contract|agreement)\s+(?:shall\s+)?(?:ends?|terminates?|expires?)(?:\s+on)?|termination\s+date|(?:this\s+)?(?:contract|agreement|term)\s+(?:shall\s+)?(?:remain\s+in\s+effect|continue)\s+(?:through|until)` },
   { role: 'executed', label: String.raw`execution\s+date|(?:(?:(?:this|the)\s+)?(?:contract|agreement)\s+(?:was\s+|is\s+)?)?executed(?:\s+(?:on|this|as\s+of))?|dated\s+this` },
+  { role: 'executed', label: String.raw`last\s+below\s+written[\s\S]{0,150}?[.!?;\n|]\s*date` },
+  { role: 'executed', label: String.raw`on[ \t]{1,12}this`, suffix: String.raw`(?=[ \t,]{1,24}and[ \t]{1,12}is[ \t]{1,12}executed\b)` },
   { role: 'agreement', label: String.raw`contract\s+date|agreement\s+date|date\s+of\s+(?:this\s+)?(?:agreement|contract)|(?:made\s+and\s+)?entered\s+into(?:\s+(?:on|as\s+of|this))?|(?:this\s+)?(?:agreement|contract)\s+(?:is\s+)?(?:made|dated)(?:\s+(?:on|as\s+of|this))?` },
 ];
 
@@ -160,7 +162,7 @@ function sentenceBounds(text: string, start: number, end: number): [number, numb
 }
 
 function buildRoleRegex(rule: RoleRule): RegExp {
-  return new RegExp(`\\b(?:${rule.label})${LINK}(${CONTRACT_WRITTEN_DATE_PATTERN})`, 'gid');
+  return new RegExp(`\\b(?:${rule.label})${LINK}(${CONTRACT_WRITTEN_DATE_PATTERN})${rule.suffix ?? ''}`, 'gid');
 }
 
 const ALTERNATIVE_DATE_RE = new RegExp(`^\\s*(?:,\\s*)?(?:or|and|/)\\s*(${CONTRACT_WRITTEN_DATE_PATTERN})`, 'id');

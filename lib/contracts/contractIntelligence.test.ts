@@ -867,7 +867,8 @@ describe('contract intelligence analysis', () => {
   it('suppresses work-authorization activation review when execution is confirmed', () => {
     const analysis = runContractAnalysis({
       textPreview:
-        'This emergency debris removal agreement is effective as of March 1, 2026. '
+        'This emergency debris removal agreement was executed on February 20, 2026. '
+        + 'This agreement is effective as of March 1, 2026. '
         + 'Contractor shall commence work only upon written Notice to Proceed. '
         + 'Mobilization shall occur within 72 hours of the Notice to Proceed.',
       typedFields: {
@@ -878,6 +879,7 @@ describe('contract intelligence analysis', () => {
       },
     });
 
+    assert.equal(analysis.contract_identity.executed_date?.state, 'explicit');
     assert.equal(analysis.contract_identity.effective_date?.value, '2026-03-01');
     assert.equal(analysis.contract_identity.effective_date?.state, 'explicit');
     assert.equal(analysis.activation_model.activation_trigger_type?.value, 'notice_to_proceed');

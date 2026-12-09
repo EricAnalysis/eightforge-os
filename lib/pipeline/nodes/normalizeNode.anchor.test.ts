@@ -1336,7 +1336,7 @@ describe('normalizeNode anchor resolution', () => {
     assert.equal(facts.term_start_date?.value, '2025-09-15');
   });
 
-  it('derives NMDOT contract dates from front-matter ordinal date and effective-date clause while rejecting wage-table noise', () => {
+  it('preserves legacy NMDOT term calculations without citing an unlabeled front-matter date as execution', () => {
     const documentId = 'nmdot-front-matter-dates';
     const frontMatter = makePdfEvidence({
       id: 'ev-nmdot-front-matter',
@@ -1431,7 +1431,8 @@ describe('normalizeNode anchor resolution', () => {
     assert.equal(facts.term_start_date?.value, '2024-08-12');
     assert.equal(facts.term_end_date?.value, '2025-02-12');
     assert.equal(facts.expiration_date?.value, '2025-02-12');
-    assert.ok(facts.executed_date?.evidence_refs.includes('ev-nmdot-front-matter'));
+    assert.deepEqual(facts.executed_date?.evidence_refs, []);
+    assert.deepEqual(facts.term_end_date?.evidence_refs, []);
     assert.ok(facts.owner_name?.evidence_refs.includes('ev-nmdot-front-matter'));
   });
 

@@ -74,7 +74,7 @@ export function evidenceForFact(
   fact: PipelineFact | null,
   evidenceById: Map<string, EvidenceObject>,
 ): EvidenceObject[] {
-  if (!fact) return [];
+  if (!fact || fact.evidence_diagnostic) return [];
   // A ref is the fact's own document's evidence: resolve it through that
   // document, and never accept a bare-id hit that carries another document's
   // identity (evidence ids are only unique within a document).
@@ -94,11 +94,14 @@ export function evidenceForFact(
 export function collectEvidenceByIds(
   ids: string[],
   evidenceById: Map<string, EvidenceObject>,
+  documentId: string,
 ): EvidenceObject[] {
   const out: EvidenceObject[] = [];
   const seen = new Set<EvidenceObject>();
   for (const id of ids) {
-    const evidence = evidenceById.get(id);
+    const bare = evidenceById.get(id);
+    const evidence = evidenceById.get(qualifiedEvidenceKey(documentId, id))
+      ?? (bare?.source_document_id === documentId ? bare : undefined);
     if (!evidence || seen.has(evidence)) continue;
     seen.add(evidence);
     out.push(evidence);
@@ -185,7 +188,16 @@ export function makeDecision(input: {
   suggested_actions?: PipelineDecision['suggested_actions'];
   reconciliation_scope?: PipelineDecision['reconciliation_scope'];
 }): PipelineDecision {
-  const evidenceIds = (input.evidence_objects ?? []).map((evidence) => evidence.id);
+  const evidenceObjects = input.evidence_objects ?? [];
+  const ownersById = new Map<string, Set<string>>();
+  for (const item of evidenceObjects) {
+    const owners = ownersById.get(item.id) ?? new Set<string>();
+    owners.add(item.source_document_id);
+    ownersById.set(item.id, owners);
+  }
+  const evidenceIds = evidenceObjects.map((item) =>
+    (ownersById.get(item.id)?.size ?? 0) > 1 ? qualifiedEvidenceKey(item.source_document_id, item.id) : item.id,
+  );
   const extras = input.extra_source_refs ?? [];
   const merged: string[] = [];
   const seen = new Set<string>();

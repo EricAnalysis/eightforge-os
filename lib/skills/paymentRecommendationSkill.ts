@@ -53,6 +53,22 @@ export const paymentRecommendationSkill: DocumentFamilySkill = {
     const actions: SkillExecutionOutput['actions'] = [];
     const audit_notes: SkillExecutionOutput['audit_notes'] = [];
 
+    if (approvedAmount != null && amountEvidence.length === 0) {
+      decisions.push(makeDecision({
+        id: 'payment_recommendation:amount_ungrounded',
+        family: 'missing',
+        severity: 'critical',
+        title: 'Recommended amount needs source verification',
+        detail: `The extracted recommendation of ${formatMoney(approvedAmount)} lacks supporting source evidence.`,
+        confidence: 0.39,
+        rule_id: 'payment_recommendation_amount_ungrounded',
+        field_key: 'approved_amount',
+        fact_refs: ['approved_amount'],
+        missing_source_context: input.primaryDocument.fact_map.approved_amount?.missing_source_context ?? [],
+        impact: 'approval requires a source-supported recommended amount',
+      }));
+    }
+
     if (!invoiceReference) {
       const decisionId = 'payment_recommendation:invoice_reference_missing';
       decisions.push(makeDecision({
@@ -104,7 +120,7 @@ export const paymentRecommendationSkill: DocumentFamilySkill = {
         fact_refs: ['approved_amount', 'billed_amount'],
         evidence_objects: [
           ...amountEvidence,
-          ...(relatedInvoice?.evidence.slice(0, 2) ?? []),
+          ...evidenceForFact(relatedInvoice?.fact_map.billed_amount ?? null, input.allEvidenceById).slice(0, 2),
         ],
         missing_source_context: [],
         rule_id: 'payment_recommendation_amount_mismatch',

@@ -1658,6 +1658,22 @@ function routeHeaderIndex(headers: readonly string[]): number | null {
   return index >= 0 ? index : null;
 }
 
+/** A line input can support arithmetic only when its own total cell states it. */
+export function invoiceEvidenceStatesLineTotal(headers: readonly string[], cells: readonly unknown[], amount: number): boolean {
+  if (headers.length !== cells.length) return false;
+  const totalIndexes = headers.flatMap((header, index) =>
+    HEADER_TOTAL_ALIASES.includes(normalizeLabel(header)) ? [index] : [],
+  );
+  if (totalIndexes.length !== 1) return false;
+  const cell = cells[totalIndexes[0]!];
+  if (typeof cell !== 'string') return false;
+  const token = cell.trim().replace(/−/g, '-').replace(/\s+/g, '');
+  if (!/^(?:-?\$?-?|\(\$?)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\)?$/.test(token)) return false;
+  if (token.startsWith('(') !== token.endsWith(')')) return false;
+  const number = Number(token.replace(/[$,()]/g, ''));
+  return (token.startsWith('(') ? -number : number) === amount;
+}
+
 function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem | null {
   if (!looksLikeLineItemRow(row, table)) return null;
   const headers = table.headers;

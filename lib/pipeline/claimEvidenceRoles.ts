@@ -23,17 +23,28 @@ import {
 
 const LABEL_GAP_RE = /^[\s:=#.|\-–—_*]*$/;
 
+export const INVOICE_DATE_VALUE_RE = /(?:\binvoice[ \t]+date\b|(?:^|[\n|])[ \t]*date\b)[ \t:=.|\-–—]*(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|[A-Za-z]{3,9} +\d{1,2},? +\d{4})(?![\w/-])/i;
+const INVOICE_NUMBER_VALUE_RE = /(?:\binvoice[ \t]*(?:number\b|no\.?\b|#)|(?:^|[\n|])[ \t]*invoice\s*[:|])[ \t:=.|#]*([A-Z0-9][A-Z0-9._/-]*)/i;
+
+const statedAsInvoiceDate: ClaimContextTest = (context) =>
+  capturedAtOccurrence(INVOICE_DATE_VALUE_RE, context, true) ? null : 'other_date_role';
+
+const statedAsInvoiceNumber: ClaimContextTest = (context) =>
+  capturedAtOccurrence(INVOICE_NUMBER_VALUE_RE, context, true) ? null : 'role_unproven';
+
 function withFlags(re: RegExp, flags: string): RegExp {
   const merged = [...new Set([...re.flags, ...flags])].join('');
   return new RegExp(re.source, merged);
 }
 
 /** True when `re`'s capture group 1 starts exactly at the value occurrence. */
-function capturedAtOccurrence(re: RegExp, context: ClaimContext): boolean {
+function capturedAtOccurrence(re: RegExp, context: ClaimContext, exact = false): boolean {
   const global = withFlags(re, 'gd');
   for (const match of context.haystack.matchAll(global)) {
     const span = (match as RegExpMatchArray & { indices?: Array<[number, number] | undefined> }).indices?.[1];
-    if (span && span[0] === context.at) return true;
+    if (span && (exact
+      ? span[0] === context.at && span[1] === context.at + context.needle.length
+      : span[0] <= context.at && span[1] >= context.at + context.needle.length)) return true;
   }
   return false;
 }
@@ -66,7 +77,7 @@ export const statedAsVendor: ClaimContextTest = (context) => {
 };
 
 /**
- * The role a pipeline fact claims, for value-fallback evidence support.
+ * The role a pipeline fact claims, for both direct and value-fallback evidence support.
  * `extraTests` lets a caller add role tests owned by another module (for
  * example contract date roles) without this module defining them.
  */
@@ -81,5 +92,11 @@ export function claimRoleForPipelineFact(
   if (key === 'contractor_name') tests.push(statedAsBilledParty);
   // The billed party / owner side must not be read from an issuer label.
   if (key === 'client_name' || key === 'owner_name') tests.push(statedAsVendor);
-  return tests.length > 0 ? { ...amount, contextTests: tests } : amount;
+  if (family === 'invoice' && key === 'invoice_date') tests.push(statedAsInvoiceDate);
+  if (family === 'invoice' && key === 'invoice_number') tests.push(statedAsInvoiceNumber);
+  return {
+    ...amount,
+    verifyExplicit: amount.amountFamilies != null || tests.length > 0,
+    ...(tests.length > 0 ? { contextTests: tests } : {}),
+  };
 }

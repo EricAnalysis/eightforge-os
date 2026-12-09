@@ -32,12 +32,90 @@ function normalizeInvoice(typedFields: Record<string, unknown>, evidence: Eviden
     documentName: 'invoice.pdf',
     documentTitle: 'Invoice',
     projectName: null,
-    extractionData: extraction(typedFields, evidence.map((item) => ({ ...item, source_document_id: documentId }))),
+    extractionData: extraction(typedFields, evidence.map((item) => ({ ...item, source_document_id: item.source_document_id || documentId }))),
     relatedDocs: [],
   }));
 }
 
 describe('normalizeNode claim-evidence support', () => {
+  it('rejects wrong value, role, unresolved and foreign explicit refs, and withholds confirmation', () => {
+    const normalized = normalizeInvoice({
+      current_amount_due: 25,
+      vendor_name: 'Acme Debris LLC',
+      client_name: 'Example Hauling LLC',
+      invoice_date: '2026-02-03',
+      evidence_anchors: {
+        invoice_totals_section: ['unrelated', 'foreign', 'tax', 'missing'],
+        vendor_name: ['bill-to'],
+        client_name: ['vendor'],
+        invoice_date: ['due'],
+      },
+    }, [
+      pdfEvidence('unrelated', '', 1, 'Invoice Total: $250.00'),
+      pdfEvidence('foreign', 'another-invoice', 2, 'Amount Due: $25.00'),
+      pdfEvidence('tax', '', 3, 'Tax: $25.00'),
+      pdfEvidence('bill-to', '', 1, 'Bill To: Acme Debris LLC'),
+      pdfEvidence('vendor', '', 1, 'Vendor: Example Hauling LLC'),
+      pdfEvidence('due', '', 4, 'Due Date: 02/03/2026'),
+    ]);
+    const facts = normalized.primaryDocument.fact_map;
+    expect(facts.billed_amount?.value).toBe(25);
+    expect(facts.billed_amount?.evidence_rejections?.map((item) => item.reason)).toEqual([
+      'cited_value_not_stated', 'source_identity_mismatch', 'other_amount_family', 'cited_evidence_unavailable',
+    ]);
+    for (const key of ['billed_amount', 'contractor_name', 'client_name', 'invoice_date']) {
+      expect(facts[key]?.evidence_refs).toEqual([]);
+      expect(facts[key]?.evidence_diagnostic).toBe('evidence_semantically_insufficient');
+    }
+    const result = decisionNode(normalized);
+    expect(result.decisions.find((item) => item.id === 'invoice:amount_confirmed')).toBeUndefined();
+    expect(result.decisions.find((item) => item.id === 'invoice:amount_missing')?.severity).toBe('critical');
+    expect(result.decisions.find((item) => item.id === 'invoice:amount_missing')?.evidence_objects).toEqual([]);
+  });
+
+  it('checks document-wide contradictions even when a correct-looking citation was explicitly supplied', () => {
+    const normalized = normalizeInvoice({
+      total_amount: 25,
+      evidence_anchors: { invoice_totals_section: ['total'] },
+    }, [
+      pdfEvidence('total', '', 1, 'Invoice Total: $25.00'),
+      pdfEvidence('conflict', '', 2, 'Invoice Total: $26.00'),
+    ]);
+    expect(normalized.primaryDocument.fact_map.billed_amount).toMatchObject({
+      value: 25,
+      evidence_refs: [],
+      evidence_diagnostic: 'evidence_ambiguous_or_contradictory',
+      evidence_rejections: [{ evidence_id: 'conflict', reason: 'contradictory_value', page: 2 }],
+    });
+  });
+
+  it('anchors a computed line sum only when each input has a distinct source total cell', () => {
+    const row = (id: string, totalCell: string): EvidenceObject => ({
+      ...pdfEvidence(id, '', 2, `Debris hauling | 25.00 | ${totalCell}`),
+      kind: 'table_row',
+      location: { page: 2, header_context: ['Description', 'Unit Price', 'Amount'] },
+      metadata: { cells: ['Debris hauling', '25.00', totalCell] },
+    });
+    const fields = {
+      line_items: [
+        { line_description: 'Debris hauling', quantity: 2, unit_price: 25, line_total: 50, evidence_refs: ['first'] },
+        { line_description: 'Debris removal', quantity: 1, unit_price: 25, line_total: 25, evidence_refs: ['second'] },
+      ],
+    };
+    const supported = normalizeInvoice(fields, [row('first', '50.00'), row('second', '25.00')]);
+    expect(supported.primaryDocument.fact_map.billed_amount).toMatchObject({
+      value: 75,
+      evidence_resolution: 'derived_inputs',
+      evidence_refs: ['first', 'second'],
+      derivation_status: 'calculated',
+    });
+    const rejected = normalizeInvoice(fields, [row('first', '50.00'), row('second', '26.00')]);
+    expect(rejected.primaryDocument.fact_map.billed_amount).toMatchObject({
+      value: 75,
+      evidence_refs: [],
+      derivation_status: 'low_confidence',
+    });
+  });
   it('leaves an invoice total unanchored when the only matching text is a contractual ceiling', () => {
     const normalized = normalizeInvoice(
       { current_amount_due: 50000 },
@@ -183,5 +261,6 @@ describe('normalizeNode claim-evidence support', () => {
     const texts = decision.evidence_objects.map((item) => `${item.source_document_id}|${item.text}`);
     expect(texts).toContain(`${contractId}|Not to exceed $10,000.00`);
     expect(texts).toContain(`${invoiceId}|Invoice Total: $12,500.00`);
+    expect(decision.source_refs).toEqual(expect.arrayContaining([`${invoiceId}::${sharedId}`, `${contractId}::${sharedId}`]));
   });
 });

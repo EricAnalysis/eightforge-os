@@ -51,7 +51,10 @@ export type ClaimEvidenceRejectionReason =
   /** The value is stated as the issuer (vendor, contractor, payee, checks payable to). */
   | 'vendor_role'
   /** The value is stated as a date of another role (bid, letting, award, ...). */
-  | 'other_date_role';
+  | 'other_date_role'
+  | 'cited_value_not_stated'
+  | 'cited_evidence_unavailable'
+  | 'contradictory_value';
 
 export type ClaimEvidenceRejection = Readonly<{
   evidence_id: string;
@@ -172,6 +175,8 @@ export type ClaimContextTest = (context: ClaimContext) => ClaimEvidenceRejection
 export type ClaimRole = Readonly<{
   /** Pipeline fact key the role belongs to. */
   key: string;
+  /** Recheck explicitly supplied anchors for direct claims in this role. */
+  verifyExplicit?: boolean;
   /**
    * For amount claims: the label families that state this role. An amount
    * stated under any other family, or under none, does not support the claim.
@@ -290,6 +295,8 @@ export function assessValueEvidence(params: Readonly<{
   role: ClaimRole;
   gaps?: readonly ExtractionGap[];
   max?: number;
+  /** Evaluate all source evidence, but keep validated explicit citations first. */
+  preferredRefs?: readonly string[];
 }>): ValueEvidenceAssessment {
   const max = params.max ?? 8;
   const rejections: ClaimEvidenceRejection[] = [];
@@ -302,6 +309,7 @@ export function assessValueEvidence(params: Readonly<{
   }
   const needles = collectValueNeedles(params.value);
   if (needles.length === 0) return { supported: [], rejections, diagnostic: 'field_not_explicitly_present' };
+  const preferred = new Set(params.preferredRefs ?? []);
 
   const byId = new Map<string, EvidenceObject[]>();
   for (const item of params.evidence) {
@@ -319,7 +327,7 @@ export function assessValueEvidence(params: Readonly<{
     if (!haystack) continue;
     const occurrences = needles.flatMap((needle) =>
       wholeValueOccurrences(haystack, needle).map((at) => ({ at, needle })));
-    if (occurrences.length === 0) continue;
+    if (occurrences.length === 0 && !preferred.has(item.id)) continue;
     seen.add(item.id);
     const page = item.location.page;
     const reject = (reason: ClaimEvidenceRejectionReason) => {
@@ -333,6 +341,10 @@ export function assessValueEvidence(params: Readonly<{
     const sameId = byId.get(item.id) ?? [];
     if (sameId.some((other) => !sameContent(other, item))) {
       reject('ambiguous_evidence_id');
+      continue;
+    }
+    if (occurrences.length === 0) {
+      reject('cited_value_not_stated');
       continue;
     }
 
@@ -359,10 +371,13 @@ export function assessValueEvidence(params: Readonly<{
       }
     }
     if (accepted) {
-      if (supported.length < max) supported.push(item);
+      supported.push(item);
     } else if (firstReason) {
       reject(firstReason);
     }
+  }
+  for (const ref of preferred) {
+    if (!byId.has(ref)) rejections.push({ evidence_id: ref, reason: 'cited_evidence_unavailable' });
   }
 
   if (supported.length > 0 && params.role.amountFamilies && supportedFamilies.size > 0 && typeof params.value === 'number') {
@@ -372,11 +387,17 @@ export function assessValueEvidence(params: Readonly<{
       [...supportedFamilies],
     ).filter(({ amount }) => Math.abs(amount - claimed) > 0.005);
     if (contradicting.length > 0) {
+      for (const { evidence } of contradicting) {
+        rejections.push({ evidence_id: evidence.id, reason: 'contradictory_value', page: evidence.location.page });
+      }
       return { supported: [], rejections, diagnostic: 'evidence_ambiguous_or_contradictory' };
     }
   }
 
-  if (supported.length > 0) return { supported, rejections, diagnostic: null };
+  if (supported.length > 0) {
+    const explicit = supported.filter((item) => preferred.has(item.id));
+    return { supported: (explicit.length > 0 ? explicit : supported).slice(0, max), rejections, diagnostic: null };
+  }
   if (rejections.length === 0) return { supported, rejections, diagnostic: 'field_not_explicitly_present' };
   if (rejections.every((rejection) => rejection.reason === 'source_identity_mismatch')) {
     return { supported, rejections, diagnostic: 'source_identity_mismatch' };
@@ -397,6 +418,9 @@ const REJECTION_TEXT: Readonly<Record<ClaimEvidenceRejectionReason, string>> = {
   billed_party_role: 'the billed party (bill to, client, customer or owner)',
   vendor_role: 'the issuer (vendor, contractor, payee or checks payable to)',
   other_date_role: 'a date of another role (such as bid, letting or award)',
+  cited_value_not_stated: 'a citation that does not state the extracted value',
+  cited_evidence_unavailable: 'a citation that could not be resolved',
+  contradictory_value: 'a conflicting value for this field',
 };
 
 /** Operator-facing explanation of a diagnostic; the first sentence names the case. */
@@ -422,7 +446,7 @@ export function describeClaimEvidenceDiagnostic(
       const pages = [...new Set(rejections.flatMap((rejection) => (rejection.page != null ? [rejection.page] : [])))]
         .sort((left, right) => left - right);
       const where = pages.length > 0 ? ` (page${pages.length === 1 ? '' : 's'} ${pages.join(', ')})` : '';
-      return `The value appears in the source only as ${reasons.join('; ') || 'text of another role'}${where}; that text does not support this field.`;
+      return `The source evidence was rejected${where}. Found ${reasons.join(', ') || 'text of another role'}.`;
     }
     default:
       return 'No supporting evidence was attached.';

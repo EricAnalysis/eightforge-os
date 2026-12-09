@@ -1,7 +1,6 @@
 import { xrefPrimaryFact, xrefRelatedDocumentFact } from '@/lib/intelligence/groundingRefs';
 import type { DocumentFamilySkill, SkillExecutionOutput } from '@/lib/pipeline/types';
 import {
-  collectEvidenceByIds,
   evidenceForFact,
   findRelatedDocument,
   getBooleanFact,
@@ -10,7 +9,6 @@ import {
   makeDecision,
   makeTask,
   primaryActionOnDocument,
-  relatedEvidencePreview,
   skillPrimaryAction,
 } from '@/lib/skills/shared';
 
@@ -59,8 +57,7 @@ export const invoiceSkill: DocumentFamilySkill = {
 
     const invoiceEvidence = evidenceForFact(input.primaryDocument.fact_map.invoice_number ?? null, input.allEvidenceById);
     const amountEvidence = evidenceForFact(input.primaryDocument.fact_map.billed_amount ?? null, input.allEvidenceById);
-    const lineItemFactRefs = input.primaryDocument.fact_map.line_item_support_present?.evidence_refs ?? [];
-    const lineItemEvidence = collectEvidenceByIds(lineItemFactRefs.slice(0, 12), input.allEvidenceById);
+    const lineItemEvidence = evidenceForFact(input.primaryDocument.fact_map.line_item_support_present ?? null, input.allEvidenceById).slice(0, 12);
     const supportRefIds =
       supportDocument?.family === 'ticket'
         ? supportDocument.fact_map.ticket_rows?.evidence_refs ?? []
@@ -88,7 +85,7 @@ export const invoiceSkill: DocumentFamilySkill = {
       },
     ];
 
-    if (invoiceNumber) {
+    if (invoiceNumber && invoiceEvidence.length > 0) {
       const invRefs = input.primaryDocument.fact_map.invoice_number?.evidence_refs ?? [];
       decisions.push(makeDecision({
         id: 'invoice:number_confirmed',
@@ -113,13 +110,13 @@ export const invoiceSkill: DocumentFamilySkill = {
         family: 'missing',
         severity: 'warning',
         title: 'Missing invoice number',
-        detail: 'The invoice header did not yield a grounded invoice number.',
+        detail: invoiceNumber ? `The extracted invoice number ${invoiceNumber} needs source verification.` : 'The invoice header did not yield a grounded invoice number.',
         reason:
           `Rule invoice_number_missing: no value; scanned evidence ids: ${invoiceEvidence.map((e) => e.id).join(', ') || 'none'}.`,
         confidence: 0.42,
         fact_refs: ['invoice_number'],
         evidence_objects: invoiceEvidence,
-        missing_source_context: ['No labeled invoice number field was captured.', 'No evidence_refs on invoice_number fact.'],
+        missing_source_context: input.primaryDocument.fact_map.invoice_number?.missing_source_context ?? [],
         rule_id: 'invoice_number_missing',
         field_key: 'invoice_number',
         expected_location: 'invoice header',
@@ -144,16 +141,17 @@ export const invoiceSkill: DocumentFamilySkill = {
       }));
     }
 
-    if (billedAmount != null) {
+    if (billedAmount != null && amountEvidence.length > 0) {
       const amtRefs = input.primaryDocument.fact_map.billed_amount?.evidence_refs ?? [];
+      const calculated = input.primaryDocument.fact_map.billed_amount?.evidence_resolution === 'derived_inputs';
       decisions.push(makeDecision({
         id: 'invoice:amount_confirmed',
         family: 'confirmed',
         severity: 'info',
-        title: 'Confirmed billed amount',
-        detail: `Invoice billed amount resolves to ${formatMoney(billedAmount)}.`,
+        title: calculated ? 'Calculated invoice amount' : 'Confirmed billed amount',
+        detail: calculated ? `The cited invoice line totals sum to ${formatMoney(billedAmount)}.` : `Invoice billed amount resolves to ${formatMoney(billedAmount)}.`,
         reason:
-          `Rule invoice_amount_confirmed: value from summary fields. Evidence ids: ${amtRefs.join(', ') || amountEvidence.map((e) => e.id).join(', ') || 'none'}.`,
+          `Rule invoice_amount_confirmed: value from ${calculated ? 'cited line totals' : 'summary fields'}. Evidence ids: ${amtRefs.join(', ')}.`,
         confidence: input.primaryDocument.fact_map.billed_amount?.confidence ?? 0.85,
         fact_refs: ['billed_amount'],
         evidence_objects: amountEvidence,
@@ -168,14 +166,15 @@ export const invoiceSkill: DocumentFamilySkill = {
         id: decisionId,
         family: 'missing',
         severity: 'critical',
-        title: 'Missing billed amount',
-        detail: 'The invoice summary did not yield a grounded billed amount.',
+        title: billedAmount == null ? 'Missing billed amount' : 'Billed amount needs source verification',
+        detail: billedAmount == null ? 'The invoice summary did not yield a grounded billed amount.'
+          : `The extracted ${formatMoney(billedAmount)} lacks supporting source evidence.`,
         reason:
-          `Rule invoice_amount_missing: no billed_amount value; scanned evidence ids: ${amountEvidence.map((e) => e.id).join(', ') || 'none'}.`,
+          'Rule invoice_amount_missing: no supported billed amount.',
         confidence: 0.39,
         fact_refs: ['billed_amount'],
         evidence_objects: amountEvidence,
-        missing_source_context: ['No invoice total or current amount due citation was captured.', 'No evidence_refs on billed_amount fact.'],
+        missing_source_context: input.primaryDocument.fact_map.billed_amount?.missing_source_context ?? [],
         rule_id: 'invoice_amount_missing',
         field_key: 'billed_amount',
         expected_location: 'invoice amount summary',
@@ -352,7 +351,7 @@ export const invoiceSkill: DocumentFamilySkill = {
               xrefRelatedDocumentFact(contractDocument.document_id, 'contract_ceiling'),
             ]
           : [];
-      const ceilingBundle = [...amountEvidence, ...ceilingEvidence, ...relatedEvidencePreview(contractDocument, 2)].filter(
+      const ceilingBundle = [...amountEvidence, ...ceilingEvidence].filter(
         (item, index, self) => self.indexOf(item) === index,
       );
       decisions.push(makeDecision({
@@ -404,7 +403,7 @@ export const invoiceSkill: DocumentFamilySkill = {
       }));
     }
 
-    if (!contractor) {
+    if (!contractor || evidenceForFact(input.primaryDocument.fact_map.contractor_name ?? null, input.allEvidenceById).length === 0) {
       audit_notes.push({
         id: 'audit:invoice:contractor_missing',
         stage: 'audit',

@@ -91,7 +91,7 @@ describe('assessValueEvidence', () => {
     expect(result.rejections).toEqual([{ evidence_id: 'e1', reason: 'contract_ceiling_context', page: 3 }]);
     expect(result.diagnostic).toBe('evidence_semantically_insufficient');
     expect(describeClaimEvidenceDiagnostic(result.diagnostic!, result.rejections))
-      .toBe('The value appears in the source only as a contractual ceiling or not-to-exceed amount (page 3); that text does not support this field.');
+      .toBe('The source evidence was rejected (page 3). Found a contractual ceiling or not-to-exceed amount.');
   });
 
   it('never confirms a contract ceiling from an invoice total', () => {

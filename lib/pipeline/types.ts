@@ -40,8 +40,8 @@ export interface PipelineFact {
   missing_source_context: string[];
   source_document_id: string;
   document_family: DocumentFamily;
-  /** How evidence_refs were attached: primary grounding vs value-in-text fallback. */
-  evidence_resolution?: 'primary' | 'value_fallback' | 'none';
+  /** Direct anchors or supporting inputs for a deterministic calculation. */
+  evidence_resolution?: 'primary' | 'value_fallback' | 'derived_inputs' | 'none';
   /**
    * Why a value carries no supporting evidence (claimEvidence/claimSupport):
    * source unavailable or unreadable, not explicitly present, ambiguous or

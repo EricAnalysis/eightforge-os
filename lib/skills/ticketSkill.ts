@@ -115,7 +115,7 @@ export const ticketSkill: DocumentFamilySkill = {
     if (rowCount === 0) {
       const decisionId = 'ticket:no_rows';
       const factRefs = ticketFactEvidenceIds(input.primaryDocument, 'ticket_row_count');
-      const evidence_objects = collectEvidenceByIds(factRefs, input.allEvidenceById);
+      const evidence_objects = collectEvidenceByIds(factRefs, input.allEvidenceById, input.primaryDocument.document_id);
       decisions.push(makeDecision({
         id: decisionId,
         family: 'missing',
@@ -169,7 +169,7 @@ export const ticketSkill: DocumentFamilySkill = {
       const refList = [cellId, rowRef, ...ticketFactEvidenceIds(input.primaryDocument, 'missing_quantity_rows')]
         .filter((id): id is string => typeof id === 'string' && id.length > 0);
       const uniqueRefs = [...new Set(refList)];
-      const evidence_objects = collectEvidenceByIds(uniqueRefs, input.allEvidenceById);
+      const evidence_objects = collectEvidenceByIds(uniqueRefs, input.allEvidenceById, input.primaryDocument.document_id);
       const ticketRef = row?.ticket_id ?? (row?.row_number != null ? `row ${row.row_number}` : 'first affected row');
       const invoiceRef = row?.invoice_number ?? linkedInvoiceNumber ?? 'linked invoice (not matched)';
       const lineRef = row?.contract_line_item ? `contract line ${row.contract_line_item}` : 'contract line (not on row)';
@@ -230,7 +230,7 @@ export const ticketSkill: DocumentFamilySkill = {
       const refList = [cellId, rowRef, ...ticketFactEvidenceIds(input.primaryDocument, 'missing_rate_rows')]
         .filter((id): id is string => typeof id === 'string' && id.length > 0);
       const uniqueRefs = [...new Set(refList)];
-      const evidence_objects = collectEvidenceByIds(uniqueRefs, input.allEvidenceById);
+      const evidence_objects = collectEvidenceByIds(uniqueRefs, input.allEvidenceById, input.primaryDocument.document_id);
       const ticketRef = row?.ticket_id ?? (row?.row_number != null ? `row ${row.row_number}` : 'first affected row');
       const lineRef = row?.contract_line_item ? `contract line ${row.contract_line_item}` : 'governing contract line (not on row)';
       const loc = formatTicketLocation(row);
@@ -289,7 +289,7 @@ export const ticketSkill: DocumentFamilySkill = {
         ...ticketFactEvidenceIds(input.primaryDocument, 'ticket_rows'),
       ].filter((id): id is string => typeof id === 'string');
       const uniqueRefs = [...new Set(sampleRefs)].slice(0, 12);
-      const evidence_objects = collectEvidenceByIds(uniqueRefs, input.allEvidenceById);
+      const evidence_objects = collectEvidenceByIds(uniqueRefs, input.allEvidenceById, input.primaryDocument.document_id);
       const loc = formatTicketLocation(sample ?? null);
       const qCol = sample?.column_headers?.quantity ?? 'quantity column';
       const rCol = sample?.column_headers?.rate ?? 'rate column';
@@ -339,7 +339,7 @@ export const ticketSkill: DocumentFamilySkill = {
         if (mismatchCodes.length > 0) {
           const uniqueCodes = [...new Set(mismatchCodes)];
           const decisionId = 'ticket:invoice_line_qty_mismatch';
-          const evidence_objects = collectEvidenceByIds([...new Set(ticketEvidenceIds)], input.allEvidenceById);
+          const evidence_objects = collectEvidenceByIds([...new Set(ticketEvidenceIds)], input.allEvidenceById, input.primaryDocument.document_id);
           // The related invoice's refs resolve through the invoice document itself.
           const invLineFact = relatedInvoice.fact_map.line_item_count ?? null;
           const invLineRefs = invLineFact?.evidence_refs ?? [];

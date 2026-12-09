@@ -111,8 +111,10 @@ const LABEL_GAP_RE = /[\s:=#$.|\-–—_*]*$/;
 
 /**
  * The amount family named by the label that directly precedes `at` in
- * `haystack` (only separators between them), or by `fallbackLabel` when the
- * value opens its line. Null when no family label stands there.
+ * `haystack` (only separators between them). When the value opens its line,
+ * the label may stand at the end of the line directly above ("Invoice Total"
+ * then "$1,000.00"), else it is `fallbackLabel`. Null when no family label
+ * stands there.
  */
 export function amountLabelFamilyBefore(
   haystack: string,
@@ -120,8 +122,23 @@ export function amountLabelFamilyBefore(
   fallbackLabel?: string | null,
 ): AmountLabelFamily | null {
   const lineStart = haystack.lastIndexOf('\n', at - 1) + 1;
-  let prefix = haystack.slice(Math.max(lineStart, at - 96), at).replace(LABEL_GAP_RE, '');
-  if (!/[A-Za-z]/.test(prefix) && fallbackLabel) prefix = fallbackLabel.replace(LABEL_GAP_RE, '');
+  const prefix = haystack.slice(Math.max(lineStart, at - 96), at).replace(LABEL_GAP_RE, '');
+  if (/[A-Za-z]/.test(prefix)) return amountFamilyOfLabelTail(prefix);
+  if (!prefix && lineStart > 0) {
+    // Only separators before the value on its line: a label closing the line
+    // directly above names it ("Invoice Total" / "$1,000.00").
+    const previousStart = haystack.lastIndexOf('\n', lineStart - 2) + 1;
+    const previous = haystack
+      .slice(Math.max(previousStart, lineStart - 1 - 96), lineStart - 1)
+      .replace(LABEL_GAP_RE, '');
+    const family = previous ? amountFamilyOfLabelTail(previous) : null;
+    if (family) return family;
+  }
+  return fallbackLabel ? amountFamilyOfLabelTail(fallbackLabel.replace(LABEL_GAP_RE, '')) : null;
+}
+
+/** The amount family named at the very end of `prefix`, gap characters already stripped. */
+function amountFamilyOfLabelTail(prefix: string): AmountLabelFamily | null {
   if (!prefix) return null;
   let best: { family: AmountLabelFamily; length: number } | null = null;
   for (const { family, re } of FAMILY_TAIL_RES) {

@@ -51,6 +51,13 @@ describe('evidenceValueMatch', () => {
     assert.equal(hasInspectableValue(false), false);
   });
 
+  it('matches a cents amount written with both decimals, but not a different amount', () => {
+    const texts = ['Amount: 25.50', 'Total 1,234.50', 'Amount: 25.505', 'Credit: -25.50', 'Amount: 125.50'];
+    const evidence = texts.map((text, index) => textEvidence(`c${index}`, 'doc', 1, text));
+    assert.deepEqual(findEvidenceByValueMatch(evidence, 25.5).map((hit) => hit.text), ['Amount: 25.50']);
+    assert.deepEqual(findEvidenceByValueMatch(evidence, 1234.5).map((hit) => hit.text), ['Total 1,234.50']);
+  });
+
   // FRI independent acceptance (2026-12-06), V1-15: Codex adverse anchors.
   it('a positive value keeps its sign, full token and role', () => {
     const texts = ['Credit: -25.00', 'Date: 2026-01-25', '25th day', 'Amount: 25.50', 'Amount: 25,000',

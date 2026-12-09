@@ -50,6 +50,12 @@ export function collectValueNeedles(value: unknown): string[] {
     const rounded = Math.round(value);
     if (Math.abs(value - rounded) < 1e-9) {
       out.push(rounded.toLocaleString('en-US'));
+    } else if (Math.abs(value * 100 - Math.round(value * 100)) < 1e-6) {
+      // Cents written out: 25.5 is stated in the source as "25.50" or "1,234.50".
+      // A whole-token match no longer finds "25.5" inside "25.50", so the
+      // two-decimal renderings are needles of their own.
+      out.push(value.toFixed(2));
+      out.push(value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     }
     try {
       out.push(

@@ -65,7 +65,13 @@ export const invoiceSkill: DocumentFamilySkill = {
       supportDocument?.family === 'ticket'
         ? supportDocument.fact_map.ticket_rows?.evidence_refs ?? []
         : supportDocument?.evidence.map((item) => item.id) ?? [];
-    const supportEvidence = collectEvidenceByIds(supportRefIds.slice(0, 16), input.allEvidenceById);
+    // Support evidence is the support document's own: resolve it through that
+    // document, since evidence ids repeat across documents.
+    const supportEvidence = (
+      supportDocument?.family === 'ticket'
+        ? evidenceForFact(supportDocument.fact_map.ticket_rows ?? null, input.allEvidenceById)
+        : supportDocument?.evidence ?? []
+    ).slice(0, 16);
 
     const decisions: SkillExecutionOutput['decisions'] = [];
     const actions: SkillExecutionOutput['actions'] = [];
@@ -206,7 +212,7 @@ export const invoiceSkill: DocumentFamilySkill = {
             ? `${lineCount} invoice line row(s) counted; no table_row id`
             : 'no invoice table_row evidence';
       const mergedSupportEvidence = [...lineItemEvidence, ...supportEvidence].filter(
-        (item, index, self) => self.findIndex((x) => x.id === item.id) === index,
+        (item, index, self) => self.indexOf(item) === index,
       );
       decisions.push(makeDecision({
         id: decisionId,
@@ -264,7 +270,7 @@ export const invoiceSkill: DocumentFamilySkill = {
       const decisionId = 'invoice:payment_recommendation_mismatch';
       const invAmtRefs = input.primaryDocument.fact_map.billed_amount?.evidence_refs ?? [];
       const payAmtRefs = paymentRecommendation?.fact_map.approved_amount?.evidence_refs ?? [];
-      const payEvidence = collectEvidenceByIds(payAmtRefs.slice(0, 8), input.allEvidenceById);
+      const payEvidence = evidenceForFact(paymentRecommendation?.fact_map.approved_amount ?? null, input.allEvidenceById).slice(0, 8);
       const bundleIds = [...new Set([...invAmtRefs, ...payAmtRefs])];
       const payXref =
         paymentRecommendation != null
@@ -274,7 +280,7 @@ export const invoiceSkill: DocumentFamilySkill = {
             ]
           : [];
       const mismatchEvidence = [...amountEvidence, ...payEvidence].filter(
-        (item, index, self) => self.findIndex((x) => x.id === item.id) === index,
+        (item, index, self) => self.indexOf(item) === index,
       );
       const lineCount = getNumberFact(input.primaryDocument, 'line_item_count') ?? 0;
       const lineNote =
@@ -338,7 +344,7 @@ export const invoiceSkill: DocumentFamilySkill = {
       const decisionId = 'invoice:contract_ceiling_exceeded';
       const invAmtRefs = input.primaryDocument.fact_map.billed_amount?.evidence_refs ?? [];
       const ceilingRefs = contractDocument?.fact_map.contract_ceiling?.evidence_refs ?? [];
-      const ceilingEvidence = collectEvidenceByIds(ceilingRefs.slice(0, 8), input.allEvidenceById);
+      const ceilingEvidence = evidenceForFact(contractDocument?.fact_map.contract_ceiling ?? null, input.allEvidenceById).slice(0, 8);
       const ceilingXref =
         contractDocument != null
           ? [
@@ -347,7 +353,7 @@ export const invoiceSkill: DocumentFamilySkill = {
             ]
           : [];
       const ceilingBundle = [...amountEvidence, ...ceilingEvidence, ...relatedEvidencePreview(contractDocument, 2)].filter(
-        (item, index, self) => self.findIndex((x) => x.id === item.id) === index,
+        (item, index, self) => self.indexOf(item) === index,
       );
       decisions.push(makeDecision({
         id: decisionId,

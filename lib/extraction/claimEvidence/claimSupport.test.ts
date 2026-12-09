@@ -45,6 +45,28 @@ describe('amountLabelFamilyBefore', () => {
     expect(amountLabelFamilyBefore(`${prefix}1,000.00`, prefix.length)).toBe(family);
   });
 
+  it('reads a label closing the line directly above a value that opens its line', () => {
+    const text = 'Invoice Total\n$1,000.00';
+    expect(amountLabelFamilyBefore(text, text.indexOf('$'))).toBe('invoice_total');
+    const ceilingText = 'Not to exceed:\n  1,000.00';
+    expect(amountLabelFamilyBefore(ceilingText, ceilingText.indexOf('1'))).toBe('contract_ceiling');
+    // The line above ends in a value, not a label: no family, and the field label still applies.
+    const rowText = 'Hauling 500.00\n$1,000.00';
+    expect(amountLabelFamilyBefore(rowText, rowText.indexOf('$'))).toBeNull();
+    expect(amountLabelFamilyBefore(rowText, rowText.indexOf('$'), 'Amount Due')).toBe('invoice_amount_due');
+    // Words before the value on its own line still decide; the line above is not consulted.
+    const ownLine = 'Invoice Total\nSales Tax: 1,000.00';
+    expect(amountLabelFamilyBefore(ownLine, ownLine.indexOf('1,'))).toBe('other_amount');
+  });
+
+  it('binds an invoice total whose label sits on the line above', () => {
+    const result = assessValueEvidence({
+      documentId: DOC, value: 1000, role: billed,
+      evidence: [ev('e1', 'Invoice Total\n$1,000.00')],
+    });
+    expect(result.supported.map((item) => item.id)).toEqual(['e1']);
+  });
+
   it('reads a form field label when the value opens its text', () => {
     expect(amountLabelFamilyBefore('$300.00', 0, 'Amount Due')).toBe('invoice_amount_due');
   });

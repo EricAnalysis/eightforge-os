@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildDocumentQualifiedEvidenceIndex } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import type { EvidenceObject } from '@/lib/extraction/types';
+import { decisionNode } from '@/lib/pipeline/nodes/decisionNode';
 import { extractNode } from '@/lib/pipeline/nodes/extractNode';
 import { normalizeNode } from '@/lib/pipeline/nodes/normalizeNode';
 import { evidenceForFact } from '@/lib/skills/shared';
@@ -143,5 +144,44 @@ describe('normalizeNode claim-evidence support', () => {
     expect(resolved).toHaveLength(1);
     expect(resolved[0]!.source_document_id).toBe(invoiceId);
     expect(resolved[0]!.text).toBe('Invoice Total: $12,500.00');
+  });
+
+  it('cites a related contract ceiling from the contract, not from the invoice that reuses its evidence id', () => {
+    const invoiceId = 'invoice-primary';
+    const contractId = 'contract-related';
+    const sharedId = 'pdf:text:p1:b1';
+    const normalized = normalizeNode(extractNode({
+      documentId: invoiceId,
+      documentType: 'invoice',
+      documentName: 'invoice.pdf',
+      documentTitle: 'Invoice',
+      projectName: null,
+      extractionData: extraction(
+        { current_amount_due: 12500 },
+        [pdfEvidence(sharedId, invoiceId, 1, 'Invoice Total: $12,500.00', 'Totals')],
+      ),
+      relatedDocs: [{
+        id: contractId,
+        document_type: 'contract',
+        name: 'contract.pdf',
+        extraction: extraction({}, [pdfEvidence(sharedId, contractId, 1, 'Not to exceed $10,000.00', 'Terms')]),
+      }],
+    }));
+    const contract = normalized.relatedDocuments.find((document) => document.document_id === contractId)!;
+    // Pinned contract ceiling citing the contract's own block (the ceiling extractor is not under test).
+    contract.fact_map.contract_ceiling = {
+      ...normalized.primaryDocument.fact_map.billed_amount!,
+      key: 'contract_ceiling',
+      label: 'Contract Ceiling',
+      value: 10000,
+      source_document_id: contractId,
+      evidence_refs: [sharedId],
+    };
+
+    const decision = decisionNode(normalized).decisions.find((item) => item.id === 'invoice:contract_ceiling_exceeded')!;
+    expect(decision).toBeDefined();
+    const texts = decision.evidence_objects.map((item) => `${item.source_document_id}|${item.text}`);
+    expect(texts).toContain(`${contractId}|Not to exceed $10,000.00`);
+    expect(texts).toContain(`${invoiceId}|Invoice Total: $12,500.00`);
   });
 });

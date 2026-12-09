@@ -79,7 +79,7 @@ const PRICE_CONTEXT_RE = /\b(?:bid\s+item|(?:contract(?:ual)?|service|billable|b
 const SENTENCE_BREAK_RE = /[.!?](?=\s)|\n/g;
 const AMOUNT_ROLE_RE = new RegExp(`(${WAGE_CONTEXT_RE.source})|(${PRICE_CONTEXT_RE.source})`, 'gi');
 const AMOUNT_RE = /\$\s?[\d,]+(?:\.\d{1,2})?/g;
-const HAS_AMOUNT_RE = /\d+(?:,\d{3})*\.\d{2}\b|\$\s?\d/;
+const HAS_AMOUNT_RE = /\d\.\d{2}\b|\$\s?\d/;
 
 /** Classify a figure by its sentence and the closest explicit clause roles. */
 export function isWageContext(text: string, start: number, end: number, radius = 200): boolean {

@@ -76,7 +76,7 @@ type RoleRule = { role: ContractDateRole; label: string };
 // Order matters only for overlapping labels at the same position: the more
 // specific role is listed first.
 const ROLE_RULES: readonly RoleRule[] = [
-  { role: 'executed', label: String.raw`(?:contractor|owner|authorized)\s+signature(?:[ \t]*\n[ \t]*|[ \t]*[:|]?[ \t]+)[^\n.!?]{0,100}?\bdate` },
+  { role: 'executed', label: String.raw`(?:contractor|owner|authorized)[ \t]{1,12}signature(?:[ \t]{0,12}[\n:|][ \t]{0,12}|[ \t]{1,12})[^\n.!?]{0,100}?\bdate` },
   { role: 'letting', label: String.raw`letting(?:\s+date)?|bid\s+opening(?:\s+date)?|date\s+of\s+(?:bid\s+)?opening|bids?\s+(?:will|shall)\s+be\s+(?:received|opened)(?:\s+(?:until|on))?` },
   { role: 'bid', label: String.raw`(?:bid|bidding)\s+(?:date|deadline|due)|bids?\s+due` },
   { role: 'award', label: String.raw`date\s+of\s+award|award\s+date|awarded(?:\s+on)?|authoriz(?:ed|ation)\s+to\s+award(?:\s+on)?` },

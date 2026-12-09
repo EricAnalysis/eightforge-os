@@ -144,15 +144,21 @@ function deterministicClassification(params: {
   // Project truth review ENG-4 (2026-12-04): an incidental "invoice" mention
   // (a scope of work describing how the contractor will invoice) is not an
   // invoice. When the text carries contractual cues, invoice routing needs a
-  // structural invoice signal: an invoice-labeled file or title, an invoice
-  // number field, an amount-due / bill-to / remit-to block, or a pay
-  // application. Without contractual cues the prior routing is unchanged.
+  // structural invoice signal: an invoice-labeled file or title, an INVOICE
+  // heading, an invoice number field, an amount-due / bill-to / remit-to
+  // block, or a numbered pay application. Without contractual cues the prior
+  // routing is unchanged.
   const invoiceWording = haystack.includes('invoice') || haystack.includes('pay app') || haystack.includes('application for payment');
   const invoiceNamed = /invoice/i.test(params.fileName) || /invoice/i.test(params.title ?? '');
-  const structuralInvoice = invoiceNamed
-    || /\binvoice\s*(?:#|no\b\.?|number\b|num\b\.?)\s*[:=]?\s*[a-z0-9]/.test(haystack)
-    || /\b(?:amount due|balance due|total due|invoice total|invoice date|bill to|billed to|remit to|remittance)\b/.test(haystack)
-    || /\b(?:pay app|application for payment)\b/.test(haystack);
+  // Labels need a value, so prose a scope of work uses to describe invoicing
+  // ("the invoice number and date", "invoice no later than", "a pay
+  // application each month", "remittance will be made") is not read as an
+  // invoice field. An identifier is a token that contains a digit.
+  const invoiceHeading = /\bINVOICE\b/.test((params.textPreview ?? '').slice(0, 200));
+  const invoiceNumberField = /\binvoice\s*(?:#|no\b\.?|number\b|num\b\.?)\s*[:=]?\s*#?\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+/.test(haystack);
+  const amountBlock = /\b(?:amount due|balance due|total due|invoice total)\s*:?\s*\$?\s*\d|\b(?:invoice date|bill to|billed to|remit to|remittance advice)\s*:/.test(haystack);
+  const payApplicationNumber = /\b(?:pay app(?:lication)?|application for payment)\s*(?:#|no\b\.?|number\b)?\s*[:=]?\s*#?\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+/.test(haystack);
+  const structuralInvoice = invoiceNamed || invoiceHeading || invoiceNumberField || amountBlock || payApplicationNumber;
   const contractualCues = /\b(?:contract|agreement|scope of work|statement of work|rate schedule|unit rates|exhibit a|terms and conditions)\b/.test(haystack);
   const incidentalInvoiceMention = invoiceWording && !structuralInvoice && contractualCues;
 

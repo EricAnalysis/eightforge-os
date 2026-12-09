@@ -38,14 +38,29 @@ export const INVOICE_LEDGER_PARITY_CASES: ParityCase[] = [
 
 const fact = (value: unknown) => ({ value, evidence_refs: [] });
 
+// The billed amount cites its printed totals line, so the decision reaches the
+// ledger (an uncited amount is invoice:amount_missing before any arithmetic).
+const TOTAL_EVIDENCE = {
+  id: 'ev-total', kind: 'text', source_type: 'pdf', source_document_id: 'invoice-1',
+  description: 'Invoice Total', text: 'Invoice Total', location: { page: 1, label: 'Invoice Total' },
+  confidence: 0.9, weak: false,
+};
+
 function runInvoiceSkill(factMap: Record<string, unknown>) {
+  const cited = (entry: unknown) => ({
+    ...(entry as Record<string, unknown>), evidence_refs: ['ev-total'], source_document_id: 'invoice-1',
+  });
   const output = invoiceSkill.run({
     primaryDocument: {
-      id: 'invoice-1', family: 'invoice', title: 'Invoice', evidence: [],
-      fact_map: { invoice_number: fact('IN-17'), ...factMap },
+      id: 'invoice-1', family: 'invoice', title: 'Invoice', evidence: [TOTAL_EVIDENCE],
+      fact_map: {
+        invoice_number: fact('IN-17'),
+        ...factMap,
+        ...(factMap.billed_amount ? { billed_amount: cited(factMap.billed_amount) } : {}),
+      },
     } as unknown as NormalizedNodeDocument,
     relatedDocuments: [],
-    allEvidenceById: new Map(),
+    allEvidenceById: new Map([['ev-total', TOTAL_EVIDENCE]]),
   } as never);
   return output.decisions.find((decision) => decision.id.startsWith('invoice:amount_'));
 }

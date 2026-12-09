@@ -1,6 +1,7 @@
 import type { EvidenceObject } from '@/lib/extraction/types';
 
-function evidenceHaystack(evidence: EvidenceObject): string {
+/** The text a value is searched in: label, text, value and nearby text, ' | '-joined. */
+export function evidenceHaystack(evidence: EvidenceObject): string {
   return [
     evidence.location.label,
     evidence.text,
@@ -65,6 +66,58 @@ export function collectValueNeedles(value: unknown): string[] {
   return [...new Set(out)].filter((n) => n.length >= 2);
 }
 
+/**
+ * True when the needle stands in the text as its own token. Evidence that merely
+ * contains the characters ("25" inside "2025-01-01" or "$250.00") does not
+ * state the value.
+ *
+ * FRI independent acceptance (2026-12-06), V1-15: a numeric needle also keeps
+ * its sign and its token role. A positive 25 is not stated by "-25.00" or
+ * "(25.00)" (sign), by "2026-01-25" or "01/25/2026" (a date's component), or
+ * by "25th" (an ordinal). Date renderings that carry their own ordinal
+ * ("28th day of August, 2025") include it in the needle, so they still match.
+ */
+export function containsWholeValue(haystack: string, needle: string): boolean {
+  return wholeValueOccurrences(haystack, needle, 1).length > 0;
+}
+
+/**
+ * Every offset at which `needle` stands in `haystack` as its own token, under
+ * the same sign, token and date/ordinal rules as `containsWholeValue`. Offsets
+ * index the original haystack (lower-casing preserves length for the ASCII
+ * needles values produce), so a caller can read the context the value stands in.
+ */
+export function wholeValueOccurrences(haystack: string, needle: string, max = 16): number[] {
+  const hay = haystack.toLowerCase();
+  const find = needle.toLowerCase();
+  const found: number[] = [];
+  if (!find || hay.length !== haystack.length) return found;
+  const startsWithDigit = /^\d/.test(find);
+  const endsWithDigit = /\d$/.test(find);
+  const numericNeedle = /^\$?\d[\d,]*(?:\.\d+)?$/.test(find);
+  for (let at = hay.indexOf(find); at >= 0; at = hay.indexOf(find, at + 1)) {
+    const before = hay.slice(Math.max(0, at - 3), at);
+    const after = hay.slice(at + find.length, at + find.length + 3);
+    // A digit, letter, or numeric separator joining more digits extends the token.
+    if (/[\p{L}\p{N}]$/u.test(before) || (startsWithDigit && /\d[.,]$/.test(before))) continue;
+    // A bare number followed by an ordinal suffix is an ordinal ("25th"); a
+    // date needle ("August 28") still matches its ordinal rendering.
+    if (/^[\p{L}\p{N}]/u.test(after)
+      && (numericNeedle || !(endsWithDigit && /^(st|nd|rd|th)(?![\p{L}])/u.test(after)))) continue;
+    // "25.00" still states 25; "25.50" and "25,000" do not.
+    if (endsWithDigit && /^[.,]\d/.test(after) && !/^\.00(?!\d)/.test(after)) continue;
+    if (numericNeedle) {
+      // Sign: a minus, or an accounting parenthesis, makes it another number.
+      if (/[-−(]\s?\$?$/.test(before)) continue;
+      // Date or code component: "2026-01-25", "01/25/2026", "25-01".
+      if (/\d[-/]$/.test(before) || /^[-/]\d/.test(after)) continue;
+    }
+    found.push(at);
+    if (found.length >= max) break;
+  }
+  return found;
+}
+
 export function hasInspectableValue(value: unknown): boolean {
   if (value == null) return false;
   if (typeof value === 'string') return value.trim().length > 0;
@@ -93,7 +146,7 @@ export function findEvidenceByValueMatch(
     const hay = evidenceHaystack(ev).toLowerCase();
     if (!hay) continue;
     for (const n of needles) {
-      if (n.length >= 2 && hay.includes(n.toLowerCase())) {
+      if (n.length >= 2 && containsWholeValue(hay, n)) {
         if (!seen.has(ev.id)) {
           seen.add(ev.id);
           hits.push(ev);

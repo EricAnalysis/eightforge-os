@@ -11,6 +11,17 @@ import {
   deriveInvoiceRateKey,
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
+import {
+  INVOICE_CHECKS_PAYABLE_RE,
+  INVOICE_CLIENT_LABEL_RE,
+  INVOICE_VENDOR_LABEL_RE,
+  ROUTE_HEADER_LABELS,
+  ROUTE_VALUE_RE,
+  UNIT_HEADER_LABELS,
+  isPlausiblePartyName,
+  isUnitOfMeasureToken,
+  letterheadEntityLine,
+} from '@/lib/invoices/invoiceFieldIdentity';
 
 type InvoiceContentLayers = {
   pdf?: {
@@ -45,7 +56,11 @@ const INVOICE_NUMBER_LABELS = [
 ];
 const INVOICE_STATUS_LABELS = ['invoice status', 'status'];
 const INVOICE_DATE_LABELS = ['invoice date', 'date'];
-const VENDOR_LABELS = ['vendor', 'contractor', 'from', 'seller', 'payee', 'supplier'];
+// Party, invoice-number and invoice-date form labels are matched whole (see
+// exactLabelMatch): "From Date" is not a vendor, "Invoice Date" is not the
+// invoice number, "Due Date" is not the invoice date. "from" is never a vendor
+// label.
+const VENDOR_LABELS = ['vendor', 'contractor', 'seller', 'payee', 'supplier'];
 const CLIENT_LABELS = [
   'bill to',
   'billed to',
@@ -106,7 +121,7 @@ const HEADER_DESCRIPTION_ALIASES = [
   'item',
 ];
 const HEADER_QUANTITY_ALIASES = ['qty', 'quantity', 'units', 'hours', 'tons', 'tonnage', 'cyd'];
-const HEADER_UNIT_ALIASES = ['unit', 'uom'];
+const HEADER_UNIT_ALIASES = ['unit', 'uom', 'u/m', 'unit of measure'];
 const HEADER_UNIT_PRICE_ALIASES = ['unit price', 'price', 'rate', 'unit rate', 'billed rate'];
 const HEADER_TOTAL_ALIASES = ['line total', 'amount', 'total', 'extended', 'extended amount', 'line amount'];
 const LINE_TABLE_SIGNAL_ALIASES = [
@@ -152,7 +167,7 @@ const DATE_CAPTURE =
   + '|\\d{1,2}(?:st|nd|rd|th)?\\s+day\\s+of\\s+(?:January|February|March|April|May|June|July|August|September|October|November|December),?\\s+\\d{4})';
 
 const INVOICE_NUMBER_RE =
-  /(?:invoice\s*(?:#|no\.?|number)\s*[:=]?\s*)([A-Za-z0-9][A-Za-z0-9\-\/]+)/i;
+  /(?:invoice\s*(?:#|no(?![A-Za-z])\.?|number(?![A-Za-z]))\s*[:=]?\s*)([A-Za-z0-9][A-Za-z0-9\-\/]+)/i;
 const DATE_VALUE_RE = new RegExp(DATE_CAPTURE, 'i');
 const DATE_RANGE_RE = new RegExp(
   `(?:service|billing|invoice)?\\s*period[^A-Za-z0-9]{0,16}(?:from\\s*)?(${DATE_CAPTURE})\\s*(?:through|to|\\-|–|—)\\s*(${DATE_CAPTURE})`,
@@ -417,6 +432,19 @@ function matchAnyPhraseAlias(label: string, aliases: readonly string[]): boolean
   });
 }
 
+/**
+ * Whole-label match for fields that must not be read from a neighbouring
+ * label: the normalized label is the alias itself or "<alias> name". Substring
+ * matching (matchAnyAlias) is kept for the other, tolerant lookups.
+ */
+function exactLabelMatch(label: string, aliases: readonly string[]): boolean {
+  const normalized = normalizeLabel(label);
+  return aliases.some((alias) => {
+    const aliasLabel = normalizeLabel(alias);
+    return normalized === aliasLabel || normalized === `${aliasLabel} name`;
+  });
+}
+
 function cleanPartyName(value: string | null | undefined): string | null {
   if (!value) return null;
   let normalized = restoreOcrWordSpacing(value)
@@ -505,6 +533,8 @@ function lineCodeLikeValue(value: string | null | undefined): string | null {
   const trimmed = restoreOcrWordSpacing(value);
   if (!trimmed) return null;
   if (!/[A-Za-z]/.test(trimmed)) return null;
+  // A bare unit of measure is the billing unit, not a line code.
+  if (isUnitOfMeasureToken(trimmed)) return null;
   return /^[A-Za-z0-9][A-Za-z0-9 .\-\/]{0,20}$/.test(trimmed)
     ? trimmed
     : null;
@@ -519,7 +549,7 @@ export type InvoiceLineCodeResolution = {
   rejectedCandidates: Array<{
     sourceField: string;
     value: string;
-    reason: 'matches_quantity' | 'missing_alpha_character' | 'invalid_format';
+    reason: 'matches_quantity' | 'missing_alpha_character' | 'invalid_format' | 'unit_of_measure';
   }>;
 };
 
@@ -597,7 +627,9 @@ export function resolveInvoiceLineCode(record: Record<string, unknown>): Invoice
     rejectedCandidates.push({
       sourceField,
       value,
-      reason: /[A-Za-z]/.test(value) ? 'invalid_format' : 'missing_alpha_character',
+      reason: isUnitOfMeasureToken(value)
+        ? 'unit_of_measure'
+        : /[A-Za-z]/.test(value) ? 'invalid_format' : 'missing_alpha_character',
     });
   }
 
@@ -1307,9 +1339,10 @@ function formCandidate(
   aliases: readonly string[],
   transform?: (value: string) => string | null,
   score = 100,
+  wholeLabel = false,
 ): ScalarCandidate<string> | null {
   for (const field of forms) {
-    if (!matchAnyAlias(field.label, aliases)) continue;
+    if (!(wholeLabel ? exactLabelMatch(field.label, aliases) : matchAnyAlias(field.label, aliases))) continue;
     const rawValue = normalizeWhitespace(field.value);
     const value = transform ? transform(rawValue) : rawValue;
     if (!value) continue;
@@ -1609,22 +1642,43 @@ function fallbackLineDescription(row: PdfTableRow, usedIndexes: Set<number>): st
   return textCell?.text ?? null;
 }
 
+// The unit column is the whole "Unit" / "U/M" / "UOM" / "Unit of Measure"
+// header. "Unit Price" and "Unit Rate" are rates, never the unit.
+function unitHeaderIndex(headers: readonly string[]): number | null {
+  const index = headers.findIndex((header) => {
+    const label = normalizeLabel(header);
+    return UNIT_HEADER_LABELS.has(label)
+      || (label.startsWith('unit ') && !/\b(?:price|rate|cost|total|amount|value)\b/.test(label));
+  });
+  return index >= 0 ? index : null;
+}
+
+function routeHeaderIndex(headers: readonly string[]): number | null {
+  const index = headers.findIndex((header) => ROUTE_HEADER_LABELS.has(normalizeLabel(header)));
+  return index >= 0 ? index : null;
+}
+
 function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem | null {
   if (!looksLikeLineItemRow(row, table)) return null;
   const headers = table.headers;
   const codeIdx = headerIndex(headers, HEADER_CODE_ALIASES);
   const descriptionIdx = headerIndex(headers, HEADER_DESCRIPTION_ALIASES);
   const quantityIdx = headerIndex(headers, HEADER_QUANTITY_ALIASES);
-  const unitIdx = headerIndex(headers, HEADER_UNIT_ALIASES);
+  const unitIdx = unitHeaderIndex(headers);
+  const routeIdx = routeHeaderIndex(headers);
   const unitPriceIdx = headerIndex(headers, HEADER_UNIT_PRICE_ALIASES);
   const totalIdx = headerIndex(headers, HEADER_TOTAL_ALIASES);
 
   const usedIndexes = new Set<number>(
-    [codeIdx, descriptionIdx, quantityIdx, unitIdx, unitPriceIdx, totalIdx]
+    [codeIdx, descriptionIdx, quantityIdx, unitIdx, routeIdx, unitPriceIdx, totalIdx]
       .filter((value): value is number => typeof value === 'number'),
   );
 
-  const line_code = codeLikeValue(cellText(row, codeIdx) ?? row.cells[0]?.text ?? null);
+  // Without a code column the first cell is a code only when it is not the
+  // description column itself ("Haul out" is a description, never a code).
+  const line_code = codeLikeValue(
+    cellText(row, codeIdx) ?? (descriptionIdx === 0 ? null : row.cells[0]?.text ?? null),
+  );
   const line_description =
     cellText(row, descriptionIdx)
     ?? fallbackLineDescription(row, usedIndexes)
@@ -1636,7 +1690,17 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
       .find((cell) => cell.value != null && !usedIndexes.has(cell.index))
       ?.value
     ?? null;
-  const unit = cellText(row, unitIdx);
+  // The unit is the unit column; route text ("From DMS to FDS") is the route,
+  // never the unit. Without a unit column, a cell holding only a unit of
+  // measure is the unit.
+  const rawUnit = cellText(row, unitIdx);
+  const unitIsRoute = rawUnit != null && ROUTE_VALUE_RE.test(rawUnit) && !isUnitOfMeasureToken(rawUnit);
+  const unit = unitIsRoute
+    ? null
+    : rawUnit ?? (unitIdx == null
+      ? row.cells.map((cell) => normalizeWhitespace(cell.text)).find((text) => isUnitOfMeasureToken(text)) ?? null
+      : null);
+  const route = cellText(row, routeIdx) ?? (unitIsRoute ? rawUnit : null);
 
   const amountCells = row.cells
     .map((cell) => toAmount(cell.text))
@@ -1655,7 +1719,9 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
       : null
   );
 
-  if (!line_code && !line_description) return null;
+  // A row with a unit or route but no code or description is still a billed
+  // line; its amounts are kept and the missing identifiers stay null.
+  if (!line_code && !line_description && !unit && !route) return null;
   if (line_description && looksLikeTotalsText(line_description)) return null;
   if (line_total == null && unit_price == null && quantity == null) return null;
 
@@ -1671,6 +1737,7 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
     line_description,
     quantity,
     unit,
+    ...(route ? { route } : {}),
     unit_price,
     line_total,
     billing_rate_key: billingKeys.billing_rate_key,
@@ -2085,7 +2152,7 @@ export function extractInvoiceTypedFields(params: {
     formCandidate(context.forms, INVOICE_NUMBER_LABELS, (value) => {
       const match = value.match(/[A-Za-z0-9][A-Za-z0-9\-\/]+/);
       return match?.[0] ?? null;
-    }, 110),
+    }, 110, true),
     evidenceCandidateByRegex(context.evidence, INVOICE_NUMBER_RE, 92),
     (() => {
       const match = text.match(INVOICE_NUMBER_RE);
@@ -2097,7 +2164,7 @@ export function extractInvoiceTypedFields(params: {
   ]);
 
   const invoiceDateCandidate = bestStringCandidate([
-    formCandidate(context.forms, INVOICE_DATE_LABELS, extractInlineDate, 104),
+    formCandidate(context.forms, INVOICE_DATE_LABELS, extractInlineDate, 104, true),
     evidenceCandidateByRegex(
       context.evidence,
       new RegExp(`invoice\\s+date[^0-9A-Za-z]{0,16}(${DATE_CAPTURE})`, 'i'),
@@ -2112,56 +2179,54 @@ export function extractInvoiceTypedFields(params: {
     })(),
   ]);
 
-  const vendorCandidate = bestStringCandidate([
-    formCandidate(context.forms, VENDOR_LABELS, cleanPartyName, 102),
-    evidenceCandidateByRegex(
-      context.evidence,
-      /(?:vendor|contractor|from|seller|payee)\s*[:\-]?\s*([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      86,
-      cleanPartyName,
-    ),
-    evidenceCandidateByRegex(
-      context.evidence,
-      /make all checks payable to\s+([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      84,
-      cleanPartyName,
-    ),
+  // A vendor comes from a labeled field (whole label; delimiter required and
+  // case-sensitive capture in text) or the remit line, and every candidate must
+  // be a plausible party name: a line-item fragment such as "ROW to DMS
+  // 46,615.00 27.00 1,258,605.00" is never a vendor. An unlabeled letterhead
+  // naming a legal entity is the lowest-ranked candidate, and never the billed
+  // party's own line. The billed party takes the same gate, so a clause ("the
+  // client requests payment") or an "Invoice Total" line is never a client.
+  const plausibleParty = (value: string | null | undefined): string | null => {
+    const cleaned = cleanPartyName(value ?? null);
+    return isPlausiblePartyName(cleaned) ? cleaned : null;
+  };
+
+  const clientCandidate = bestStringCandidate([
+    formCandidate(context.forms, CLIENT_LABELS, plausibleParty, 102, true),
+    evidenceCandidateByRegex(context.evidence, INVOICE_CLIENT_LABEL_RE, 86, plausibleParty),
     (() => {
-      const match = text.match(
-        /(?:vendor|contractor|from|seller|payee)\s*[:\-]?\s*([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      );
-      const value = cleanPartyName(match?.[1] ?? null);
+      const match = text.match(INVOICE_CLIENT_LABEL_RE);
+      const value = plausibleParty(match?.[1] ?? null);
+      return value
+        ? { value, raw_text: match?.[0] ?? value, evidence_refs: [], score: 68 }
+        : null;
+    })(),
+    nonEmptyStringCandidate(plausibleParty(extractClientFromUnlabeledText(text)), 62),
+  ]);
+
+  const vendorCandidate = bestStringCandidate([
+    formCandidate(context.forms, VENDOR_LABELS, plausibleParty, 102, true),
+    evidenceCandidateByRegex(context.evidence, INVOICE_VENDOR_LABEL_RE, 86, plausibleParty),
+    evidenceCandidateByRegex(context.evidence, INVOICE_CHECKS_PAYABLE_RE, 84, plausibleParty),
+    (() => {
+      const match = text.match(INVOICE_VENDOR_LABEL_RE);
+      const value = plausibleParty(match?.[1] ?? null);
       return value
         ? { value, raw_text: match?.[0] ?? value, evidence_refs: [], score: 68 }
         : null;
     })(),
     (() => {
-      const match = text.match(/make all checks payable to\s+([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i);
-      const value = cleanPartyName(match?.[1] ?? null);
+      const match = text.match(INVOICE_CHECKS_PAYABLE_RE);
+      const value = plausibleParty(match?.[1] ?? null);
       return value
         ? { value, raw_text: match?.[0] ?? value, evidence_refs: [], score: 66 }
         : null;
     })(),
-  ]);
-
-  const clientCandidate = bestStringCandidate([
-    formCandidate(context.forms, CLIENT_LABELS, cleanPartyName, 102),
-    evidenceCandidateByRegex(
-      context.evidence,
-      /(?:bill\s+to|client|customer|owner|invoice\s+to)\s*[:\-]?\s*([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      86,
-      cleanPartyName,
-    ),
     (() => {
-      const match = text.match(
-        /(?:bill\s+to|client|customer|owner|invoice\s+to)\s*[:\-]?\s*([A-Z][A-Za-z0-9 &.,'()\/\-]{2,180})/i,
-      );
-      const value = cleanPartyName(match?.[1] ?? null);
-      return value
-        ? { value, raw_text: match?.[0] ?? value, evidence_refs: [], score: 68 }
-        : null;
+      const line = letterheadEntityLine(text, [clientCandidate?.value]);
+      const value = plausibleParty(line);
+      return value ? { value, raw_text: line ?? value, evidence_refs: [], score: 58 } : null;
     })(),
-    nonEmptyStringCandidate(extractClientFromUnlabeledText(text), 62),
   ]);
 
   const servicePeriod = extractServicePeriod({

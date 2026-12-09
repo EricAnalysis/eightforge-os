@@ -260,6 +260,31 @@ describe('invoice billing unit, route and line code', () => {
     expect(line?.line_total).toBe(70);
   });
 
+  it('keeps a stated unit from a plural "Units" column and reads a numeric one as the quantity', () => {
+    const textUnits = extractInvoiceTypedFields({
+      text: 'INVOICE\nVendor: Zed LLC\nTotal $70.00',
+      contentLayers: withTables([
+        table('t6', ['Description', 'Units', 'Rate', 'Amount'], [
+          row('t6:r1', 1, ['Tree removal', 'Cubic Yards', '7.00', '70.00']),
+        ]),
+      ]),
+    });
+    expect(textUnits.line_items[0]?.unit).toBe('Cubic Yards');
+    expect(textUnits.line_items[0]?.unit_price).toBe(7);
+    expect(textUnits.line_items[0]?.line_total).toBe(70);
+
+    const numericUnits = extractInvoiceTypedFields({
+      text: 'INVOICE\nVendor: Zed LLC\nTotal $70.00',
+      contentLayers: withTables([
+        table('t7', ['Description', 'Units', 'Rate', 'Amount'], [
+          row('t7:r1', 1, ['Tree removal', '10', '7.00', '70.00']),
+        ]),
+      ]),
+    });
+    expect(numericUnits.line_items[0]?.quantity).toBe(10);
+    expect(numericUnits.line_items[0]?.unit).toBeNull();
+  });
+
   it('rejects a bare unit of measure as a structured line code', () => {
     expect(isUnitOfMeasureToken('CY')).toBe(true);
     expect(isUnitOfMeasureToken('1G')).toBe(false);

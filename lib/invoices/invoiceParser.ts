@@ -1664,7 +1664,14 @@ function parseInvoiceLineRow(row: PdfTableRow, table: PdfTable): InvoiceLineItem
   const codeIdx = headerIndex(headers, HEADER_CODE_ALIASES);
   const descriptionIdx = headerIndex(headers, HEADER_DESCRIPTION_ALIASES);
   const quantityIdx = headerIndex(headers, HEADER_QUANTITY_ALIASES);
-  const unitIdx = unitHeaderIndex(headers);
+  // A plural "Units" header is the quantity when the cell is numeric and the
+  // stated unit ("Tree", "Cubic Yards") when it is text; main read it as both.
+  const pluralUnitsIdx = headers.findIndex((header) => normalizeLabel(header) === 'units');
+  const pluralUnitsTextCell = pluralUnitsIdx >= 0
+    && cellText(row, pluralUnitsIdx) != null
+    && toAmount(cellText(row, pluralUnitsIdx)) == null
+    && /[A-Za-z]/.test(cellText(row, pluralUnitsIdx) ?? '');
+  const unitIdx = unitHeaderIndex(headers) ?? (pluralUnitsTextCell ? pluralUnitsIdx : null);
   const routeIdx = routeHeaderIndex(headers);
   const unitPriceIdx = headerIndex(headers, HEADER_UNIT_PRICE_ALIASES);
   const totalIdx = headerIndex(headers, HEADER_TOTAL_ALIASES);

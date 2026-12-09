@@ -756,10 +756,13 @@ function buildFieldFamilies(
   const executedFact = document.fact_map.executed_date ?? null;
   setField(families, 'executed_date', {
     value: executedFact?.value ?? null,
-    state: stateFromFact(executedFact?.value ?? null, executedFact?.derivation_status, 'P1', executedFact?.evidence_diagnostic),
+    state: executedFact?.evidence_diagnostic === 'evidence_ambiguous_or_contradictory' ? 'conflicted'
+      : executedFact?.evidence_diagnostic ? 'missing_critical'
+      : stateFromFact(executedFact?.value ?? null, executedFact?.derivation_status, 'P1'),
     evidenceAnchors: executedFact?.evidence_refs ?? [],
     sourceFactIds: executedFact ? ['executed_date'] : [],
     confidence: executedFact?.confidence ?? null,
+    notes: executedFact?.missing_source_context ?? [],
   });
 
   const qualifiedExtraction = hasContractDateResolution(document.typed_fields, document.structured_fields);

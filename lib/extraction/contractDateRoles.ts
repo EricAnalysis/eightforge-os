@@ -88,7 +88,7 @@ const ROLE_RULES: readonly RoleRule[] = [
   { role: 'expiration', label: String.raw`expiration\s+date|expir(?:es|e)\s+on|(?:term|contract|agreement)\s+(?:shall\s+)?(?:ends?|terminates?|expires?)(?:\s+on)?|termination\s+date|(?:this\s+)?(?:contract|agreement|term)\s+(?:shall\s+)?(?:remain\s+in\s+effect|continue)\s+(?:through|until)` },
   { role: 'executed', label: String.raw`execution\s+date|(?:(?:(?:this|the)\s+)?(?:contract|agreement)\s+(?:was\s+|is\s+)?)?executed(?:\s+(?:on|this|as\s+of))?|dated\s+this` },
   { role: 'executed', label: String.raw`last\s+below\s+written[\s\S]{0,150}?[.!?;\n|]\s*date` },
-  { role: 'executed', label: String.raw`on\s+this`, suffix: String.raw`(?=\s*,?\s+and\s+is\s+executed\b)` },
+  { role: 'executed', label: String.raw`on[ \t]{1,12}this`, suffix: String.raw`(?=[ \t,]{1,24}and[ \t]{1,12}is[ \t]{1,12}executed\b)` },
   { role: 'agreement', label: String.raw`contract\s+date|agreement\s+date|date\s+of\s+(?:this\s+)?(?:agreement|contract)|(?:made\s+and\s+)?entered\s+into(?:\s+(?:on|as\s+of|this))?|(?:this\s+)?(?:agreement|contract)\s+(?:is\s+)?(?:made|dated)(?:\s+(?:on|as\s+of|this))?` },
 ];
 

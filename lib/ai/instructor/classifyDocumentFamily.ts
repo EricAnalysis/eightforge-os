@@ -141,7 +141,30 @@ function deterministicClassification(params: {
     };
   }
 
-  if (haystack.includes('invoice') || haystack.includes('pay app') || haystack.includes('application for payment')) {
+  // An invoice word in a filename, early heading, or contract clause is not
+  // enough when the document also carries contract cues. Use populated fields
+  // from source text to distinguish the billing record from its instructions.
+  const source = normalizeWhitespace(params.textPreview ?? '').toLowerCase();
+  const invoiceWording = haystack.includes('invoice') || haystack.includes('pay app') || haystack.includes('application for payment');
+  const invoiceNumberField = /\binvoice\s*(?:#|(?:no\.?|number|num\.?)\s*[:=#])\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+\b/.test(source);
+  const amountDue = /\b(?:amount due|balance due|total due|invoice total|current payment due)\s*:?\s*(?:\$\s*\d|\d[\d,]*\.\d{2}\b)/.test(source);
+  const billedTotal = /\btotal\s*:?\s*(?:\$\s*\d|\d[\d,]*\.\d{2}\b)/.test(source);
+  const billingLabel = /\b(?:bill to|billed to|remit to|invoice date)\s*:/.test(source);
+  const sourceInvoiceWording = /\binvoice\b/.test(source);
+  const invoiceHeading = /^invoice\b/.test(source);
+  const payeeInstruction = /\bmake (?:all )?checks payable to\s+[a-z0-9]/.test(source);
+  const numberedPayApplication = /^(?:pay app(?:lication)?|application for payment)\s*(?:#|no\b\.?|number\b)?\s*[:=]?\s*#?\s*(?=[a-z0-9\-/]*\d)[a-z0-9\-/]+\b/.test(source);
+  const paymentCertificate = /\bapplication and certificate for payment\b/.test(source)
+    && /\b(?:g702|application\s*(?:#|no\b\.?|number\b)\s*:?\s*\d+)\b/.test(source)
+    && amountDue;
+  const numberedInvoice = invoiceNumberField && (invoiceHeading || billingLabel || amountDue || billedTotal);
+  const structuralInvoice = numberedInvoice || numberedPayApplication || paymentCertificate
+    || (amountDue && (billingLabel || sourceInvoiceWording))
+    || (billedTotal && (invoiceHeading || (sourceInvoiceWording && (billingLabel || payeeInstruction))));
+  const contractualCues = /\b(?:contract|agreement|scope of work|statement of work|rate schedule|unit rates|exhibit a|terms and conditions)\b/.test(haystack);
+  const incidentalInvoiceMention = invoiceWording && !structuralInvoice && contractualCues;
+
+  if (structuralInvoice || (invoiceWording && !contractualCues)) {
     return {
       parser_version: 'instructor_classification_v1',
       status: 'skipped',
@@ -157,7 +180,8 @@ function deterministicClassification(params: {
   }
 
   if (
-    haystack.includes('contract')
+    incidentalInvoiceMention
+    || haystack.includes('contract')
     || haystack.includes('agreement')
     || haystack.includes('rate schedule')
     || haystack.includes('unit rates')
@@ -170,7 +194,12 @@ function deterministicClassification(params: {
       family: 'contract',
       detected_document_type: 'contract',
       confidence: 0.87,
-      reasons: ['Contract or rate-schedule wording detected in filename or extracted content.'],
+      reasons: [
+        'Contract or rate-schedule wording detected in filename or extracted content.',
+        ...(incidentalInvoiceMention
+          ? ['Invoice wording appears only incidentally (no invoice number, amount-due, bill-to or pay-application structure).']
+          : []),
+      ],
       warnings: [],
       attempts: 0,
       model: null,

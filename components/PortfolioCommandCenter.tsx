@@ -25,14 +25,7 @@ interface PortfolioCommandCenterProps {
 }
 
 function projectHasEvaluatedSnapshot(project: PortfolioMetrics): boolean {
-  return (
-    project.totalInvoices > 0 ||
-    project.requiresVerificationAmount > 0 ||
-    project.atRiskAmount > 0 ||
-    project.blockedAmount > 0 ||
-    project.issuesCount > 0 ||
-    project.riskScore > 0
-  );
+  return project.hasApprovalSnapshot === true;
 }
 
 /**
@@ -66,7 +59,7 @@ export function PortfolioCommandCenter({
         </TabsContent>
 
         <TabsContent value="vendors" className="mt-5 space-y-4">
-          <VendorRiskTable vendors={portfolio.vendorRiskSummary} />
+          <VendorRiskTable vendors={portfolio.vendorRiskSummary} quantified={portfolio.snapshotCoverage.financial > 0} />
         </TabsContent>
 
         <TabsContent value="issues" className="mt-5 space-y-4">
@@ -80,21 +73,23 @@ export function PortfolioCommandCenter({
 }
 
 function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
-  const anyEvaluatedSnapshot = portfolio.topRiskProjects.some(projectHasEvaluatedSnapshot);
+  const missingSnapshots = portfolio.projectsByStatus.not_evaluated;
+  const anyEvaluatedSnapshot = portfolio.totalProjects > missingSnapshots;
+  const quantified = portfolio.snapshotCoverage.financial > 0;
 
   return (
     <div className="grid grid-cols-1 divide-y divide-[var(--ef-border-subtle-a80)] overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
       <MetricCard
         label="Requires Verification"
-        value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalRequiresVerification) : 'Not evaluated'}
-        subtext={anyEvaluatedSnapshot ? 'From latest approval snapshots' : 'No approval snapshots published yet'}
+        value={quantified ? formatCurrency(portfolio.totalRequiresVerification) : 'Not quantified'}
+        subtext={quantified ? 'From quantified approval snapshots' : 'Published snapshots do not quantify exposure'}
         icon={<AlertCircle className="h-4 w-4 text-[var(--ef-critical)]" />}
         status={anyEvaluatedSnapshot && portfolio.totalRequiresVerification > 0 ? 'critical' : 'muted'}
       />
       <MetricCard
         label="At-Risk Exposure"
-        value={anyEvaluatedSnapshot ? formatCurrency(portfolio.totalAtRisk) : 'Not evaluated'}
-        subtext={anyEvaluatedSnapshot ? 'Quantified snapshot exposure' : 'Awaiting completed validation run'}
+        value={quantified ? formatCurrency(portfolio.totalAtRisk) : 'Not quantified'}
+        subtext={quantified ? 'From quantified approval snapshots' : 'Published snapshots do not quantify exposure'}
         icon={<AlertTriangle className="h-4 w-4 text-[var(--ef-warning)]" />}
         status={anyEvaluatedSnapshot && portfolio.totalAtRisk > 0 ? 'warning' : 'muted'}
       />
@@ -106,12 +101,12 @@ function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
         status="info"
       />
       <MetricCard
-        label={anyEvaluatedSnapshot ? 'Validated / Healthy' : 'Approval Snapshots'}
+        label={anyEvaluatedSnapshot ? 'Approved Snapshots' : 'Approval Snapshots'}
         value={anyEvaluatedSnapshot ? portfolio.projectsByStatus.healthy.toString() : '0 evaluated'}
         subtext={
           anyEvaluatedSnapshot
-            ? 'Clear in latest approval snapshot'
-            : `${portfolio.totalProjects} project${portfolio.totalProjects === 1 ? '' : 's'} without an approval snapshot`
+            ? `Latest stored status; ${missingSnapshots} not evaluated`
+            : `${missingSnapshots} project${missingSnapshots === 1 ? '' : 's'} without an approval snapshot`
         }
         icon={
           anyEvaluatedSnapshot ? (
@@ -198,6 +193,7 @@ function ProjectStack({ projects }: { projects: PortfolioMetrics[] }) {
 function ProjectCard({ project }: { project: PortfolioMetrics }) {
   const evaluated = projectHasEvaluatedSnapshot(project);
   const statusBorder = {
+    not_evaluated: 'border-l-[var(--ef-border-strong)]',
     healthy: evaluated ? 'border-l-[var(--ef-success)]' : 'border-l-[var(--ef-border-strong)]',
     at_risk: 'border-l-[var(--ef-warning)]',
     blocked: 'border-l-[var(--ef-critical)]',
@@ -243,10 +239,10 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
         <div className="flex flex-wrap items-center gap-3 lg:col-span-4">
           <div className="rounded-lg border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-inset)] px-3 py-1.5 text-center">
             <div className="ef-tabular text-[17px] font-bold text-[var(--ef-text-primary)]">
-              {evaluated ? project.riskScore : '—'}
+              {evaluated && project.hasFinancialSnapshot ? project.riskScore : '—'}
             </div>
             <div className="text-[10.5px] text-[var(--ef-text-muted)]">
-              {evaluated ? 'Risk Score' : 'Snapshot'}
+              {evaluated && project.hasFinancialSnapshot ? 'Risk Score' : 'Snapshot'}
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -293,7 +289,7 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
           </div>
 
           <Badge variant={evaluated ? priorityVariant[project.priority] : 'outline'}>
-            {evaluated ? project.priority.toUpperCase() : 'NO SNAPSHOT'}
+            {evaluated ? project.status.replace(/_/g, ' ').toUpperCase() : 'NO SNAPSHOT'}
           </Badge>
           <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ef-text-muted)] transition group-hover:translate-x-0.5 group-hover:text-[var(--ef-purple-accent)]" />
         </div>
@@ -302,7 +298,7 @@ function ProjectCard({ project }: { project: PortfolioMetrics }) {
   );
 }
 
-function VendorRiskTable({ vendors }: { vendors: VendorRiskItem[] }) {
+function VendorRiskTable({ vendors, quantified }: { vendors: VendorRiskItem[]; quantified: boolean }) {
   if (vendors.length === 0) {
     return (
       <Card className="p-10 text-center">
@@ -332,7 +328,7 @@ function VendorRiskTable({ vendors }: { vendors: VendorRiskItem[] }) {
                   {vendor.vendor}
                 </td>
                 <td className="ef-tabular px-4 py-3.5 text-right font-semibold text-[var(--ef-critical)]">
-                  {formatCurrency(vendor.requiresVerificationAmount)}
+                  {quantified ? formatCurrency(vendor.requiresVerificationAmount) : 'Not quantified'}
                 </td>
                 <td className="px-4 py-3.5 text-right">
                   <Badge variant={vendor.blockedInvoices > 0 ? 'destructive' : 'outline'}>

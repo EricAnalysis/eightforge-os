@@ -50,10 +50,30 @@ describe('contract date claim roles (PR #319 date roles)', () => {
     expect(result.rejections.map((rejection) => rejection.reason)).toEqual(['other_date_role', 'other_date_role']);
   });
 
-  it('keeps an unlabeled date acceptable for a derived term date but not another role', () => {
-    expect(assess('term_start_date', '2024-08-12', [ev('t', 'Services begin August 12, 2024.')]).supported).toHaveLength(1);
+  it('requires a source role for a direct term claim and accepts an explicit range endpoint', () => {
+    expect(assess('term_start_date', '2024-08-12', [ev('t', 'Services begin August 12, 2024.')]).supported).toEqual([]);
     expect(assess('term_start_date', '2024-08-12', [ev('l', 'Letting date: August 12, 2024.')]).rejections[0]?.reason)
       .toBe('other_date_role');
+    expect(assess('term_start_date', '2024-08-12', [
+      ev('range', 'The agreement shall run from August 12, 2024 through August 12, 2025.'),
+    ]).supported.map((item) => item.id)).toEqual(['range']);
+  });
+
+  it('withholds explicitly cited dates for a conditional or contradictory role', () => {
+    const preferred = ev('preferred', 'Execution Date: August 12, 2024.');
+    const apply = (evidence: EvidenceObject[]) => assessValueEvidence({
+      documentId: DOC, value: '2024-08-12', evidence, preferredRefs: ['preferred'],
+      role: claimRoleForPipelineFact('contract', 'executed_date'),
+    });
+    expect(apply([preferred, ev('second', 'Execution Date: August 13, 2024.')])).toMatchObject({
+      supported: [], diagnostic: 'evidence_ambiguous_or_contradictory',
+      rejections: [{ evidence_id: 'second', reason: 'contradictory_value', page: 1 }],
+    });
+    expect(apply([ev('preferred', 'Execution Date: August 12, 2024 subject to approval.')])).toMatchObject({
+      supported: [], diagnostic: 'evidence_semantically_insufficient',
+      rejections: [{ evidence_id: 'preferred', reason: 'conditional_date', page: 1 }],
+    });
+    expect(apply([ev('preferred', 'Award date: August 12, 2024.')]).supported).toEqual([]);
   });
 
   it('flows through the contract normalizer when role-resolved extraction cites no evidence', () => {

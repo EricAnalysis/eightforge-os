@@ -3172,7 +3172,9 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   let termStartFilledFromEffectiveExecution = false;
   let termStartFilledFromExplicitEffectiveDate = false;
   let termStartFilledFromDurationAnchor = false;
-  if (!termEndDate) {
+  // Its historical proximity search can pair a day count with a different
+  // clause. Current observations use the explicit anchored-duration path.
+  if (!termEndDate && !qualifiedExtraction) {
     const executedRel = tryDeriveTermEndFromExecutedRelativeDuration(document, executedDate);
     if (executedRel != null) {
       executedRelativeDerivation = executedRel;

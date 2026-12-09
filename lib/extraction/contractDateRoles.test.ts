@@ -72,6 +72,17 @@ describe('contract date roles', () => {
     ]);
   });
 
+  it('keeps an initial term and renewal option separate within one sentence', () => {
+    const terms = findContractTermObservations('The term shall be twelve months from the effective date, with an option to renew for six months.');
+    expect(terms.map(({ kind, amount }) => [kind, amount])).toEqual([['duration', 12], ['renewal', 6]]);
+  });
+
+  it('withholds a labeled expiration that disagrees with an explicit term range', () => {
+    const dates = resolveContractDateFields('The term of this contract shall be from June 1, 2026 through May 31, 2027. Expiration date: June 30, 2027.');
+    expect(dates.expiration_date).toBeNull();
+    expect(dates.roles).toContainEqual(expect.objectContaining({ role: 'expiration', iso: '2027-06-30' }));
+  });
+
   it('keeps an explicitly dated signature and agreement form separate from incidental dates', () => {
     const dates = resolveContractDateFields([
       'Agreement dated 04/15/2026.',

@@ -3,9 +3,8 @@
 // No AI. Pure functions. Designed to be persisted inside extraction blobs.
 
 import {
-  CONTRACT_WRITTEN_DATE_PATTERN,
+  readExplicitContractTermRanges,
   resolveContractDateFields,
-  writtenDateToIso,
 } from '@/lib/extraction/contractDateRoles';
 import { contractPriceText } from '@/lib/extraction/contractProvisions';
 import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFailureModes';
@@ -217,24 +216,6 @@ function extractOpeningPartyPair(text: string): { owner: string | null; contract
     owner: takeBestNameCandidate(match[1] ?? null),
     contractor: takeBestNameCandidate(match[2] ?? null),
   };
-}
-
-const TERM_RANGE_RE = new RegExp(
-  `\\b(?:term(?:\\s+of\\s+(?:this|the)\\s+(?:contract|agreement))?|(?:this|the)\\s+(?:contract|agreement))\\s+`
-  + `(?:(?:shall\\s+)?(?:be|run|remain\\s+in\\s+effect)\\s+)?(?:from|beginning|effective\\s+from|between)\\s+`
-  + `(?:(?:the\\s+)?date\\s+of\\s+(?:the\\s+)?)?(${CONTRACT_WRITTEN_DATE_PATTERN})\\s*,?\\s*`
-  + `(?:to|through|thru|until|and)\\s+(${CONTRACT_WRITTEN_DATE_PATTERN})`,
-  'gi',
-);
-
-function readExplicitTermRanges(text: string): { start: string; end: string }[] {
-  const ranges = new Map<string, { start: string; end: string }>();
-  for (const match of text.matchAll(TERM_RANGE_RE)) {
-    const start = writtenDateToIso(match[1]);
-    const end = writtenDateToIso(match[2]);
-    if (start && end && start <= end) ranges.set(`${start}/${end}`, { start, end });
-  }
-  return [...ranges.values()];
 }
 
 const RATE_HEADING_KEYWORDS = [
@@ -651,10 +632,10 @@ export function parseContractEvidenceV1(params: {
 
   // Native page text takes precedence. Layout is a fallback for a term
   // clause missing from the native extraction.
-  const nativeTermRanges = readExplicitTermRanges(combined);
+  const nativeTermRanges = readExplicitContractTermRanges(combined);
   const termRanges = nativeTermRanges.length > 0
     ? nativeTermRanges
-    : readExplicitTermRanges(params.layoutCombinedText ?? '');
+    : readExplicitContractTermRanges(params.layoutCombinedText ?? '');
   const termRange = termRanges.length === 1 ? termRanges[0] : null;
   const dates = resolveContractDateFields(combined);
   const executed = dates.contract_date;

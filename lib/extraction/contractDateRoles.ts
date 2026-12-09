@@ -63,7 +63,7 @@ const MONTH_ALT = MONTH_NAMES.join('|');
 
 // A written date. Numeric dates need a 2- or 4-digit year (a statute citation
 // such as "12-3-309" is not a date); the capture is always a real calendar date.
-export const CONTRACT_WRITTEN_DATE_PATTERN =
+const CONTRACT_WRITTEN_DATE_PATTERN =
   `(?:\\d{4}-\\d{2}-\\d{2}(?![\\d\\-/])|\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-](?:\\d{4}|\\d{2})(?![\\d\\-\\/])`
   + `|(?:${MONTH_ALT})\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}`
   + `|\\d{1,2}(?:st|nd|rd|th)?\\s+day\\s+of\\s+(?:${MONTH_ALT}),?\\s+\\d{4})`;
@@ -107,7 +107,7 @@ const DURATION_RE = new RegExp(
   'gi',
 );
 const TERM_CONTEXT_RE = /\b(?:term|duration|contract\s+time|period\s+of\s+performance|in\s+effect|remain\s+in\s+(?:full\s+)?force|shall\s+(?:extend|continue|run))\b/i;
-const RENEWAL_CONTEXT_RE = /\b(?:renew(?:al|ed|s)?|option\s+to\s+extend|extension\s+option|additional\s+(?:term|period))\b/i;
+const RENEWAL_CONTEXT_RE = /\b(?:renew(?:able|al|als|ed|s)?|option\s+to\s+(?:extend|renew)|extension\s+option|additional\s+(?:term|period))\b/i;
 
 function calendarIso(year: number, month: number, day: number): string | null {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
@@ -234,6 +234,24 @@ export function findContractDateRoles(text: string): ContractDateRoleHit[] {
   return [...byCapture.values()].sort((a, b) => a.capStart - b.capStart);
 }
 
+const TERM_RANGE_RE = new RegExp(
+  `\\b(?:term(?:\\s+of\\s+(?:this|the)\\s+(?:contract|agreement))?|(?:this|the)\\s+(?:contract|agreement))\\s+`
+  + `(?:(?:shall\\s+)?(?:be|run|remain\\s+in\\s+effect)\\s+)?(?:from|beginning|effective\\s+from|between)\\s+`
+  + `(?:(?:the\\s+)?date\\s+of\\s+(?:the\\s+)?)?(${CONTRACT_WRITTEN_DATE_PATTERN})\\s*,?\\s*`
+  + `(?:to|through|thru|until|and)\\s+(${CONTRACT_WRITTEN_DATE_PATTERN})`,
+  'gi',
+);
+
+export function readExplicitContractTermRanges(text: string): { start: string; end: string }[] {
+  const ranges = new Map<string, { start: string; end: string }>();
+  for (const match of text.matchAll(TERM_RANGE_RE)) {
+    const start = writtenDateToIso(match[1]);
+    const end = writtenDateToIso(match[2]);
+    if (start && end && start <= end) ranges.set(`${start}/${end}`, { start, end });
+  }
+  return [...ranges.values()];
+}
+
 /** Whether the contract extraction has already evaluated its date roles. */
 export function hasContractDateResolution(
   typed: Record<string, unknown>,
@@ -261,10 +279,12 @@ export function resolveContractDateFields(text: string): {
       ? first
       : null;
   };
+  const expiration = unique(CONTRACT_DATE_FIELD_ROLE.expiration_date);
+  const disagreesWithTerm = expiration && readExplicitContractTermRanges(text).some((range) => range.end !== expiration.iso);
   return {
     contract_date: roles.some((hit) => hit.role === 'executed') ? unique('executed') : unique('agreement'),
     effective_date: unique(CONTRACT_DATE_FIELD_ROLE.effective_date),
-    expiration_date: unique(CONTRACT_DATE_FIELD_ROLE.expiration_date),
+    expiration_date: disagreesWithTerm ? null : expiration,
     roles,
   };
 }
@@ -290,7 +310,21 @@ export function findContractTermObservations(text: string, max = 8): ContractTer
   DURATION_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = DURATION_RE.exec(text)) !== null && out.length < max) {
-    const [ss, se] = sentenceBounds(text, m.index, m.index + m[0].length);
+    const [sentenceStart, sentenceEnd] = sentenceBounds(text, m.index, m.index + m[0].length);
+    const renewalBoundary = /(?:,\s*(?:(?:and|with|subject\s+to)\s+)?|\s+(?:and|with|subject\s+to)\s+)(?=(?:an?\s+)?(?:renewable\b|(?:\w+\s+){0,4}(?:renewals?|option\s+to\s+(?:extend|renew))\b))/gi;
+    let ss = sentenceStart;
+    let se = sentenceEnd;
+    for (const divider of text.slice(sentenceStart, sentenceEnd).matchAll(renewalBoundary)) {
+      const boundary = sentenceStart + divider.index;
+      if (boundary <= m.index) {
+        // Keep the first cue in the renewal phrase. A later whitespace
+        // match might otherwise split off "renewal" itself.
+        ss = ss === sentenceStart ? boundary : ss;
+      } else {
+        se = boundary;
+        break;
+      }
+    }
     if (seen.has(ss)) continue;
     const sentence = text.slice(ss, se);
     if (REFERENCE_CONTEXT_RE.test(sentence)) continue;

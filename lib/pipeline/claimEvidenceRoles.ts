@@ -23,8 +23,10 @@ import {
 
 const LABEL_GAP_RE = /^[\s:=#.|\-–—_*]*$/;
 
-export const INVOICE_DATE_VALUE_RE = /(?:\binvoice[ \t]+date\b|(?:^|[\n|])[ \t]*date\b)[ \t:=.|\-–—]*(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|[A-Za-z]{3,9} +\d{1,2},? +\d{4})(?![\w/-])/i;
-const INVOICE_NUMBER_VALUE_RE = /(?:\binvoice[ \t]*(?:number\b|no\.?\b|#)|(?:^|[\n|])[ \t]*invoice\s*[:|])[ \t:=.|#]*([A-Z0-9][A-Z0-9._/-]*)/i;
+// The value may follow its label on the same line or on the very next line
+// ("Invoice Date" / "01/15/2026"); only separator characters stand between them.
+export const INVOICE_DATE_VALUE_RE = /(?:\binvoice[ \t]+date\b|(?:^|[\n|])[ \t]*date\b)[ \t:=.|\-–—]*(?:\r?\n[ \t:=.|\-–—]*)?(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|[A-Za-z]{3,9} +\d{1,2},? +\d{4})(?![\w/-])/i;
+const INVOICE_NUMBER_VALUE_RE = /(?:\binvoice[ \t]*(?:number\b|no\.?\b|#)|(?:^|[\n|])[ \t]*invoice\s*[:|])[ \t:=.|#]*(?:\r?\n[ \t:=.|#]*)?([A-Z0-9][A-Z0-9._/-]*)/i;
 
 const statedAsInvoiceDate: ClaimContextTest = (context) =>
   capturedAtOccurrence(INVOICE_DATE_VALUE_RE, context, true) ? null : 'other_date_role';

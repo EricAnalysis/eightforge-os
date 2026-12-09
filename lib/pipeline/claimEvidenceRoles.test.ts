@@ -59,3 +59,19 @@ describe('party claim roles (PR #318 labels)', () => {
     expect(result.rejections.map((rejection) => rejection.reason)).toEqual(['billed_party_role']);
   });
 });
+
+describe('invoice date and number claim roles', () => {
+  it('binds an invoice date or number stated on the line below its label', () => {
+    expect(assess('invoice', 'invoice_date', '01/15/2026', [ev('d', 'Invoice Date\n01/15/2026')]).supported.map((item) => item.id)).toEqual(['d']);
+    expect(assess('invoice', 'invoice_date', '01/15/2026', [ev('d', 'Date:\n  01/15/2026')]).supported.map((item) => item.id)).toEqual(['d']);
+    expect(assess('invoice', 'invoice_number', 'INV-1001', [ev('n', 'Invoice No.\nINV-1001')]).supported.map((item) => item.id)).toEqual(['n']);
+    expect(assess('invoice', 'invoice_number', 'INV-1001', [ev('n', 'Invoice #\nINV-1001')]).supported.map((item) => item.id)).toEqual(['n']);
+  });
+
+  it('still rejects another role on the line below, or a value two lines down', () => {
+    expect(assess('invoice', 'invoice_date', '02/15/2026', [ev('d', 'Due Date\n02/15/2026')]).supported).toEqual([]);
+    expect(assess('invoice', 'invoice_date', '02/15/2026', [ev('d', 'Invoice Date\nDue Date 02/15/2026')]).supported).toEqual([]);
+    expect(assess('invoice', 'invoice_date', '02/15/2026', [ev('d', 'Invoice Date\n\n02/15/2026')]).supported).toEqual([]);
+    expect(assess('invoice', 'invoice_number', 'PO-77', [ev('n', 'Invoice No.\nPO Number PO-77')]).supported).toEqual([]);
+  });
+});

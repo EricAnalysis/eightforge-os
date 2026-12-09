@@ -68,11 +68,43 @@ describe('normalizeNode claim-evidence support', () => {
   it('does not anchor a positive amount to a negative adjustment', () => {
     const normalized = normalizeInvoice(
       { current_amount_due: 25 },
-      [pdfEvidence('ev-credit', '', 1, 'Credit memo applied: -$25.00', 'Credits')],
+      [pdfEvidence('ev-credit', '', 1, 'Credit memo applied: Amount due -$25.00', 'Credits')],
     );
     const billed = normalized.primaryDocument.fact_map.billed_amount!;
     expect(billed.evidence_refs).toEqual([]);
     expect(billed.evidence_diagnostic).toBe('field_not_explicitly_present');
+  });
+
+  it('never reads a signed amount due as a positive billed amount', () => {
+    // No typed total: before, the amount-due pattern read "-$25.00" as 25 and cited it.
+    const normalized = normalizeInvoice(
+      {},
+      [pdfEvidence('ev-credit', '', 1, 'Amount due -$25.00', 'Credits'), pdfEvidence('ev-paren', '', 1, 'Total Amount (25.00)', 'Credits')],
+    );
+    const billed = normalized.primaryDocument.fact_map.billed_amount!;
+    expect(billed.value).toBeNull();
+    expect(billed.evidence_refs).toEqual([]);
+  });
+
+  it('reads the invoice date from a bare or invoice date label, not a due date', () => {
+    const normalized = normalizeInvoice(
+      {},
+      [pdfEvidence('ev-due-date', '', 1, 'Due Date: 02/15/2026', 'Terms'), pdfEvidence('ev-date', '', 1, 'Date: 01/02/2026', 'Header')],
+    );
+    const invoiceDate = normalized.primaryDocument.fact_map.invoice_date!;
+    expect(invoiceDate.value).toBe('01/02/2026');
+    expect(invoiceDate.evidence_refs).toEqual(['ev-date']);
+  });
+
+  it('never anchors the invoice vendor to the billed party', () => {
+    const normalized = normalizeInvoice(
+      { vendor_name: 'Acme Debris LLC' },
+      [pdfEvidence('ev-billto', '', 1, 'Bill To: Acme Debris LLC', 'Header')],
+    );
+    const contractor = normalized.primaryDocument.fact_map.contractor_name!;
+    expect(contractor.evidence_refs).toEqual([]);
+    expect(contractor.evidence_rejections).toEqual([{ evidence_id: 'ev-billto', reason: 'billed_party_role', page: 1 }]);
+    expect(contractor.missing_source_context[0]).toContain('billed party');
   });
 
   it('resolves a fact citation inside its own document when another document reuses the evidence id', () => {

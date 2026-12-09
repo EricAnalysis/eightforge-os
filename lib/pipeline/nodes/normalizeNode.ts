@@ -4152,13 +4152,18 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
     }),
   ];
   const invoiceEvidence = findEvidenceByLabel(document, ['invoice', 'invoice #', 'invoice number']);
+  // A figure signed by a minus or an accounting parenthesis ("-$25.00", "(25.00)")
+  // is another number; it never reads as a positive total (same sign rule as
+  // evidenceValueMatch.containsWholeValue).
   const amountEvidence = findEvidenceByRegex(document, [
-    /(?:current\s+amount\s+due|current\s+payment\s+due|total\s+amount|amount\s+due|invoice\s+total|grand\s+total)[^$0-9]{0,24}\$?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    /(?:current\s+amount\s+due|current\s+payment\s+due|total\s+amount|amount\s+due|invoice\s+total|grand\s+total)[^$0-9]{0,24}\$?\s*(?<![-\u2212(]\s?\$?\s?)([\d,]+(?:\.\d{1,2})?)/i,
   ]);
   const contractorEvidence = findEvidenceByLabel(document, ['vendor', 'contractor', 'payee']);
   const clientEvidence = findEvidenceByLabel(document, ['bill to', 'client', 'customer', 'owner', 'invoice to']);
+  // A bare "Date" label is the invoice date; a date of another role (due, bid,
+  // service period, shipping, award, ...) is not.
   const dateEvidence = findEvidenceByRegex(document, [
-    /(?:invoice\s+date|date)[^0-9A-Za-z]{0,24}(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
+    /(?:invoice\s+date|(?<!(?:due|bid|ship|shipping|service|period|start|end|payment|order|award|letting|execution|effective|expiration|completion|through|from|to|delivery|work)[\s-])\bdate)[^0-9A-Za-z]{0,24}(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
   ]);
 
   const invoiceNumber = String(

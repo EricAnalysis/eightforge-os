@@ -336,9 +336,72 @@ describe('document evidence pipeline v1', () => {
     assert.equal(result.structured_fields.owner_name, 'New Mexico Department of Transportation');
     assert.equal(result.structured_fields.executed_date, '8/12/2024');
     assert.equal(result.structured_fields.term_start_date, '2024-08-12');
-    assert.equal(result.structured_fields.term_end_date, '2025-02-12');
-    assert.equal(result.structured_fields.expiration_date, '2025-02-12');
+    assert.equal(result.structured_fields.term_end_date, null);
+    assert.equal(result.structured_fields.expiration_date, null);
     assert.equal(result.structured_fields.nte_amount, 30000000);
+  });
+
+  it('never stores a clause fragment or a county option list as a party (project truth ENG-2)', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        {
+          page_number: 1,
+          text: [
+            'STATEWIDE CONTRACT',
+            'Eligible counties: Houston County, Stewart County, Montgomery County',
+            'This contract is between the State of Tennessee, acting by and through the Department of General Services (the "State") and Phillips Heavy, Inc. (hereinafter "Contractor").',
+            'The Contractor may be asked to add lines that are needed for a disaster.',
+          ].join('\n'),
+          source_method: 'pdf_text',
+        },
+      ],
+    });
+    assert.equal(result.structured_fields.contractor_name, 'Phillips Heavy, Inc.');
+    assert.equal(result.structured_fields.contractor_name_source, 'explicit_definition');
+    assert.equal(result.structured_fields.owner_name, 'State of Tennessee');
+  });
+
+  it('leaves a party unknown when every candidate is a fragment', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        {
+          page_number: 1,
+          text: 'Contractor: to add lines that are needed as directed.\nOwner: acting by and through its agent.',
+          source_method: 'pdf_text',
+        },
+      ],
+    });
+    assert.equal(result.structured_fields.contractor_name ?? null, null);
+    assert.equal(result.structured_fields.owner_name ?? null, null);
+  });
+
+  it('never takes a table heading or the next form label as a party (entity boundary)', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        {
+          page_number: 1,
+          text: 'PRICE SCHEDULE Owner: Description Quantity Unit Price\nBID FORM Contractor: Acme Hauling LLC Phone: 555-0100',
+          source_method: 'pdf_text',
+        },
+      ],
+    });
+    assert.equal(result.structured_fields.contractor_name, 'Acme Hauling LLC');
+    assert.equal(result.structured_fields.owner_name ?? null, null);
+  });
+
+  it('keeps an effective date out of the execution date', () => {
+    const result = parseContractEvidenceV1({
+      pages: [
+        {
+          page_number: 1,
+          text: 'This Agreement is made between Hamilton County and Acme Debris, LLC ("Contractor"). Effective Date: January 15, 2026. Authority: T.C.A. 12-3-309.',
+          source_method: 'pdf_text',
+        },
+      ],
+    });
+    assert.equal(result.structured_fields.executed_date ?? null, null);
+    assert.equal(result.structured_fields.term_start_date, '2026-01-15');
+    assert.equal(result.structured_fields.contractor_name, 'Acme Debris, LLC');
   });
 
   it('deterministic output for same input', () => {

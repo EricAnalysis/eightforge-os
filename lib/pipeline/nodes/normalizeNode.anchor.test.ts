@@ -572,8 +572,8 @@ describe('normalizeNode anchor resolution', () => {
     assert.equal(facts.owner_name?.value, 'New Mexico Department of Transportation');
     assert.equal(facts.executed_date?.value, '8/12/2024');
     assert.equal(facts.term_start_date?.value, '2024-08-12');
-    assert.equal(facts.term_end_date?.value, '2025-02-12');
-    assert.equal(facts.expiration_date?.value, '2025-02-12');
+    assert.equal(facts.term_end_date?.value, null);
+    assert.equal(facts.expiration_date?.value, null);
     assert.equal(facts.contract_ceiling?.value, 30000000);
   });
 

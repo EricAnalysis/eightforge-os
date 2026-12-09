@@ -1,3 +1,5 @@
+import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
+import { isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
 import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
 import {
   assessValueEvidence,
@@ -1528,18 +1530,23 @@ function tryDeriveTermEndFromDurationClause(
     executedDate: string | null;
     termStartDate: string | null;
     effectiveTyped: string | null;
+    requireMatchingAnchor?: boolean;
   },
 ): TermDurationDerivation | null {
   const hit = findBestTermDurationClauseHit(document);
-  if (!hit) return null;
+  if (!hit || (ctx.requireMatchingAnchor && /\bnot to exceed\b/i.test(hit.clauseSample))) return null;
 
   let anchorString: string | null = null;
   if (hit.anchor === 'executed') {
     anchorString = ctx.executedDate;
   } else if (hit.anchor === 'effective') {
-    anchorString = firstNonEmptyString(ctx.effectiveTyped, ctx.termStartDate, ctx.executedDate);
+    anchorString = ctx.requireMatchingAnchor
+      ? ctx.effectiveTyped
+      : firstNonEmptyString(ctx.effectiveTyped, ctx.termStartDate, ctx.executedDate);
   } else {
-    anchorString = firstNonEmptyString(ctx.termStartDate, ctx.executedDate);
+    anchorString = ctx.requireMatchingAnchor
+      ? null
+      : firstNonEmptyString(ctx.termStartDate, ctx.executedDate);
   }
   if (!anchorString) return null;
 
@@ -1934,6 +1941,10 @@ interface ContractContractorResolution {
     evidenceId: string | null;
     page: number | null;
   }>;
+}
+
+function asNullableContractParty(value: unknown): string | null {
+  return typeof value === 'string' && isPlausiblePartyName(value) ? value : null;
 }
 
 function resolveContractContractor(
@@ -3079,12 +3090,33 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   } = resolveContractCeilingFacts({ document, rateSchedulePresent });
 
   const solicitationResponse = documentLooksLikeSolicitationResponse(document);
-  const ownerResolution = resolveContractOwner(document);
-  const executedDateResolution = resolveContractExecutedDate(document);
-  const termStartDateEvidence = findEvidenceByRegex(document, [
+  const qualifiedExtraction = hasContractDateResolution(document.typed_fields, document.structured_fields);
+  const hasStructuredDate = Object.hasOwn(document.structured_fields, 'executed_date');
+  const executedField = hasStructuredDate ? document.structured_fields.executed_date : document.typed_fields.contract_date;
+  const ownerFromExtraction = asNullableContractParty(document.structured_fields.owner_name);
+  const executedFromExtraction = normalizeContractDateCandidate(executedField);
+  const ownerResolution = qualifiedExtraction
+    ? {
+        value: ownerFromExtraction,
+        evidenceRefIds: [],
+        chosenSource: ownerFromExtraction ? 'structured_fields.owner_name' : null,
+        scoredCandidates: [],
+      }
+    : resolveContractOwner(document);
+  const executedDateResolution = qualifiedExtraction
+    ? {
+        value: executedFromExtraction,
+        evidenceRefIds: [],
+        chosenSource: executedFromExtraction
+          ? (hasStructuredDate ? 'structured_fields.executed_date' : 'typed_fields.contract_date')
+          : null,
+        scoredCandidates: [],
+      }
+    : resolveContractExecutedDate(document);
+  const termStartDateEvidence = qualifiedExtraction ? null : findEvidenceByRegex(document, [
     /(?:date\s+of\s+availability(?:\s+for\s+this\s+contract)?\s+is)[^0-9A-Za-z]{0,8}([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
   ]);
-  const termEndDateEvidence = findEvidenceByRegex(document, [
+  const termEndDateEvidence = qualifiedExtraction ? null : findEvidenceByRegex(document, [
     /(?:completion\s+date(?:\s+for\s+this\s+contract)?\s+is)[^0-9A-Za-z]{0,8}([A-Za-z]+\s+\d{1,2},\s+\d{4}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
   ]);
 
@@ -3105,12 +3137,23 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
     rawStructuredContractor.length > 0 && !skipStructuredContractorAsProse
       ? rawStructuredContractor
       : null;
-  const contractorResolution = resolveContractContractor(document, {
-    contractorExplicit,
-    rawStructuredContractor,
-    skipStructuredContractorAsProse,
-    vendorName: typeof document.typed_fields.vendor_name === 'string' ? document.typed_fields.vendor_name : undefined,
-  });
+  const structuredParty = asNullableContractParty(document.structured_fields.contractor_name);
+  const typedParty = asNullableContractParty(document.typed_fields.vendor_name);
+  const contractorResolution = qualifiedExtraction
+    ? {
+        value: structuredParty ?? typedParty,
+        fromStructured: structuredParty != null,
+        evidenceRefIds: [],
+        chosenSource: structuredParty ? 'structured_fields.contractor_name'
+          : typedParty ? 'typed_fields.vendor_name' : null,
+        scoredCandidates: [],
+      }
+    : resolveContractContractor(document, {
+        contractorExplicit,
+        rawStructuredContractor,
+        skipStructuredContractorAsProse,
+        vendorName: typeof document.typed_fields.vendor_name === 'string' ? document.typed_fields.vendor_name : undefined,
+      });
   const contractor = contractorResolution.value;
   const contractorFromStructured = contractorResolution.fromStructured;
   const contractorCandidateTyped = document.typed_fields.vendor_name;
@@ -3121,7 +3164,9 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   const executedDate = executedDateResolution.value;
   const executedDateEvidenceRefs = executedDateResolution.evidenceRefIds;
   const effectiveCandidateStructured = normalizeContractDateCandidate(document.structured_fields.effective_date);
-  const effectiveCandidateTyped = normalizeContractDateCandidate(document.typed_fields.effective_date);
+  const effectiveCandidateTyped = qualifiedExtraction && Object.hasOwn(document.structured_fields, 'effective_date')
+    ? null
+    : normalizeContractDateCandidate(document.typed_fields.effective_date);
   const termStartCandidateRegex = normalizeContractDateCandidate(termStartDateEvidence?.value);
   const termStartCandidateStructured = normalizeContractDateCandidate(document.structured_fields.term_start_date);
   let termStartDate = firstValidContractDate(
@@ -3148,7 +3193,7 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   const effectiveDateInheritedFromExecutedEvidenceRefs =
     resolveEffectiveDateInheritedFromExecuted(document);
   const effectiveDateInheritedFromExecuted =
-    effectiveDateInheritedFromExecutedEvidenceRefs.length > 0;
+    !qualifiedExtraction && effectiveDateInheritedFromExecutedEvidenceRefs.length > 0;
   const effectiveTermAnchorEvidenceRefs =
     resolveTermStartInheritedFromExplicitEffectiveDate(document);
   const effectiveDateForDuration =
@@ -3164,7 +3209,9 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   let termStartFilledFromEffectiveExecution = false;
   let termStartFilledFromExplicitEffectiveDate = false;
   let termStartFilledFromDurationAnchor = false;
-  if (!termEndDate) {
+  // Its historical proximity search can pair a day count with a different
+  // clause. Current observations use the explicit anchored-duration path.
+  if (!termEndDate && !qualifiedExtraction) {
     const executedRel = tryDeriveTermEndFromExecutedRelativeDuration(document, executedDate);
     if (executedRel != null) {
       executedRelativeDerivation = executedRel;
@@ -3194,6 +3241,7 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
       executedDate,
       termStartDate,
       effectiveTyped: effectiveDateForDuration,
+      requireMatchingAnchor: qualifiedExtraction,
     });
     if (derived != null) {
       termDurationDerivation = derived;
@@ -3249,14 +3297,16 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   const parsedStructuredExpiration = structuredExpiration ? parseContractAnchorDate(structuredExpiration) : null;
   const parsedDerivedTermEnd = termEndDate ? parseContractAnchorDate(termEndDate) : null;
   const preferDerivedTermEndAsExpiration =
+    !qualifiedExtraction &&
     termEndFromDurationDerivation &&
     structuredExpiration != null &&
     termEndDate != null &&
     parsedStructuredExpiration != null &&
     parsedDerivedTermEnd != null &&
     parsedStructuredExpiration.getTime() < parsedDerivedTermEnd.getTime();
-  const expirationDate =
-    preferDerivedTermEndAsExpiration
+  const expirationDate = qualifiedExtraction
+    ? structuredExpiration ?? (!hasStructuredDate ? normalizeContractDateCandidate(document.typed_fields.expiration_date) : null)
+    : preferDerivedTermEndAsExpiration
       ? termEndDate
       : structuredExpiration ?? termEndDate ?? null;
   const expirationEvidenceRefs =
@@ -3274,7 +3324,7 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   // When contractor comes from structured extraction, prefer value-based grounding so we anchor to
   // the exact legal name rather than a generic "contractor" mention later in the document.
   const contractorEvidenceRefs =
-    contractorExplicit || contractorFromStructured
+    qualifiedExtraction || contractorExplicit || contractorFromStructured
       ? []
       : contractorResolution.evidenceRefIds.length > 0
         ? contractorResolution.evidenceRefIds

@@ -1,3 +1,4 @@
+import { CONTRACT_PRICE_HEADER_RE, WAGE_RATE_HEADER_RE, contractPriceText, isWageContext } from '@/lib/extraction/contractProvisions';
 import type { ContractRateScheduleRow } from './types';
 import { pricingAuthoritativePage, pricingAuthorityDiagnostics, pricedScheduleSourceRefKey, type PricingAuthorityDiagnostic } from '@/lib/extraction/pdf/pricedScheduleAuthority';
 import type { PdfTable } from '@/lib/extraction/pdf/extractTables';
@@ -1477,6 +1478,7 @@ function buildPagePricedScheduleRows(
   );
 
   for (const structuralPage of pages) {
+    const wageHeader = WAGE_RATE_HEADER_RE.test(structuralPage.header_raw_text);
     const page = pricingAuthoritativePage(structuralPage, reconstruction.parser_version);
     if (!page) continue;
     // Structure-only page: a required semantic role is unresolved. Its rows are
@@ -1489,6 +1491,9 @@ function buildPagePricedScheduleRows(
       // Fail closed: a priced row needs both an authored description and an
       // authored price marker on the same physical page.
       if (!descriptionCell || !rateCell) continue;
+      const rateHeader = page.columns.find((column) => column.role === 'rate');
+      if (wageHeader && !CONTRACT_PRICE_HEADER_RE.test(rateHeader?.header_text ?? '')) continue;
+      if (isWageContext(descriptionCell.raw_text, descriptionCell.raw_text.length, descriptionCell.raw_text.length)) continue;
 
       const unitCell = cellByRole(row, 'unit');
       const originDestinationCell = cellByRole(row, 'origin_destination');
@@ -1596,33 +1601,40 @@ export function buildContractRateScheduleRows(
   const rateSchedulePagePreferencePages = [...(params.rateSchedulePagePreferencePages ?? [])]
     .map((value) => (typeof value === 'number' && Number.isFinite(value) ? value : null))
     .filter((value): value is number => value != null);
-  const sourceEntries = [...(params.sourceEntries ?? [])];
+  const sourceEntries = (params.sourceEntries ?? []).map((entry) => ({
+    ...entry,
+    text: contractPriceText(entry.text),
+  }));
+  // These legacy table readers choose a numeric column heuristically. A wage
+  // header makes that choice unsafe. The source-bound reader can still select
+  // an explicitly marked contract-price column in a mixed table.
+  const pdfTables = params.pdfTables?.filter((table) => !table.headers.some((header) => WAGE_RATE_HEADER_RE.test(header)));
   const defaultAnchorIds = [...(params.defaultAnchorIds ?? [])]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
 
   const professionalServicesRows = buildProfessionalServicesFeeRows({
     documentType: params.documentType,
-    pdfTables: params.pdfTables,
+    pdfTables: pdfTables,
   });
   if (professionalServicesRows.length > 0) {
     return professionalServicesRows;
   }
 
-  const exhibitARows = extractExhibitARateTableRows(params.pdfTables);
+  const exhibitARows = extractExhibitARateTableRows(pdfTables);
   if (exhibitARows.length > 0) {
     return [
       ...exhibitARows,
       ...recoverMissingExhibitATextRows({
         sourceEntries,
         existingRows: exhibitARows,
-        pdfTables: params.pdfTables,
+        pdfTables: pdfTables,
       }),
     ];
   }
 
   const mdotSection905Rows = buildMdotSection905BidScheduleRows({
     sourceEntries,
-    pdfTables: params.pdfTables,
+    pdfTables: pdfTables,
   });
   if (mdotSection905Rows.length > 0) {
     return mdotSection905Rows;
@@ -1646,7 +1658,7 @@ export function buildContractRateScheduleRows(
   // structural classifier gated on input quality
   // (clean cells vs. needs multiline reconstruction),
   // removing the page-number gate entirely.
-  const cleanStructuralRows = extractCleanStructuralRateRows(params.pdfTables);
+  const cleanStructuralRows = extractCleanStructuralRateRows(pdfTables);
   if (cleanStructuralRows.length > 0) {
     return cleanStructuralRows;
   }

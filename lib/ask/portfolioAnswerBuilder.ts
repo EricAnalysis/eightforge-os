@@ -71,8 +71,9 @@ function portfolioSignalStateFromAggregate(portfolio: PortfolioOverview): Portfo
   if (portfolio.projectsByStatus.blocked > 0 || portfolio.totalBlocked > 0) return 'Portfolio Blocked';
   if (portfolio.projectsByStatus.requires_review > 0 || portfolio.totalRequiresVerification > 0) return 'Portfolio Needs Review';
   if (portfolio.projectsByStatus.at_risk > 0 || portfolio.totalAtRisk > 0) return 'Portfolio Exposure';
-  if (portfolio.projectsByStatus.not_evaluated >= portfolio.totalProjects) return 'No Verified Data';
-  if (portfolio.projectsByStatus.not_evaluated > 0) return 'Portfolio Needs Review';
+  const notEvaluated = portfolio.projectsByStatus.not_evaluated ?? portfolio.totalProjects;
+  if (notEvaluated >= portfolio.totalProjects) return 'No Verified Data';
+  if (notEvaluated > 0) return 'Portfolio Needs Review';
   return 'Portfolio Ready';
 }
 
@@ -211,7 +212,9 @@ export function buildPortfolioAskAnswer(params: {
     ),
   ).slice(0, 5);
   const totalExposure = params.portfolio.totalAtRisk;
-  const exposureLabel = params.portfolio.snapshotCoverage.financial > 0
+  // Older aggregate contracts can substantiate positive exposure, but an
+  // unqualified legacy zero must never become quantified zero or readiness.
+  const exposureLabel = (params.portfolio.snapshotCoverage?.financial ?? (totalExposure > 0 ? 1 : 0)) > 0
     ? formatCurrency(totalExposure) : 'Not quantified in published snapshots';
   const top = affected[0] ?? null;
   const repeatedIssueType = params.portfolio.issueTypeRanking.find((issue) => issue.count > 1) ?? null;

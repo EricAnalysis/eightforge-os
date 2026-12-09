@@ -13,8 +13,8 @@ export type PortfolioMetrics = {
   projectName: string;
   projectCode: string;
   status: 'healthy' | 'at_risk' | 'blocked' | 'requires_review' | 'not_evaluated';
-  hasApprovalSnapshot: boolean;
-  hasFinancialSnapshot: boolean;
+  hasApprovalSnapshot?: boolean;
+  hasFinancialSnapshot?: boolean;
 
   // Approval amounts
   requiresVerificationAmount: number;
@@ -44,7 +44,7 @@ export type PortfolioMetrics = {
  * Portfolio overview
  */
 export type PortfolioOverview = {
-  snapshotCoverage: { published: number; financial: number };
+  snapshotCoverage?: { published: number; financial: number };
   totalProjects: number;
   totalRequiresVerification: number;
   totalAtRisk: number;
@@ -55,7 +55,7 @@ export type PortfolioOverview = {
     at_risk: number;
     blocked: number;
     requires_review: number;
-    not_evaluated: number;
+    not_evaluated?: number;
   };
 
   topRiskProjects: PortfolioMetrics[];

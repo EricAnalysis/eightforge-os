@@ -59,7 +59,7 @@ export function PortfolioCommandCenter({
         </TabsContent>
 
         <TabsContent value="vendors" className="mt-5 space-y-4">
-          <VendorRiskTable vendors={portfolio.vendorRiskSummary} quantified={portfolio.snapshotCoverage.financial > 0} />
+          <VendorRiskTable vendors={portfolio.vendorRiskSummary} quantified={(portfolio.snapshotCoverage?.financial ?? 0) > 0} />
         </TabsContent>
 
         <TabsContent value="issues" className="mt-5 space-y-4">
@@ -73,9 +73,9 @@ export function PortfolioCommandCenter({
 }
 
 function PortfolioStatusStrip({ portfolio }: { portfolio: PortfolioOverview }) {
-  const missingSnapshots = portfolio.projectsByStatus.not_evaluated;
+  const missingSnapshots = portfolio.projectsByStatus.not_evaluated ?? portfolio.totalProjects;
   const anyEvaluatedSnapshot = portfolio.totalProjects > missingSnapshots;
-  const quantified = portfolio.snapshotCoverage.financial > 0;
+  const quantified = (portfolio.snapshotCoverage?.financial ?? 0) > 0;
 
   return (
     <div className="grid grid-cols-1 divide-y divide-[var(--ef-border-subtle-a80)] overflow-hidden rounded-xl border border-[var(--ef-border-subtle-a80)] bg-[var(--ef-background-secondary)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">

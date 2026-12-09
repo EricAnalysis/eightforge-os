@@ -1,3 +1,4 @@
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from './supabaseServerCredential.mjs';
 import { isAbsolute, resolve } from 'node:path';
 
 export type RepositoryPlanWorkerConfig = Readonly<{
@@ -8,11 +9,14 @@ export type RepositoryPlanWorkerConfig = Readonly<{
 
 export type RepositoryPlanWorkerConfigResult =
   | Readonly<{ ok: true; config: RepositoryPlanWorkerConfig }>
-  | Readonly<{ ok: false; code: 'repository_root_missing' | 'repository_root_not_absolute' | 'polling_interval_invalid' }>;
+  | Readonly<{ ok: false; code: 'repository_root_missing' | 'repository_root_not_absolute' | 'polling_interval_invalid' | 'privileged_supabase_credential_present' }>;
 
 export function readRepositoryPlanWorkerConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): RepositoryPlanWorkerConfigResult {
+  if (SUPABASE_SERVER_CREDENTIAL_KEYS.some((key) => env[key]?.trim())) {
+    return { ok: false, code: 'privileged_supabase_credential_present' };
+  }
   const rawRoot = env.FORGEWING_REPOSITORY_ROOT?.trim();
   if (!rawRoot) return { ok: false, code: 'repository_root_missing' };
   if (!isAbsolute(rawRoot)) return { ok: false, code: 'repository_root_not_absolute' };

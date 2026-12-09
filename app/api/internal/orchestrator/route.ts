@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { redactSupabaseServerCredentials } from '@/lib/server/supabaseServerCredential.mjs';
 import { getInternalOrchestratorAccess } from '@/lib/server/internalOrchestratorAccess';
 import {
   runOrchestrator,
@@ -19,10 +20,9 @@ function readString(value: unknown): string | undefined {
 }
 
 function sanitizeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : 'Unknown error';
+  const message = redactSupabaseServerCredentials(error instanceof Error ? error.message : 'Unknown error');
   const secretValues = [
     process.env.ANTHROPIC_API_KEY,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   ].filter((value): value is string => typeof value === 'string' && value.length > 0);
 

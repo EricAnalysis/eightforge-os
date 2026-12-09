@@ -18,6 +18,7 @@
  * extraction-AI credentials in the environment. The inventory holds source row
  * text, so it must be written outside the repository; stdout carries counts only.
  */
+import { SUPABASE_SERVER_CREDENTIAL_KEYS } from '@/lib/server/supabaseServerCredential.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -30,7 +31,7 @@ import {
 } from '@/lib/evaluation/resolutionEvidenceInventory';
 import { extractDocument } from '@/lib/server/documentExtraction';
 
-const FORBIDDEN_ENV = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_DB_URL',
+const FORBIDDEN_ENV = ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', ...SUPABASE_SERVER_CREDENTIAL_KEYS, 'SUPABASE_DB_URL',
   'DATABASE_URL', 'OPENAI_API_KEY', 'UNSTRUCTURED_API_KEY', 'ANTHROPIC_API_KEY'];
 
 function args(name: string): string[] {

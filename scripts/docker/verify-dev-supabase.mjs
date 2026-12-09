@@ -1,14 +1,20 @@
 import { spawn } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import {
+  resolveSupabaseServerCredential,
+  SUPABASE_CREDENTIAL_BINDING,
+  SUPABASE_SERVER_CREDENTIAL_KEYS,
+} from '../../lib/server/supabaseServerCredential.mjs';
 
 const configFile = '/run/secrets/docker-dev-supabase';
 const requiredKeys = [
   'NEXT_PUBLIC_SUPABASE_URL',
   'SUPABASE_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY',
 ];
+const credentialKeys = [...SUPABASE_SERVER_CREDENTIAL_KEYS, SUPABASE_CREDENTIAL_BINDING];
+const permittedKeys = [...requiredKeys, ...credentialKeys];
 
 // Docker Desktop maps the API port on the Windows host into the container.
 // Keep both ends of each approved pair here, outside the runtime config.
@@ -29,8 +35,8 @@ function isLocalLegacyKey(key, role) {
 }
 
 export function validateConfig(config) {
-  if (Object.keys(config).some((key) => !requiredKeys.includes(key))) {
-    throw new Error('The development config may contain only the four Supabase settings.');
+  if (Object.keys(config).some((key) => !permittedKeys.includes(key))) {
+    throw new Error('The development config may contain only the permitted Supabase settings.');
   }
 
   for (const key of requiredKeys) {
@@ -48,9 +54,9 @@ export function validateConfig(config) {
     throw new Error('Use the local Supabase publishable or legacy anon key for the browser.');
   }
 
-  const serverKey = config.SUPABASE_SERVICE_ROLE_KEY;
-  if (!/^sb_secret_[\w-]+$/.test(serverKey) && !isLocalLegacyKey(serverKey, 'service_role')) {
-    throw new Error('Use the local Supabase secret or legacy service-role key for the server.');
+  const serverKey = resolveSupabaseServerCredential(server, config);
+  if (!serverKey || !isLocalLegacyKey(serverKey, 'service_role')) {
+    throw new Error('Use the local Supabase legacy service-role key for the server.');
   }
 
   return { ...config, NEXT_PUBLIC_SUPABASE_URL: browser, SUPABASE_URL: server };
@@ -85,8 +91,10 @@ function start() {
     return;
   }
 
+  const env = { ...process.env };
+  for (const key of credentialKeys) delete env[key];
   const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--hostname', '0.0.0.0'], {
-    env: { ...process.env, ...config, NODE_ENV: 'development' },
+    env: { ...env, ...config, NODE_ENV: 'development' },
     stdio: 'inherit',
   });
   const stop = (signal) => server.kill(signal);

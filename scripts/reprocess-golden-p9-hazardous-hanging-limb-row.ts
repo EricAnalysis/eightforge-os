@@ -1,3 +1,4 @@
+import { redactSupabaseServerCredentials, resolveSupabaseServerCredential } from '@/lib/server/supabaseServerCredential.mjs';
 import 'dotenv/config';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -33,7 +34,7 @@ if (mode !== 'dry-run' && mode !== 'apply') {
 }
 
 const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const serviceRoleKey = resolveSupabaseServerCredential(supabaseUrl);
 
 if (!supabaseUrl || !serviceRoleKey) {
   throw new Error('Missing Supabase URL or service role key.');
@@ -184,6 +185,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(redactSupabaseServerCredentials(error instanceof Error ? error.message : String(error)));
   process.exit(1);
 });

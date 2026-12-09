@@ -1,3 +1,4 @@
+import { resolveSupabaseServerCredential } from '@/lib/server/supabaseServerCredential.mjs';
 import 'dotenv/config';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
     process.argv.slice(2),
     supabaseUrl,
   );
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = resolveSupabaseServerCredential(supabaseUrl);
   if (!serviceRoleKey) throw new Error('Missing Supabase service role key.');
   const admin: SupabaseClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },

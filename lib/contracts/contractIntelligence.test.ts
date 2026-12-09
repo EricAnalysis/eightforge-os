@@ -1070,7 +1070,7 @@ describe('contract intelligence analysis', () => {
     assert.ok((analysis.rate_schedule_rows?.[0]?.source_anchor_ids.length ?? 0) > 0);
   });
 
-  it('resolves Williamson-style OCR contractor drift when one role-grounded candidate is dominant', () => {
+  it('preserves the resolved Williamson contractor spelling as an observation when the source spells it differently', () => {
     const openingPage = [
       'CONTRACT BETWEEN WILLIAMSON COUNTY, TENNESSEE AND ARTERMATH DISASTER RECOVERY, INC.',
       'This Contract is made by and between Williamson County, Tennessee, and Artermath Disaster Recovery, Inc. (hereinafter "Contractor").',
@@ -1092,8 +1092,9 @@ describe('contract intelligence analysis', () => {
       ],
     });
 
-    assert.equal(analysis.contract_identity.contractor_name?.state, 'explicit');
+    assert.equal(analysis.contract_identity.contractor_name?.state, 'derived');
     assert.equal(analysis.contract_identity.contractor_name?.value, 'Aftermath Disaster Recovery, Inc.');
+    assert.deepEqual(analysis.contract_identity.contractor_name?.evidence_anchors, []);
     assert.ok(
       analysis.issues.every((issue) => issue.issue_id !== 'contractor_identity_conflict'),
     );

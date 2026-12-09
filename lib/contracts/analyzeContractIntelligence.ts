@@ -46,7 +46,7 @@ import type {
 } from '@/lib/contracts/types';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import type { PdfTable } from '@/lib/extraction/pdf/extractTables';
-import type { NormalizedNodeDocument } from '@/lib/pipeline/types';
+import type { NormalizedNodeDocument, PipelineFact } from '@/lib/pipeline/types';
 import type { RatePageRange } from '@/lib/contracts/parseRatePageRanges';
 import {
   classifyPageEligibility,
@@ -640,10 +640,12 @@ function stateFromFact(
   value: unknown,
   derivationStatus: string | undefined,
   _fallbackCriticality: ContractCriticality,
+  diagnostic?: PipelineFact['evidence_diagnostic'],
 ): ContractFieldState {
   void _fallbackCriticality;
   if (value == null || value === '') return 'missing_critical';
-  if (derivationStatus === 'calculated') return 'derived';
+  if (diagnostic === 'evidence_ambiguous_or_contradictory') return 'conflicted';
+  if (derivationStatus === 'calculated' || diagnostic) return 'derived';
   return 'explicit';
 }
 
@@ -693,11 +695,9 @@ function buildFieldFamilies(
         resolvedContractorValue,
         contractorFact?.derivation_status,
         'P1',
+        contractorFact?.evidence_diagnostic,
       ),
-      evidenceAnchors:
-        contractorResolution.selected?.evidenceAnchors
-        ?? contractorFact?.evidence_refs
-        ?? [],
+      evidenceAnchors: resolvedContractorValue === contractorFact?.value ? contractorFact?.evidence_refs ?? [] : [],
       sourceFactIds:
         contractorResolution.selected?.sourceFactIds
         ?? (contractorFact ? ['contractor_name'] : []),
@@ -712,7 +712,7 @@ function buildFieldFamilies(
   const ownerFact = document.fact_map.owner_name ?? null;
   setField(families, 'owner_name', {
     value: ownerFact?.value ?? null,
-    state: stateFromFact(ownerFact?.value ?? null, ownerFact?.derivation_status, 'P2'),
+    state: stateFromFact(ownerFact?.value ?? null, ownerFact?.derivation_status, 'P2', ownerFact?.evidence_diagnostic),
     evidenceAnchors: ownerFact?.evidence_refs ?? [],
     sourceFactIds: ownerFact ? ['owner_name'] : [],
     confidence: ownerFact?.confidence ?? null,
@@ -754,7 +754,7 @@ function buildFieldFamilies(
   const executedFact = document.fact_map.executed_date ?? null;
   setField(families, 'executed_date', {
     value: executedFact?.value ?? null,
-    state: stateFromFact(executedFact?.value ?? null, executedFact?.derivation_status, 'P1'),
+    state: stateFromFact(executedFact?.value ?? null, executedFact?.derivation_status, 'P1', executedFact?.evidence_diagnostic),
     evidenceAnchors: executedFact?.evidence_refs ?? [],
     sourceFactIds: executedFact ? ['executed_date'] : [],
     confidence: executedFact?.confidence ?? null,
@@ -820,13 +820,14 @@ function buildFieldFamilies(
       expirationFact?.value ?? termEndFact?.value ?? null,
       expirationFact?.derivation_status ?? termEndFact?.derivation_status,
       'P1',
+      expirationFact?.evidence_diagnostic ?? termEndFact?.evidence_diagnostic,
     ),
     evidenceAnchors: expirationFact?.evidence_refs ?? termEndFact?.evidence_refs ?? [],
     sourceFactIds: expirationFact ? ['expiration_date'] : termEndFact ? ['term_end_date'] : [],
     patternIds:
       executionPattern
-      && (expirationFact?.derivation_status === 'calculated'
-        || termEndFact?.derivation_status === 'calculated')
+      && (expirationFact?.derivation_dependency?.source_field === 'term_end_date'
+        || termEndFact?.derivation_dependency != null)
         ? [executionPattern.pattern_id]
         : [],
     confidence: expirationFact?.confidence ?? termEndFact?.confidence ?? null,
@@ -978,7 +979,9 @@ function buildFieldFamilies(
     : [];
   setField(families, 'contract_ceiling_type', {
     value: contractCeilingType,
-    state: 'explicit',
+    state: contractCeilingType === 'total'
+      ? stateFromFact(ceilingFact?.value, ceilingFact?.derivation_status, 'P1', ceilingFact?.evidence_diagnostic)
+      : 'explicit',
     evidenceAnchors:
       contractCeilingType === 'total'
         ? ceilingFact?.evidence_refs ?? []
@@ -1000,7 +1003,7 @@ function buildFieldFamilies(
     value: ceilingFact?.value ?? null,
     state:
       contractCeilingType === 'total'
-        ? 'explicit'
+        ? stateFromFact(ceilingFact?.value, ceilingFact?.derivation_status, 'P1', ceilingFact?.evidence_diagnostic)
         : contractCeilingType === 'rate_based'
           ? 'derived'
           : 'missing_critical',

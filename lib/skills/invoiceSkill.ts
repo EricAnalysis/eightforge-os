@@ -11,6 +11,12 @@ import {
   primaryActionOnDocument,
   skillPrimaryAction,
 } from '@/lib/skills/shared';
+import {
+  describeInvoiceReconciliation,
+  INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  INVOICE_ADJUSTMENT_FACT_KEY,
+  reconcileInvoiceLedger,
+} from '@/lib/invoices/invoiceReconciliation';
 
 function formatMoney(value: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -49,14 +55,33 @@ export const invoiceSkill: DocumentFamilySkill = {
     ) ?? null;
 
     const invoiceNumber = getStringFact(input.primaryDocument, 'invoice_number');
-    const billedAmount = getNumberFact(input.primaryDocument, 'billed_amount');
+    const overrides = new Map((input.invoiceOverrides ?? [])
+      .filter((entry) => entry.documentId === input.primaryDocument.document_id)
+      .map((entry) => [entry.key, entry]));
+    const billedOverride = overrides.get('billed_amount');
+    const billedAmount = billedOverride?.value ?? getNumberFact(input.primaryDocument, 'billed_amount');
     const contractor = getStringFact(input.primaryDocument, 'contractor_name');
     const lineItemSupportPresent = getBooleanFact(input.primaryDocument, 'line_item_support_present');
     const contractCeiling = contractDocument ? getNumberFact(contractDocument, 'contract_ceiling') : null;
     const approvedAmount = paymentRecommendation ? getNumberFact(paymentRecommendation, 'approved_amount') : null;
 
     const invoiceEvidence = evidenceForFact(input.primaryDocument.fact_map.invoice_number ?? null, input.allEvidenceById);
-    const amountEvidence = evidenceForFact(input.primaryDocument.fact_map.billed_amount ?? null, input.allEvidenceById);
+    const overrideEvidence = [...overrides.values()].map((entry) => ({
+      id: entry.anchorId,
+      kind: 'text' as const,
+      source_type: input.primaryDocument.evidence[0]?.source_type ?? 'pdf' as const,
+      source_document_id: entry.documentId,
+      description: `Human-cited invoice evidence: ${entry.reason}`,
+      text: entry.quote,
+      location: { page: entry.page, label: entry.key },
+      confidence: 0,
+      weak: true,
+      metadata: { source: 'human_override', override_id: entry.overrideId },
+    }));
+    const amountEvidence = billedOverride
+      ? overrideEvidence.filter((entry) => entry.id === billedOverride.anchorId)
+      : evidenceForFact(input.primaryDocument.fact_map.billed_amount ?? null, input.allEvidenceById);
+    const ledgerEvidence = [...amountEvidence, ...overrideEvidence.filter((entry) => entry.id !== billedOverride?.anchorId)];
     const lineItemEvidence = evidenceForFact(input.primaryDocument.fact_map.line_item_support_present ?? null, input.allEvidenceById).slice(0, 12);
     const supportRefIds =
       supportDocument?.family === 'ticket'
@@ -141,23 +166,130 @@ export const invoiceSkill: DocumentFamilySkill = {
       }));
     }
 
-    if (billedAmount != null && amountEvidence.length > 0) {
-      const amtRefs = input.primaryDocument.fact_map.billed_amount?.evidence_refs ?? [];
-      const calculated = input.primaryDocument.fact_map.billed_amount?.evidence_resolution === 'derived_inputs';
+    // One cent-exact ledger shared with the Validator
+    // (lib/invoices/invoiceReconciliation.ts). The stated amount is kept on its
+    // own evidence; it is confirmed only when complete lines close to it.
+    const billedBasis = billedOverride ? null : getStringFact(input.primaryDocument, INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY);
+    const ledgerLines = input.primaryDocument.fact_map.line_items?.value;
+    const reconciliation = reconcileInvoiceLedger({
+      total: billedBasis ? null : billedAmount,
+      subtotal: overrides.get('subtotal_amount')?.value ?? getNumberFact(input.primaryDocument, 'subtotal_amount'),
+      tax: overrides.get('tax_amount')?.value ?? getNumberFact(input.primaryDocument, 'tax_amount'),
+      retainage: overrides.get('retainage_amount')?.value ?? getNumberFact(input.primaryDocument, 'retainage_amount'),
+      reviewedAdjustment: overrides.get(INVOICE_ADJUSTMENT_FACT_KEY)?.value,
+      lines: Array.isArray(ledgerLines) ? ledgerLines as Record<string, unknown>[] : [],
+    });
+    const reconciliationDetail = describeInvoiceReconciliation(reconciliation, formatMoney);
+    const lineAmountEvidence = evidenceForFact(input.primaryDocument.fact_map.line_items ?? null, input.allEvidenceById).slice(0, 12);
+
+    // PR #320: an amount without supporting source evidence is not decided on
+    // (invoice:amount_missing below); the ledger speaks only to a grounded amount.
+    const amountGrounded = billedAmount != null && amountEvidence.length > 0;
+    const calculated = !billedOverride && input.primaryDocument.fact_map.billed_amount?.evidence_resolution === 'derived_inputs';
+    if (billedAmount != null && amountGrounded && reconciliation.status === 'unreconciled') {
+      const decisionId = 'invoice:amount_unreconciled';
+      decisions.push(makeDecision({
+        id: decisionId,
+        family: 'mismatch',
+        severity: 'critical',
+        title: 'Invoice lines do not reconcile to the billed amount',
+        detail: reconciliationDetail,
+        reason:
+          `Rule invoice_amount_unreconciled (${reconciliation.reason}): neither the lines nor the total is confirmed as reconciled. A line may be missed or mis-read, or the difference is a deduction the invoice does not support with a stated role.`,
+        confidence: 0.4,
+        observed_value: billedAmount ?? undefined,
+        fact_refs: ['billed_amount', 'line_items'],
+        evidence_objects: [...ledgerEvidence, ...lineAmountEvidence].filter(
+          (item, index, self) => self.indexOf(item) === index,
+        ),
+        missing_source_context: ['The line rows and the stated total have not been reconciled.'],
+        rule_id: 'invoice_amount_unreconciled',
+        field_key: 'billed_amount',
+        expected_location: 'invoice line table and amount summary',
+        reconciliation_scope: 'single_document',
+        primary_action: primaryActionOnDocument(input.primaryDocument, {
+          id: 'action:invoice_amount_reconcile',
+          type: 'confirm',
+          target_object_type: 'invoice',
+          description: 'Compare each extracted line, the subtotal, tax, retainage and the stated total with the invoice pages, then correct the value that differs or record the supported adjustment.',
+          expected_outcome: 'Lines and billed amount agree, or the difference is supported by a cited adjustment.',
+        }),
+      }));
+      actions.push(makeTask({
+        id: 'task:invoice_amount_reconcile',
+        title: 'Reconcile the invoice lines to the billed amount',
+        priority: 'high',
+        verb: 'confirm',
+        entity_type: 'invoice',
+        flow_type: 'validation',
+        expected_outcome: 'Billed amount is supported by its lines.',
+        source_decision_ids: [decisionId],
+      }));
+    } else if (billedAmount != null && amountGrounded && reconciliation.status === 'incomplete') {
+      const decisionId = 'invoice:amount_lines_incomplete';
+      decisions.push(makeDecision({
+        id: decisionId,
+        family: 'missing',
+        severity: 'warning',
+        title: billedBasis ? 'Invoice total not stated' : 'Billed amount stated; lines not reconciled',
+        detail: billedBasis
+          ? `No stated invoice total was read; ${formatMoney(billedAmount)} is the ${billedBasis === 'line_sum' ? (calculated ? 'sum of the cited line totals' : 'sum of the parsed lines') : 'stated subtotal'}, not a total the invoice states.`
+          : reconciliationDetail,
+        reason:
+          `Rule invoice_amount_lines_incomplete (${reconciliation.reason}): the stated amount is kept on its own evidence; invoice completeness and line reconciliation are not established.`,
+        confidence: input.primaryDocument.fact_map.billed_amount?.confidence ?? 0.7,
+        fact_refs: ['billed_amount', 'line_items'],
+        evidence_objects: amountEvidence,
+        evidence_basis: calculated ? 'derived_inputs' : undefined,
+        observed_value: billedAmount ?? undefined,
+        missing_source_context: [
+          reconciliation.reason === 'no_lines'
+            ? 'No invoice line rows were read from the source.'
+            : reconciliation.reason === 'line_amount_missing'
+              ? `Line(s) ${reconciliation.lines_without_amount.map((index) => index + 1).join(', ')} have no amount.`
+              : 'The invoice total was not read from the source.',
+        ],
+        rule_id: 'invoice_amount_lines_incomplete',
+        field_key: 'billed_amount',
+        expected_location: 'invoice line table and amount summary',
+        reconciliation_scope: 'single_document',
+        primary_action: primaryActionOnDocument(input.primaryDocument, {
+          id: 'action:invoice_lines_complete',
+          type: 'confirm',
+          target_object_type: 'invoice',
+          description: 'Open the invoice pages and enter the missing line items or total from the source, or record that the invoice carries no line table.',
+          expected_outcome: 'Every invoice line and the stated total are read, so the invoice can be reconciled.',
+        }),
+      }));
+      actions.push(makeTask({
+        id: 'task:invoice_lines_complete',
+        title: 'Complete the invoice lines from the source',
+        priority: 'high',
+        verb: 'confirm',
+        entity_type: 'invoice',
+        flow_type: 'validation',
+        expected_outcome: 'Invoice lines are complete and reconciled to the stated total.',
+        source_decision_ids: [decisionId],
+      }));
+    } else if (billedAmount != null && amountGrounded) {
+      // Reached only when the ledger reconciled the stated total to its lines.
+      const amtRefs = amountEvidence.map((entry) => entry.id);
+      const unverifiedNote = reconciliation.lines_arithmetic_unverified.length > 0
+        ? ` ${reconciliation.lines_arithmetic_unverified.length} line(s) state no unit price, so their quantity × unit price is not checked.`
+        : '';
       decisions.push(makeDecision({
         id: 'invoice:amount_confirmed',
         family: 'confirmed',
         severity: 'info',
-        title: calculated ? 'Calculated invoice amount' : 'Confirmed billed amount',
-        detail: calculated ? `The cited invoice line totals sum to ${formatMoney(billedAmount)}.` : `Invoice billed amount resolves to ${formatMoney(billedAmount)}.`,
+        title: 'Confirmed billed amount',
+        detail: `Invoice billed amount resolves to ${formatMoney(billedAmount)}. ${reconciliationDetail}${unverifiedNote}`,
         reason:
-          `Rule invoice_amount_confirmed: value from ${calculated ? 'cited line totals' : 'summary fields'}. Evidence ids: ${amtRefs.join(', ')}.`,
+          `Rule invoice_amount_confirmed (${reconciliation.reason}): ${billedOverride ? 'cited human total' : 'value from summary fields'}, reconciled to its lines. Evidence ids: ${amtRefs.join(', ') || 'none'}.`,
         confidence: input.primaryDocument.fact_map.billed_amount?.confidence ?? 0.85,
         fact_refs: ['billed_amount'],
-        evidence_objects: amountEvidence,
-        evidence_basis: calculated ? 'derived_inputs' : undefined,
+        evidence_objects: [...ledgerEvidence, ...lineAmountEvidence],
         observed_value: billedAmount,
-        missing_source_context: amountEvidence.length > 0 ? [] : ['billed_amount fact has no evidence_refs.'],
+        missing_source_context: [],
         rule_id: 'invoice_amount_confirmed',
         field_key: 'billed_amount',
         reconciliation_scope: 'single_document',

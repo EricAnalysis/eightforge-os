@@ -9,6 +9,8 @@ import {
   pipelineResultToIntelligence,
   runDocumentPipeline,
 } from '@/lib/pipeline/documentPipeline';
+import { resolveAnchoredInvoiceOverrides } from '@/lib/invoices/invoiceFactOverrides';
+import { loadActiveInvoiceFactOverrides, loadInvoiceFactOverrideAnchors } from '@/lib/server/loadInvoiceFactOverrides';
 import { loadDocumentFactReviews } from '@/lib/validator/projectValidator';
 import {
   loadContractUploadGuidanceForDocument,
@@ -1396,6 +1398,13 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     return null;
   });
 
+  const invoiceOverrideRows = isInvoiceDocumentType(buildContext.buildParams.documentType)
+    ? await loadActiveInvoiceFactOverrides(params.admin, params.organizationId, params.documentId)
+    : [];
+  const invoiceOverrides = resolveAnchoredInvoiceOverrides(
+    invoiceOverrideRows,
+    await loadInvoiceFactOverrideAnchors(params.admin, params.organizationId, invoiceOverrideRows),
+  );
   const pipelineResult = runDocumentPipeline({
     documentId: params.documentId,
     documentType: buildContext.buildParams.documentType,
@@ -1405,6 +1414,7 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     extractionData: buildContext.buildParams.extractionData,
     relatedDocs: buildContext.buildParams.relatedDocs,
     confirmedFactReviews,
+    invoiceOverrides,
     rateSchedulePageHints: rateSchedulePageHintsFromGuidance(uploadGuidance),
     rateSchedulePageRanges: uploadGuidance?.rate_schedule_page_ranges ?? null,
   });

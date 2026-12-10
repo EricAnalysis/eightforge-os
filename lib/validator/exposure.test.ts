@@ -208,6 +208,49 @@ function buildInput(params?: {
 }
 
 describe('project exposure math', () => {
+  it('a billed amount normalizeNode derived from the lines is a line-total fallback, not an invoice total', () => {
+    const build = (withBasis: boolean) => {
+      const input = buildInput({
+        invoiceRows: [{ id: 'invoice-row-300', source_document_id: 'invoice-doc-300', invoice_number: 'INV-300' }],
+        invoiceLines: [{
+          id: 'line-300-1', source_document_id: 'invoice-doc-300', invoice_id: 'invoice-row-300', invoice_number: 'INV-300',
+          rate_code: 'RC-01', quantity: 10, unit_price: 25, line_total: 250,
+        }],
+        rateScheduleItems: [makeRateItem('RC-01', 25)],
+      });
+      const fact = (key: string, value: unknown) => ({
+        id: `invoice-doc-300:${key}`, document_id: 'invoice-doc-300', key, value,
+        source: 'normalized_row' as const, field_type: null, evidence: [],
+      });
+      input.factsByDocumentId.set('invoice-doc-300', [
+        fact('billed_amount', 250),
+        ...(withBasis ? [fact('billed_amount_basis', 'line_sum')] : []),
+      ]);
+      const result = evaluateProjectExposure(input, []);
+      return {
+        invoice: result.summary?.invoices[0],
+        totalPresentFinding: result.findings.some((finding) => finding.rule_id === 'INVOICE_BILLED_TOTAL_PRESENT_FOR_EXPOSURE'),
+      };
+    };
+    const stated = build(false);
+    assert.equal(stated.invoice?.billed_amount_source, 'invoice_total');
+    assert.equal(stated.totalPresentFinding, false);
+    const subtotalCopy = buildInput({
+      invoiceRows: [{ id: 'invoice-row-301', source_document_id: 'invoice-doc-301', invoice_number: 'INV-301',
+        total_amount: 250, raw_sections: { total_amount_basis: 'subtotal_fallback' } }],
+      invoiceLines: [{
+        id: 'line-301-1', source_document_id: 'invoice-doc-301', invoice_id: 'invoice-row-301', invoice_number: 'INV-301',
+        rate_code: 'RC-01', quantity: 10, unit_price: 25, line_total: 250,
+      }],
+      rateScheduleItems: [makeRateItem('RC-01', 25)],
+    });
+    assert.equal(evaluateProjectExposure(subtotalCopy, []).summary?.invoices[0]?.billed_amount_source, 'line_total_fallback');
+    const derived = build(true);
+    assert.equal(derived.invoice?.billed_amount, 250);
+    assert.equal(derived.invoice?.billed_amount_source, 'line_total_fallback');
+    assert.equal(derived.totalPresentFinding, true);
+  });
+
   it('keeps exposure and approval identical with persisted or synthesis-only invoice input', () => {
     const documentId = 'invoice-parity-doc';
     const typedFields = {

@@ -59,6 +59,9 @@ export const contractSkill: DocumentFamilySkill = {
     // present-but-zero proven count (review-only candidates) is not confirmed.
     const provenRateRowCount = getNumberFact(input.primaryDocument, 'rate_row_count');
     const rateRowsUnproven = provenRateRowCount === 0;
+    // Distinguishes "rows read but withheld" from "nothing read" for the operator.
+    const rateReviewCandidatesWithheld = (input.primaryDocument.fact_map.rate_row_count?.missing_source_context ?? [])
+      .some((entry) => /review-only rate candidate/.test(entry));
 
     const contractorEvidence = evidenceForFact(contractorFact, input.allEvidenceById);
     const ceilingEvidence = evidenceForFact(ceilingFact, input.allEvidenceById);
@@ -231,9 +234,10 @@ export const contractSkill: DocumentFamilySkill = {
         family: 'missing',
         severity: 'warning',
         title: 'Rate schedule found; no rate proven',
-        detail: ratePages
-          ? `A rate schedule is cited at ${ratePages}, but none of its rows has a proven rate (column roles or amounts are unverified).`
-          : 'A rate schedule is cited, but none of its rows has a proven rate (column roles or amounts are unverified).',
+        detail: `${ratePages ? `A rate schedule is cited at ${ratePages}` : 'A rate schedule is cited'}, but ${
+          rateReviewCandidatesWithheld
+            ? 'none of its rows has a proven rate (column roles or amounts are unverified).'
+            : 'no rate row was read from it.'}`,
         confidence: rateFact?.confidence ?? 0.6,
         fact_refs: ['rate_schedule_present', 'rate_row_count'],
         evidence_objects: rateEvidence,

@@ -57,11 +57,13 @@ function resolveOne(
       const query = new URLSearchParams();
       if (cited.page != null) query.set('page', String(cited.page));
       if (context.ruleId === 'FINANCIAL_NTE_FACT_MISSING'
-        && ['effective_date', 'invoice_date', 'ceiling_basis', 'ceiling_amount_role', 'ceiling_instrument_identity', 'billed_amount']
+        && ['effective_date', 'invoice_date', 'ceiling_invoice_period', 'ceiling_basis', 'ceiling_amount_role', 'ceiling_instrument_identity', 'billed_amount']
           .includes(context.field ?? '')) {
         query.set('tab', 'facts');
         if (context.field !== 'ceiling_instrument_identity') {
-          query.set('fieldKey', context.field?.startsWith('ceiling_') ? 'contract_ceiling' : context.field!);
+          const fieldKey = context.field === 'ceiling_invoice_period' ? 'invoice_date'
+            : context.field?.startsWith('ceiling_') ? 'contract_ceiling' : context.field!;
+          query.set('fieldKey', fieldKey);
         }
       }
       const search = query.toString();

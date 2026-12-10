@@ -49,15 +49,17 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
     subjectType: 'project' | 'document' | 'invoice'; subjectId: string; field: string;
     expected: string; actual?: string | null; note: string; evidence: FindingEvidenceInput[];
     info?: boolean;
+    reviewRequired?: boolean;
   }) => {
     if (!enabled(NTE_MISSING_RULE_ID)) return;
-    const { note, info, ...details } = params;
+    const { note, info, reviewRequired, ...details } = params;
     findings.push(makeFinding({
       ...details, projectId: input.project.id, ruleId: NTE_MISSING_RULE_ID, category: CATEGORY,
       // Subject remains routable. Include the field and scope in persistence
       // identity because one instrument can have multiple independent gaps.
       checkKeyQualifier: details.field === 'nte_amount' ? undefined : [details.subjectType, details.field].join(':'),
       severity: info ? 'info' : 'warning', blockedReason: note, actionEligible: true,
+      ...(reviewRequired ? { approvalGateEffect: 'requires_operator_review' as const } : {}),
     }));
   };
   for (const excluded of ceiling.excluded) {
@@ -126,6 +128,8 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
   const entries = options.ceilingBilling?.entries ?? input.invoices.map((row) => ({
     row, amount: readRowNumber(row, TOTAL_KEYS), id: rowIdentifier(row, ['id', 'invoice_id', 'invoice_number'], 'invoice'),
   }));
+  const invoiceEvidence = (entry: typeof entries[number], field: string, value: unknown, note: string) =>
+    structuredRowEvidenceInput({ evidenceType: 'invoice', row: entry.row ?? {}, fieldName: field, fieldValue: value, note });
   const byDay = new Map<string, typeof entries[number][]>();
   let complete = !options.ceilingBilling?.conflictingInvoiceIds.size && entries.length > 0;
   for (const entry of entries) {
@@ -139,6 +143,7 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
         subjectType: 'invoice', subjectId: invoiceId, field,
         expected: field === 'invoice_date' ? 'Verified invoice date through the evaluation date' : 'Evidence-backed billed amount',
         note: 'Review the cited invoice. Until its billing date and amount are established, dated cumulative billing is incomplete.',
+        reviewRequired: ceiling.status === 'selected',
         evidence: [structuredRowEvidenceInput({ evidenceType: 'invoice', row, fieldName: field, fieldValue: null,
           note: 'Invoice could not be included in dated cumulative billing.' })],
       });
@@ -175,6 +180,19 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
   for (const [day, dayEntries] of [...byDay].sort(([left], [right]) => left.localeCompare(right))) {
     const applicable = input.factLookups.ceilingAsOf?.(day);
     if (applicable) recordAuthorityGap(applicable, day);
+    if (applicable?.status === 'unavailable' && (applicable.reason === 'not_yet_effective' || ceiling.status === 'selected')) {
+      for (const entry of dayEntries) {
+        const invoiceId = readRowString(entry.row ?? {}, ['id', 'invoice_id']) ?? entry.id;
+        gap({
+          subjectType: 'invoice', subjectId: invoiceId, field: 'ceiling_invoice_period',
+          expected: 'Contractual ceiling authority for the billed date', actual: day,
+          note: 'Verify the invoice date and governing instrument’s effective date. Ceiling coverage for this billing date requires review.',
+          evidence: [invoiceEvidence(entry, 'invoice_date', day, 'No enforceable ceiling is established on this billing date.'),
+            ...(ceiling.status === 'selected' ? ceilingEvidence(ceiling) : [])],
+          reviewRequired: true,
+        });
+      }
+    }
     if (!complete) continue;
     cumulative += dayEntries.reduce((sum, entry) => sum + cents(entry.amount!), 0);
     last = applicable?.status === 'selected' ? applicable : null;
@@ -191,10 +209,9 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
         blockedReason: 'Cumulative billing through ' + day + ' (' + money(cumulative / 100)
           + ') exceeds the ' + money(last.amount) + ' contractual ceiling in effect on that date.',
         evidence: [
-          ...dayEntries.map((invoice) => structuredRowEvidenceInput({
-            evidenceType: 'invoice', row: invoice.row ?? {}, fieldName: 'total_amount', fieldValue: invoice.amount,
-            note: 'Billed amount included in this date’s cumulative total.',
-          })),
+          invoiceEvidence(entry, 'total_amount', entry.amount, 'Billed amount included in the date’s cumulative total.'),
+          makeEvidenceInput({ evidence_type: 'summary', record_id: input.project.id, field_name: 'billed_total',
+            field_value: cumulative / 100, note: 'Cumulative billed total through ' + day + ' across the dated ledger.' }),
           ...ceilingEvidence(last),
         ],
       }));
@@ -206,7 +223,7 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
       subjectType: 'document', subjectId: item.documentId, field: item.field,
       expected: item.expected, note: item.note,
       evidence: [...item.documentIds].sort().map((documentId) => documentEvidence(
-        documentId, item.field, 'Determination affected on ' + [...item.days].sort().join(', ') + '.',
+        documentId, item.field, 'Determination affected on ' + item.days.size + ' evaluation or billing date(s).',
         documentId === item.documentId ? item.page : null,
       )),
     });

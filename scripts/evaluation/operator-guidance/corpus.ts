@@ -28,6 +28,7 @@ export type DocumentSpec = Readonly<{
   processingStatus?: string;
   /** Null means it has not been read. Defaults to before the validation run. */
   processedAt?: string | null;
+  sourcePageText?: string;
 }>;
 
 export type FactSpec = Readonly<{ documentKey: string; fieldKey: string; value: string | number | boolean }>;
@@ -112,8 +113,10 @@ const NO_DOCUMENTS = rows('contract_setup', []);
 const CONTRACT_ONLY_BILLING = rows('billing_review', [CONTRACT]);
 const INVOICE_READ_AFTER_VALIDATION = rows('billing_review', [CONTRACT, { ...INVOICE, processedAt: READ_AFTER_VALIDATION_AT }]);
 
-// A ceiling contract with its amount on file: nothing for validation to raise.
-const CLEARED = rows('contract_setup', [CONTRACT], [
+// A binding ceiling with a clause on file: nothing for validation to raise.
+const CLEARED = rows('contract_setup', [{
+  ...CONTRACT, sourcePageText: 'Total compensation shall not exceed $250,000.',
+}], [
   { documentKey: 'contract', fieldKey: 'contract_ceiling_type', value: 'nte' },
   { documentKey: 'contract', fieldKey: 'nte_amount', value: 250000 },
 ]);

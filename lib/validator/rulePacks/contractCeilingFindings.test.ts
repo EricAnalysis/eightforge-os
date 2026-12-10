@@ -321,6 +321,31 @@ describe('contract ceiling findings', () => {
     expect(findings[0]).toMatchObject({ field: 'ceiling_instrument_identity', subject_id: 'co1' });
   });
 
+  it('keeps an invoice billed before contractual authority in operator review through Validator', () => {
+    const { ceiling } = run({
+      documents: [base], facts: [
+        fact('base', 'contract_ceiling', 500), fact('base', 'effective_date', '2026-03-01'),
+      ], invoices: [],
+    });
+    const snapshot = buildComparisonSourceSnapshot({
+      projectId: PROJECT, legacyRateScheduleItems: [], assembledContractPricingRows: [],
+      invoices: [invoiceRow({ invoice_date: '2026-02-03', total_amount: 900, billed_amount: 900 })],
+      invoiceLines: [],
+    });
+    const input = buildValidatorInputFromSourceSnapshot({
+      ...snapshot, contractValidationContext: null,
+      baseFactLookups: { ...snapshot.baseFactLookups, ...ceiling, contractCeilingType: 'total' },
+    }, { authorityMode: 'legacy' });
+    const result = executeProjectValidation(input).result;
+    expect(result.rulesApplied).toContain('financial_integrity');
+    expect(result.summary.nte_amount).toBe(500);
+    expect(result.findings).toContainEqual(expect.objectContaining({
+      rule_id: 'FINANCIAL_NTE_FACT_MISSING', field: 'ceiling_invoice_period',
+      subject_type: 'invoice', approval_gate_effect: 'requires_operator_review',
+    }));
+    expect(result.findings.some((finding) => finding.rule_id === 'FINANCIAL_NTE_EXCEEDED')).toBe(false);
+  });
+
   it('runs dated same-day billing in Validator and shares the current projection across consumers', () => {
     const { ceiling } = run({
       documents: [base, co1], relationships: [amends('co1', 'base')],
@@ -346,6 +371,11 @@ describe('contract ceiling findings', () => {
     expect(overruns.map((finding) => [finding.subject_id, finding.variance, finding.actual])).toEqual([
       ['a', 0.01, '100.11'], ['b', 0.01, '100.11'],
     ]);
+    for (const finding of overruns) {
+      const evidence = (finding as ValidatorFindingResult).evidence;
+      expect(evidence.filter((item) => item.evidence_type === 'invoice')).toHaveLength(1);
+      expect(evidence).toContainEqual(expect.objectContaining({ evidence_type: 'summary', field_value: '100.11' }));
+    }
     expect(result.exposure?.total_billed_amount).toBe(100.11);
     const contractualCeiling = result.summary.contract_ceiling_applicability;
     expect(contractualCeiling).toMatchObject({ status: 'selected', amount: 990.10, documentIds: ['co1'], sourcePage: 1 });

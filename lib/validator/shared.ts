@@ -804,6 +804,7 @@ export function makeFinding(params: {
   subjectType: string;
   subjectId: string;
   checkKeyQualifier?: string;
+  approvalGateEffect?: ValidationFinding['approval_gate_effect'];
   status?: ValidationFinding['status'];
   field?: string | null;
   expected?: unknown;
@@ -861,6 +862,7 @@ export function makeFinding(params: {
       )),
       decision_eligible: params.decisionEligible ?? false,
       action_eligible: params.actionEligible ?? false,
+    ...(params.approvalGateEffect ? { approval_gate_effect: params.approvalGateEffect } : {}),
       linked_decision_id: null,
       linked_action_id: null,
       resolved_by_user_id: null,
@@ -1084,6 +1086,7 @@ const FINDING_FACT_KEYS_BY_RULE_FIELD: Record<string, Record<string, string[]>> 
     amendment_link: [],
     ceiling_in_effect: [],
     ceiling_billing_identity: ['invoice_number'],
+    ceiling_invoice_period: ['invoice_date', 'effective_date'],
     billed_amount: ['billed_amount'],
   },
 };

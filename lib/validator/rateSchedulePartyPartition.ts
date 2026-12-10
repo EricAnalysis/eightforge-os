@@ -1,5 +1,19 @@
-import { samePartyName } from '@/lib/contracts/signatureBlockParties';
-import type { RateScheduleItem, ValidatorFactRecord } from '@/lib/validator/shared';
+import { normalizeVendorName, type RateScheduleItem, type ValidatorFactRecord } from '@/lib/validator/shared';
+
+/**
+ * Two names for the same party: equal under the Validator's vendor-name
+ * normalization (case, punctuation, abbreviations, entity suffix), or one a
+ * whole-word prefix of the other of at least two words. Stricter than
+ * `partiesClearlyDifferent` on purpose: here a match admits a document's rates.
+ */
+function samePartyName(left: string, right: string): boolean {
+  const a = normalizeVendorName(left);
+  const b = normalizeVendorName(right);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  return shorter.split(' ').length >= 2 && longer.startsWith(`${shorter} `);
+}
 
 /**
  * V1-11 / R-25: party-consistent rate selection.

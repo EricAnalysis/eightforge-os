@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import {
+  indexRateScheduleItemsByCanonicalKeys,
+  matchRateScheduleItemForInvoiceLine,
+} from '@/lib/validator/billingKeys';
 import { partitionRateScheduleItemsByParty } from '@/lib/validator/rateSchedulePartyPartition';
 import type { RateScheduleItem, ValidatorFactRecord } from '@/lib/validator/shared';
 
@@ -108,3 +112,42 @@ describe('rate schedule party partition (V1-11)', () => {
     expect(split(['blank'])).toEqual({ used: ['blank'], withheld: [] });
   });
 });
+
+// Recovery onto main: the same-party rule rides on the Validator's own
+// vendor-name normalization, and a withheld bidder row never reaches matching.
+describe('party partition on main', () => {
+  const run = (projectName: string, sheetName: string) => partitionRateScheduleItemsByParty({
+    items: [item('sheet', 's1')],
+    factsByDocumentId: facts([contractor('contract', projectName), contractor('sheet', sheetName)]),
+    contractDocumentIds: ['contract'],
+  }).items.length;
+
+  it('treats case, punctuation, a leading "The" and entity suffixes as the same party', () => {
+    expect(run('Acme Debris LLC', 'THE ACME DEBRIS, L.L.C.')).toBe(1);
+    expect(run('Acme Debris Removal Inc', 'Acme Debris Removal Services Inc')).toBe(1);
+  });
+
+  it('does not treat a one-word prefix or a different company as the same party', () => {
+    expect(run('Acme Debris LLC', 'Acme Recovery LLC')).toBe(0);
+    expect(run('Acme LLC', 'Acme Debris LLC')).toBe(0);
+  });
+
+  it('a competing bidder row cannot price the line, even when the billed rate equals it', () => {
+    const awarded = { ...item('awarded', 'awarded-row'), rate_code: 'D01', rate_amount: 27 };
+    const bidder = { ...item('bidder', 'bidder-row'), rate_code: 'D01', rate_amount: 31 };
+    const partition = partitionRateScheduleItemsByParty({
+      items: [awarded, bidder],
+      factsByDocumentId: facts([contractor('contract', 'Acme Debris LLC'), contractor('awarded', 'Acme Debris LLC'),
+        contractor('bidder', 'Bayou Recovery Inc')]),
+      contractDocumentIds: ['contract'],
+    });
+    const result = matchRateScheduleItemForInvoiceLine(
+      { rate_code: 'D01', description: 'Vegetative debris', unit_type: 'CY', unit_price: 31 },
+      indexRateScheduleItemsByCanonicalKeys(partition.items),
+    );
+    expect(result.match?.record_id).toBe('awarded-row');
+    expect(result.match?.rate_amount).toBe(27);
+    expect(partition.withheld.map((entry) => [entry.documentId, entry.reason])).toEqual([['bidder', 'other_party']]);
+  });
+});
+

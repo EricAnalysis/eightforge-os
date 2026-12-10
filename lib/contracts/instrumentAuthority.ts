@@ -66,7 +66,8 @@ const CORRESPONDENCE_FILE_RE = /\.(?:eml|msg)$/i;
 const MESSAGE_SUBJECT_RE = /^\s*(?:(?:re|fw|fwd)\s*:\s*)+/i;
 /** The same subject saved as a file name, where the colon becomes an underscore ("RE_ …", "Fw_ …"). */
 const MESSAGE_FILE_SUBJECT_RE = /^\s*(?:(?:re|fw|fwd)_\s*)+/i;
-const CORRESPONDENCE_RE = /\b(?:e-?mail|correspondence|email\s+chain|cover\s+letter|transmittal\s+letter)\b/i;
+/** Named as a message, not merely about one ("Email Hosting Services Agreement" is an agreement). */
+const CORRESPONDENCE_RE = /\b(?:correspondence|e-?mail\s+(?:chain|thread|message|from|to|re)|cover\s+letter|transmittal\s+letter)\b/i;
 const AUTHORIZATION_RE = /\b(?:minutes|agenda|board\s+(?:action|resolution|approval)|council\s+(?:action|resolution)|commission\s+(?:action|meeting)|resolution\s+(?:no\.?|number|#)\s*\S+)\b/i;
 const UNAPPROVED_RE = /\b(?:draft|unapproved|not\s+approved|proposed|pending\s+approval)\b/i;
 const APPROVED_RE = /\b(?:approved|adopted)\b/i;

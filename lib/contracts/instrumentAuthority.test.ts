@@ -70,6 +70,12 @@ describe('classifyContractualAuthority', () => {
     expect(classify('Request for Proposals Debris Removal', 'rfp.pdf').authorityClass).toBe('unclassified');
   });
 
+  it('an agreement about email, or amended and restated, is not correspondence or an amendment', () => {
+    expect(classify('Email Hosting Services Agreement', 'hosting.pdf').authorityClass).toBe('unclassified');
+    expect(classify('Amended and Restated Debris Removal Agreement', 'ar.pdf').authorityClass).toBe('unclassified');
+    expect(classify('Email chain re ceiling increase', 'chain.pdf').authorityClass).toBe('correspondence');
+  });
+
   it('an operator ranking decides title-derived classes, never correspondence', () => {
     expect(classify('Amendment 2 (draft)', 'a.pdf', { operator_override_precedence: true }).authorityClass).toBe('amendment');
     expect(classify('RE: Amendment No. 2', 're.pdf', { operator_override_precedence: true }).authorityClass)

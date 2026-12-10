@@ -1,5 +1,5 @@
 import { canonicalTaxonomyKeyForAllowedCategory } from '@/lib/validator/rateTaxonomy';
-import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
+import { readContractPricingSizeEvidence } from '@/lib/contracts/pricingDimensions';
 /**
  * The single canonical-to-validator projection.
  *
@@ -107,10 +107,13 @@ function projectRow(
 
   const rateCode = authoritativeString(row.rateCode);
   const unitType = authoritativeString(row.unit);
-  const rateAmount = authoritativeNumber(row.rate);
   const materialType = authoritativeString(row.materialType);
   const description = authoritativeString(row.description);
   const sourceDescription = nonEmptyOrNull(row.sourceDescription);
+  const sizeRanges = readContractPricingSizeEvidence(
+    authoritativeString(row.sizeOrDiameterBand), sourceDescription, row.rawValues.rawText,
+  );
+  const rateAmount = sizeRanges == null ? null : authoritativeNumber(row.rate);
   const serviceItem = authoritativeString(row.serviceType);
   const sourceCategory = authoritativeString(row.category);
   const taxonomyKey = canonicalTaxonomyKeyForAllowedCategory(sourceCategory);
@@ -159,9 +162,7 @@ function projectRow(
     service_item: serviceItem,
     route: authoritativeString(row.route),
     distance_band: authoritativeString(row.distanceBand),
-    size_ranges: readPricingSizeRanges([
-      authoritativeString(row.sizeOrDiameterBand), sourceDescription, row.rawValues.rawText,
-    ].filter(Boolean).join(' | ')),
+    size_ranges: sizeRanges ?? [],
     source_category: sourceCategory,
     canonical_category: taxonomyKey ?? sourceCategory,
     category_confidence: taxonomyKey ? 1 : row.category.confidence,

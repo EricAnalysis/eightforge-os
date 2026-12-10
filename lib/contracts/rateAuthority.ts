@@ -20,7 +20,7 @@ export type ContractRateAuthority =
   | Readonly<{ status: 'read'; basis: 'native_text' }>
   | Readonly<{
       status: 'review_required';
-      basis: 'scanned_source' | 'unreadable_amount' | 'column_roles_unverified';
+      basis: 'scanned_source' | 'unreadable_amount' | 'column_roles_unverified' | 'dimensions_unverified';
       /** What the deterministic reader saw. Evidence for the reviewer, never a rate. */
       candidate_rate: number | null;
       candidate_rate_raw: string;
@@ -74,7 +74,7 @@ export function parseContractRateAuthority(value: unknown): ContractRateAuthorit
   if (value.status === 'read' && value.basis === 'native_text') return { status: 'read', basis: 'native_text' };
   if (value.status !== 'review_required') return null;
   if (value.basis !== 'scanned_source' && value.basis !== 'unreadable_amount'
-    && value.basis !== 'column_roles_unverified') return null;
+    && value.basis !== 'column_roles_unverified' && value.basis !== 'dimensions_unverified') return null;
   const candidate = value.candidate_rate;
   if (candidate !== null && (typeof candidate !== 'number' || !Number.isFinite(candidate))) return null;
   if (typeof value.candidate_rate_raw !== 'string') return null;

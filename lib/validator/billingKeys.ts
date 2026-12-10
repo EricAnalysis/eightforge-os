@@ -955,7 +955,8 @@ export function rateScheduleDimensionFilter(line: InvoiceLineMatchable): (item: 
   const sizes = readPricingSizeRanges(line.size_band ?? line.description ?? '');
   return (item) => {
     const bands = item.size_ranges ?? [];
-    return item.source_quality !== 'junk'
+    return canReadPricingDimensionText(item.route) && canReadPricingDimensionText(item.distance_band)
+      && item.source_quality !== 'junk'
       && categoriesCompatible(line, item)
       && unitsCompatible(line, item)
       && routeFitsLine(route, item)

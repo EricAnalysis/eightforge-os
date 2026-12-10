@@ -90,4 +90,3 @@ describe('rate matcher distance bands (FRI V1-09)', () => {
     expect(match([a], { route: 'ROW to DMS', description: `${exact.description} 25+`, unit_price: 27 })).toMatchObject({ id: 'a' });
   });
 });
-

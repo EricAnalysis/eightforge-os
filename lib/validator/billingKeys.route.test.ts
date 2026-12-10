@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
+  normalizeUnitEquivalenceClass,
   statedRouteKey,
 } from '@/lib/validator/billingKeys';
+import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 
 // FRI independent acceptance (2026-12-06), V1-09/V1-10: Codex relational controls.
 const exact = { rate_code: 'D01', unit_type: 'CY', description: 'Loading and Hauling Vegetative Debris', material_type: null };
@@ -64,6 +66,45 @@ describe('rate matcher dimensions beyond the code', () => {
     // A unit spelling no row shares leaves the exact code governing.
     expect(match([a], { route: 'ROW to DMS', unit_type: 'Tons', unit_price: 27 })).toMatchObject({ id: null });
   });
+
+  it('accepts per-prefixed units against canonical contract units without merging unknown units', () => {
+    expect(normalizeUnitEquivalenceClass('per cubic yard')).toBe('cy');
+    expect(normalizeUnitEquivalenceClass('Per CY')).toBe('cy');
+    expect(normalizeUnitEquivalenceClass('/CY')).toBe('cy');
+    expect(normalizeUnitEquivalenceClass('per ton')).toBe('ton');
+    expect(normalizeUnitEquivalenceClass('per hour')).toBe('hour');
+    expect(normalizeUnitEquivalenceClass('per each')).toBe('ea');
+    expect(normalizeUnitEquivalenceClass('percent')).toBe('percent');
+    expect(normalizeUnitEquivalenceClass('per')).toBe('per');
+    expect(match([a], { route: 'ROW to DMS', unit_type: 'per cubic yard', unit_price: 27 }))
+      .toEqual({ id: 'a', price: 27, ambiguous: false });
+  });
+
+  it('matches greater-than diameter thresholds against larger work and rejects boundary-excluded sizes', () => {
+    const hangingLimbs = {
+      ...a,
+      record_id: 'limbs-gt-2',
+      rate_code: 'HL1',
+      unit_type: 'Tree',
+      description: 'Hazardous Hanging Limbs >2"',
+      rate_amount: 85,
+      route: null,
+      size_ranges: readPricingSizeRanges('>2"'),
+    };
+    const index = indexRateScheduleItemsByCanonicalKeys([hangingLimbs]);
+    expect(matchRateScheduleItemForInvoiceLine({
+      rate_code: 'HL1',
+      description: 'Hazardous Hanging Limbs 4"',
+      unit_type: 'per tree',
+      unit_price: 85,
+    } as never, index).match?.record_id).toBe('limbs-gt-2');
+    expect(matchRateScheduleItemForInvoiceLine({
+      rate_code: 'HL1',
+      description: 'Hazardous Hanging Limbs 2"',
+      unit_type: 'per tree',
+      unit_price: 85,
+    } as never, index).match).toBeNull();
+  });
 });
 
 describe('rate matcher distance bands (FRI V1-09)', () => {
@@ -84,6 +125,11 @@ describe('rate matcher distance bands (FRI V1-09)', () => {
   it('a distance outside every band selects nothing', () => {
     expect(match([near, far], { route: 'ROW to DMS', description: `${exact.description} 31-60 miles`, unit_price: 9.25 }))
       .toEqual({ id: null, price: null, ambiguous: false });
+  });
+
+  it('a stated decimal distance selects the containing band instead of truncating at the decimal point', () => {
+    expect(match([near, far], { route: 'ROW to DMS', description: `${exact.description} 20.5 miles`, unit_price: 7.5 }))
+      .toEqual({ id: 'far', price: 9.25, ambiguous: false });
   });
 
   it('a tree size is never read as miles against an unbanded row', () => {

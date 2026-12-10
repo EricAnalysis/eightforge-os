@@ -441,9 +441,10 @@ export function adaptProjectTruthPublicationSource(source: ProjectTruthPublicati
   const authoritativePricing = source.authoritativeRegistry?.contractPricing ?? null;
   const pricingPublicationWithheld = source.requirePricingPublicationAuthority === true
     && authoritativePricing == null;
+  const legacyGoverningPricingRows = source.governingAssembledContractPricingRows ?? source.assembledContractPricingRows;
   const pricingCandidates = authoritativePricing != null || pricingPublicationWithheld
     ? []
-    : adaptAssembledPricingRows(source.assembledContractPricingRows, {
+    : adaptAssembledPricingRows(legacyGoverningPricingRows, {
       documentId: pricingGoverningId,
       projectId: source.project.id,
       rateSchedule: source.pricingContext ? { scheduleId: source.pricingContext.scheduleId ?? null, scheduleName: source.pricingContext.scheduleName ?? null } : null,

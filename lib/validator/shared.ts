@@ -190,6 +190,9 @@ export type ValidatorEvidenceResult = ValidationEvidence;
 /** Rate rows: raw fields preserved; canonical billing keys live in `@/lib/validator/billingKeys`. */
 export type RateScheduleItem = {
   source_document_id: string;
+  /** Physical document(s) from which this row was observed when different from governing `source_document_id`. */
+  physical_source_document_id?: string | null;
+  physical_source_document_ids?: readonly string[];
   record_id: string;
   rate_code: string | null;
   unit_type: string | null;
@@ -394,6 +397,8 @@ export type ProjectValidatorInput = {
   validationPhase: ProjectValidationPhase;
   documents: ValidatorDocumentRow[];
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
+  /** Subset of `assembledContractPricingRows` qualified by governing applicability and party partition. */
+  governingAssembledContractPricingRows?: readonly ContractPricingAssemblyRow[];
   sourceArtifactSnapshot: readonly ValidatorSourceArtifactSnapshotEntry[];
   documentRelationships: DocumentRelationshipRecord[];
   precedenceFamilies: ResolvedDocumentPrecedenceFamily[];

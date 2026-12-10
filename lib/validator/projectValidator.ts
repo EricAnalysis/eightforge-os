@@ -122,10 +122,10 @@ import {
 import {
   deriveBillingKeysForRateScheduleItem,
   hasComparableContractRate,
-  normalizeUnitEquivalenceClass,
-  rateScheduleDimensionFilter,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
+  normalizeUnitEquivalenceClass,
+  rateScheduleDimensionFilter,
   readServiceItemFromScheduleRow,
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
@@ -1396,7 +1396,10 @@ export function classifyManualRateLinks(params: {
       hold(row, 'rate_row_not_current');
       continue;
     }
-    const sourceRows = candidates.filter((item) => item.source_document_id === row.contract_document_id);
+    const sourceRows = candidates.filter((item) =>
+      item.source_document_id === row.contract_document_id
+      || item.physical_source_document_id === row.contract_document_id
+      || (item.physical_source_document_ids?.includes(row.contract_document_id) ?? false));
     if (sourceRows.length !== 1) {
       hold(row, sourceRows.length === 0 ? 'rate_row_other_document' : 'rate_row_not_current');
       continue;
@@ -1424,12 +1427,21 @@ export function classifyManualRateLinks(params: {
     }
     const linkedAt = Date.parse(row.created_at ?? '');
     const invoiceRevisionAt = params.sourceRevisionTimestampByDocument.get(row.invoice_document_id);
-    const rateRevisionAt = params.sourceRevisionTimestampByDocument.get(row.contract_document_id);
-    if (!Number.isFinite(linkedAt) || invoiceRevisionAt == null || rateRevisionAt == null) {
+    const requiredRateDocumentIds = [...new Set([
+      row.contract_document_id,
+      matchedRateItem.source_document_id,
+      ...(matchedRateItem.physical_source_document_id ? [matchedRateItem.physical_source_document_id] : []),
+      ...(matchedRateItem.physical_source_document_ids ?? []),
+    ])];
+    const rateRevisionTimestamps = requiredRateDocumentIds.map((documentId) =>
+      params.sourceRevisionTimestampByDocument.get(documentId));
+    if (!Number.isFinite(linkedAt) || invoiceRevisionAt == null
+      || rateRevisionTimestamps.some((revisionAt) => revisionAt == null)) {
       hold(row, 'source_identity_unavailable');
       continue;
     }
-    if (linkedAt < invoiceRevisionAt || linkedAt < rateRevisionAt) {
+    if (linkedAt < invoiceRevisionAt
+      || rateRevisionTimestamps.some((revisionAt) => revisionAt != null && linkedAt < revisionAt)) {
       hold(row, 'source_changed');
       continue;
     }
@@ -3348,7 +3360,7 @@ export function buildInvoiceLineToRateMap(
   for (const line of invoiceLines) {
     const lineId = rowIdentifier(line, INVOICE_LINE_ID_KEYS, 'invoice_line');
     const manualRateLink = resolveManualRateLinkOverride(lineId, manualRateLinkOverrides);
-    if (manualRateLink) {
+    if (manualRateLink && hasComparableContractRate(manualRateLink)) {
       map.set(lineId, manualRateLink);
       continue;
     }
@@ -4079,6 +4091,7 @@ export function buildValidatorInputFromSourceSnapshot(
     factsByDocumentId,
     contractDocumentIds: governorIds,
     applicableDocumentIds,
+    assembledPricingRows: assembledContractPricingRows,
   });
   const withheldPricingDocumentIds = new Set(rateSchedulePartyPartition.withheld.map((entry) => entry.documentId));
   const governingPricingRows = assembledContractPricingRows.filter((row) =>
@@ -4241,6 +4254,7 @@ export function buildValidatorInputFromSourceSnapshot(
     validationPhase,
     documents,
     assembledContractPricingRows,
+    governingAssembledContractPricingRows: governingPricingRows,
     sourceArtifactSnapshot,
     documentRelationships,
     precedenceFamilies,

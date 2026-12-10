@@ -292,6 +292,9 @@ export function adaptAssembledPricingRow(
       ...(row.sourceAliasDocumentIds != null
         ? { physicalDocumentIds: [...row.sourceAliasDocumentIds] }
         : {}),
+      ...(row.sourceDocumentId != null
+        ? { sourceDocumentId: row.sourceDocumentId }
+        : {}),
     },
     rawValues: {
       // The sentinel is retained here so the fact that the assembler saw

@@ -88,6 +88,25 @@ export function rateWithheldByAuthority(authority: ContractRateAuthority | null 
 }
 
 /**
+ * FRI independent acceptance (2026-12-06), V1-02/V1-08: the rate-row count is
+ * the number of proof-bearing rows (a published, non-withheld rate). Review-
+ * only candidates (null rate, withheld or role-unproven authority) stay in the
+ * inventory and are reported beside the count, never inside it.
+ */
+export function proofBearingRateRowCounts(rows: readonly unknown[] | null | undefined): { proven: number; review: number } {
+  let proven = 0;
+  let review = 0;
+  for (const entry of rows ?? []) {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    const rate = typeof row.rate === 'number' ? row.rate : typeof row.rate_amount === 'number' ? row.rate_amount : null;
+    const withheld = rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority));
+    if (rate != null && Number.isFinite(rate) && !withheld) proven += 1;
+    else review += 1;
+  }
+  return { proven, review };
+}
+
+/**
  * An authored amount read whole, or not at all: exactly one numeric token,
  * optionally currency-marked, with real thousands groups and two to four
  * decimals. "$95,00", "$56.0", "$2:" and two amounts in one cell are not

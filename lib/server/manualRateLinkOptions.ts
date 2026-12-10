@@ -108,7 +108,17 @@ export function manualRateLinkOptionsFromInput(
   const currentSources = input.sourceRevisionTimestampByDocument;
   const compatible = rateScheduleDimensionFilter(readInvoiceRateMatchInput(line));
   const options = (currentSources?.has(invoiceDocumentId) ? input.factLookups.rateScheduleItems : [])
-    .filter((item) => currentSources?.has(item.source_document_id) && !item.authored_unverified && hasComparableContractRate(item) && compatible(item))
+    .filter((item) => {
+      const requiredDocs = [
+        item.source_document_id,
+        ...(item.physical_source_document_id ? [item.physical_source_document_id] : []),
+        ...(item.physical_source_document_ids ?? []),
+      ];
+      return requiredDocs.every((documentId) => currentSources?.has(documentId))
+        && !item.authored_unverified
+        && hasComparableContractRate(item)
+        && compatible(item);
+    })
     .map(optionFromRateItem)
     .sort((left, right) =>
       (left.rateCode ?? '').localeCompare(right.rateCode ?? '', 'en-US')

@@ -62,8 +62,15 @@ export function partitionRateScheduleItemsByParty(params: {
   factsByDocumentId: ReadonlyMap<string, readonly ValidatorFactRecord[]>;
   contractDocumentIds: readonly string[];
   applicableDocumentIds?: ReadonlySet<string>;
+  assembledPricingRows?: readonly { readonly sourceDocumentId: string | null; readonly id: string }[];
 }): RateSchedulePartyPartition {
-  const documentIds = [...new Set(params.items.map((item) => item.source_document_id))];
+  const assembledDocIds = (params.assembledPricingRows ?? [])
+    .map((row) => row.sourceDocumentId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0);
+  const documentIds = [...new Set([
+    ...params.items.map((item) => item.source_document_id),
+    ...assembledDocIds,
+  ])];
   if (documentIds.length === 0) return { items: params.items, withheld: [] };
   const governing = new Set(params.contractDocumentIds);
 
@@ -85,8 +92,7 @@ export function partitionRateScheduleItemsByParty(params: {
       reason = 'other_party';
     } else if (applicable === false) {
       reason = 'contract_applicability_unproven';
-    } else if (!governing.has(documentId) && projectContractor == null
-      && (distinctParties.size > 1 || (applicable && documentContractor))) {
+    } else if (projectContractor == null && (distinctParties.size > 1 || (!governing.has(documentId) && applicable && documentContractor))) {
       reason = 'project_contractor_unknown';
     } else if (projectContractor && !documentContractor && !governing.has(documentId)
       && (distinctParties.size > 1 || (!applicable && (named.length > 0 || unattributedOutsideGoverning.length > 1)))) {
@@ -96,12 +102,16 @@ export function partitionRateScheduleItemsByParty(params: {
       keptDocuments.add(documentId);
       continue;
     }
+    const itemRowIds = params.items.filter((item) => item.source_document_id === documentId).map((item) => item.record_id);
+    const assembledRowIds = (params.assembledPricingRows ?? [])
+      .filter((row) => row.sourceDocumentId === documentId)
+      .map((row) => row.id);
     withheld.push({
       documentId,
       reason,
       documentContractor,
       projectContractor,
-      withheldRowIds: params.items.filter((item) => item.source_document_id === documentId).map((item) => item.record_id),
+      withheldRowIds: itemRowIds.length > 0 ? itemRowIds : [...new Set(assembledRowIds)],
     });
   }
   return { items: params.items.filter((item) => keptDocuments.has(item.source_document_id)), withheld };

@@ -14,6 +14,8 @@ import {
 } from '@/lib/canonical/comparison/__fixtures__/authorityComparisonFixtures';
 import { buildValidatorInputFromSourceSnapshot } from '@/lib/validator/projectValidator';
 import { evaluateCrossDocumentRateVerification } from '@/lib/validator/rulePacks/crossDocumentRateVerification';
+import { adaptProjectTruthPublicationSource } from '@/lib/canonical/publication/projectTruthShadowAdapter';
+import { sourceFromInput } from '@/lib/canonical/publication/publishProjectTruthShadow';
 import { partitionRateScheduleItemsByParty } from '@/lib/validator/rateSchedulePartyPartition';
 import type { RateScheduleItem, ValidatorFactRecord } from '@/lib/validator/shared';
 
@@ -204,5 +206,124 @@ describe('governing pricing in the shared Validator input', () => {
     const verification = evaluateCrossDocumentRateVerification(input).summary.validation_units[0];
     expect(verification?.contract_rate).toBe(12.5);
     expect(verification?.comparison_status).not.toBe('match');
+
+    const publication = adaptProjectTruthPublicationSource(sourceFromInput({
+      projectId: input.project.id,
+      runId: 'run-party-pub',
+      triggerSource: 'manual',
+      inputsSnapshotHash: 'hash-party-pub',
+      validatorInput: input,
+      effectiveResult: { status: 'VALIDATED', blocked_reasons: [], findings: [], rulesApplied: [], summary: {} } as never,
+      persistedFindings: [],
+    }));
+    expect(publication.inputCounts.assembledPricingRows).toBe(2);
+    expect(publication.outputCounts.pricingRows).toBe(1);
+  });
+
+  it('withholds a competing bidder attached schedule in canonical mode even when legacy rate items are empty', () => {
+    const projectId = 'canonical-bidder-only-assembled';
+    const authored = { rowId: 'haul', description: 'HAUL 0-15 MILES', unit: 'CY', category: 'Vegetative Collect, Remove & Haul' };
+    const snapshot = buildComparisonSourceSnapshot({
+      projectId,
+      legacyRateScheduleItems: [],
+      assembledContractPricingRows: [
+        pricingAssemblyRow({ ...authored, rowId: 'awarded-haul', rate: 12.5 }),
+        { ...pricingAssemblyRow({ ...authored, rowId: 'bidder-haul', rate: 8.25 }), sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID },
+      ],
+      documentRelationships: [{
+        source_document_id: RATE_EXHIBIT_DOCUMENT_ID,
+        target_document_id: CONTRACT_DOCUMENT_ID,
+        relationship_type: 'attached_to',
+      }],
+    });
+    const input = buildValidatorInputFromSourceSnapshot({
+      ...snapshot,
+      factsByDocumentId: facts([
+        contractor(CONTRACT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+        contractor(RATE_EXHIBIT_DOCUMENT_ID, 'Competing Bidder Inc'),
+      ]),
+    }, { authorityMode: 'canonical' });
+    expect(input.factLookups.rateScheduleItems.map((row) => row.rate_amount)).toEqual([12.5]);
+    expect(input.rateSchedulePartyWithheld).toEqual([expect.objectContaining({
+      documentId: RATE_EXHIBIT_DOCUMENT_ID,
+      reason: 'other_party',
+      withheldRowIds: ['bidder-haul'],
+    })]);
+  });
+
+  it('holds a canonical manual link when an attached rate sheet is reprocessed at the same price while the governing contract is unchanged', () => {
+    const projectId = 'canonical-attached-sheet-freshness';
+    const authored = { rowId: 'haul', description: 'HAUL 0-15 MILES', unit: 'CY', category: 'Vegetative Collect, Remove & Haul' };
+    const baseSnapshot = buildComparisonSourceSnapshot({
+      projectId,
+      legacyRateScheduleItems: [
+        rateItem({ ...authored, recordId: 'sheet-haul', documentId: RATE_EXHIBIT_DOCUMENT_ID, rateCode: null, rate: 14.5 }),
+      ],
+      assembledContractPricingRows: [
+        { ...pricingAssemblyRow({ ...authored, rowId: 'sheet-haul', rate: 14.5 }), sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID },
+      ],
+      documentRelationships: [{
+        source_document_id: RATE_EXHIBIT_DOCUMENT_ID,
+        target_document_id: CONTRACT_DOCUMENT_ID,
+        relationship_type: 'attached_to',
+      }],
+    });
+    const allDocuments = baseSnapshot.documents.map((doc) => (
+      doc.id === RATE_EXHIBIT_DOCUMENT_ID
+        ? { ...doc, processed_at: '2026-06-20T00:00:00.000Z' }
+        : { ...doc, processed_at: '2026-06-01T00:00:00.000Z' }
+    ));
+    const sourceArtifactSnapshot = baseSnapshot.sourceArtifactSnapshot.map((entry) => ({
+      ...entry,
+      artifactCreatedAt: entry.documentId === RATE_EXHIBIT_DOCUMENT_ID
+        ? '2026-06-20T00:00:00.000Z'
+        : '2026-06-01T00:00:00.000Z',
+    }));
+    const firstPass = buildValidatorInputFromSourceSnapshot({
+      ...baseSnapshot,
+      documents: allDocuments,
+      sourceArtifactSnapshot,
+      sourceIdentityStoreState: 'read',
+      factsByDocumentId: facts([
+        contractor(CONTRACT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+        contractor(RATE_EXHIBIT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+      ]),
+    }, { authorityMode: 'canonical' });
+    const canonicalSheetItem = firstPass.factLookups.rateScheduleItems[0]!;
+    expect(canonicalSheetItem.source_document_id).toBe(CONTRACT_DOCUMENT_ID);
+    expect(canonicalSheetItem.physical_source_document_id).toBe(RATE_EXHIBIT_DOCUMENT_ID);
+
+    const lineId = String((baseSnapshot.invoiceLines[0] as Record<string, unknown>).id ?? 'invoice-line-1');
+    const withStaleLink = buildValidatorInputFromSourceSnapshot({
+      ...baseSnapshot,
+      documents: allDocuments,
+      sourceArtifactSnapshot,
+      sourceIdentityStoreState: 'read',
+      factsByDocumentId: facts([
+        contractor(CONTRACT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+        contractor(RATE_EXHIBIT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+      ]),
+      invoiceLineRateLinkRows: [{
+        id: 'link-canonical-sheet',
+        organization_id: baseSnapshot.project.organization_id,
+        project_id: projectId,
+        invoice_document_id: INVOICE_DOCUMENT_ID,
+        invoice_line_subject_id: lineId,
+        contract_document_id: CONTRACT_DOCUMENT_ID,
+        contract_rate_row_id: canonicalSheetItem.record_id,
+        rate_row_description: canonicalSheetItem.description,
+        rate_row_unit_type: canonicalSheetItem.unit_type,
+        rate_row_rate_amount: canonicalSheetItem.rate_amount,
+        reason: 'Linked before rate sheet reprocessing.',
+        created_at: '2026-06-15T00:00:00.000Z',
+        is_active: true,
+        superseded_by: null,
+      }],
+    }, { authorityMode: 'canonical' });
+
+    expect(withStaleLink.manualRateLinkOverrides?.size ?? 0).toBe(0);
+    expect(withStaleLink.manualRateLinksHeld).toEqual([
+      expect.objectContaining({ linkId: 'link-canonical-sheet', reason: 'source_changed' }),
+    ]);
   });
 });

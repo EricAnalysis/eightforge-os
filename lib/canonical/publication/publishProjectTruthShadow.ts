@@ -1,7 +1,10 @@
 import { gzipSync } from 'node:zlib';
 import { after } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { isCanonicalAuthorityEstablished } from '@/lib/canonical/authority/canonicalExecutionContext';
+import {
+  isCanonicalAuthorityEstablished,
+  isCanonicalAuthorityUnavailable,
+} from '@/lib/canonical/authority/canonicalExecutionContext';
 import type { ProjectValidatorInput } from '@/lib/validator/shared';
 import type {
   ValidationEvidence,
@@ -98,6 +101,9 @@ export function sourceFromInput(input: CanonicalProjectTruthShadowPublicationInp
     documents: input.validatorInput.documents,
     governingDocumentIds: input.validatorInput.governingDocumentIds,
     assembledContractPricingRows: input.validatorInput.assembledContractPricingRows,
+    ...(input.validatorInput.governingAssembledContractPricingRows != null
+      ? { governingAssembledContractPricingRows: input.validatorInput.governingAssembledContractPricingRows }
+      : {}),
     pricingContext: {
       documentId: input.validatorInput.contractValidationContext?.document_id ?? null,
     },
@@ -121,7 +127,8 @@ export function sourceFromInput(input: CanonicalProjectTruthShadowPublicationInp
     // A bare `registry != null` check would let a duplicate-authority-blocked
     // registry's contested pricing rows reach the shadow artifact labeled
     // "authoritative", even though no authority actually selected them.
-    requirePricingPublicationAuthority: true,
+    requirePricingPublicationAuthority: input.validatorInput.projectTruthAuthority != null
+      && isCanonicalAuthorityUnavailable(input.validatorInput.projectTruthAuthority),
     authoritativeRegistry: input.validatorInput.projectTruthAuthority != null
       && isCanonicalAuthorityEstablished(input.validatorInput.projectTruthAuthority)
       ? input.validatorInput.projectTruthAuthority.registry

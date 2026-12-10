@@ -20,6 +20,8 @@ export type ProjectTruthPublicationSource = {
   readonly contractTermReferences?: readonly string[];
   /** Exact object retained by validator-input construction; never recomputed here. */
   readonly assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
+  /** Subset of `assembledContractPricingRows` qualified by governing applicability and party partition. */
+  readonly governingAssembledContractPricingRows?: readonly ContractPricingAssemblyRow[];
   readonly pricingContext?: {
     readonly documentId: string | null;
     readonly scheduleId?: string | null;

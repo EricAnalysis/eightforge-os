@@ -148,8 +148,23 @@ function projectRow(
     authoredValueCorrection: row.authoredCorrection,
   });
 
+  const physicalSourceDocumentIds = [...new Set(
+    [
+      row.sourceFamily.sourceDocumentId ?? null,
+      row.rate.governingSource?.documentId ?? null,
+      ...row.rate.supportingEvidence.map((entry) => entry.documentId),
+      ...(row.sourceFamily.physicalDocumentIds ?? []),
+    ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+  )];
+
   return {
     source_document_id: sourceDocumentId,
+    ...(physicalSourceDocumentIds.length > 0
+      ? {
+          physical_source_document_id: physicalSourceDocumentIds[0]!,
+          physical_source_document_ids: physicalSourceDocumentIds,
+        }
+      : {}),
     // Canonical row identity is the authoritative record id so evidence
     // anchors and downstream matching stay traceable to the registry.
     record_id: row.rowId,

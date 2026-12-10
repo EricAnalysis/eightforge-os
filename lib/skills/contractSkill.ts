@@ -9,6 +9,10 @@ import {
 } from '@/lib/contracts/contractCeiling';
 import type { ContractAnalysisResult } from '@/lib/contracts/types';
 import type { EvidenceObject } from '@/lib/extraction/types';
+import {
+  identifierConflictDecisionContent,
+  identifierConflictsFromTypedFields,
+} from '@/lib/extraction/contractIdentifiers';
 import type { DocumentFamilySkill, SkillExecutionOutput } from '@/lib/pipeline/types';
 import {
   collectEvidenceByIds as collectEvidenceByIdsFromMap,
@@ -426,6 +430,10 @@ export const contractSkill: DocumentFamilySkill = {
     decisions.push(...intelligenceIssueOutput.decisions);
     actions.push(...intelligenceIssueOutput.actions);
 
+    const identifierConflictOutput = buildIdentifierConflictOutput(input.primaryDocument);
+    decisions.push(...identifierConflictOutput.decisions);
+    actions.push(...identifierConflictOutput.actions);
+
     if (owner || executedDate) {
       audit_notes.push({
         id: 'audit:contract:key_terms',
@@ -562,5 +570,83 @@ function buildContractIssueOutput(params: {
     }));
   }
 
+  return { decisions, actions };
+}
+
+/**
+ * Project truth item 8 (claude/project-truth-corrective 21c0f80, corrected
+ * in 3cc1a27): a document that states two different values for its own
+ * base-contract identifier (Edison or SWC)
+ * becomes one persisted, evidence-anchored human decision through the normal
+ * intelligence decision path (identity, recurrence, human finality and system
+ * suppression come from that path). Each occurrence is its own source anchor.
+ * No value is preselected or ranked; an AI proposal is not an approval.
+ */
+export function buildIdentifierConflictOutput(
+  document: Parameters<typeof primaryActionOnDocument>[0],
+): Pick<SkillExecutionOutput, 'decisions' | 'actions'> {
+  const decisions: SkillExecutionOutput['decisions'] = [];
+  const actions: SkillExecutionOutput['actions'] = [];
+  const conflicts = identifierConflictsFromTypedFields(document.typed_fields);
+  const title = document.document_title?.trim() || document.document_name;
+  for (const conflict of conflicts) {
+    const content = identifierConflictDecisionContent(conflict, title);
+    const baseId = `contract:identifier_conflict:${conflict.kind}`;
+    const evidenceObjects: EvidenceObject[] = content.anchors.map((anchor) => ({
+      id: `${document.document_id}:identifier:${conflict.kind}:${anchor.value}:${anchor.offset}`,
+      kind: 'text',
+      source_type: 'pdf',
+      description: `${conflict.label} ${anchor.value} as written`,
+      text: anchor.snippet,
+      value: anchor.value,
+      location: {
+        ...(anchor.page != null ? { page: anchor.page } : {}),
+        label: conflict.label,
+        nearby_text: anchor.snippet,
+      },
+      confidence: 1,
+      weak: anchor.page == null,
+      source_document_id: document.document_id,
+      metadata: { identifier_kind: conflict.kind, identifier_value: anchor.value, offset: anchor.offset },
+    }));
+    const missingPages = content.anchors.filter((anchor) => anchor.page == null).length;
+    decisions.push(makeDecision({
+      id: baseId,
+      family: 'mismatch',
+      severity: 'critical',
+      title: content.title,
+      detail: content.prompt,
+      confidence: 1,
+      fact_refs: [],
+      evidence_objects: evidenceObjects,
+      missing_source_context: missingPages > 0
+        ? [`${missingPages} occurrence(s) have no physical page; inspect the source text cited in the reason.`]
+        : [],
+      rule_id: `contract_identifier_conflict:${conflict.kind}`,
+      field_key: content.field,
+      observed_value: conflict.values.join(' vs '),
+      expected_value: null,
+      impact: 'No relationship, precedence or base-contract link is inferred from either identifier until an authorized person records a decision with issuer evidence.',
+      reason: content.reason,
+      primary_action: primaryActionOnDocument(document, {
+        id: `${baseId}:action`,
+        type: 'escalate',
+        target_object_type: 'contract',
+        description: 'Request issuer documentation that states one identifier, then record an authorized decision citing it.',
+        expected_outcome: 'The governing base-contract identifier is established by issuer evidence and a recorded human decision.',
+      }),
+      reconciliation_scope: 'single_document',
+    }));
+    actions.push(makeTask({
+      id: `${baseId}:task`,
+      title: content.title,
+      priority: 'high',
+      verb: 'escalate',
+      entity_type: 'contract',
+      flow_type: 'documentation',
+      expected_outcome: 'Issuer documentation is attached and an authorized decision records the governing identifier.',
+      source_decision_ids: [baseId],
+    }));
+  }
   return { decisions, actions };
 }

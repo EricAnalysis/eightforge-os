@@ -18,7 +18,7 @@ function input(question: string, summary: unknown): ProjectSelectorParams {
 describe('invoice support requires requested canonical values', () => {
   it.each([
     'Which invoice amounts are unsupported?', 'Which invoice amounts are fully supported?',
-    'What is the total invoice exposure?', 'Is the project approaching contract ceiling?',
+    'What is the total invoice exposure?',
   ])('withholds %s with only unrelated billed evidence', (question) => {
     const params = input(question, { status: 'VALIDATED', blocker_count: 0, warning_count: 0 });
     const result = selectProjectInvoiceSupport(params);
@@ -53,12 +53,11 @@ describe('invoice support requires requested canonical values', () => {
     expect(result.sources.map(source => source.factId)).toEqual(['project:p:validator-summary']);
   });
 
-  it('reads ceiling and billed amounts without inventing remaining or proximity values', () => {
+  it('withholds proximity when only a stored ceiling amount is available', () => {
     const result = selectProjectInvoiceSupport(input('Is the project approaching contract ceiling?', { nte_amount: 1000 }));
-    expect(result.confidence).toBe('verified');
-    expect(result.value).toContain('NTE ceiling $1,000');
-    expect(result.value).toContain('billed total $100.00');
-    expect(result.value).toContain('No remaining amount, overage or proximity conclusion');
+    expect(result.confidence).toBe('not_found');
+    expect(result.sources).toEqual([]);
+    expect(result.value).toMatch(/provide one billing or effective date/i);
   });
 
   it('does not present invoice totals as ticket-specific cost evidence', () => {

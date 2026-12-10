@@ -72,6 +72,7 @@ function resolve(params: {
     chain,
     instruments: new Map(params.instruments.map((entry) => [entry.documentId, entry])),
     asOfDate: params.asOfDate,
+    evaluationDate: '2026-12-10',
   });
 }
 
@@ -172,14 +173,14 @@ describe('contract ceiling applicability', () => {
       .toMatchObject({ status: 'selected', amount: 6_000_000 });
   });
 
-  it('an undated amendment beside a dated one is ambiguous currently, not settled by upload order', () => {
+  it('withholds a current determination for an undated amendment beside a dated one', () => {
     const instruments = [
       instrument('base', 1_500_000),
       instrument('co1', 5_780_250, { effectiveDate: '2026-03-01' }),
       instrument('co2', 6_000_000),
     ];
     expect(resolve({ documents: [base, co1, co2], relationships: [amends('co1', 'base'), amends('co2', 'base')], instruments }))
-      .toEqual({ status: 'conflict', documentIds: ['co1', 'co2'], excluded: [] });
+      .toEqual({ status: 'undated', documentIds: ['co2'], excluded: [] });
   });
 
   it('an amendment of another contractor or contract never applies, nor anything linked through it', () => {
@@ -202,7 +203,7 @@ describe('contract ceiling applicability', () => {
     expect(contractResult.excluded).toEqual([expect.objectContaining({ documentId: 'co1', reason: 'contract_number_mismatch' })]);
 
     // A suffix difference is the same contractor (the shared party comparison).
-    const sameParty = [instrument('base', 1_500_000), instrument('co1', 5_780_250, { partyName: 'ACME DEBRIS REMOVAL' })];
+    const sameParty = [instrument('base', 1_500_000), instrument('co1', 5_780_250, { partyName: 'ACME DEBRIS REMOVAL', effectiveDate: '2026-03-01' })];
     expect(resolve({ documents: [base, co1], relationships: [amends('co1', 'base')], instruments: sameParty }))
       .toMatchObject({ status: 'selected', amount: 5_780_250 });
   });
@@ -237,8 +238,33 @@ describe('contract ceiling applicability', () => {
     // A binding amendment replaces an estimated original.
     expect(resolve({
       documents: [base, co1], relationships: [amends('co1', 'base')],
-      instruments: [instrument('base', 100_000_000, { basis: 'estimate' }), instrument('co1', 2_000_000)],
+      instruments: [instrument('base', 100_000_000, { basis: 'estimate' }), instrument('co1', 2_000_000, { effectiveDate: '2026-03-01' })],
     })).toMatchObject({ status: 'selected', amount: 2_000_000 });
+  });
+
+  it('holds a ceiling change behind a contradictory or impossible parent date', () => {
+    for (const parent of [
+      instrument('co1', null, { effectiveDate: '2026-02-30' }),
+      instrument('co1', null, { effectiveDate: '2026-02-20', effectiveDateConflict: true }),
+    ]) {
+      expect(resolve({
+        documents: [base, co1, co2], relationships: [amends('co1', 'base'), amends('co2', 'co1')],
+        instruments: [raised[0]!, parent, instrument('co2', 900_000, { effectiveDate: '2026-03-01' })],
+      })).toMatchObject({ status: 'undated', documentIds: ['co1'] });
+    }
+  });
+
+  it('withholds an unfinished change and preserves a conflict between base instruments', () => {
+    expect(resolve({
+      documents: [base, co1], relationships: [amends('co1', 'base')],
+      instruments: [raised[0]!, instrument('co1', 100_000, { basis: 'decrease_by', effectiveDate: '2026-03-01' })],
+    })).toMatchObject({ status: 'unverified', field: 'ceiling_amount_role' });
+    const other = doc('other', 'Executed Agreement', '2026-02-01T00:00:00Z');
+    expect(resolve({ documents: [base, other], instruments: [raised[0]!, instrument('other', 900_000)] }))
+      .toMatchObject({ status: 'conflict', documentIds: ['base', 'other'] });
+    expect(resolve({ documents: [{ ...base, operator_override_precedence: true }, other],
+      instruments: [raised[0]!, instrument('other', 900_000)] }))
+      .toMatchObject({ status: 'selected', amount: 1_500_000 });
   });
 
   it('reports no governing contract, no stated ceiling and an invalid date without guessing', () => {
@@ -270,6 +296,15 @@ describe('contract ceiling amount basis', () => {
       amount: 2_500_000,
       pages: pages('Estimated contract value $2,500,000.', 'Total payments shall not exceed $2,500,000.00.'),
     })).toEqual({ basis: 'binding', page: 2, label: 'shall not exceed' });
+  });
+
+  it('distinguishes incremental amounts and rejects qualified authority', () => {
+    expect(classifyContractCeilingAmountBasis({ amount: 100, pages: pages('The NTE amount is increased by $100.00.') }).basis)
+      .toBe('increase_by');
+    expect(classifyContractCeilingAmountBasis({ amount: 100, pages: pages('The NTE amount is reduced by $100.00.') }).basis)
+      .toBe('decrease_by');
+    expect(classifyContractCeilingAmountBasis({ amount: 100, pages: pages('Proposed NTE amount: $100.00.') }).basis)
+      .toBe('stated');
   });
 
   it('does not borrow a label from the previous sentence and matches the amount to the cent', () => {

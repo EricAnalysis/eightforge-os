@@ -438,7 +438,9 @@ export async function POST(request: Request) {
       if (reviewedFact) {
         return NextResponse.json({
           status: 'answered',
-          answer: `${factLabel(factKey)} resolves to ${formatFactValue(factKey, reviewedFact.value)}.`,
+          answer: factKey === 'contract_ceiling'
+            ? 'Reviewed document ceiling observation: ' + formatFactValue(factKey, reviewedFact.value) + '.'
+            : factLabel(factKey) + ' resolves to ' + formatFactValue(factKey, reviewedFact.value) + '.',
           support: reviewedFact.support,
           trace: plan,
         });
@@ -455,7 +457,7 @@ export async function POST(request: Request) {
 
       const value = trace.facts[factKey];
       const support: string[] = [];
-      const factName = factLabel(factKey);
+      const factName = factKey === 'contract_ceiling' ? 'Document ceiling observation' : factLabel(factKey);
 
       if (value == null || value === '') {
         support.push(`No grounded ${factName.toLowerCase()} is present in the document trace.`);

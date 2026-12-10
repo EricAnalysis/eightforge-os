@@ -1,3 +1,4 @@
+import { asksAboutContractCeiling, describeAskContractCeiling } from '@/lib/ask/contractCeilingAnswer';
 // ASK BOUNDARY FILE — reads canonical truth, never produces it.
 // No summation, scoring, risk creation, severity assignment, or pattern
 // inference in this layer. Any change must pass scripts/ask/phase3Diagnostic.ts
@@ -1109,6 +1110,18 @@ export function buildAskResponse(params: {
   orgId: string;
   handoffContext?: PortfolioHandoffContext;
 }): AskResponse {
+  if (asksAboutContractCeiling(params.question.originalQuestion)) {
+    const result = describeAskContractCeiling(params.retrieval.contractualCeiling, params.question.originalQuestion);
+    return {
+      answer: result.answer, sources: result.sources,
+      confidence: result.selected ? 'high' : 'low', confidenceScore: result.selected ? 100 : 0,
+      limitations: [], suggestedActions: [],
+      intent: params.question.intent, retrievalUsed: 'facts', originalQuestion: params.question.originalQuestion,
+      projectId: params.projectId, orgId: params.orgId, createdAt: new Date().toISOString(),
+      ...(!result.selected ? { validationState: 'Requires Review' as const } : {}), nextAction: 'Open Validator',
+      promptVersion: ASK_PROJECT_SYSTEM_PROMPT_VERSION,
+    };
+  }
   const activeConflicts = params.retrieval.factConflicts ?? [];
   if (activeConflicts.length > 0) {
     const conflict = activeConflicts[0];

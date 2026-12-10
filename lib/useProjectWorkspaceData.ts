@@ -1,5 +1,6 @@
 'use client';
 
+import type { ProjectContractCeiling } from '@/lib/contracts/contractCeilingApplicability';
 import { useEffect, useState, useCallback } from 'react';
 import type { ForgeGeneratedDecision } from '@/lib/forgeDecisionGenerator';
 import { supabase } from '@/lib/supabaseClient';
@@ -318,6 +319,7 @@ async function fetchDecisionsAndTasksViaDocumentScope(
 }
 
 export type ProjectWorkspaceDataState = {
+  contractualCeiling: ProjectContractCeiling | null;
   project: ProjectRecord | null;
   documents: ProjectDocumentRow[];
   documentRelationships: ProjectDocumentRelationshipRow[];
@@ -754,9 +756,34 @@ export function useProjectWorkspaceData(projectId: string): ProjectWorkspaceData
     };
   }, [projectId, organizationId, orgLoading, refetchState]);
 
+  const [ceilingRead, setCeilingRead] = useState<{
+    projectId: string; organizationId: string; revision: typeof refetchState; ceiling: ProjectContractCeiling;
+  } | null>(null);
+  useEffect(() => {
+    if (orgLoading || !organizationId || !projectId) return;
+    const controller = new AbortController();
+    async function loadCeiling() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || controller.signal.aborted) return;
+      const response = await fetch(
+        '/api/projects/' + encodeURIComponent(projectId) + '/contract-ceiling?orgId=' + encodeURIComponent(organizationId!),
+        { headers: { Authorization: 'Bearer ' + session.access_token }, signal: controller.signal },
+      );
+      if (!response.ok) return;
+      const ceiling = await response.json() as ProjectContractCeiling;
+      if (!controller.signal.aborted) setCeilingRead({ projectId, organizationId: organizationId!, revision: refetchState, ceiling });
+    }
+    void loadCeiling().catch(() => {});
+    return () => controller.abort();
+  }, [projectId, organizationId, orgLoading, refetchState]);
+  const contractualCeiling = ceilingRead?.projectId === projectId
+    && ceilingRead.organizationId === organizationId && ceilingRead.revision === refetchState
+    ? ceilingRead.ceiling : null;
+
   return {
     project,
     documents,
+    contractualCeiling,
     documentRelationships,
     transactionDatasets,
     transactionSummary,

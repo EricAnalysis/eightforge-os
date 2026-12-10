@@ -286,11 +286,12 @@ function evidenceSnippet(document: ProjectDocumentRow): string {
   return parts[0] ?? 'Linked source evidence';
 }
 
-function buildFactEvidenceHref(projectId: string, documentId: string, fieldKey: string): string {
+function buildFactEvidenceHref(projectId: string, documentId: string, fieldKey: string, page?: number | null): string {
   const baseHref = buildProjectDocumentHref(documentId, projectId);
   const [pathname, existingQuery = ''] = baseHref.split('?');
   const params = new URLSearchParams(existingQuery);
   params.set('fieldKey', fieldKey);
+  if (page != null) params.set('page', String(page));
   params.set('action', 'inspect');
   return `${pathname}?${params.toString()}`;
 }
@@ -372,15 +373,15 @@ export function ProjectFactsForge({
             section.key === 'validation'
               ? []
               : documents.filter((document) => documentDomain(document) === section.key);
-          const primaryDocument =
-            relatedDocuments.find((document) => matchesPrimaryDocument(row, document))
-            ?? relatedDocuments[0]
-            ?? null;
+          const primaryDocument = row.source_document_ids
+            ? documents.find((document) => document.id === row.source_document_ids?.[0]) ?? null
+            : relatedDocuments.find((document) => matchesPrimaryDocument(row, document))
+              ?? relatedDocuments[0] ?? null;
           const hasExistingOverride =
             row.source_label.toLowerCase().includes('override')
             || relatedDocuments.some((document) => Boolean(document.operator_override_precedence));
           const canonicalHref = primaryDocument
-            ? buildFactEvidenceHref(projectId, primaryDocument.id, row.key)
+            ? buildFactEvidenceHref(projectId, primaryDocument.id, row.key, row.source_page)
             : buildProjectDocumentsForgeHref(projectId);
           const pricingRowsHref =
             isRateSchedulePresent(row) && governingContractDocument
@@ -944,7 +945,7 @@ export function ProjectFactsForge({
                     <Link
                       href={
                         selectedRow.primaryDocument
-                          ? buildFactEvidenceHref(projectId, selectedRow.primaryDocument.id, selectedRow.row.key)
+                          ? buildFactEvidenceHref(projectId, selectedRow.primaryDocument.id, selectedRow.row.key, selectedRow.row.source_page)
                           : buildProjectDocumentsForgeHref(projectId)
                       }
                       className="inline-flex items-center justify-center rounded-xl border border-[var(--ef-border-subtle)] bg-[var(--ef-background-primary)] px-4 py-2 text-[11px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-primary-a30)] hover:text-[var(--ef-purple-glow)]"
@@ -959,7 +960,7 @@ export function ProjectFactsForge({
                         View Pricing Rows
                       </Link>
                     ) : null}
-                    <button
+                    {selectedRow.row.key !== 'contract_ceiling' ? <button
                       type="button"
                       onClick={() =>
                         setOverridePreviewByRow((previous) => ({
@@ -970,7 +971,7 @@ export function ProjectFactsForge({
                       className="inline-flex items-center justify-center rounded-xl border border-[var(--ef-purple-primary-a30)] bg-[var(--ef-background-primary)] px-4 py-2 text-[11px] font-medium text-[var(--ef-text-primary)] transition hover:border-[var(--ef-purple-primary-a60)]"
                     >
                       {selectedOverridePreview ? 'Remove Override Preview' : 'Override'}
-                    </button>
+                    </button> : null}
                     {openDecisions.length > 0 ? (
                       <Link
                         href={selectedChallengeHref}

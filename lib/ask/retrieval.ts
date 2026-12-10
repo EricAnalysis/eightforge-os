@@ -1,3 +1,4 @@
+import { asksAboutContractCeiling, ceilingQuestionDate, isCeilingFactKey } from '@/lib/ask/contractCeilingAnswer';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { canonicalEffectiveFactKey } from '@/lib/effectiveFacts';
 import { resolveActiveExtractionFacts, type ActiveExtractionFactConflict } from '@/lib/extraction/activeFactConflicts';
@@ -1218,7 +1219,9 @@ export async function retrieveProjectTruth(params: {
   orgId: string;
   project: AskProjectRecord;
 }): Promise<RetrievalResult> {
-  const reasoningCase = detectReasoningCase(params.question);
+  const ceilingRequested = asksAboutContractCeiling(params.question.originalQuestion);
+  const ceilingScope = ceilingQuestionDate(params.question.originalQuestion);
+  const reasoningCase = ceilingRequested ? null : detectReasoningCase(params.question);
   const result: RetrievalResult = {
     facts: [],
     validatorFindings: [],
@@ -1236,6 +1239,20 @@ export async function retrieveProjectTruth(params: {
     },
   };
 
+  if (ceilingRequested) {
+    result.contractualCeiling = null;
+    if (!ceilingScope.needsDate) {
+      try {
+        const { readProjectContractCeiling } = await import('@/lib/validator/projectValidator');
+        result.contractualCeiling = await readProjectContractCeiling({
+          projectId: params.projectId, organizationId: params.orgId, asOfDate: ceilingScope.asOfDate,
+        });
+      } catch {
+        // The unavailable state must survive a source read failure.
+      }
+    }
+  }
+
   result.rawData.executionSummary = await loadProjectExecutionSummary({
     admin: params.admin,
     projectId: params.projectId,
@@ -1250,8 +1267,8 @@ export async function retrieveProjectTruth(params: {
     project: params.project,
   });
 
-  result.facts = factResult.facts;
-  result.factConflicts = factResult.conflicts;
+  result.facts = factResult.facts.filter((fact) => !isCeilingFactKey(fact.fieldKey));
+  result.factConflicts = factResult.conflicts.filter((conflict) => !isCeilingFactKey(conflict.fieldKey));
   result.rawData.structuredFactsSource = factResult.source;
 
   if (reasoningCase) {
@@ -1263,8 +1280,8 @@ export async function retrieveProjectTruth(params: {
       project: params.project,
     });
 
-    result.rawData.reasoningFacts = mergeFacts(result.facts, reasoningFactsResult.facts);
-    const conflictMap = new Map([...factResult.conflicts, ...reasoningFactsResult.conflicts]
+    result.rawData.reasoningFacts = mergeFacts(result.facts, reasoningFactsResult.facts.filter((fact) => !isCeilingFactKey(fact.fieldKey)));
+    const conflictMap = new Map([...result.factConflicts, ...reasoningFactsResult.conflicts.filter((item) => !isCeilingFactKey(item.fieldKey))]
       .map((conflict) => [askFactKey(conflict.documentId ?? '', conflict.fieldKey), conflict]));
     result.factConflicts = [...conflictMap.values()];
   }

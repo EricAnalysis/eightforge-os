@@ -41,10 +41,13 @@ import {
   type GoverningDocumentFamily,
   type ResolvedDocumentPrecedenceFamily as ContractCeilingPrecedenceFamily,
 } from '@/lib/documentPrecedence';
-import { classifyContractCeilingAmountBasis } from '@/lib/contracts/contractCeiling';
+import { classifyContractCeilingAmountBasis, namesUnresolvedCeilingChange } from '@/lib/contracts/contractCeiling';
 import {
   determineContractCeiling,
+  contractCeilingDay,
+  projectContractCeiling,
   type ContractCeilingDetermination,
+  type ProjectContractCeiling,
   type ContractCeilingInstrument,
 } from '@/lib/contracts/contractCeilingApplicability';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
@@ -1014,15 +1017,13 @@ function buildSyntheticContractDocument(params: {
   };
 }
 
-export async function loadProject(projectId: string): Promise<ValidatorProjectRow> {
+export async function loadProject(projectId: string, organizationId?: string): Promise<ValidatorProjectRow> {
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error('Server validation client is not configured.');
 
-  const { data, error } = await admin
-    .from('projects')
-    .select(PROJECT_SELECT)
-    .eq('id', projectId)
-    .maybeSingle();
+  const query = admin.from('projects').select(PROJECT_SELECT).eq('id', projectId);
+  if (organizationId) query.eq('organization_id', organizationId);
+  const { data, error } = await query.maybeSingle();
 
   if (error) throw new Error(error.message);
   if (!data) throw new Error(`Project ${projectId} was not found.`);
@@ -2985,8 +2986,8 @@ export function buildContractPricingExecution(
 /**
  * Each contract-family instrument the ceiling may follow, from canonical facts:
  * its stated ceiling (and how the source states it), effective and execution
- * dates, contractor and contract number. A human-reviewed amount is binding:
- * the operator confirmed it as the contract's ceiling.
+ * dates, contractor and contract number. The source clause supplies the amount's
+ * authority, including when an operator has confirmed or corrected its reading.
  */
 export function buildContractCeilingInstruments(params: {
   documentIds: readonly string[];
@@ -3000,22 +3001,46 @@ export function buildContractCeilingInstruments(params: {
   const instruments = new Map<string, ContractCeilingInstrument<ValidatorFactRecord>>();
   for (const documentId of params.documentIds) {
     if (instruments.has(documentId)) continue;
-    const fact = findFirstFactRecord(params.factsByDocumentId, [documentId], NTE_FACT_KEYS);
+    const records = findFactRecords(params.factsByDocumentId, [documentId], NTE_FACT_KEYS);
+    const fact = records[0] ?? null;
+    const amountConflict = records.some((entry) => !!entry.extractionConflict);
     const amount = toNumber(fact?.value ?? null);
-    const basis = fact == null || amount == null ? 'stated'
-      : HUMAN_FACT_SOURCES.has(fact.source) ? 'binding'
-        : classifyContractCeilingAmountBasis({ amount, pages: params.documentPageText?.get(documentId) ?? [] }).basis;
+    const pages = params.documentPageText?.get(documentId) ?? [];
+    const evidencePages = new Set(fact?.evidence.flatMap((entry) =>
+      entry.source_page == null ? [] : [entry.source_page]));
+    const located = pages.filter((entry) => evidencePages.has(entry.page));
+    const amountBasis = amount == null ? null : classifyContractCeilingAmountBasis({
+      amount,
+      pages: located.length > 0 ? located : pages,
+    });
     const record = recordById.get(documentId) ?? null;
+    const dates = findFactRecords(params.factsByDocumentId, [documentId], EFFECTIVE_DATE_FACT_KEYS);
+    const effective = dates[0];
+    const factDate = effective ? findFirstStringFact(params.factsByDocumentId, [documentId], EFFECTIVE_DATE_FACT_KEYS) : null;
+    const savedDate = record?.effective_date ?? null;
+    const humanDate = effective != null && HUMAN_FACT_SOURCES.has(effective.source);
+    const effectiveDateConflict = dates.some((entry) => !!entry.extractionConflict)
+      || (factDate != null && savedDate != null && !humanDate
+        && contractCeilingDay(factDate) !== contractCeilingDay(savedDate));
+    const partyName = findFirstStringFact(params.factsByDocumentId, [documentId], CONTRACTOR_NAME_FACT_KEYS);
+    const contractNumber = findFirstStringFact(params.factsByDocumentId, [documentId], CONTRACT_NUMBER_FACT_KEYS);
     instruments.set(documentId, {
       documentId,
       amount,
-      basis,
-      effectiveDate: findFirstStringFact(params.factsByDocumentId, [documentId], EFFECTIVE_DATE_FACT_KEYS)
-        ?? record?.effective_date ?? null,
+      basis: amountBasis?.basis ?? 'stated',
+      basisPage: amountBasis?.page ?? null,
+      effectiveDate: effective ? factDate : savedDate,
+      effectiveDateConflict,
       executedDate: findFirstStringFact(params.factsByDocumentId, [documentId], EXECUTED_DATE_FACT_KEYS),
-      partyName: findFirstStringFact(params.factsByDocumentId, [documentId], CONTRACTOR_NAME_FACT_KEYS),
-      contractNumber: findFirstStringFact(params.factsByDocumentId, [documentId], CONTRACT_NUMBER_FACT_KEYS),
+      partyName,
+      contractNumber,
+      identityConflict: findFactRecords(params.factsByDocumentId, [documentId],
+        [...CONTRACTOR_NAME_FACT_KEYS, ...CONTRACT_NUMBER_FACT_KEYS]).some((entry) => !!entry.extractionConflict),
+      amountConflict,
+      unresolvedAmountRole: amount == null && record?.resolved_subtype === 'amendment'
+        && pages.some((page) => namesUnresolvedCeilingChange(page.text)),
       operatorOverride: record?.operator_override_precedence === true,
+      operatorRank: record?.precedence_rank ?? null,
       fact: amount == null ? null : fact,
     });
   }
@@ -3025,49 +3050,90 @@ export function buildContractCeilingInstruments(params: {
 /**
  * The contractual ceiling for this execution: the current determination and
  * the dated one for any billing date, by one resolver over one instrument set.
- * Without a governing contract, an amendment never supplies the ceiling: only
- * the contract-identity documents are read.
+ * A missing governing instrument withholds the amount.
  */
 export function resolveValidatorContractCeiling(params: {
   precedenceFamilies: readonly ContractCeilingPrecedenceFamily[];
   documentRelationships: readonly ContractCeilingRelationshipRecord[];
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
-  contractIdentityDocumentIds: readonly string[];
+  evaluationDate?: string;
   documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
-}): Pick<ValidatorFactLookups, 'nteFact' | 'contractCeiling' | 'ceilingAsOf'> {
+}): Pick<ValidatorFactLookups, 'nteFact' | 'contractCeiling' | 'ceilingAsOf' | 'ceilingEvaluationDate'> {
   const chain = resolveContractCeilingChain({
     families: params.precedenceFamilies,
     relationships: params.documentRelationships,
   });
-  if (!chain) {
-    return {
-      nteFact: findFirstFactRecord(params.factsByDocumentId, params.contractIdentityDocumentIds, NTE_FACT_KEYS),
-    };
-  }
+  const evaluationDate = params.evaluationDate ?? new Date().toISOString().slice(0, 10);
   const instruments = buildContractCeilingInstruments({
-    documentIds: [
+    documentIds: chain ? [
       chain.governor.id,
       ...chain.linked.map((entry) => entry.document.id),
       ...chain.unlinkedDocumentIds,
       ...chain.correspondenceDocumentIds,
-    ],
+    ] : [],
     precedenceFamilies: params.precedenceFamilies,
     factsByDocumentId: params.factsByDocumentId,
     documentPageText: params.documentPageText,
   });
-  const contractCeiling = determineContractCeiling({ chain, instruments });
+  const contractCeiling = determineContractCeiling({ chain, instruments, evaluationDate });
   const dated = new Map<string, ContractCeilingDetermination<ValidatorFactRecord>>();
   return {
     nteFact: contractCeiling.status === 'selected' ? contractCeiling.step.instrument.fact : null,
     contractCeiling,
+    ceilingEvaluationDate: evaluationDate,
     ceilingAsOf: (date: string) => {
       const cached = dated.get(date);
       if (cached) return cached;
-      const result = determineContractCeiling({ chain, instruments, asOfDate: date });
+      const result = determineContractCeiling({ chain, instruments, asOfDate: date, evaluationDate });
       dated.set(date, result);
       return result;
     },
   };
+}
+
+/** Read the contract inputs only, for project surfaces serving current truth. */
+export async function readProjectContractCeiling(params: {
+  projectId: string;
+  organizationId: string;
+  asOfDate?: string | null;
+}) {
+  const project = await loadProject(params.projectId, params.organizationId);
+  const [documents, precedence] = await Promise.all([
+    loadProjectDocuments(project),
+    loadProjectDocumentPrecedenceSnapshot(getSupabaseAdmin()!, {
+      organizationId: params.organizationId,
+      projectId: params.projectId,
+    }),
+  ]);
+  const contractIds = new Set(precedence.families.find((family) => family.family === 'contract')
+    ?.documents.map((document) => document.id));
+  const contractDocuments = documents.filter((document) => contractIds.has(document.id));
+  const ids = contractDocuments.map((document) => document.id);
+  const [factRows, legacyRowsByDocumentId, overrideRows, reviewRows, assertionRead] = await Promise.all([
+    loadExtractionFactRows(ids),
+    loadLegacyExtractionRows(ids),
+    loadDocumentFactOverrides(ids),
+    loadDocumentFactReviews(ids),
+    loadRegionAssertionRows(ids),
+  ]);
+  const regionAssertions = resolveRegionAssertionsForSnapshot({
+    rows: assertionRead.rows, legacyRowsByDocumentId,
+  });
+  const { factsByDocumentId } = buildFactsByDocumentId({
+    documents: contractDocuments, factRows, legacyRowsByDocumentId, overrideRows, reviewRows,
+    regionAssertions: regionAssertions.effective,
+  });
+  const ceiling = resolveValidatorContractCeiling({
+    precedenceFamilies: precedence.families,
+    documentRelationships: precedence.relationships,
+    factsByDocumentId,
+    documentPageText: buildDocumentPageText(legacyRowsByDocumentId),
+  });
+  const asOfDate = params.asOfDate ?? ceiling.ceilingEvaluationDate!;
+  return projectContractCeiling(
+    params.asOfDate != null ? ceiling.ceilingAsOf?.(asOfDate) : ceiling.contractCeiling,
+    asOfDate,
+  );
 }
 
 function buildFactLookups(params: {
@@ -3095,7 +3161,6 @@ function buildFactLookups(params: {
     precedenceFamilies: params.precedenceFamilies,
     documentRelationships: params.documentRelationships,
     factsByDocumentId: params.factsByDocumentId,
-    contractIdentityDocumentIds,
     documentPageText: params.documentPageText,
   });
   const invoiceFactDocumentIds = uniqueDocumentIds([
@@ -3202,6 +3267,7 @@ function buildFactLookups(params: {
     ),
     nteFact,
     ...(ceiling.contractCeiling ? { contractCeiling: ceiling.contractCeiling } : {}),
+    ceilingEvaluationDate: ceiling.ceilingEvaluationDate,
     ...(ceiling.ceilingAsOf ? { ceilingAsOf: ceiling.ceilingAsOf } : {}),
     contractDocumentId: params.contractValidationContext?.document_id ?? contractIdentityDocumentIds[0] ?? null,
     contractCeilingTypeFact,
@@ -3438,6 +3504,8 @@ function applyInvoiceScalarFact(
   if (!documentId) return row;
 
   const invoiceNumber = firstFactValue(factsByDocumentId, documentId, ['invoice_number']);
+  const dateRecords = findFactRecords(factsByDocumentId, [documentId], ['invoice_date']);
+  const invoiceDate = findFirstStringFact(factsByDocumentId, [documentId], ['invoice_date']);
   const vendorName = firstFactValue(factsByDocumentId, documentId, ['contractor_name', 'vendor_name']);
   const clientName = firstFactValue(factsByDocumentId, documentId, ['client_name', 'owner_name', 'bill_to_name']);
   const periodStart = firstFactValue(factsByDocumentId, documentId, ['period_start', 'service_period_start']);
@@ -3448,6 +3516,7 @@ function applyInvoiceScalarFact(
 
   return {
     ...row,
+    ...(dateRecords.length > 0 ? { invoice_date: invoiceDate, date: invoiceDate } : {}),
     ...(typeof invoiceNumber === 'string' && invoiceNumber.trim().length > 0
       ? { invoice_number: invoiceNumber.trim() }
       : {}),
@@ -3535,13 +3604,18 @@ export function applyEffectiveInvoiceFacts(params: {
 function deriveWorkspaceOverviewFinancials(
   input: ProjectValidatorInput,
   exposure: ProjectExposureSummary | null,
-): { nte_amount: number | null; total_billed: number | null } {
-  const nte_amount = toNumber(input.factLookups.nteFact?.value);
+): {
+  nte_amount: number | null; total_billed: number | null; contract_ceiling_applicability: ProjectContractCeiling | null;
+} {
+  const applicability = input.factLookups.ceilingEvaluationDate
+    ? projectContractCeiling(input.factLookups.contractCeiling, input.factLookups.ceilingEvaluationDate)
+    : null;
+  const nte_amount = applicability?.status === 'selected' ? applicability.amount : null;
   const total_billed =
     exposure != null && Number.isFinite(exposure.total_billed_amount)
       ? exposure.total_billed_amount
       : input.projectTotals.billed_total;
-  return { nte_amount, total_billed };
+  return { nte_amount, total_billed, contract_ceiling_applicability: applicability };
 }
 
 export async function loadProjectValidatorInput(
@@ -4191,7 +4265,7 @@ function finalizeResult(
     crossDocumentRateVerification?: CrossDocumentRateVerificationSummary | null;
     reconciliation?: ProjectReconciliationSummary | null;
     exposure?: ProjectExposureSummary | null;
-    overviewFinancials?: { nte_amount: number | null; total_billed: number | null };
+    overviewFinancials?: ReturnType<typeof deriveWorkspaceOverviewFinancials>;
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
     validationPhase?: ProjectValidationPhase;
@@ -4215,6 +4289,7 @@ function finalizeResult(
     reconciliation: options.reconciliation ?? null,
     exposure: options.exposure ?? null,
     nte_amount: options.overviewFinancials?.nte_amount ?? null,
+    contract_ceiling_applicability: options.overviewFinancials?.contract_ceiling_applicability ?? null,
     total_billed: options.overviewFinancials?.total_billed ?? null,
     contractDocumentId: options.contractDocumentId ?? null,
     contractValidationContext: options.contractValidationContext ?? null,
@@ -4327,6 +4402,7 @@ export function executeProjectValidation(
     rulesApplied.push(`${PACK_REQUIRED_SOURCES}:failed`);
   }
 
+  const exposureResult = evaluateProjectExposure(input, findings);
   const packRunners: Array<{
     id: string;
     run: (input: ProjectValidatorInput) => ValidatorFindingResult[];
@@ -4375,7 +4451,7 @@ export function executeProjectValidation(
     },
     {
       id: PACK_FINANCIAL_INTEGRITY,
-      run: runFinancialIntegrityRules,
+      run: (packInput) => runFinancialIntegrityRules(packInput, exposureResult.ceilingBilling),
     },
     {
       id: PACK_TICKET_INTEGRITY,
@@ -4392,7 +4468,6 @@ export function executeProjectValidation(
     }
   }
 
-  const exposureResult = evaluateProjectExposure(input, findings);
   findings.push(...exposureResult.findings);
   exposure = exposureResult.summary;
 

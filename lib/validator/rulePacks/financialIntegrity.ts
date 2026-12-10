@@ -19,6 +19,7 @@ import {
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
 import { runRateBasedContractValidationRules } from '@/lib/validator/rulePacks/rateBasedContractValidation';
+import type { CeilingBilling } from '@/lib/validator/exposure';
 import { runContractCeilingRules } from '@/lib/validator/rulePacks/contractCeilingFindings';
 
 const CATEGORY = 'financial_integrity';
@@ -327,6 +328,7 @@ function invoiceLineBusinessEvidence(row: InvoiceLineRow) {
 
 export function runFinancialIntegrityRules(
   input: ProjectValidatorInput,
+  ceilingBilling?: CeilingBilling,
 ): ValidatorFindingResult[] {
   const findings = runRateBasedContractValidationRules(input);
   const hasUsableRateSchedule = input.factLookups.rateScheduleItems.some(
@@ -445,7 +447,7 @@ export function runFinancialIntegrityRules(
 
   // The contractual ceiling (dated, identity-bound, estimate versus binding) is
   // decided once in the fact lookups; its findings live in their own pack.
-  findings.push(...runContractCeilingRules(input, { rateBasedCeiling }));
+  findings.push(...runContractCeilingRules(input, { rateBasedCeiling, ceilingBilling }));
 
   return findings;
 }

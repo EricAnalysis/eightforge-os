@@ -353,6 +353,7 @@ export type ValidatorFactLookups = {
    */
   contractCeiling?: ContractCeilingDetermination<ValidatorFactRecord>;
   /** The ceiling in effect on a billing date (YYYY-MM-DD), by the same resolver. */
+  ceilingEvaluationDate?: string;
   ceilingAsOf?: (date: string) => ContractCeilingDetermination<ValidatorFactRecord>;
   contractDocumentId: string | null;
   contractCeilingTypeFact: ValidatorFactRecord | null;
@@ -802,6 +803,7 @@ export function makeFinding(params: {
   severity: ValidationSeverity;
   subjectType: string;
   subjectId: string;
+  checkKeyQualifier?: string;
   status?: ValidationFinding['status'];
   field?: string | null;
   expected?: unknown;
@@ -813,7 +815,7 @@ export function makeFinding(params: {
   actionEligible?: boolean;
   evidence?: FindingEvidenceInput[];
 }): ValidatorFindingResult {
-  const checkKey = `${params.ruleId}:${params.subjectId}`;
+  const checkKey = [params.ruleId, params.subjectId, params.checkKeyQualifier].filter(Boolean).join(':');
   const id = [checkKey, params.field ?? null]
     .filter((value): value is string => typeof value === 'string' && value.length > 0)
     .join(':');
@@ -1076,6 +1078,13 @@ const FINDING_FACT_KEYS_BY_RULE_FIELD: Record<string, Record<string, string[]>> 
   FINANCIAL_NTE_FACT_MISSING: {
     effective_date: ['effective_date'],
     invoice_date: ['invoice_date'],
+    ceiling_basis: ['contract_ceiling', 'nte_amount'],
+    ceiling_amount_role: ['contract_ceiling', 'nte_amount'],
+    ceiling_instrument_identity: ['contractor_name', 'contract_number'],
+    amendment_link: [],
+    ceiling_in_effect: [],
+    ceiling_billing_identity: ['invoice_number'],
+    billed_amount: ['billed_amount'],
   },
 };
 
@@ -1254,6 +1263,7 @@ export function buildValidationSummary(
     reconciliation?: ProjectReconciliationSummary | null;
     exposure?: ProjectExposureSummary | null;
     nte_amount?: number | null;
+    contract_ceiling_applicability?: import('@/lib/contracts/contractCeilingApplicability').ProjectContractCeiling | null;
     total_billed?: number | null;
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
@@ -1343,6 +1353,7 @@ export function buildValidationSummary(
     exposure:
       options.exposure ?? null,
     nte_amount: options.nte_amount ?? null,
+    contract_ceiling_applicability: options.contract_ceiling_applicability ?? null,
     total_billed: options.total_billed ?? null,
     requires_verification_amount: requiresVerificationAmount,
     requires_verification:

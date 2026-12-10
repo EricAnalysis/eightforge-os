@@ -611,6 +611,7 @@ function validatorCases(params: {
       projectId: params.projectId,
       findingId: finding.id,
       subjectId: finding.subject_id,
+      field: finding.field,
       evidence: rows.map((row) => ({ documentId: row.source_document_id, page: row.source_page })),
     });
     const actions: ResolutionAction[] = [];

@@ -77,7 +77,7 @@ export function contractCeilingSummary(type: ContractCeilingType): string {
  *   or cost, which is not an enforceable limit without supporting authority;
  * - `stated`: the amount was not found with either label (unchanged behavior).
  */
-export type ContractCeilingAmountBasis = 'binding' | 'estimate' | 'stated';
+export type ContractCeilingAmountBasis = 'binding' | 'estimate' | 'stated' | 'increase_by' | 'decrease_by';
 
 export type ContractCeilingAmountBasisResult = Readonly<{
   basis: ContractCeilingAmountBasis;
@@ -91,11 +91,19 @@ const BINDING_CEILING_LABEL_RE =
   /\b(?:not[\s-]+to[\s-]+exceed|nte|shall\s+not\s+exceed|(?:maximum|max\.?)\s+(?:contract\s+)?(?:amount|sum|price|value|payable|liability|compensation)|maximum\s+amount\s+payable|contract\s+(?:ceiling|limit|cap)|ceiling\s+(?:amount|for\s+this\s+contract)|aggregate\s+cap|contractual\s+limit)\b/gi;
 const ESTIMATE_CEILING_LABEL_RE =
   /\b(?:estimated\s+(?:total\s+)?(?:contract\s+)?(?:liability|value|amount|cost|price|total|sum|expenditure)|(?:engineer'?s|cost)\s+estimate|(?:anticipated|projected|approximate)\s+(?:total\s+)?(?:contract\s+)?(?:liability|value|amount|cost))\b/gi;
-const MONEY_TOKEN_RE = /\$?\s*\(?\s*\$?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{4,}(?:\.\d{1,2})?)/g;
-/** How far a label may sit before the amount it names (one short clause). */
-const LABEL_WINDOW_BEFORE = 64;
-/** "$1,000,000 not to exceed": a binding label may follow closely. */
-const LABEL_WINDOW_AFTER = 24;
+// Consume each numeric run once. Starting at a digit avoids rescanning whitespace
+// for every possible prefix. Clause matching below operates on bounded slices.
+const MONEY_TOKEN_RE = /\d+(?:,\d+)*(?:\.\d+)?/g;
+const INCREASE_BY_RE = /\b(?:increase[ds]?|increasing|raise[ds]?|raising|add(?:ition(?:al)?|ed|s)?)\b[^.;\n\d$]{0,42}\b(?:by|of)\b[\s:($]*$/i;
+const DECREASE_BY_RE = /\b(?:decrease[ds]?|decreasing|reduc(?:e[ds]?|ing|tion)|deduct(?:ed|ion)?)\b[^.;\n\d$]{0,42}\b(?:by|of)\b[\s:($]*$/i;
+const DELTA_AFTER_RE = /^\s+((?:increase|decrease|reduction|addition|deduction))\s+(?:in|to|from)\b/i;
+const CEILING_CHANGE_WITHOUT_TOTAL_RE = /\b(?:not[-\s]+to[-\s]+exceed|nte|ceiling|maximum\s+(?:liability|amount))\b[^\n.;]{0,64}\b(?:increas(?:e[ds]?|ing)|decreas(?:e[ds]?|ing)|reduc(?:e[ds]?|ing|tion)|chang(?:e[ds]?|ing)|amended)\b/i;
+const LABEL_WINDOW_BEFORE = 100;
+const LABEL_WINDOW_AFTER = 48;
+
+export function namesUnresolvedCeilingChange(text: string): boolean {
+  return CEILING_CHANGE_WITHOUT_TOTAL_RE.test(text);
+}
 
 function amountCents(value: number): number {
   return Math.round(value * 100);
@@ -121,25 +129,34 @@ export function classifyContractCeilingAmountBasis(params: {
 }): ContractCeilingAmountBasisResult {
   if (!Number.isFinite(params.amount)) return { basis: 'stated', page: null, label: null };
   const wanted = amountCents(params.amount);
-  let estimate: ContractCeilingAmountBasisResult | null = null;
+  const results = new Map<ContractCeilingAmountBasis, ContractCeilingAmountBasisResult>();
   for (const { page, text } of params.pages) {
     for (const match of text.matchAll(MONEY_TOKEN_RE)) {
-      const value = Number((match[1] ?? '').replace(/,/g, ''));
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(match[0])) continue;
+      const value = Number(match[0].replace(/,/g, ''));
       if (!Number.isFinite(value) || amountCents(value) !== wanted) continue;
-      const start = match.index ?? 0;
+      const start = match.index;
       const end = start + match[0].length;
-      // The clause before the amount: stop at a sentence end so a label from a
-      // previous sentence never names this amount.
+      if (/[\w.-]/.test(text[start - 1] ?? '') || /[\w%]/.test(text[end] ?? '')) continue;
       const rawBefore = text.slice(Math.max(0, start - LABEL_WINDOW_BEFORE), start);
-      const sentenceBreak = Math.max(rawBefore.lastIndexOf('. '), rawBefore.lastIndexOf('\n'));
-      const before = sentenceBreak >= 0 ? rawBefore.slice(sentenceBreak + 1) : rawBefore;
-      const rawAfter = text.slice(end, end + LABEL_WINDOW_AFTER);
-      const after = rawAfter.split(/\.\s|\n/)[0] ?? '';
-      const binding = lastLabel(before, BINDING_CEILING_LABEL_RE) ?? lastLabel(after, BINDING_CEILING_LABEL_RE);
-      if (binding) return { basis: 'binding', page, label: binding.trim() };
-      const estimated = lastLabel(before, ESTIMATE_CEILING_LABEL_RE);
-      if (estimated && !estimate) estimate = { basis: 'estimate', page, label: estimated.trim() };
+      // Do not take a label from another sentence or another monetary amount.
+      const before = rawBefore.split(/;\s*|\.\s|\n|(?:\$\s*\d[\d,.]*)/).at(-1) ?? '';
+      const after = text.slice(end, end + LABEL_WINDOW_AFTER).split(/[;\n]|\.\s/)[0] ?? '';
+      const estimate = lastLabel(before, ESTIMATE_CEILING_LABEL_RE);
+      const tail = DELTA_AFTER_RE.exec(after)?.[1]?.toLowerCase();
+      const increase = INCREASE_BY_RE.exec(before)?.[0] ?? (/^(?:increase|addition)$/.test(tail ?? '') ? tail : null);
+      const decrease = DECREASE_BY_RE.exec(before)?.[0] ?? (/^(?:decrease|reduction|deduction)$/.test(tail ?? '') ? tail : null);
+      const qualified = /\b(?:propos(?:e[ds]?|al)|draft|subject to|conditional|if approved|if executed|non.binding|not (?:a|the) |per (?:unit|hour|ton|load))\b/i
+        .test(before + ' ' + after);
+      const binding = qualified ? null : lastLabel(before, BINDING_CEILING_LABEL_RE) ?? lastLabel(after, BINDING_CEILING_LABEL_RE);
+      const basis = increase ? 'increase_by' : decrease ? 'decrease_by' : estimate ? 'estimate' : binding ? 'binding' : 'stated';
+      const label = increase ?? decrease ?? estimate ?? binding;
+      if (basis !== 'stated' && label && !results.has(basis)) results.set(basis, { basis, page, label: label.trim() });
     }
   }
-  return estimate ?? { basis: 'stated', page: null, label: null };
+  // A matching delta and total are ambiguous unless independently located by
+  // the caller on the fact's supporting page.
+  const delta = results.get('increase_by') ?? results.get('decrease_by');
+  if (delta) return delta;
+  return results.get('binding') ?? results.get('estimate') ?? { basis: 'stated', page: null, label: null };
 }

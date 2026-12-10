@@ -1,3 +1,4 @@
+import type { ProjectContractCeiling } from '@/lib/contracts/contractCeilingApplicability';
 import { filterCurrentQueueRecords } from '@/lib/currentWork';
 import {
   resolveDecisionPrimaryAction,
@@ -1626,14 +1627,14 @@ export function resolveProjectExposure(
           ? `Reconciliation: ${validatorSummary.reconciliation_overall}.`
           : null,
         approvalLabel ? `Approval status: ${approvalLabel}.` : null,
-        'Link contract NTE to show NTE utilization.',
+        'Open Project Truth to review current ceiling availability.',
       ].filter(Boolean);
 
       return {
         percent: null,
         bar_percent: 0,
         percent_label: '--',
-        limit_label: 'LIMIT: NTE not linked',
+        limit_label: 'CURRENT LIMIT: Unavailable',
         actual_label: `ACTUAL: ${formatCurrency(actualAmount)}`,
         detail: detailParts.join(' '),
         help_href: '#project-validator',
@@ -1647,7 +1648,7 @@ export function resolveProjectExposure(
       percent: null,
       bar_percent: 0,
       percent_label: '--',
-      limit_label: 'LIMIT: No contract NTE',
+      limit_label: 'CURRENT LIMIT: Unavailable',
       actual_label: 'ACTUAL: No invoice data',
       detail:
         documents.length > 0
@@ -1676,9 +1677,9 @@ export function resolveProjectExposure(
     percent,
     bar_percent: clamp(percent, 0, 100),
     percent_label: `${percent}%`,
-    limit_label: `LIMIT: ${formatCurrency(limitAmount)}`,
+    limit_label: `CURRENT LIMIT: ${formatCurrency(limitAmount)}`,
     actual_label: `ACTUAL: ${formatCurrency(actualAmount)}`,
-    detail: `NTE utilization from canonical invoice truth.${reconNote}${approvalNote}`.trim(),
+    detail: `Recorded billed exposure compared with the current ceiling. See Validator for invoice-date applicability.${reconNote}${approvalNote}`.trim(),
     help_href: null,
     help_label: null,
     tone,
@@ -3264,6 +3265,7 @@ export function buildProjectOverviewModel(params: {
   activityEvents: ProjectActivityEventRow[];
   members: ProjectMember[];
   validationFindings?: readonly ValidationFinding[];
+  contractualCeiling?: ProjectContractCeiling | null;
 }): ProjectOverviewModel {
   const {
     project,
@@ -3275,7 +3277,10 @@ export function buildProjectOverviewModel(params: {
     members,
     validationFindings,
   } = params;
-  const validatorSummary = resolveProjectValidatorSummary(project, documents, validationFindings, decisions);
+  const validatorSummary = {
+    ...resolveProjectValidatorSummary(project, documents, validationFindings, decisions),
+    nte_amount: params.contractualCeiling?.status === 'selected' ? params.contractualCeiling.amount : null,
+  };
   const forgeDecisions = resolveForgeDecisions(decisions);
   const openDecisionCount = countOpenForgeDecisions(forgeDecisions);
   const rollup = buildProjectOperationalRollup({

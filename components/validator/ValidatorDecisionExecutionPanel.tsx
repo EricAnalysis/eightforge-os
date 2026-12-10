@@ -223,6 +223,7 @@ export function ValidatorDecisionExecutionPanel({
     projectId: issue.projectId,
     findingId: issue.finding.id,
     subjectId: issue.finding.subject_id,
+    field: issue.finding.field,
     evidence: [],
   });
   const requiresUploadAction = ruleActions.some((action) => action.kind === 'upload_document');

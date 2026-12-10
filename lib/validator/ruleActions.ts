@@ -20,6 +20,7 @@ export type ValidatorRuleActionContext = Readonly<{
   ruleId: string;
   projectId: string;
   findingId: string;
+  field?: string | null;
   /** The finding's own subject; for invoice-line rules, the invoice line. */
   subjectId: string;
   /** In the order the surface shows evidence; the first document-bearing entry is opened. */
@@ -53,10 +54,18 @@ function resolveOne(
     case 'open_evidence_inspector': {
       const cited = context.evidence.find((entry) => entry.documentId);
       if (!cited?.documentId) return null;
-      return {
-        kind,
-        href: `/platform/documents/${cited.documentId}${cited.page != null ? `?page=${cited.page}` : ''}`,
-      };
+      const query = new URLSearchParams();
+      if (cited.page != null) query.set('page', String(cited.page));
+      if (context.ruleId === 'FINANCIAL_NTE_FACT_MISSING'
+        && ['effective_date', 'invoice_date', 'ceiling_basis', 'ceiling_amount_role', 'ceiling_instrument_identity', 'billed_amount']
+          .includes(context.field ?? '')) {
+        query.set('tab', 'facts');
+        if (context.field !== 'ceiling_instrument_identity') {
+          query.set('fieldKey', context.field?.startsWith('ceiling_') ? 'contract_ceiling' : context.field!);
+        }
+      }
+      const search = query.toString();
+      return { kind, href: '/platform/documents/' + cited.documentId + (search ? '?' + search : '') };
     }
     case 'open_manual_rate_link':
       if (!context.subjectId) return null;
@@ -76,7 +85,14 @@ function resolveOne(
 export function resolveValidatorRuleActions(context: ValidatorRuleActionContext): ResolvedValidatorRuleAction[] {
   const rule = validatorRuleExplanation(context.ruleId);
   if (!rule) return [];
-  return rule.actions.flatMap((kind) => {
+  const ceilingActions: readonly ValidatorRuleActionKind[] | undefined = context.ruleId === 'FINANCIAL_NTE_FACT_MISSING'
+    ? context.field === 'amendment_link' || context.field === 'ceiling_in_effect'
+      ? ['open_linked_documents', 'open_evidence_inspector']
+      : context.field === 'ceiling_instrument_identity'
+        ? ['open_evidence_inspector', 'open_linked_documents']
+        : ['open_evidence_inspector']
+    : undefined;
+  return (ceilingActions ?? rule.actions).flatMap((kind) => {
     const resolved = resolveOne(kind, context);
     return resolved ? [resolved] : [];
   });

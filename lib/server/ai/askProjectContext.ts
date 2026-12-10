@@ -1,3 +1,4 @@
+import { isCeilingFactKey } from '@/lib/ask/contractCeilingAnswer';
 // Server-only canonical context builder for Claude project ask.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -27,6 +28,7 @@ export type AskProjectClaudeContext = {
     projectId: string;
   };
   retrieval: {
+    contractualCeiling?: import('@/lib/contracts/contractCeilingApplicability').ProjectContractCeiling | null;
     matchedLayer: string | null;
     structuredFactsSource: string | null;
     facts: Array<Pick<StructuredFact, 'id' | 'label' | 'value' | 'unit' | 'extractedFrom' | 'documentName' | 'page' | 'confidence' | 'timestamp' | 'anchorId' | 'factId' | 'fieldKey' | 'sourceKind' | 'sourceLabel'>>;
@@ -113,11 +115,14 @@ export async function buildAskProjectContext(params: {
 
   const context: AskProjectClaudeContext = {
     contextSource: 'canonical_project_truth_retrieval',
-    project,
+    // Raw stored amounts and document observations cannot substitute for
+    // current applicability in the model's context.
+    project: { ...project, validationSummary: null },
     scope: {
       projectId: params.projectId,
     },
     retrieval: {
+      contractualCeiling: retrieval.contractualCeiling ?? null,
       matchedLayer: retrieval.rawData.matchedLayer ?? null,
       structuredFactsSource: retrieval.rawData.structuredFactsSource ?? null,
       facts: limit(retrieval.facts, 24).map((fact) => ({
@@ -181,8 +186,8 @@ export async function buildAskProjectContext(params: {
       reviewedTruth: {
         source: 'human_fact_assertions',
         status: reviewedTruth.status,
-        effective: limit([...reviewedTruth.effective], 40),
-        held: limit([...reviewedTruth.held], 20),
+        effective: limit(reviewedTruth.effective.filter((entry) => !isCeilingFactKey(entry.factKey)), 40),
+        held: limit(reviewedTruth.held.filter((entry) => !isCeilingFactKey(entry.factKey)), 20),
       },
       rawData: {
         validatorContext: retrieval.rawData.validatorContext ?? null,

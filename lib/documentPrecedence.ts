@@ -946,6 +946,7 @@ export type ContractCeilingChainAmendment = Readonly<{
 
 export type ContractCeilingChain = Readonly<{
   governor: ResolvedDocumentPrecedenceRecord;
+  competingGovernorIds?: readonly string[];
   /** Eligible amendments connected to the governing contract by `amends` edges, directly or through each other. */
   linked: readonly ContractCeilingChainAmendment[];
   /** Eligible amendments of this project with no `amends` path to the governing contract. */
@@ -977,12 +978,28 @@ export function resolveContractCeilingChain(params: {
   const { families, relationships = [] } = params;
   const family = families.find((entry) => entry.family === 'contract');
   const governor = family?.documents.find((document) => document.id === family.governing_document_id);
-  if (!family || !governor) return null;
+  if (!family || !governor || !governor.project_id || isCorrespondenceDocument(governor)
+    || authorityTier(normalizeAuthorityStatus(governor.authority_status ?? null)) !== 0) return null;
 
   const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
     [...relationships],
     resolveDuplicateResolutionEligibleIds(families.flatMap((entry) => entry.documents)),
   ));
+  const superseded = new Set(relationships.filter((edge) =>
+    edge.project_id === governor.project_id && edge.source_document_id === governor.id
+      && canonicalizeRelationshipType(edge.relationship_type) === 'supersedes')
+    .map((edge) => edge.target_document_id));
+  const competingGovernorIds = family.documents.filter((document) =>
+    document.id !== governor.id && document.project_id === governor.project_id
+      && document.resolved_subtype === 'base_contract' && !isCorrespondenceDocument(document)
+      && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
+      && !duplicateIds.has(document.id) && !superseded.has(document.id)
+      && (!governor.operator_override_precedence || (document.operator_override_precedence
+        && (document.precedence_rank ?? Infinity) <= (governor.precedence_rank ?? Infinity)))
+      && !relationships.some((edge) => edge.project_id === governor.project_id
+        && edge.source_document_id === document.id && edge.target_document_id === governor.id
+        && canonicalizeRelationshipType(edge.relationship_type) === 'attached_to'))
+    .map((document) => document.id).sort(compareStrings);
   const amendmentCandidates = family.documents.filter((document) =>
     document.id !== governor.id
       && document.resolved_subtype === 'amendment'
@@ -1023,6 +1040,7 @@ export function resolveContractCeilingChain(params: {
 
   return {
     governor,
+    competingGovernorIds,
     linked: amendments
       .filter((document) => linked.has(document.id))
       .sort((left, right) => compareStrings(left.id, right.id))

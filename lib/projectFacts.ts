@@ -1,3 +1,4 @@
+import { ceilingAvailabilityMessage, type ProjectContractCeiling } from '@/lib/contracts/contractCeilingApplicability';
 import type {
   ContractInvoiceReconciliationSummary,
   CrossDocumentRateVerificationSummary,
@@ -147,6 +148,8 @@ export type CanonicalProjectTruthState =
   | 'requires_review';
 
 export type CanonicalProjectTruthRow = {
+  source_document_ids?: readonly string[];
+  source_page?: number | null;
   key: string;
   label: string;
   value: string;
@@ -3124,6 +3127,7 @@ function resolveContractTruthRows(params: {
   validationSummary?: unknown;
   documents: readonly CanonicalProjectTruthDocumentInput[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
+  contractualCeiling?: ProjectContractCeiling | null;
 }): CanonicalProjectTruthRow[] {
   const precedenceContext = resolveProjectDocumentPrecedenceContext({
     documents: params.documents,
@@ -3141,7 +3145,6 @@ function resolveContractTruthRows(params: {
     relationshipContextDocuments.pricing,
   );
   const analysis = readContractAnalysis(params.validationSummary) ?? readDocumentContractAnalysis(contractDocument);
-  const ceilingTypeField = readContractField(analysis, 'pricing_model', 'contract_ceiling_type');
   const rateScheduleField = readContractField(analysis, 'pricing_model', 'rate_schedule_present');
   const pricingApplicabilityField = readContractField(analysis, 'pricing_model', 'pricing_applicability');
   const effectiveDateField = readContractField(analysis, 'contract_identity', 'effective_date');
@@ -3163,13 +3166,7 @@ function resolveContractTruthRows(params: {
     ?? contractDocument?.title?.trim()
     ?? contractDocument?.name
     ?? (params.facts.contract_document_id ? 'Linked governing contract' : null);
-  const contractFacts = readDocumentFacts(contractDocument);
-  const contractExtracted = readDocumentExtracted(contractDocument);
-  const contractCeilingFallback = readFirstNumberFromRecords(
-    [contractFacts, contractExtracted],
-    ['contract_ceiling', 'contractCeiling', 'nte_amount', 'nteAmount'],
-  );
-  const ceilingType = readContractString(ceilingTypeField);
+  const ceiling = params.contractualCeiling;
   const rateSchedulePresentFromContract = readContractBoolean(rateScheduleField);
   const rateSchedulePresent =
     rateSchedulePresentFromContract === true
@@ -3200,43 +3197,19 @@ function resolveContractTruthRows(params: {
           state: params.facts.contract_document_id ? 'resolved' : 'derived',
         })
       : unavailableTruthRow('governing_contract', 'Governing Contract', 'Project truth'),
-    params.facts.nte_amount != null
-      ? truthRow({
-          key: 'contract_ceiling',
-          label: 'Contract Ceiling',
-          value: formatCurrency(params.facts.nte_amount),
-          source_label: 'Validator-backed project facts',
-          state: 'resolved',
-        })
-      : contractCeilingFallback != null
-        ? truthRow({
-            key: 'contract_ceiling',
-            label: 'Contract Ceiling',
-            value: formatCurrency(contractCeilingFallback),
-            source_label: documentSourceLabel(contractDocument, 'Project truth'),
-            state: 'resolved',
-          })
-      : ceilingType === 'rate_based'
-        ? truthRow({
-            key: 'contract_ceiling',
-            label: 'Contract Ceiling',
-            value: 'Rate-based pricing / no fixed ceiling',
-            source_label: contractSourceLabel(ceilingTypeField, contractDocument),
-            state: truthStateFromContractField(ceilingTypeField) === 'missing'
-              ? 'derived'
-              : truthStateFromContractField(ceilingTypeField),
-          })
-        : ceilingType === 'none'
-          ? truthRow({
-            key: 'contract_ceiling',
-            label: 'Contract Ceiling',
-            value: 'No fixed ceiling',
-            source_label: contractSourceLabel(ceilingTypeField, contractDocument),
-            state: truthStateFromContractField(ceilingTypeField) === 'missing'
-              ? 'derived'
-              : truthStateFromContractField(ceilingTypeField),
-            })
-          : unavailableTruthRow('contract_ceiling', 'Contract Ceiling', 'Project truth'),
+    {
+      key: 'contract_ceiling',
+      label: 'Contract Ceiling',
+      value: ceiling?.status === 'selected' && ceiling.amount != null
+        ? formatCurrency(ceiling.amount)
+        : ceilingAvailabilityMessage(ceiling),
+      source_label: ceiling?.documentIds.length
+        ? documentLabelById(ceiling.documentIds[0]!, params.documents) ?? 'Contractual ceiling evidence'
+        : 'Contractual ceiling applicability',
+      state: ceiling?.status === 'selected' ? 'resolved' : ceiling?.status === 'conflict' ? 'conflicted' : 'unresolved',
+      source_document_ids: ceiling?.documentIds ?? [],
+      source_page: ceiling?.sourcePage ?? null,
+    },
     rateSchedulePresent != null
       ? truthRow({
           key: 'rate_schedule',
@@ -3832,6 +3805,7 @@ export function resolveCanonicalProjectTruthSections(params: {
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   precomputed?: CanonicalTransactionSummary | null;
+  contractualCeiling?: ProjectContractCeiling | null;
 }): CanonicalProjectTruthSection[] {
   const documents = params.documents ?? [];
   const datasets = params.transactionDatasets ?? [];
@@ -3858,6 +3832,7 @@ export function resolveCanonicalProjectTruthSections(params: {
         validationSummary: params.validationSummary,
         documents,
         documentRelationships: params.documentRelationships,
+        contractualCeiling: params.contractualCeiling,
       }),
     },
     {
@@ -3978,6 +3953,7 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
   transactionDatasets?: readonly CanonicalProjectTransactionDatasetInput[];
   precomputed?: CanonicalTransactionSummary | null;
   requiredReviewCount?: number | null;
+  contractualCeiling?: ProjectContractCeiling | null;
 }): CanonicalProjectOverviewBriefing {
   const truthSections = resolveCanonicalProjectTruthSections(params);
   const snapshot = resolveCanonicalProjectValidationSnapshot({
@@ -4009,7 +3985,6 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
       : 'Review the Validator tab to confirm the blocking findings and next operator step.';
 
   const governingContract = findTruthRow(truthSections, 'contract', 'governing_contract');
-  const contractCeiling = findTruthRow(truthSections, 'contract', 'contract_ceiling');
   const contractExpiration = findTruthRow(truthSections, 'contract', 'expiration_status');
   const activeInvoice = findTruthRow(truthSections, 'invoice', 'active_invoice');
   const invoiceContext = findTruthRow(truthSections, 'invoice', 'invoice_context');
@@ -4101,7 +4076,6 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
 
   if (
     (governingContract && isUnsettledTruthState(governingContract.state))
-    || (contractCeiling && isUnsettledTruthState(contractCeiling.state))
     || (
       contractExpiration
       && isUnsettledTruthState(contractExpiration.state)
@@ -4114,14 +4088,11 @@ export function resolveCanonicalProjectOverviewBriefing(params: {
       description:
         governingContract?.state === 'missing'
           ? 'No governing contract is resolved for the project.'
-          : contractCeiling?.state === 'missing'
-            ? 'Contract ceiling is not resolved yet.'
-            : contractExpiration?.state === 'requires_review'
+          : contractExpiration?.state === 'requires_review'
               ? `Contract term needs attention: ${contractExpiration.value}.`
               : 'Contract truth still has open risk that needs confirmation.',
       severity:
-        governingContract?.state === 'missing' || contractCeiling?.state === 'missing'
-          ? 'critical'
+        governingContract?.state === 'missing' ? 'critical'
           : 'warning',
       gate_impact: 'Contract uncertainty weakens approval confidence and can block clean payment decisions.',
       next_action:

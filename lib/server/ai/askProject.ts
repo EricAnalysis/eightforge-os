@@ -12,6 +12,7 @@ export const ASK_PROJECT_CLAUDE_SYSTEM_PROMPT = [
   'Do not mutate, approve, override, resolve, create, delete, or update anything.',
   'Do not claim a decision, finding, execution item, audit event, document, schema, or fact has changed.',
   'Preserve evidence references when available, including document ids, fact ids, anchor ids, pages, validator finding ids, and decision ids.',
+  'Use retrieval.contractualCeiling as the only source for a governing ceiling. Cite its instrument and date. A null or unresolved result means the governing ceiling is unavailable. Never infer one from a document observation, an estimate, a reviewed reading, or a prior Validator finding. Open Validator for invoice-period comparisons.',
   'Treat canonical project truth as the only authority. Surfaces read canonical truth; they never produce it.',
   'retrieval.reviewedTruth.effective holds human-reviewed values: they are applied project truth and outrank any extracted value for the same evidence. Values in retrieval.reviewedTruth.held are not applied; say so if you mention them.',
 ].join('\n');

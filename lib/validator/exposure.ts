@@ -206,7 +206,13 @@ type CanonicalTransactionRow = {
   meaningful_data: boolean;
 };
 
+export type CeilingBilling = Readonly<{
+  entries: readonly { id: string; row: ProjectValidatorInput['invoices'][number] | null; amount: number | null }[];
+  conflictingInvoiceIds: ReadonlySet<string>;
+}>;
+
 type ExposureAssessment = {
+  ceilingBilling: CeilingBilling;
   summary: ProjectExposureSummary | null;
   findings: ValidatorFindingResult[];
 };
@@ -542,6 +548,7 @@ export function evaluateProjectExposure(
   const invoiceLookup = buildInvoiceLookup(input.invoices);
   const invoiceContexts = new Map<string, InvoiceContext>();
   const invoiceAliasMap = new Map<string, string>();
+  const conflictingInvoiceIds = new Set<string>();
 
   for (let index = 0; index < input.invoices.length; index += 1) {
     const row = input.invoices[index]!;
@@ -554,6 +561,12 @@ export function evaluateProjectExposure(
       invoiceId,
       fallback: `invoice:${index + 1}`,
     });
+    const previous = invoiceContexts.get(invoiceKey)?.row;
+    if (previous && (
+      readRowString(previous, ['source_document_id', 'document_id']) !== sourceDocumentId
+      || readRowString(previous, ['invoice_date', 'date']) !== readRowString(row, ['invoice_date', 'date'])
+      || readRowNumber(previous, INVOICE_TOTAL_KEYS) !== readRowNumber(row, INVOICE_TOTAL_KEYS)
+    )) conflictingInvoiceIds.add(invoiceKey);
     const context = ensureInvoiceContext(invoiceContexts, {
       invoiceKey,
       invoiceNumber,
@@ -869,8 +882,13 @@ export function evaluateProjectExposure(
       (left.invoice_number ?? '').localeCompare(right.invoice_number ?? '', 'en-US')
     ));
 
+  const ceilingBilling = {
+    entries: [...invoiceContexts.entries()].map(([id, context]) =>
+      ({ id, row: context.row, amount: context.billed_amount })),
+    conflictingInvoiceIds,
+  };
   if (invoiceSummaries.length === 0) {
-    return { summary: null, findings: [] };
+    return { summary: null, findings: [], ceilingBilling };
   }
 
   const summary: ProjectExposureSummary = {
@@ -1105,5 +1123,6 @@ export function evaluateProjectExposure(
   return {
     summary,
     findings: exposureFindings,
+    ceilingBilling,
   };
 }

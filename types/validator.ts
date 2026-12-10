@@ -1,3 +1,4 @@
+import type { ProjectContractCeiling } from '@/lib/contracts/contractCeilingApplicability';
 export type ValidationStatus = 'NOT_READY' | 'BLOCKED' | 'VALIDATED' | 'FINDINGS_OPEN';
 
 export type ValidationSeverity = 'critical' | 'warning' | 'info';
@@ -357,6 +358,7 @@ export type ValidationSummary = {
    * Prefer {@link ProjectExposureSummary.total_billed_amount} for billed dollars when exposure ran.
    */
   nte_amount?: number | null;
+  contract_ceiling_applicability?: ProjectContractCeiling | null;
   total_billed?: number | null;
   requires_verification_amount?: number | null;
   requires_verification?: boolean | null;

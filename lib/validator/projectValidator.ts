@@ -1,4 +1,4 @@
-import { readInvoiceRateMatchInput, resolveManualRateLinkOverride } from '@/lib/validator/invoiceRateMatchInput';
+import { canonicalInvoiceRateLinkSubjectId, readInvoiceRateMatchInput, resolveManualRateLinkOverride } from '@/lib/validator/invoiceRateMatchInput';
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
 import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
@@ -121,6 +121,9 @@ import {
 } from '@/lib/validator/shared';
 import {
   deriveBillingKeysForRateScheduleItem,
+  hasComparableContractRate,
+  normalizeUnitEquivalenceClass,
+  rateScheduleDimensionFilter,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
   readServiceItemFromScheduleRow,
@@ -1316,7 +1319,11 @@ export type HeldManualRateLink = {
     | 'rate_row_not_current'
     | 'rate_row_other_document'
     | 'rate_row_unpriced'
-    | 'rate_row_changed';
+    | 'rate_row_changed'
+    | 'invoice_line_not_current'
+    | 'rate_row_inapplicable'
+    | 'source_identity_unavailable'
+    | 'source_changed';
 };
 
 /**
@@ -1331,6 +1338,8 @@ export type HeldManualRateLink = {
 export function classifyManualRateLinks(params: {
   rows: readonly InvoiceLineRateLinkRow[];
   rateScheduleItems: readonly RateScheduleItem[];
+  invoiceLines: readonly InvoiceLineRow[];
+  sourceRevisionTimestampByDocument: ReadonlyMap<string, number>;
 }): { overrides: Map<string, RateScheduleItem>; held: HeldManualRateLink[] } {
   const overrides = new Map<string, RateScheduleItem>();
   const held: HeldManualRateLink[] = [];
@@ -1342,11 +1351,19 @@ export function classifyManualRateLinks(params: {
     rateItemsByRecordId.set(item.record_id, existing);
   }
 
+  const invoiceLinesBySubject = new Map<string, InvoiceLineRow[]>();
+  for (const line of params.invoiceLines) {
+    const subject = canonicalInvoiceRateLinkSubjectId(rowIdentifier(line, INVOICE_LINE_ID_KEYS, 'invoice_line'));
+    const existing = invoiceLinesBySubject.get(subject) ?? [];
+    existing.push(line);
+    invoiceLinesBySubject.set(subject, existing);
+  }
   for (const row of params.rows) {
+    if (!row.is_active || row.superseded_by) continue;
     const lineKey = [
       row.organization_id,
       row.project_id,
-      row.invoice_line_subject_id,
+      canonicalInvoiceRateLinkSubjectId(row.invoice_line_subject_id),
     ].join('|');
     const existing = rowsByLineKey.get(lineKey) ?? [];
     existing.push(row);
@@ -1379,22 +1396,48 @@ export function classifyManualRateLinks(params: {
       hold(row, 'rate_row_not_current');
       continue;
     }
-    const matchedRateItem = candidates.find((item) => item.source_document_id === row.contract_document_id) ?? null;
-    if (!matchedRateItem) {
-      hold(row, 'rate_row_other_document');
+    const sourceRows = candidates.filter((item) => item.source_document_id === row.contract_document_id);
+    if (sourceRows.length !== 1) {
+      hold(row, sourceRows.length === 0 ? 'rate_row_other_document' : 'rate_row_not_current');
       continue;
     }
-    const currentRate = toNumber(matchedRateItem.rate_amount);
-    if (currentRate == null) {
+    const [matchedRateItem] = sourceRows;
+    if (!matchedRateItem || matchedRateItem.authored_unverified || !hasComparableContractRate(matchedRateItem)) {
       hold(row, 'rate_row_unpriced');
       continue;
     }
     const linkedRate = toNumber(row.rate_row_rate_amount);
-    if (linkedRate != null && Math.round(linkedRate * 100) !== Math.round(currentRate * 100)) {
+    const linkedDescription = row.rate_row_description?.trim() ?? null;
+    const currentDescription = matchedRateItem.description?.trim() ?? null;
+    if (linkedRate == null || linkedRate !== matchedRateItem.rate_amount
+      || linkedDescription !== currentDescription
+      || normalizeUnitEquivalenceClass(row.rate_row_unit_type) !== normalizeUnitEquivalenceClass(matchedRateItem.unit_type)) {
       hold(row, 'rate_row_changed');
       continue;
     }
-    overrides.set(row.invoice_line_subject_id, {
+    const subject = canonicalInvoiceRateLinkSubjectId(row.invoice_line_subject_id);
+    const currentLines = invoiceLinesBySubject.get(subject) ?? [];
+    const line = currentLines.length === 1 ? currentLines[0] : null;
+    if (!line || readRowString(line, ['source_document_id', 'document_id']) !== row.invoice_document_id) {
+      hold(row, 'invoice_line_not_current');
+      continue;
+    }
+    const linkedAt = Date.parse(row.created_at ?? '');
+    const invoiceRevisionAt = params.sourceRevisionTimestampByDocument.get(row.invoice_document_id);
+    const rateRevisionAt = params.sourceRevisionTimestampByDocument.get(row.contract_document_id);
+    if (!Number.isFinite(linkedAt) || invoiceRevisionAt == null || rateRevisionAt == null) {
+      hold(row, 'source_identity_unavailable');
+      continue;
+    }
+    if (linkedAt < invoiceRevisionAt || linkedAt < rateRevisionAt) {
+      hold(row, 'source_changed');
+      continue;
+    }
+    if (!rateScheduleDimensionFilter(readInvoiceRateMatchInput(line))(matchedRateItem)) {
+      hold(row, 'rate_row_inapplicable');
+      continue;
+    }
+    overrides.set(subject, {
       ...matchedRateItem,
       match_source_kind: 'manual_link',
       manual_link_resolution: 'record_id_match',
@@ -1409,18 +1452,10 @@ export function classifyManualRateLinks(params: {
   return { overrides, held };
 }
 
-export function buildManualRateLinkOverrides(params: {
-  rows: readonly InvoiceLineRateLinkRow[];
-  rateScheduleItems: readonly RateScheduleItem[];
-}): Map<string, RateScheduleItem> {
-  return classifyManualRateLinks(params).overrides;
-}
-
 /**
  * Loads the raw active manual rate-link rows for a project.
  *
- * Split out from {@link loadManualRateLinkOverrides} because the query is
- * authority-independent while `buildManualRateLinkOverrides` is not: it resolves
+ * The query is authority-independent while `classifyManualRateLinks` resolves
  * links against whichever authority produced the rate-schedule items. Loading
  * the rows once and applying the pure builder per authority is what lets the
  * shadow comparator run two authorities over one frozen source snapshot without
@@ -1448,16 +1483,6 @@ export async function loadInvoiceLineRateLinkRows(
   if (error) throw new Error(error.message);
 
   return (data ?? []) as InvoiceLineRateLinkRow[];
-}
-
-export async function loadManualRateLinkOverrides(params: {
-  project: Pick<ValidatorProjectRow, 'id' | 'organization_id'>;
-  rateScheduleItems: readonly RateScheduleItem[];
-}): Promise<Map<string, RateScheduleItem>> {
-  return buildManualRateLinkOverrides({
-    rows: await loadInvoiceLineRateLinkRows(params.project),
-    rateScheduleItems: params.rateScheduleItems,
-  });
 }
 
 export async function loadDocumentFactReviews(
@@ -4016,6 +4041,46 @@ export function buildValidatorInputFromSourceSnapshot(
   const effectiveInvoices = snapshot.invoices;
   const effectiveInvoiceLines = snapshot.invoiceLines;
   const baseFactLookups = snapshot.baseFactLookups;
+  const contractChain = resolveContractCeilingChain({ families: precedenceFamilies, relationships: documentRelationships });
+  const hasContractPrecedence = precedenceFamilies.some((family) => family.family === 'contract');
+  const governorIds = contractChain ? [contractChain.governor.id]
+    : hasContractPrecedence ? [] : governingDocumentIds.contract;
+  const excludedPricingDocumentIds = buildExcludedValidationDocumentIds({ precedenceFamilies, documentRelationships });
+  for (const family of precedenceFamilies) {
+    for (const document of family.documents) {
+      if (isInactiveAuthorityStatus(document.authority_status ?? null)) excludedPricingDocumentIds.add(document.id);
+    }
+  }
+  const applicableDocumentIds = new Set<string>();
+  if (!contractChain?.competingGovernorIds?.length) {
+    // Only the selected contract and its explicitly incorporated schedules supply rates.
+    // An amendment needs a pricing-specific applicability determination before it can
+    // introduce a dated rate. The shared ceiling chain supplies identity, not pricing dates.
+    for (const id of governorIds) applicableDocumentIds.add(id);
+    const targetsBySource = new Map<string, Set<string>>();
+    for (const edge of documentRelationships) {
+      if (edge.project_id !== project.id || canonicalizeRelationshipType(edge.relationship_type) !== 'attached_to') continue;
+      const targets = targetsBySource.get(edge.source_document_id) ?? new Set<string>();
+      targets.add(edge.target_document_id);
+      targetsBySource.set(edge.source_document_id, targets);
+    }
+    for (const [source, targets] of targetsBySource) {
+      if (targets.size === 1 && governorIds.some((id) => targets.has(id))) applicableDocumentIds.add(source);
+    }
+  }
+
+  for (const id of excludedPricingDocumentIds) applicableDocumentIds.delete(id);
+  const rateSchedulePartyPartition = partitionRateScheduleItemsByParty({
+    items: baseFactLookups.rateScheduleItems,
+    factsByDocumentId,
+    contractDocumentIds: governorIds,
+    applicableDocumentIds,
+  });
+  const withheldPricingDocumentIds = new Set(rateSchedulePartyPartition.withheld.map((entry) => entry.documentId));
+  const governingPricingRows = assembledContractPricingRows.filter((row) =>
+    row.sourceDocumentId != null
+    && applicableDocumentIds.has(row.sourceDocumentId)
+    && !withheldPricingDocumentIds.has(row.sourceDocumentId));
   const transactionData = snapshot.transactionData ?? undefined;
   // An explicit mode is expressed as a scoped environment record rather than a
   // second code path, so both authorities travel through the identical resolver
@@ -4024,6 +4089,11 @@ export function buildValidatorInputFromSourceSnapshot(
     options.authorityMode != null
       ? { [PROJECT_TRUTH_AUTHORITY_ENV_VAR]: options.authorityMode }
       : undefined;
+  const scheduleGovernance = snapshot.pricingScheduleGovernance;
+  const governingSchedule = scheduleGovernance
+    && applicableDocumentIds.has(scheduleGovernance.documentId)
+    && !withheldPricingDocumentIds.has(scheduleGovernance.documentId)
+    ? scheduleGovernance : null;
   // ── The single authority decision for this execution ──────────────────────
   // Resolved exactly once, before any rule pack runs. In canonical mode the
   // frozen canonical registry section replaces legacy rate schedule items; in
@@ -4033,7 +4103,7 @@ export function buildValidatorInputFromSourceSnapshot(
   const projectTruthAuthority = resolveProjectTruthAuthority({
     projectId: project.id,
     env,
-    assembledContractPricingRows,
+    assembledContractPricingRows: governingPricingRows,
     contractPricingDuplicateAuthority: snapshot.contractPricingDuplicateAuthority,
     pricingContext: {
       // Schedule governance is READ from the precedence family that resolved it
@@ -4041,8 +4111,8 @@ export function buildValidatorInputFromSourceSnapshot(
       // two sources never agree, and agreeing is not what makes a document
       // govern. Falls back to the assembled contract document only when the
       // family established no governance.
-      documentId: snapshot.pricingScheduleGovernance?.documentId
-        ?? contractValidationContext?.document_id
+      documentId: governingSchedule?.documentId
+        ?? governorIds.find((id) => applicableDocumentIds.has(id) && !withheldPricingDocumentIds.has(id))
         ?? null,
       // Schedule identity is not exposed on the validator contract context.
       // Left null rather than inferred; the registry digest still pins the
@@ -4050,8 +4120,8 @@ export function buildValidatorInputFromSourceSnapshot(
       scheduleId: null,
       scheduleName: null,
     },
-    governingDocumentFamily: snapshot.pricingScheduleGovernance?.family ?? null,
-    legacyRateScheduleItems: baseFactLookups.rateScheduleItems,
+    governingDocumentFamily: governingSchedule?.family ?? null,
+    legacyRateScheduleItems: rateSchedulePartyPartition.items,
     // Transaction and document-relationship truth join the same single
     // assembly. These are the frozen objects already retained by validator-input
     // construction; canonical mode adapts them and never re-reads sources.
@@ -4072,19 +4142,11 @@ export function buildValidatorInputFromSourceSnapshot(
   // Canonical truth governs only when it actually established. A blocked or
   // failed canonical context must NOT quietly hand back legacy items: the block
   // is surfaced as an honest validation outcome instead.
-  const unpartitionedRateScheduleItems = isCanonicalAuthorityEstablished(projectTruthAuthority)
+  const authoritativeRateScheduleItems = isCanonicalAuthorityEstablished(projectTruthAuthority)
     ? [...projectTruthAuthority.validatorProjection!.rateScheduleItems]
     : isCanonicalAuthorityUnavailable(projectTruthAuthority)
       ? []
-      : [...baseFactLookups.rateScheduleItems];
-  // V1-11: rates from competing parties' documents price only the project
-  // contractor's work; withheld documents are reported, never dropped silently.
-  const rateSchedulePartyPartition = partitionRateScheduleItemsByParty({
-    items: unpartitionedRateScheduleItems,
-    factsByDocumentId,
-    contractDocumentIds: governingDocumentIds.contract,
-  });
-  const authoritativeRateScheduleItems = [...rateSchedulePartyPartition.items];
+      : [...rateSchedulePartyPartition.items];
 
   // Legacy fallback rows are priced only when legacy pricing governs, so only
   // then can withholding them matter to this run.
@@ -4100,11 +4162,27 @@ export function buildValidatorInputFromSourceSnapshot(
   const factLookups = {
     ...baseFactLookups,
     rateScheduleItems: authoritativeRateScheduleItems,
+    rateRowCount: baseFactLookups.rateScheduleItems.length > 0
+      ? authoritativeRateScheduleItems.filter(hasComparableContractRate).length
+      : baseFactLookups.rateRowCount,
     contractUploadGuidanceRateScheduleIncluded: snapshot.contractUploadGuidanceRateScheduleIncluded,
   };
+  const sourceRevisionTimestampByDocument = new Map<string, number>();
+  if (snapshot.sourceIdentityStoreState === 'read') {
+    const artifacts = new Map(sourceArtifactSnapshot.map((artifact) => [artifact.documentId, artifact]));
+    for (const document of documents) {
+      const artifact = artifacts.get(document.id);
+      const artifactAt = Date.parse(artifact?.artifactCreatedAt ?? '');
+      const processedAt = Date.parse(document.processed_at ?? '');
+      if (!artifact?.exactSourceIdentity || !Number.isFinite(artifactAt) || !Number.isFinite(processedAt)) continue;
+      sourceRevisionTimestampByDocument.set(document.id, Math.max(artifactAt, processedAt));
+    }
+  }
   const manualRateLinkClassification = classifyManualRateLinks({
     rows: snapshot.invoiceLineRateLinkRows,
     rateScheduleItems: factLookups.rateScheduleItems,
+    invoiceLines: effectiveInvoiceLines,
+    sourceRevisionTimestampByDocument,
   });
   const manualRateLinkOverrides = manualRateLinkClassification.overrides;
   const mobileToLoadsMap = buildMobileToLoadsMap(snapshot.loadTickets);
@@ -4174,6 +4252,7 @@ export function buildValidatorInputFromSourceSnapshot(
     mobileToLoadsMap,
     invoiceLineToRateMap,
     manualRateLinkOverrides,
+    sourceRevisionTimestampByDocument,
     projectTotals,
     factLookups,
     contractValidationContext,

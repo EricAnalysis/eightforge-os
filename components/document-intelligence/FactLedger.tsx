@@ -509,7 +509,7 @@ function InvoiceRateLinesSection({
 function pricingStateLabel(row: ContractPricingAssemblyRow): string {
   switch (row.confidence) {
     case 'high':
-      return 'Confirmed';
+      return 'Source read';
     case 'medium':
       return 'Derived';
     case 'needs_review':
@@ -630,7 +630,7 @@ export function ContractPricingAssemblySection({
           </div>
         </div>
         <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ef-text-soft)]">
-          Assembled pricing structures from the contract rate schedule. Used by validation to compare invoice work against governing contract pricing.
+          Pricing observed in this document. See project Validator for the governing rate and invoice eligibility.
         </p>
       </button>
 
@@ -648,7 +648,7 @@ export function ContractPricingAssemblySection({
                   <th className="pb-2 pr-3 text-left font-semibold">Category</th>
                   <th className="pb-2 pr-3 text-left font-semibold">Description or Scope</th>
                   <th className="pb-2 pr-3 text-left font-semibold">Unit</th>
-                  <th className="pb-2 pr-3 text-right font-semibold">Rate</th>
+                  <th className="pb-2 pr-3 text-right font-semibold">Source Rate</th>
                   <th className="pb-2 pr-3 text-left font-semibold">Source</th>
                   <th className="pb-2 text-left font-semibold">State</th>
                 </tr>

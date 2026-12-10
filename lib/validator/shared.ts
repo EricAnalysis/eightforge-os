@@ -427,6 +427,7 @@ export type ProjectValidatorInput = {
   /** V1-11: rate documents withheld from pricing because they belong to another party. */
   rateSchedulePartyWithheld?: readonly import('@/lib/validator/rateSchedulePartyPartition').RateSchedulePartyWithheldDocument[];
   /** FRI acceptance: manual rate links held for re-linking (never priced from their snapshot). */
+  sourceRevisionTimestampByDocument?: ReadonlyMap<string, number>;
   manualRateLinksHeld?: readonly import('@/lib/validator/projectValidator').HeldManualRateLink[];
   /**
    * Page text per document, from the extraction this execution already loaded

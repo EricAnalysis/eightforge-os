@@ -57,15 +57,16 @@ export function readInvoiceRateMatchInput(row: Record<string, unknown>) {
   };
 }
 
+export function canonicalInvoiceRateLinkSubjectId(value: string): string {
+  const typed = /^typed:(.+):invoice:line:(\d+)$/u.exec(value);
+  return typed ? `fact:${typed[1]}:line:${typed[2]}` : value;
+}
+
 export function resolveManualRateLinkOverride(
   lineId: string,
   manualRateLinkOverrides: ReadonlyMap<string, RateScheduleItem> | undefined,
 ): RateScheduleItem | null {
-  const exact = manualRateLinkOverrides?.get(lineId);
-  if (exact) return exact;
-
-  const synthesizedLegacyMatch = /^typed:(.+):invoice:line:(\d+)$/u.exec(lineId);
-  if (!synthesizedLegacyMatch) return null;
-
-  return manualRateLinkOverrides?.get(`fact:${synthesizedLegacyMatch[1]}:line:${synthesizedLegacyMatch[2]}`) ?? null;
+  return manualRateLinkOverrides?.get(lineId)
+    ?? manualRateLinkOverrides?.get(canonicalInvoiceRateLinkSubjectId(lineId))
+    ?? null;
 }

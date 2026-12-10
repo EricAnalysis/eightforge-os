@@ -9,7 +9,6 @@ import {
   applyEffectiveInvoiceFacts,
   buildFactsByDocumentId,
   buildInvoiceLineToRateMap,
-  buildManualRateLinkOverrides,
   classifyManualRateLinks,
   buildContractValidationContext,
   buildRateScheduleItems,
@@ -78,13 +77,27 @@ function makeManualRateLinkRow(overrides: Partial<InvoiceLineRateLinkRow> = {}):
     invoice_line_subject_id: valueOrDefault('invoice_line_subject_id', 'fact:invoice-doc-1:line:6'),
     contract_document_id: valueOrDefault('contract_document_id', 'contract-doc-1'),
     contract_rate_row_id: valueOrDefault('contract_rate_row_id', 'rate-row-1'),
-    rate_row_description: valueOrDefault('rate_row_description', 'Operator supplied vegetative debris haul'),
+    rate_row_description: valueOrDefault('rate_row_description', 'Manual vegetative debris haul'),
     rate_row_unit_type: valueOrDefault('rate_row_unit_type', 'CYD'),
     rate_row_rate_amount: valueOrDefault('rate_row_rate_amount', 14.5),
     reason: valueOrDefault('reason', 'Operator confirmed the governing rate row.'),
     created_at: valueOrDefault('created_at', '2026-06-30T00:00:00.000Z'),
     is_active: valueOrDefault('is_active', true),
     superseded_by: valueOrDefault('superseded_by', null),
+  };
+}
+
+function currentManualLinkContext(...lineNumbers: number[]) {
+  return {
+    invoiceLines: lineNumbers.map((number) => ({
+      id: `fact:invoice-doc-1:line:${number}`, source_document_id: 'invoice-doc-1',
+      description: 'Vegetative debris haul', unit_type: 'CYD',
+    })),
+    sourceRevisionTimestampByDocument: new Map([
+      ['invoice-doc-1', Date.parse('2026-06-29')],
+      ['contract-doc-1', Date.parse('2026-06-29')],
+      ['doc-a', Date.parse('2026-06-29')],
+    ]),
   };
 }
 
@@ -143,7 +156,8 @@ describe('project validator input loading', () => {
   it('resolves active manual invoice-line rate links by contract rate row id', () => {
     const rateItem = makeRateScheduleItem({ record_id: 'exhibit_a_table:row:5' });
 
-    const overrides = buildManualRateLinkOverrides({
+    const { overrides } = classifyManualRateLinks({
+        ...currentManualLinkContext(6),
       rows: [makeManualRateLinkRow({
         id: 'link-1',
         contract_rate_row_id: 'exhibit_a_table:row:5',
@@ -164,6 +178,7 @@ describe('project validator input loading', () => {
   // bidder, reprocessed away, unpriced, or repriced) is held for re-linking.
   it('holds, never resurrects, a manual link whose row is not in the current authoritative pool', () => {
     const { overrides, held } = classifyManualRateLinks({
+      ...currentManualLinkContext(1, 2, 3, 4, 6),
       rows: [makeManualRateLinkRow({
         id: 'link-operator',
         contract_document_id: 'other-bidder-sheet',
@@ -183,6 +198,7 @@ describe('project validator input loading', () => {
       id, invoice_line_subject_id: `fact:invoice-doc-1:line:${line}`, ...fields,
     });
     const { overrides, held } = classifyManualRateLinks({
+      ...currentManualLinkContext(1, 2, 3, 4, 6),
       rows: [
         line('other-doc', 1, { contract_document_id: 'doc-b', contract_rate_row_id: 'row-1', rate_row_rate_amount: 10 }),
         line('unpriced', 2, { contract_document_id: 'doc-a', contract_rate_row_id: 'row-2', rate_row_rate_amount: 10 }),
@@ -202,6 +218,30 @@ describe('project validator input loading', () => {
       ['repriced', 'rate_row_changed'],
     ]);
     assert.deepEqual([...overrides.keys()], ['fact:invoice-doc-1:line:4']);
+  });
+
+  it('holds a same-price source revision, changed unit, mismatched invoice and incompatible dimensions', () => {
+    const link = (id: string, index: number, data: Partial<InvoiceLineRateLinkRow> = {}) =>
+      makeManualRateLinkRow({ id, invoice_line_subject_id: `fact:invoice-doc-1:line:${index}`, ...data });
+    const context = currentManualLinkContext(1, 2, 3, 4, 5);
+    const { overrides, held } = classifyManualRateLinks({
+      ...context,
+      invoiceLines: context.invoiceLines.map((line, index) =>
+        index === 3 ? { ...line, unit_type: 'TON' } : line),
+      rows: [
+        link('revised', 1, { created_at: '2026-06-28T00:00:00.000Z' }),
+        link('changed-unit', 2, { rate_row_unit_type: 'TON' }),
+        link('wrong-invoice', 3, { invoice_document_id: 'different-invoice' }),
+        link('mismatched-unit', 4),
+        link('current', 5),
+      ],
+      rateScheduleItems: [makeRateScheduleItem()],
+    });
+    assert.deepEqual([...overrides.keys()], ['fact:invoice-doc-1:line:5']);
+    assert.deepEqual(held.map((entry) => [entry.linkId, entry.reason]), [
+      ['revised', 'source_changed'], ['changed-unit', 'rate_row_changed'],
+      ['wrong-invoice', 'invoice_line_not_current'], ['mismatched-unit', 'rate_row_inapplicable'],
+    ]);
   });
 
   it('uses a manual rate link in the invoice-line rate map when no automated match is available', () => {
@@ -364,7 +404,8 @@ describe('project validator input loading', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     try {
-      const overrides = buildManualRateLinkOverrides({
+      const { overrides } = classifyManualRateLinks({
+        ...currentManualLinkContext(6),
         rows: [
           makeManualRateLinkRow({ id: 'link-1' }),
           makeManualRateLinkRow({ id: 'link-2' }),

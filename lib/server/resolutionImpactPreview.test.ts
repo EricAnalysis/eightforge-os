@@ -278,6 +278,7 @@ describe('resolution impact preview (B5-C)', () => {
       endpoint: `/api/projects/${PROJECT}/invoice-line-rate-link`, findingId: 'f1', invoiceLineSubjectId: 'line-1' };
     const beforeInput = {
       invoiceLines: [{ id: 'line-1', source_document_id: INVOICE, description: 'Hauling' }],
+      sourceRevisionTimestampByDocument: new Map([[INVOICE, 1], [DOC, 1]]),
       factLookups: { rateScheduleItems: [
         { source_document_id: DOC, record_id: 'rate-7', rate_code: null, description: 'Hauling', unit_type: 'TON', rate_amount: 13 },
       ] },

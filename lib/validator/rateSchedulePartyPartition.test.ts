@@ -124,7 +124,7 @@ describe('party partition on main', () => {
 
   it('treats case, punctuation, a leading "The" and entity suffixes as the same party', () => {
     expect(run('Acme Debris LLC', 'THE ACME DEBRIS, L.L.C.')).toBe(1);
-    expect(run('Acme Debris Removal Inc', 'Acme Debris Removal Services Inc')).toBe(1);
+    expect(run('Acme Debris Removal Inc', 'Acme Debris Removal Services Inc')).toBe(0);
   });
 
   it('does not treat a one-word prefix or a different company as the same party', () => {

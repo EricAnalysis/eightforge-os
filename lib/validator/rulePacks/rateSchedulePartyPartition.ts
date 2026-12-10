@@ -12,12 +12,14 @@ export const PACK_RATE_SCHEDULE_PARTY_PARTITION = 'rate_schedule_party_partition
 export const RULE_RATE_DOCUMENT_PARTY_WITHHELD = 'RATE_DOCUMENT_WITHHELD_FOR_PARTY';
 
 const REASON_TEXT = {
+  contract_applicability_unproven: 'its relationship to the governing contract is unproven',
   other_party: 'its contractor is a different party than the project contractor',
   party_unattributed: 'it names no contractor, and rate documents from more than one party exist',
   project_contractor_unknown: 'rate documents name more than one party and the project contractor is not established',
 } as const;
 
 const NEXT_STEP = {
+  contract_applicability_unproven: 'Verify the governing contract and its incorporated schedule in Linked Documents.',
   other_party: 'If this document belongs to the contract holder, correct its contractor_name fact.',
   party_unattributed: 'Set this document\'s contractor_name fact to the party that submitted it.',
   project_contractor_unknown: 'Set the contractor_name fact on the governing contract.',
@@ -27,6 +29,7 @@ export function runRateSchedulePartyPartitionRules(input: ProjectValidatorInput)
   return (input.rateSchedulePartyWithheld ?? []).map((entry) => {
     const contractDocumentId = input.governingDocumentIds.contract[0] ?? null;
     const target = entry.reason === 'project_contractor_unknown' && contractDocumentId ? contractDocumentId : entry.documentId;
+    const applicabilityUnknown = entry.reason === 'contract_applicability_unproven';
     return makeFinding({
       projectId: input.project.id,
       ruleId: RULE_RATE_DOCUMENT_PARTY_WITHHELD,
@@ -34,11 +37,11 @@ export function runRateSchedulePartyPartitionRules(input: ProjectValidatorInput)
       severity: 'warning',
       subjectType: 'document',
       subjectId: entry.documentId,
-      field: 'contractor_name',
+      field: applicabilityUnknown ? 'contract_applicability' : 'contractor_name',
       expected: entry.projectContractor ?? 'established project contractor',
       actual: entry.documentContractor ?? 'no contractor named',
       decisionEligible: true,
-      actionEligible: true,
+      actionEligible: !applicabilityUnknown,
       evidence: [{
         evidence_type: 'rate_document_party_partition',
         source_document_id: target,
@@ -64,7 +67,11 @@ const HELD_LINK_TEXT = {
   rate_row_not_current: 'the linked rate row is no longer among the governing, party-consistent rates (it was withheld, superseded or reprocessed away)',
   rate_row_other_document: 'the linked row id now belongs to a different document',
   rate_row_unpriced: 'the linked rate row has no proven rate',
-  rate_row_changed: 'the price of the linked rate row changed after the link was made',
+  rate_row_changed: 'the linked description, unit or price changed or is incomplete',
+  invoice_line_not_current: 'the invoice line is unavailable, ambiguous or belongs to a different document',
+  rate_row_inapplicable: 'the linked row conflicts with the current invoice dimensions',
+  source_identity_unavailable: 'the current source version or processing timestamp is unavailable',
+  source_changed: 'the invoice or contract source was updated after the link was made',
 } as const;
 
 /**

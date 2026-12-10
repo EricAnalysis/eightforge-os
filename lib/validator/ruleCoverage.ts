@@ -7,11 +7,13 @@
 // is unknown cannot clear anything: its prior open findings stay open.
 //
 // Coverage is read from ValidatorResult.rulesApplied, which
-// executeProjectValidation fills with the id of every pack that completed and
-// `<pack>:failed` for every pack that threw. A rule whose pack is not mapped
-// here (exposure rules, which run outside the packs, and any future rule) is
-// treated as evaluated only when every pack main runs completed and none
-// failed.
+// executeProjectValidation fills with the id of every producer that completed
+// (each rule pack, and `exposure` for the exposure evaluation) and
+// `<pack>:failed` for every pack that threw. A finding is resolvable only when
+// its own producer positively completed in the attempt. A rule with no mapped
+// producer is never resolved by absence, however many known packs completed:
+// an unknown producer has not been shown to run, so its findings stay open
+// until a person resolves them or the rule is mapped.
 //
 // Provenance: claude/project-truth-corrective 3cc1a27 (lib/validator/
 // ruleCoverage.ts), adapted to the packs current main runs
@@ -31,6 +33,8 @@ export const VALIDATOR_PACKS = [
   'cross_document_rate_verification',
   'financial_integrity',
   'ticket_integrity',
+  // Not a rule pack: evaluateProjectExposure, recorded once it completes.
+  'exposure',
 ] as const;
 
 export type ValidatorPackId = (typeof VALIDATOR_PACKS)[number];
@@ -65,6 +69,12 @@ const EXACT_RULE_PACK: Readonly<Record<string, string>> = {
   FINANCIAL_RATE_CODE_MISSING: 'financial_integrity',
   FINANCIAL_UNIT_TYPE_MISMATCH: 'financial_integrity',
   CONTRACT_RATE_SCHEDULE_HINT_MISMATCH: 'financial_integrity',
+  // Exposure evaluation (lib/validator/exposure.ts), on the gated and full paths.
+  PROJECT_EXPOSURE_SUPPORTED_AMOUNT_MATCHES_BILLED: 'exposure',
+  PROJECT_EXPOSURE_AT_RISK_AMOUNT_ZERO: 'exposure',
+  INVOICE_EXPOSURE_SUPPORTED_AMOUNT_MATCHES_BILLED: 'exposure',
+  INVOICE_EXPOSURE_AT_RISK_AMOUNT_ZERO: 'exposure',
+  INVOICE_BILLED_TOTAL_PRESENT_FOR_EXPOSURE: 'exposure',
   // #327 (party partition): its own pack, rate_schedule_party_partition.
   MANUAL_RATE_LINK_HELD: 'rate_schedule_party_partition',
   RATE_DOCUMENT_WITHHELD_FOR_PARTY: 'rate_schedule_party_partition',
@@ -84,7 +94,7 @@ export function mappedRulePacks(): ReadonlySet<string> {
   return new Set([...Object.values(EXACT_RULE_PACK), ...PREFIX_RULE_PACK.map(([, pack]) => pack)]);
 }
 
-/** The pack that produces a rule, or null when unknown (exposure and unmapped rules). */
+/** The producer (pack or exposure) of a rule, or null when no producer is mapped. */
 export function packForRule(ruleId: string): string | null {
   const exact = EXACT_RULE_PACK[ruleId];
   if (exact) return exact;
@@ -97,7 +107,10 @@ export function packForRule(ruleId: string): string | null {
 export type ValidationRuleCoverage = Readonly<{
   evaluated: ReadonlySet<string>;
   failed: ReadonlySet<string>;
-  /** Every pack main runs completed and no pack failed. */
+  /**
+   * Every producer main runs completed and none failed. Informational only:
+   * it never makes an unmapped rule resolvable.
+   */
   complete: boolean;
 }>;
 
@@ -113,10 +126,14 @@ export function ruleCoverageFromRulesApplied(rulesApplied: readonly string[] | n
   return { evaluated, failed, complete };
 }
 
-/** Whether an attempt positively evaluated the rule (its absence then means "no longer observed"). */
+/**
+ * Whether an attempt positively evaluated the rule (its absence then means "no
+ * longer observed"): its mapped producer completed and did not fail. An
+ * unmapped rule is never positively evaluated.
+ */
 export function ruleWasEvaluated(ruleId: string, coverage: ValidationRuleCoverage): boolean {
   const pack = packForRule(ruleId);
-  return pack ? coverage.evaluated.has(pack) : coverage.complete;
+  return pack != null && coverage.evaluated.has(pack) && !coverage.failed.has(pack);
 }
 
 /**

@@ -199,8 +199,8 @@ class MockDatabase {
       id: 'stale-finding',
       run_id: 'old-run',
       project_id: PROJECT_ID,
-      rule_id: 'OLD_RULE',
-      check_key: 'OLD_RULE:old-subject',
+      rule_id: 'FINANCIAL_NTE_EXCEEDED',
+      check_key: 'FINANCIAL_NTE_EXCEEDED:old-subject',
       category: 'financial',
       subject_id: 'old-subject',
       subject_type: 'invoice',
@@ -308,8 +308,8 @@ function validationFinding(overrides: Partial<TestFinding>): TestFinding {
     id: 'candidate-finding',
     run_id: RUN_ID,
     project_id: PROJECT_ID,
-    rule_id: 'NEW_RULE',
-    check_key: 'NEW_RULE:new-subject',
+    rule_id: 'FINANCIAL_UNIT_TYPE_MISMATCH',
+    check_key: 'FINANCIAL_UNIT_TYPE_MISMATCH:new-subject',
     category: 'financial',
     severity: 'critical',
     status: 'open',
@@ -502,8 +502,8 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(db.findings.find((finding) => finding.id === 'stale-finding')?.status, 'resolved');
     assert.deepEqual(resolvedEvents[0]?.old_value, {
       status: 'open',
-      rule_id: 'OLD_RULE',
-      check_key: 'OLD_RULE:old-subject',
+      rule_id: 'FINANCIAL_NTE_EXCEEDED',
+      check_key: 'FINANCIAL_NTE_EXCEEDED:old-subject',
       severity: 'critical',
       business_severity: 'critical',
       finding_disposition: 'blocker',
@@ -559,18 +559,20 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(db.findings.find((finding) => finding.id === 'nte-finding')?.status, 'open');
   });
 
-  it('an unmapped rule is held on a partial run and resolved on a complete one', async () => {
-    const partial = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(partial as unknown as AdminClient);
-    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})], {}, ['financial_integrity']), 'manual');
-    assert.equal(partial.findings.find((finding) => finding.id === 'stale-finding')?.status, 'open');
-
-    const complete = new MockDatabase();
-    vi.mocked(getSupabaseAdmin).mockReturnValue(complete as unknown as AdminClient);
+  it('an unmapped rule is never resolved by absence, even when every known producer completed', async () => {
+    const db = new MockDatabase();
+    db.findings[0] = { ...db.findings[0], rule_id: 'UNMAPPED_FUTURE_RULE', check_key: 'UNMAPPED_FUTURE_RULE:old-subject' };
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
     await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
-    const resolved = complete.findings.find((finding) => finding.id === 'stale-finding');
+    assert.equal(db.findings.find((finding) => finding.id === 'stale-finding')?.status, 'open');
+  });
+
+  it('a mapped rule is resolved, with no person recorded, when its producer completed', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})], {}, ['financial_integrity']), 'manual');
+    const resolved = db.findings.find((finding) => finding.id === 'stale-finding');
     assert.equal(resolved?.status, 'resolved');
-    // Not observed: no person is recorded as having resolved it.
     assert.equal(resolved?.resolved_by_user_id, null);
   });
 
@@ -656,7 +658,7 @@ describe('persistValidationRun core persistence', () => {
     db.findings.push({
       ...db.findings[0],
       id: 'stale-finding-2',
-      check_key: 'OLD_RULE:other-subject',
+      check_key: 'FINANCIAL_NTE_EXCEEDED:other-subject',
       subject_id: 'other-subject',
     });
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);

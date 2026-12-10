@@ -29,19 +29,52 @@ describe('validator rule coverage', () => {
     expect(VALIDATOR_PACKS.filter((pack) => !declared.has(pack))).toEqual([]);
   });
 
-  it('maps every rule id a pack module emits to a pack (no silent unknowns)', () => {
-    const dir = path.join(process.cwd(), 'lib/validator/rulePacks');
-    const unmapped: string[] = [];
-    for (const file of readdirSync(dir)) {
-      if (!file.endsWith('.ts') || file.endsWith('.test.ts')) continue;
-      const source = readFileSync(path.join(dir, file), 'utf8');
+  // Each producing module and the producer id it runs under (projectValidator.ts).
+  const PRODUCER_BY_MODULE: Record<string, string> = {
+    'rulePacks/authoredRateRowQuarantine.ts': 'authored_rate_row_quarantine',
+    'rulePacks/canonicalTruthIntegrity.ts': 'canonical_truth_integrity',
+    'rulePacks/contractCeilingFindings.ts': 'financial_integrity',
+    'rulePacks/contractInvoiceReconciliation.ts': 'contract_invoice_reconciliation',
+    'rulePacks/crossDocumentRateVerification.ts': 'cross_document_rate_verification',
+    'rulePacks/documentReferences.ts': 'document_references',
+    'rulePacks/financialIntegrity.ts': 'financial_integrity',
+    'rulePacks/humanReviewIntegrity.ts': 'human_review_integrity',
+    'rulePacks/identityConsistency.ts': 'identity_consistency',
+    'rulePacks/invoiceTransactionReconciliation.ts': 'invoice_transaction_reconciliation',
+    'rulePacks/rateBasedContractValidation.ts': 'financial_integrity',
+    'rulePacks/requiredSources.ts': 'required_sources',
+    'rulePacks/ticketIntegrity.ts': 'ticket_integrity',
+    'rulePacks/transactionGrainConflict.ts': 'transaction_grain_conflict',
+    'exposure.ts': 'exposure',
+  };
+
+  it('maps every rule id a producer emits to that producer (no unknown or misattributed rules)', () => {
+    const root = path.join(process.cwd(), 'lib/validator');
+    const modules = [
+      ...readdirSync(path.join(root, 'rulePacks'))
+        .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+        .map((file) => `rulePacks/${file}`),
+      'exposure.ts',
+    ];
+    const problems: string[] = [];
+    for (const module of modules) {
+      const producer = PRODUCER_BY_MODULE[module];
+      if (!producer) { problems.push(`${module}: no producer recorded for this module`); continue; }
+      const source = readFileSync(path.join(root, module), 'utf8');
       const ids = new Set([
         ...[...source.matchAll(/rule_?[Ii]d:\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
         ...[...source.matchAll(/_RULE_ID\s*=\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
       ]);
-      for (const id of ids) if (!packForRule(id)) unmapped.push(`${file}: ${id}`);
+      for (const id of ids) {
+        if (packForRule(id) !== producer) problems.push(`${module}: ${id} -> ${packForRule(id)} (expected ${producer})`);
+      }
     }
-    expect(unmapped).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  it('executeProjectValidation records exposure as a completed producer on both paths', () => {
+    const source = readFileSync(path.join(process.cwd(), 'lib/validator/projectValidator.ts'), 'utf8');
+    expect(source.match(/rulesApplied\.push\(PACK_EXPOSURE\)/g)?.length).toBe(2);
   });
 
   it('a complete run evaluates every pack; a gated run only the packs it reached', () => {
@@ -59,10 +92,17 @@ describe('validator rule coverage', () => {
     expect(ruleWasEvaluated('TICKET_ORPHANED_LOAD', coverage)).toBe(false);
   });
 
-  it('exposure and unmapped rules clear only on a complete run', () => {
-    expect(packForRule('PROJECT_EXPOSURE_AT_RISK_AMOUNT_ZERO')).toBeNull();
+  it('exposure findings clear only when exposure itself completed', () => {
+    expect(packForRule('PROJECT_EXPOSURE_AT_RISK_AMOUNT_ZERO')).toBe('exposure');
     expect(ruleWasEvaluated('PROJECT_EXPOSURE_AT_RISK_AMOUNT_ZERO', ruleCoverageFromRulesApplied(['financial_integrity']))).toBe(false);
-    expect(ruleWasEvaluated('PROJECT_EXPOSURE_AT_RISK_AMOUNT_ZERO', ruleCoverageFromRulesApplied(VALIDATOR_PACKS))).toBe(true);
+    expect(ruleWasEvaluated('PROJECT_EXPOSURE_AT_RISK_AMOUNT_ZERO', ruleCoverageFromRulesApplied(['required_sources', 'exposure']))).toBe(true);
+  });
+
+  it('an unmapped rule is never positively evaluated, even on a complete run', () => {
+    expect(packForRule('UNMAPPED_FUTURE_RULE')).toBeNull();
+    const coverage = ruleCoverageFromRulesApplied(VALIDATOR_PACKS);
+    expect(coverage.complete).toBe(true);
+    expect(ruleWasEvaluated('UNMAPPED_FUTURE_RULE', coverage)).toBe(false);
   });
 
   it('a rule from a pack main does not run yet clears only when that pack is recorded', () => {

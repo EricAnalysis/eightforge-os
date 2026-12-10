@@ -209,6 +209,10 @@ const PACK_INVOICE_TRANSACTION_RECONCILIATION = 'invoice_transaction_reconciliat
 const PACK_CROSS_DOCUMENT_RATE_VERIFICATION = 'cross_document_rate_verification';
 const PACK_FINANCIAL_INTEGRITY = 'financial_integrity';
 const PACK_TICKET_INTEGRITY = 'ticket_integrity';
+// Exposure is not a rule pack, but it produces findings: recorded in
+// rulesApplied once it completes, so its absent findings are resolvable only
+// when it positively ran (lib/validator/ruleCoverage.ts).
+const PACK_EXPOSURE = 'exposure';
 
 const PROJECT_SELECT =
   'id, organization_id, name, code, validation_status, validation_summary_json, validation_phase';
@@ -4381,6 +4385,7 @@ export function executeProjectValidation(
       const exposureResult = evaluateProjectExposure(input, findings);
       findings.push(...exposureResult.findings);
       exposure = exposureResult.summary;
+      rulesApplied.push(PACK_EXPOSURE);
       // Required source gaps gate the heavier downstream packs, so stop here
       // and return the blocked result without running financial or ticket checks.
       return {
@@ -4470,6 +4475,7 @@ export function executeProjectValidation(
 
   findings.push(...exposureResult.findings);
   exposure = exposureResult.summary;
+  rulesApplied.push(PACK_EXPOSURE);
 
   return {
     input,

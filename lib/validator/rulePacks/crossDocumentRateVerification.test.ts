@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
+import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import { deriveBillingKeysForRateScheduleItem } from '@/lib/validator/billingKeys';
 import { evaluateCrossDocumentRateVerification } from '@/lib/validator/rulePacks/crossDocumentRateVerification';
 import {
@@ -426,7 +427,7 @@ describe('cross document rate verification', () => {
     assert.equal(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
   });
 
-  it('does not use an operational fallback row when the invoice rate differs from contract truth', () => {
+  it('reports a variance on an operational fallback row when the invoice rate differs', () => {
     const input = buildInput({
       rateScheduleItems: [
         makeRateItem({
@@ -459,12 +460,14 @@ describe('cross document rate verification', () => {
 
     const result = evaluateCrossDocumentRateVerification(input);
 
-    assert.equal(result.summary.rate_mismatch_units, 0);
-    assert.equal(result.summary.missing_contract_rate_units, 1);
-    assert.equal(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    // Overbilling against a found row is a variance, never a missing rate.
+    assert.equal(result.summary.rate_mismatch_units, 1);
+    assert.equal(result.summary.missing_contract_rate_units, 0);
+    assert.notEqual(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.ok(result.findings.length > 0);
   });
 
-  it('does not clear contract-rate existence when the invoice rate differs from a same-description row', () => {
+  it('reports a variance when the invoice rate differs from a same-description row', () => {
     const input = buildInput({
       rateScheduleItems: [
         makeRateItem({
@@ -495,10 +498,65 @@ describe('cross document rate verification', () => {
 
     const result = evaluateCrossDocumentRateVerification(input);
 
-    assert.equal(result.summary.rate_mismatch_units, 0);
-    assert.equal(result.summary.missing_contract_rate_units, 1);
+    // Overbilling against a found row is a variance, never a missing rate.
+    assert.equal(result.summary.rate_mismatch_units, 1);
+    assert.equal(result.summary.missing_contract_rate_units, 0);
     assert.equal(result.summary.validation_units[0]?.support_families[0], 'mobile_unit_ticket');
-    assert.equal(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.notEqual(result.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.ok(result.findings.length > 0);
+  });
+
+  it('reports unseparated, differently priced contract rows as ambiguous, not as a missing rate', () => {
+    const input = buildInput({
+      rateScheduleItems: [
+        makeRateItem({
+          recordId: 'rate:tree-25-36:zone-a',
+          description: 'Hazardous Tree 25 36 in',
+          sourceCategory: 'Tree Operations',
+          rate: 315,
+        }),
+        makeRateItem({
+          recordId: 'rate:tree-25-36:zone-b',
+          description: 'Hazardous Tree 25 36 in',
+          sourceCategory: 'Tree Operations',
+          rate: 340,
+        }),
+      ],
+      invoiceLines: [{
+        id: 'line:tree-25-36',
+        source_document_id: INVOICE_DOCUMENT_ID,
+        invoice_number: 'INV-002',
+        description: 'Hazardous Tree 25 36 in',
+        unit_price: 340,
+        quantity: 1,
+        line_total: 340,
+      }],
+      loadTickets: [{
+        id: 'unit:1',
+        source_document_id: SUPPORT_DOCUMENT_ID,
+        invoice_number: 'INV-002',
+        service_item: 'Hazardous Tree 25 36 in',
+        unit: 'Each',
+        quantity: 1,
+      }],
+    });
+
+    const result = evaluateCrossDocumentRateVerification(input);
+    const unit = result.summary.validation_units[0];
+
+    assert.equal(result.summary.ambiguous_contract_rate_units, 1);
+    assert.equal(result.summary.missing_contract_rate_units, 0);
+    assert.equal(result.summary.matched_units, 0);
+    assert.equal(unit?.comparison_status, 'ambiguous_contract_rate');
+    assert.equal(unit?.contract_rate_found, false);
+    assert.deepEqual(
+      unit?.contract_candidates?.map((candidate) => candidate.rate).sort(),
+      [315, 340],
+    );
+    // The billed rate did not pick the 340 row.
+    assert.equal(unit?.contract_rate, null);
+    const finding = result.findings.find((entry) => entry.rule_id === 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
+    assert.match(String(finding?.actual), /2 contract rate rows fit this line and price it differently/);
   });
 
   it('does not create category mismatch when support confirms line category and contract rate aligns', () => {
@@ -690,5 +748,88 @@ describe('cross document rate verification', () => {
     assert.equal(missingContract.findings[0]?.rule_id, 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS');
     assert.equal(unsupported.summary.unsupported_work_units, 1);
     assert.equal(unsupported.findings[0]?.rule_id, 'CROSS_DOCUMENT_INVOICE_WORK_SUPPORTED');
+  });
+});
+
+// Route and pricing dimension integrity (FRI V1-09/V1-10 recovery). The route a
+// line states, whether as the PR #318 `route` field or in its description, and
+// its unit are independent contractual dimensions: they choose the row first,
+// and only then is the billed rate compared against it.
+describe('route and unit dimensions select the contractual row before the billed rate', () => {
+  const HAUL = 'Loading and Hauling Vegetative Debris';
+  const routed = (recordId: string, rate: number, route: string | null) => ({
+    ...makeRateItem({ recordId, rateCode: 'D01', description: HAUL, sourceCategory: 'Vegetative', rate }),
+    route,
+  });
+  const rowToDms = routed('rate:d01:row-dms', 27, 'ROW to DMS');
+  const dmsToFds = routed('rate:d01:dms-fds', 29, 'DMS to FDS');
+  const line = (extra: Record<string, unknown>) => ({
+    id: 'line:d01',
+    source_document_id: INVOICE_DOCUMENT_ID,
+    invoice_number: 'INV-77',
+    rate_code: 'D01',
+    description: HAUL,
+    quantity: 100,
+    ...extra,
+  });
+  const tickets = [{
+    id: 'load:1', source_document_id: SUPPORT_DOCUMENT_ID, invoice_number: 'INV-77',
+    rate_code: 'D01', service_item: HAUL, unit: 'CYD', quantity: 100,
+  }];
+  const evaluate = (rows: RateScheduleItem[], invoiceLine: Record<string, unknown>) => {
+    const result = evaluateCrossDocumentRateVerification(buildInput({
+      rateScheduleItems: rows, invoiceLines: [invoiceLine], loadTickets: tickets,
+    }));
+    return { result, unit: result.summary.validation_units[0] };
+  };
+
+  it('the stated route field selects its row; billing the other route price is a variance', () => {
+    const { unit } = evaluate([rowToDms, dmsToFds], line({ route: 'DMS to FDS', unit_price: 27, line_total: 2700 }));
+    assert.equal(unit?.contract_rate_found, true);
+    assert.equal(unit?.contract_rate, 29);
+    assert.equal(unit?.comparison_status, 'rate_mismatch');
+  });
+
+  it('a route stated only in the description selects its row too', () => {
+    const { unit } = evaluate([rowToDms, dmsToFds], line({ description: `${HAUL} ROW to DMS`, unit_price: 27, line_total: 2700 }));
+    assert.equal(unit?.contract_rate, 27);
+  });
+
+  it('missing route information leaves differently priced variants ambiguous, even when the billed rate equals one', () => {
+    const { result, unit } = evaluate([rowToDms, dmsToFds], line({ unit_price: 29, line_total: 2900 }));
+    assert.equal(unit?.comparison_status, 'ambiguous_contract_rate');
+    assert.equal(unit?.contract_rate, null);
+    assert.equal(result.summary.matched_units, 0);
+  });
+
+  it('a route no contract row states selects nothing, not the lone exact-code row', () => {
+    const { unit } = evaluate([rowToDms], line({ route: 'ROW to FDS', unit_price: 27, line_total: 2700 }));
+    assert.equal(unit?.contract_rate_found, false);
+    assert.notEqual(unit?.comparison_status, 'match');
+  });
+
+  it('the unit of measure selects between rows that share code, description and route', () => {
+    const tonBase = routed('rate:d01:row-dms:ton', 40, 'ROW to DMS');
+    const perTon = { ...tonBase, unit_type: 'TON', raw_value: { ...(tonBase.raw_value as object), unit_type: 'TON' } };
+    const { unit } = evaluate([rowToDms, perTon], line({ route: 'ROW to DMS', unit: 'TON', unit_price: 27, line_total: 2700 }));
+    assert.equal(unit?.contract_rate, 40);
+    assert.equal(unit?.comparison_status, 'rate_mismatch');
+  });
+
+  it('carries the PR #318 route from typed invoice fields through the canonical line to the matcher', () => {
+    const canonical = buildCanonicalInvoiceRowsFromTypedFields({
+      documentId: INVOICE_DOCUMENT_ID,
+      typedFields: {
+        invoice_number: 'INV-77',
+        line_items: [{
+          line_code: 'D01', line_description: HAUL, quantity: 100, unit: 'CYD',
+          route: 'DMS to FDS', unit_price: 27, line_total: 2700,
+        }],
+      },
+    });
+    assert.equal(canonical.invoiceLines[0]?.route, 'DMS to FDS');
+    const { unit } = evaluate([rowToDms, dmsToFds], canonical.invoiceLines[0]!);
+    assert.equal(unit?.contract_rate, 29);
+    assert.equal(unit?.comparison_status, 'rate_mismatch');
   });
 });

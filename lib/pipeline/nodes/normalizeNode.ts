@@ -3336,7 +3336,7 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
       : [];
   const timeAndMaterialsPresent =
     document.section_signals.time_and_materials_present === true ||
-    /time\s*(?:and|&)\s*materials|t&m/i.test(document.text_preview);
+    /\btime[\s-]*(?:and|&)[\s-]*materials?\b|\bt\s*&\s*m\b/i.test(document.text_preview);
 
   // When contractor comes from structured extraction, prefer value-based grounding so we anchor to
   // the exact legal name rather than a generic "contractor" mention later in the document.

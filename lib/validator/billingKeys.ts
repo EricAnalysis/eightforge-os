@@ -1,3 +1,4 @@
+import { parseAuthoredPricingDimensions } from '@/lib/contracts/pricingDimensions';
 import { normalizeCode, readRowString } from '@/lib/validator/shared';
 
 /**
@@ -327,9 +328,13 @@ export type RateScheduleMatchable = RateScheduleBillingSource & {
   source_quality?: string | null;
   confidence?: string | null;
   raw_value?: unknown;
+  route?: string | null;
+  /** Assembly's distance band for the row; only rows whose category prices by distance carry one. */
+  distance_band?: string | null;
 };
 
 export type InvoiceLineMatchable = InvoiceLineBillingSource & {
+  route?: string | null;
   billing_rate_key?: string | null;
   description_match_key?: string | null;
   unit_price?: number | null;
@@ -417,20 +422,9 @@ export function selectBestRateScheduleItemForInvoiceLine<T extends RateScheduleM
   if (rawCandidates.length === 0) return null;
   if (rawCandidates.length === 1) return rawCandidates[0] ?? null;
 
+  // The billed rate never takes part: it is what the selected row is compared
+  // against, so it cannot also choose that row.
   let candidates = [...rawCandidates];
-  const billedRate = line.unit_price;
-  if (billedRate != null) {
-    const exactRateMatches = candidates.filter((candidate) => (
-      candidate.rate_amount != null
-      && Math.abs(candidate.rate_amount - billedRate) <= 0.01
-    ));
-    if (exactRateMatches.length === 1) {
-      return exactRateMatches[0] ?? null;
-    }
-    if (exactRateMatches.length > 1) {
-      candidates = exactRateMatches;
-    }
-  }
 
   const lineDescriptionKey =
     line.description_match_key ?? deriveDescriptionMatchKey(line.description);
@@ -465,6 +459,12 @@ export function selectBestRateScheduleItemForInvoiceLine<T extends RateScheduleM
       candidates = descriptionMatches;
     }
   }
+
+  // Rows that price the line differently cannot be separated here: ambiguous.
+  const statedRates = new Set(candidates.map((candidate) => (
+    candidate.rate_amount == null ? 'unstated' : candidate.rate_amount.toFixed(2)
+  )));
+  if (statedRates.size > 1) return null;
 
   return candidates.sort((left, right) => (
     left.record_id.localeCompare(right.record_id, 'en-US')
@@ -766,8 +766,8 @@ function scoreOperationalCandidate<T extends RateScheduleMatchable>(
     line.unit_price != null && item.rate_amount != null
       ? Math.abs(line.unit_price - item.rate_amount)
       : null;
+  // Reported for diagnostics only; it neither admits nor ranks a row.
   const rateMatches = rateDelta != null && rateDelta <= OPERATIONAL_RATE_TOLERANCE;
-  if (!rateMatches) return null;
 
   if (item.source_quality === 'junk') return null;
   const minimumDescriptionScore =
@@ -776,14 +776,9 @@ function scoreOperationalCandidate<T extends RateScheduleMatchable>(
       : MIN_OPERATIONAL_DESCRIPTION_SCORE;
   if (descriptionScore < minimumDescriptionScore) return null;
 
-  const score =
-    descriptionScore
-    + (rateMatches ? 0.2 : 0)
-    + (rateDelta != null ? Math.max(0, 0.05 - Math.min(rateDelta, 0.05)) : 0);
-
   return {
     item,
-    score,
+    score: descriptionScore,
     descriptionScore,
     rateMatches,
     rateDelta,
@@ -845,20 +840,18 @@ function exactDescriptionCandidateStillFitsInvoiceLine(
 ): boolean {
   if (item.source_quality === 'junk') return false;
   if (!categoriesCompatible(line, item)) return false;
-  if (!unitsCompatible(line, item)) return false;
-
-  if (line.unit_price != null && item.rate_amount != null) {
-    return Math.abs(line.unit_price - item.rate_amount) <= OPERATIONAL_RATE_TOLERANCE;
-  }
-
-  return true;
+  return unitsCompatible(line, item);
 }
 
 export function findOperationalRateScheduleCandidatesForInvoiceLine<T extends RateScheduleMatchable>(
   line: InvoiceLineMatchable,
   index: BillingScheduleIndex<T>,
 ): OperationalRateScheduleCandidateResult<T> {
+  // A row stating a different route or distance band never prices the line here either.
+  const lineRoute = invoiceLineRouteKey(line);
+  const lineMiles = invoiceLineMileRange(line);
   const scored = index.items
+    .filter((item) => routeFitsLine(lineRoute, item) && distanceFitsLine(lineMiles, item))
     .map((item) => scoreOperationalCandidate(line, item))
     .filter((candidate): candidate is OperationalScoredCandidate<T> => candidate != null)
     .sort((left, right) => {
@@ -876,6 +869,94 @@ export function findOperationalRateScheduleCandidatesForInvoiceLine<T extends Ra
   };
 }
 
+const ROUTE_ENDPOINTS: Record<string, string> = {
+  row: 'row', 'right of way': 'row',
+  dms: 'dms', tdsr: 'dms', 'debris management site': 'dms',
+  fds: 'fds', 'final disposal site': 'fds', 'final disposal': 'fds', landfill: 'fds',
+};
+const ROUTE_ENDPOINT_PATTERN = Object.keys(ROUTE_ENDPOINTS)
+  .sort((left, right) => right.length - left.length)
+  .join('|');
+const ROUTE_RE = new RegExp(
+  String.raw`\b(${ROUTE_ENDPOINT_PATTERN})\s+(?:to|->|→)\s+(${ROUTE_ENDPOINT_PATTERN})\b`,
+);
+
+/**
+ * Normalized `from>to` key of a route stated as "<endpoint> to <endpoint>"
+ * (ROW, DMS/TDSR, FDS/landfill), or null when no such route is stated. Strict
+ * on purpose: an unreadable route never discriminates.
+ */
+export function statedRouteKey(value: string | null | undefined): string | null {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const match = value.toLowerCase().replace(/-(?!>)/g, ' ').replace(/\s+/g, ' ').match(ROUTE_RE);
+  if (!match) return null;
+  const from = ROUTE_ENDPOINTS[match[1]!] ?? null;
+  const to = ROUTE_ENDPOINTS[match[2]!] ?? null;
+  return from && to ? `${from}>${to}` : null;
+}
+
+/** Invoice line fields stating the haul route (PR #318 `route`, or a raw origin/destination cell). */
+export const INVOICE_LINE_ROUTE_KEYS = ['route', 'origin_destination', 'haul_route'] as const;
+/** Invoice line fields stating the unit of measure. */
+export const INVOICE_LINE_UNIT_KEYS = ['unit_type', 'unit', 'uom', 'unit_of_measure'] as const;
+
+/**
+ * The independent dimensions of an invoice line row the matcher needs besides
+ * its code and description: the stated route and unit. Every projection into
+ * `matchRateScheduleItemForInvoiceLine` reads them here, so no path drops one.
+ */
+export function readInvoiceLineMatchDimensions(row: Record<string, unknown>): {
+  route: string | null;
+  unit_type: string | null;
+} {
+  return {
+    route: readRowString(row, INVOICE_LINE_ROUTE_KEYS),
+    unit_type: readRowString(row, INVOICE_LINE_UNIT_KEYS),
+  };
+}
+
+function invoiceLineRouteKey(line: InvoiceLineMatchable): string | null {
+  return statedRouteKey(line.route) ?? statedRouteKey(line.description);
+}
+
+type MileRange = { min: number; max: number };
+
+/** The mileage range a text states as a haul-distance band, or null. Strict: the shared authored-dimension parser. */
+function statedMileRange(value: string | null | undefined): MileRange | null {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const parsed = parseAuthoredPricingDimensions(value);
+  const band = parsed.parseState === 'ambiguous' ? null : parsed.distanceBand;
+  if (!band) return null;
+  if (band.exactMiles != null) return { min: band.exactMiles, max: band.exactMiles };
+  return {
+    min: band.minMiles ?? 0,
+    max: band.openEnded || band.maxMiles == null ? Number.POSITIVE_INFINITY : band.maxMiles,
+  };
+}
+
+function invoiceLineMileRange(line: InvoiceLineMatchable): MileRange | null {
+  return statedMileRange(line.route) ?? statedMileRange(line.description);
+}
+
+/**
+ * A row priced for a distance band prices a line only when the line states no
+ * distance or one inside that band. The row side reads only the band assembly
+ * assigned (category-gated), never free text, so a tree size is never miles.
+ */
+function distanceFitsLine(lineRange: MileRange | null, candidate: RateScheduleMatchable): boolean {
+  if (lineRange == null) return true;
+  const candidateRange = statedMileRange(candidate.distance_band);
+  if (candidateRange == null) return true;
+  return lineRange.min >= candidateRange.min && lineRange.max <= candidateRange.max;
+}
+
+/** A row prices a routed line only when it states no route or the same one. */
+function routeFitsLine(lineRoute: string | null, candidate: RateScheduleMatchable): boolean {
+  if (lineRoute == null) return true;
+  const candidateRoute = statedRouteKey(candidate.route);
+  return candidateRoute == null || candidateRoute === lineRoute;
+}
+
 export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatchable>(
   line: InvoiceLineMatchable,
   index: BillingScheduleIndex<T>,
@@ -886,7 +967,34 @@ export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatcha
   ambiguous: boolean;
   match_reason: RateScheduleMatchReason | null;
 } {
-  const exact = findExactRateScheduleCandidatesForInvoiceLine(line, index);
+  const found = findExactRateScheduleCandidatesForInvoiceLine(line, index);
+  // FRI V1-10: a route the line states discriminates the candidates; a row
+  // stating a different route never prices it, not even as the lone row.
+  // The stated haul distance discriminates the same way (FRI V1-09 bands).
+  const lineRoute = invoiceLineRouteKey(line);
+  const lineMiles = invoiceLineMileRange(line);
+  const routed = lineRoute == null && lineMiles == null ? found : {
+    ...found,
+    candidates: found.candidates.filter((candidate) =>
+      routeFitsLine(lineRoute, candidate) && distanceFitsLine(lineMiles, candidate)),
+  };
+  if (found.candidates.length > 0 && routed.candidates.length === 0) {
+    return {
+      candidates: found.candidates,
+      match: null,
+      candidate_count: found.candidates.length,
+      ambiguous: false,
+      match_reason: found.reason,
+    };
+  }
+  // The unit of measure the line states narrows the candidates the same way,
+  // conservatively: it only separates rows when some of them fit. Unit
+  // spellings are not normalized strictly enough ("Tons" / "TON") for a unit
+  // to reject every row of an exact code on its own.
+  const unitFit = routed.candidates.filter((candidate) => unitsCompatible(line, candidate));
+  const exact = unitFit.length > 0 && unitFit.length < routed.candidates.length
+    ? { ...routed, candidates: unitFit }
+    : routed;
   if (exact.candidates.length > 0) {
     const exactMatch = selectBestRateScheduleItemForInvoiceLine(exact.candidates, line);
     if (
@@ -900,7 +1008,7 @@ export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatcha
         candidates: exact.candidates,
         match: null,
         candidate_count: exact.candidates.length,
-        ambiguous: false,
+        ambiguous: exactMatch == null && exact.candidates.length > 1,
         match_reason: exact.reason,
       };
     }
@@ -909,7 +1017,7 @@ export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatcha
       candidates: exact.candidates,
       match: exactMatch,
       candidate_count: exact.candidates.length,
-      ambiguous: false,
+      ambiguous: exactMatch == null && exact.candidates.length > 1,
       match_reason: exact.reason,
     };
   }

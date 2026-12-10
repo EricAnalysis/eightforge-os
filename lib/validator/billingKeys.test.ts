@@ -664,7 +664,7 @@ describe('billingKeys', () => {
     assert.equal(result.match, null);
   });
 
-  it('does not match when the category fits but the rate is wrong', () => {
+  it('matches the row when the billed rate is wrong, so it reports as a variance', () => {
     const scheduleIndex = indexRateScheduleItemsByCanonicalKeys([
       scheduleItem({
         id: 'rate:tree-6-12',
@@ -683,7 +683,7 @@ describe('billingKeys', () => {
       unit: 'Tree',
     }), scheduleIndex);
 
-    assert.equal(result.match, null);
+    assert.equal(result.match?.rate_amount, 95);
   });
 
   it('does not let invoice rate-code mismatch alone prevent a semantic match', () => {

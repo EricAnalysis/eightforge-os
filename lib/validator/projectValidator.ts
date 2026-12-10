@@ -122,6 +122,7 @@ import {
   deriveBillingKeysForRateScheduleItem,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
+  readInvoiceLineMatchDimensions,
   readServiceItemFromScheduleRow,
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
@@ -2019,6 +2020,8 @@ function normalizeRateScheduleItem(
     canonical_category: categoryResolution.canonical_category,
     category_confidence: categoryResolution.category_confidence,
     source_kind: readRowString(row, ['source_kind']),
+    route: readRowString(row, ['route']),
+    distance_band: readRowString(row, ['distance_band']),
     source_quality: readRowString(row, ['source_quality']),
     confidence: readRowString(row, ['confidence', 'state']),
     authoredValueCorrection,
@@ -2100,6 +2103,10 @@ export function buildRateScheduleItemsWithHumanReview(params: RateScheduleItemsP
     source_category: row.category,
     material_type: row.category,
     description: row.description,
+    // FRI V1-10: the stated route reaches the matcher (it was dropped here).
+    route: row.route,
+    // The distance band is a contractual dimension too: it reaches the matcher.
+    distance_band: row.distanceBand,
     unit: row.unit,
     unit_type: row.unit,
     rate: row.rate,
@@ -3351,6 +3358,9 @@ export function buildInvoiceLineToRateMap(
           material,
           billing_rate_key: canonicalKeys.billing_rate_key,
           description_match_key: canonicalKeys.description_match_key,
+          // Route and unit are independent contractual dimensions: they
+          // discriminate rows before the billed rate is compared.
+          ...readInvoiceLineMatchDimensions(line),
           unit_price: readSemanticInvoiceUnitPrice(line),
         },
         scheduleIndex,

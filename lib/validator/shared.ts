@@ -205,6 +205,10 @@ export type RateScheduleItem = {
    */
   source_description?: string | null;
   service_item?: string | null;
+  /** The route the source states for this row (e.g. `ROW to DMS`), when assembly read one. */
+  route?: string | null;
+  /** The haul-distance band assembly read for this row (e.g. `16 to 30 Miles`), when its category prices by distance. */
+  distance_band?: string | null;
   source_category?: string | null;
   canonical_category?: string | null;
   category_confidence?: number | null;
@@ -1310,6 +1314,7 @@ export function buildValidationSummary(
     && options.crossDocumentRateVerification.comparable_units > 0
     && options.crossDocumentRateVerification.matched_units === options.crossDocumentRateVerification.comparable_units
     && options.crossDocumentRateVerification.missing_contract_rate_units === 0
+    && (options.crossDocumentRateVerification.ambiguous_contract_rate_units ?? 0) === 0
     && options.crossDocumentRateVerification.category_mismatch_units === 0
     && options.crossDocumentRateVerification.rate_mismatch_units === 0
     && options.crossDocumentRateVerification.unsupported_work_units === 0;

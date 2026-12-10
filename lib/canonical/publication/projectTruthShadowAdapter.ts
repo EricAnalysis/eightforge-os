@@ -201,6 +201,7 @@ function pricingStatus(status: CrossDocumentRateComparisonStatus): CanonicalPric
   if (status === 'rate_mismatch') return 'rate_mismatch';
   if (status === 'needs_review') return 'governing_rate_requires_review';
   if (status === 'missing_contract_rate') return 'unmatched';
+  if (status === 'ambiguous_contract_rate') return 'ambiguous';
   return 'insufficient_evidence';
 }
 

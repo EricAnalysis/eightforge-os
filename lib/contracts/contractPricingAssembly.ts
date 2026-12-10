@@ -1446,6 +1446,11 @@ function recoverKnownExhibitADisplayCorrection(params: {
   return null;
 }
 
+/** Rows the structured page-priced schedule reader produced (header-role cells). */
+function isPagePricedScheduleRowId(rowId: string | null | undefined): boolean {
+  return typeof rowId === 'string' && rowId.startsWith('page_priced_schedule:');
+}
+
 function rowSourceKind(row: ContractRateScheduleRow): ContractPricingSourceKind {
   const rowId = clean(row.row_id) ?? '';
   if (row.source_kind === 'exhibit_a_table' || rowId.startsWith('exhibit_a_table:')) return 'exhibit_a_table';
@@ -1862,6 +1867,19 @@ function authoredEquivalenceGrainKey(row: ContractPricingAssemblyRow): string | 
  * also what decides whether an authored equivalence assertion was actually
  * load-bearing for a given merge, which keeps the merge diagnostic honest.
  */
+/**
+ * The size or diameter bands a row's own text states. Rows priced for different
+ * bands are different variants even when rate and description agree.
+ */
+function statedSizeBands(row: ContractPricingAssemblyRow): string {
+  const bands = `${row.sourceDescription ?? ''} ${row.rawText ?? ''}`.matchAll(
+    /\b(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)?\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)|\b(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)\s*(?:and\s+(?:greater|larger|above|over|up)\b|or\s+(?:greater|larger|more)\b|\+)/gi,
+  );
+  return [...new Set([...bands].map((band) => (band[3] ? `${band[3]}+` : `${band[1]}-${band[2]}`)))]
+    .sort()
+    .join(',');
+}
+
 function sourceObservationKey(row: ContractPricingAssemblyRow): string {
   const head = [
     grainDocumentScope(row),
@@ -1869,6 +1887,7 @@ function sourceObservationKey(row: ContractPricingAssemblyRow): string {
     `unit:${normalizeDedupeText(row.unit)}`,
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
+    `band:${statedSizeBands(row)}`,
   ];
   // Route and distance are themselves source-derived structural dimensions, and
   // they discriminate at least as well as the description does. This branch
@@ -1907,8 +1926,12 @@ function coverageKey(row: ContractPricingAssemblyRow): string {
   return [
     grainDocumentScope(row),
     row.rate == null ? 'rate:null' : `rate:${row.rate.toFixed(4)}`,
+    `unit:${normalizeDedupeText(row.unit)}`,
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
+    `route:${normalizeDedupeText(row.route)}`,
+    `distance:${normalizeDedupeText(row.distanceBand)}`,
+    `band:${statedSizeBands(row)}`,
     `sourceDescription:${normalizeDedupeText(row.sourceDescription)}`,
   ].join('|');
 }
@@ -1931,6 +1954,8 @@ function descriptionSlotKey(row: ContractPricingAssemblyRow): string {
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
     `sourceDescription:${normalizeDedupeText(row.sourceDescription)}`,
+    // FRI V1-09: a different stated route is a different slot.
+    ...(row.route ? [`route:${normalizeDedupeText(row.route)}`] : []),
   ].join('|');
 }
 
@@ -1995,7 +2020,7 @@ function hasUsefulPricingClue(row: ContractPricingAssemblyRow): boolean {
   return Boolean(
     row.page != null &&
     row.sourceAnchor &&
-    (row.rate != null || isPassThroughAssemblyRow(row)) &&
+    (row.rate != null || isPassThroughAssemblyRow(row) || row.rateAuthority?.status === 'review_required') &&
     (row.category || row.unit || row.description !== 'Raw row needs review'),
   );
 }
@@ -2555,14 +2580,22 @@ export function assembleContractPricingRowsWithCandidates(
       const rawRoute = detectRoute(routeSourceText);
       const rawDistance = detectDistance(routeSourceText);
       const explicitOriginDestination = clean(row.origin_destination);
-      const structuredRouteDimensions = sourceKind === 'tdot_appendix_b_stitched_table' && explicitOriginDestination
+      // FRI V1-09: an origin/destination cell a structured table assigned by
+      // header role is the row's route, for every structured page schedule,
+      // not only the stitched TDOT appendix. Two rows that differ only by that
+      // cell are two contractual variants and must not merge.
+      const structuredOriginDestination = sourceKind === 'tdot_appendix_b_stitched_table'
+        || isPagePricedScheduleRowId(row.row_id);
+      const structuredRouteDimensions = structuredOriginDestination && explicitOriginDestination
         ? parseAuthoredPricingDimensions(explicitOriginDestination)
         : null;
       let route = sourceKind === 'tdot_appendix_b_stitched_table'
         ? explicitOriginDestination
-        : categoryAllowsRouteDistance(category)
-          ? rawRoute
-          : null;
+        : structuredOriginDestination && explicitOriginDestination
+          ? explicitOriginDestination
+          : categoryAllowsRouteDistance(category)
+            ? rawRoute
+            : null;
       let distance = categoryAllowsRouteDistance(category)
         ? rawDistance
         : { value: null, ocrAmbiguous: false };

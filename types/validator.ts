@@ -219,6 +219,8 @@ export type CrossDocumentRateComparisonStatus =
   | 'rate_mismatch'
   | 'category_mismatch'
   | 'missing_contract_rate'
+  /** Several contract rows fit the line and price it differently; none is selected. */
+  | 'ambiguous_contract_rate'
   | 'missing_support'
   | 'unsupported_work'
   | 'needs_review';
@@ -270,6 +272,8 @@ export type CrossDocumentRateValidationUnit = {
     contract_record_ids: string[];
     support_record_ids: string[];
   };
+  /** The unseparated contract rows behind an ambiguous_contract_rate unit. */
+  contract_candidates?: Array<{ record_id: string; rate: number | null; description: string | null }>;
 };
 
 export type CrossDocumentRateVerificationSummary = {
@@ -278,6 +282,8 @@ export type CrossDocumentRateVerificationSummary = {
   rate_mismatch_units: number;
   category_mismatch_units: number;
   missing_contract_rate_units: number;
+  /** Absent on summaries written before the status existed. */
+  ambiguous_contract_rate_units?: number;
   missing_support_units: number;
   unsupported_work_units: number;
   needs_review_units: number;

@@ -268,6 +268,71 @@ function parseGaps(contentLayers: Record<string, unknown> | null): ExtractionGap
   return [...pdfGaps, ...spreadsheetGaps];
 }
 
+/**
+ * A source that produced nothing usable, or produced observations nothing acts
+ * on, is said out loud: what could not be established, why, where, and what the
+ * operator does next. Neither gap creates a value.
+ */
+function unconsumedSourceGaps(
+  extraction: Record<string, unknown> | null,
+  documentId: string,
+  documentName: string,
+): ExtractionGap[] {
+  const gaps: ExtractionGap[] = [];
+  if (extraction?.mode === 'binary_fallback') {
+    gaps.push({
+      id: `${documentId}:gap:format_not_read`,
+      category: 'format_not_read',
+      severity: 'critical',
+      source: 'pipeline',
+      message: `No content was read from "${documentName}" because this format is not extracted here. Its terms, amounts and parties are not established. Upload a PDF copy of the same document, or enter the needed facts with the source page cited.`,
+    });
+  }
+  const observations = asArray<Record<string, unknown>>(
+    asRecord(asRecord(extraction?.content_layers_v1)?.email_observations_v1)?.amendment_observations,
+  );
+  if (observations.length > 0) {
+    // V1-13: the gap cites the proposing sentences exactly (observation, signal
+    // and character range on the single email evidence page), the sections
+    // they name, and the first sentence as written.
+    const signals = asArray<Record<string, unknown>>(
+      asRecord(asRecord(extraction?.content_layers_v1)?.email_observations_v1)?.signals,
+    );
+    const signalById = new Map(signals.map((signal) => [String(signal.signal_id), signal]));
+    const evidenceRefs = observations.flatMap((observation) =>
+      asArray<unknown>(observation.proposal_signal_ids).flatMap((signalId) => {
+        const signal = signalById.get(String(signalId));
+        const range = Array.isArray(signal?.page_range) ? signal.page_range : null;
+        return signal
+          ? [`email_observations_v1:${String(observation.observation_id)}:${String(signalId)}${range ? `@${range[0]}-${range[1]}` : ''}`]
+          : [];
+      }));
+    const firstQuote = observations.flatMap((observation) =>
+      asArray<unknown>(observation.proposal_signal_ids).map((signalId) => signalById.get(String(signalId))?.quote))
+      .find((quote): quote is string => typeof quote === 'string' && quote.trim().length > 0);
+    const sections = [...new Set(observations.flatMap((observation) =>
+      asArray<unknown>(observation.referenced_sections).map(String)))];
+    const amounts = observations.flatMap((observation) =>
+      asArray<Record<string, unknown>>(observation.stated_amounts)
+        .map((amount) => amount.expression)
+        .filter((amount) => amount != null)
+        .map(String));
+    gaps.push({
+      id: `${documentId}:gap:correspondence_amendment_unconfirmed`,
+      category: 'correspondence_amendment_unconfirmed',
+      severity: 'critical',
+      source: 'pipeline',
+      // Native email renders as one evidence page (lib/server/documentExtraction.ts).
+      page: 1,
+      ...(sections.length > 0 ? { section: sections.map((section) => `Section ${section}`).join(', ') } : {}),
+      ...(firstQuote ? { nearby_text: firstQuote.trim().slice(0, 300) } : {}),
+      ...(evidenceRefs.length > 0 ? { evidence_refs: evidenceRefs } : {}),
+      message: `"${documentName}" is correspondence that proposes a contract change${amounts.length > 0 ? ` (amounts stated: ${amounts.join(', ')})` : ''}. It governs nothing, so the contract ceiling and rates are unchanged. Review the message against the related contract section, then obtain the formal amendment or record a human decision.`,
+    });
+  }
+  return gaps;
+}
+
 function parseConfidence(contentLayers: Record<string, unknown> | null): number {
   const pdfConfidence = asRecord(contentLayers?.pdf)?.confidence;
   if (typeof pdfConfidence === 'number') return pdfConfidence;
@@ -331,6 +396,7 @@ function buildDocument(params: {
   const sectionSignals = asRecord(evidenceV1?.section_signals) ?? {};
   const evidence = parseEvidence(params.extractionData, contentLayers, params.id);
   const gaps = parseGaps(contentLayers);
+  const sourceGaps = unconsumedSourceGaps(extraction, params.id, params.documentName);
   const textPreview = typeof extraction?.text_preview === 'string' ? extraction.text_preview : '';
   const family = inferFamily(params.documentType, contentLayers, params.extractionData);
 
@@ -347,8 +413,8 @@ function buildDocument(params: {
     section_signals: sectionSignals,
     text_preview: textPreview,
     evidence,
-    gaps: gaps.length > 0
-      ? gaps
+    gaps: sourceGaps.length > 0 || gaps.length > 0
+      ? [...sourceGaps, ...gaps]
       : textPreview
         ? []
         : [{

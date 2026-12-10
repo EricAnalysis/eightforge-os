@@ -367,6 +367,40 @@ function inferFamilyFromSubtype(subtype: DocumentSubtype | null): GoverningDocum
   }
 }
 
+/** A document whose stored file is an RFC 5322 message (.eml). */
+export function isEmailOriginDocument(document: Pick<DocumentPrecedenceRecord, 'name'>): boolean {
+  return /\.eml$/i.test(document.name ?? '');
+}
+
+/**
+ * A native email never infers a family (inferGoverningDocumentFamily), so it
+ * cannot govern anything. When the operator has linked one as amending or
+ * superseding a contract-family document, it joins that family as a linked
+ * document so the contract ceiling path can see it, classify it as
+ * correspondence (lib/contracts/instrumentAuthority.ts), exclude it and say
+ * why. The link never makes it binding.
+ */
+function emailFamiliesFromOperatorLinks(
+  documents: readonly DocumentPrecedenceRecord[],
+  relationships: readonly DocumentRelationshipRecord[],
+  inferred: ReadonlyMap<string, GoverningDocumentFamily | null>,
+): Map<string, GoverningDocumentFamily> {
+  const byId = new Map(documents.map((document) => [document.id, document] as const));
+  const joined = new Map<string, GoverningDocumentFamily>();
+  for (const edge of relationships) {
+    const type = canonicalizeRelationshipType(edge.relationship_type);
+    if (type !== 'amends' && type !== 'supersedes') continue;
+    const source = byId.get(edge.source_document_id);
+    const target = byId.get(edge.target_document_id);
+    if (!source || !target || source.id === target.id || inferred.get(source.id) != null
+      || !isEmailOriginDocument(source) || inferred.get(target.id) !== 'contract'
+      || source.project_id == null || source.project_id !== target.project_id
+      || (edge.project_id != null && edge.project_id !== source.project_id)) continue;
+    joined.set(source.id, 'contract');
+  }
+  return joined;
+}
+
 export function inferGoverningDocumentFamily(
   document: Pick<DocumentPrecedenceRecord, 'document_role' | 'document_subtype' | 'document_type' | 'title' | 'name'>,
 ): GoverningDocumentFamily | null {
@@ -377,6 +411,12 @@ export function inferGoverningDocumentFamily(
   const explicitRole = normalizeRole(document.document_role ?? null);
   const familyFromRole = inferFamilyFromRole(explicitRole);
   if (familyFromRole) return familyFromRole;
+
+  // V1 native email: correspondence never infers a governing family from its
+  // document type, title or name (an email titled "Contract Amendment" or
+  // uploaded as type contract is still correspondence). Only an explicit
+  // operator subtype or role above can place it in a family.
+  if (isEmailOriginDocument(document)) return null;
 
   const documentType = normalizeText(document.document_type);
   const combinedText = normalizeText(`${document.title ?? ''} ${document.name}`);
@@ -1047,8 +1087,19 @@ export function resolveContractCeilingChain(params: {
       && document.project_id === governor.project_id
       && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
       && !duplicateIds.has(document.id));
-  const idsOf = (classes: readonly ContractualAuthorityClass[]) => amendmentCandidates
-    .filter((document) => classes.includes(authority.get(document.id)!))
+  // A non-binding document the operator linked as amending or superseding a
+  // family document is reported whatever its authority status (an uploaded
+  // email is stored reference_only), so the exclusion is explained, not silent.
+  const familyIds = new Set(family.documents.map((document) => document.id));
+  const operatorLinkedIds = new Set(relationships.filter((edge) =>
+    edge.project_id === governor.project_id && familyIds.has(edge.target_document_id)
+      && ['amends', 'supersedes'].includes(canonicalizeRelationshipType(edge.relationship_type) ?? ''))
+    .map((edge) => edge.source_document_id));
+  const idsOf = (classes: readonly ContractualAuthorityClass[]) => family.documents
+    .filter((document) => classes.includes(authority.get(document.id)!)
+      && (amendmentCandidates.includes(document)
+        || (operatorLinkedIds.has(document.id) && document.id !== governor.id
+          && document.project_id === governor.project_id && !duplicateIds.has(document.id))))
     .map((document) => document.id)
     .sort(compareStrings);
   const correspondenceDocumentIds = idsOf(['correspondence']);
@@ -1117,8 +1168,10 @@ export function resolveDocumentPrecedence(params: {
   const documentsById = new Map<string, EnrichedDocument>();
   const familyBuckets = new Map<GoverningDocumentFamily, EnrichedDocument[]>();
 
+  const inferredFamilies = new Map(documents.map((document) => [document.id, inferGoverningDocumentFamily(document)] as const));
+  const linkedEmailFamilies = emailFamiliesFromOperatorLinks(documents, relationships, inferredFamilies);
   for (const document of documents) {
-    const family = inferGoverningDocumentFamily(document);
+    const family = inferredFamilies.get(document.id) ?? linkedEmailFamilies.get(document.id) ?? null;
     if (!family) continue;
 
     const resolvedRole = inferDocumentRole(document, family);

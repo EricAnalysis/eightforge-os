@@ -171,6 +171,50 @@ describe('Neenah: correspondence proposing a ceiling increase', () => {
     expect(guidance[0]!.blocked_reason).toContain('governing ceiling is unchanged');
   });
 
+  // As the upload route stores a native email (type other, supporting
+  // attachment, reference_only) and the email reader leaves it familyless.
+  const uploaded = doc('email', 'Fw: Agreement Update - Compensation', {
+    name: '1700000000-Fw_ Agreement Update - Compensation.eml', document_type: 'other',
+    document_role: 'supporting_attachment', authority_status: 'reference_only',
+  });
+
+  it('an uploaded native email, unlinked, joins no family and changes nothing', () => {
+    const { ceiling, chain, findings, precedenceFamilies } = determine({ documents: [base, uploaded], facts });
+    expect(precedenceFamilies.flatMap((family) => family.documents.map((entry) => entry.id))).not.toContain('email');
+    expect(chain?.correspondenceDocumentIds).toEqual([]);
+    expect(ceiling).toMatchObject({ status: 'selected', amount: 150_000 });
+    expect(findings.filter((finding) => finding.field === 'ceiling_change_authority')).toEqual([]);
+  });
+
+  it('an uploaded native email the operator links is excluded as correspondence and explained', () => {
+    const { ceiling, chain, findings, precedenceFamilies } = determine({
+      documents: [base, uploaded], relationships: [amends('email', 'agreement')], facts,
+    });
+    const contract = precedenceFamilies.find((family) => family.family === 'contract')!;
+    expect(contract.governing_document_id).toBe('agreement');
+    expect(chain?.correspondenceDocumentIds).toEqual(['email']);
+    expect(chain?.linked).toEqual([]);
+    expect(ceiling).toMatchObject({ status: 'selected', amount: 150_000 });
+    expect(ceiling.excluded).toEqual([{ documentId: 'email', reason: 'correspondence', detail: null, amount: 1_500_000 }]);
+    expect(findings.filter((finding) => finding.field === 'ceiling_change_authority')).toHaveLength(1);
+  });
+
+  it('an email linked as superseding the contract still never governs or sets a ceiling', () => {
+    const supersedes = { ...amends('email', 'agreement'), relationship_type: 'supersedes' };
+    const { ceiling, precedenceFamilies } = determine({ documents: [base, uploaded], relationships: [supersedes], facts });
+    expect(precedenceFamilies.find((family) => family.family === 'contract')!.governing_document_id).toBe('agreement');
+    expect(ceiling).toMatchObject({ status: 'selected', amount: 150_000 });
+    expect(ceiling.excluded).toEqual([{ documentId: 'email', reason: 'correspondence', detail: null, amount: 1_500_000 }]);
+  });
+
+  it('an email titled and typed as a contract, alone in the project, governs nothing', () => {
+    const { precedenceFamilies, chain } = determine({
+      documents: [doc('email', 'Contract Amendment - Compensation', { name: 'update.eml' })], facts,
+    });
+    expect(precedenceFamilies.find((family) => family.family === 'contract')?.governing_document_id ?? null).toBeNull();
+    expect(chain).toBeNull();
+  });
+
   it('the executed amendment, linked, is what raises the NTE from its effective date', () => {
     const amendment = doc('amendment', 'Amendment No. 1 - Compensation');
     const { ceiling } = determine({

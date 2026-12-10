@@ -20,6 +20,7 @@ import {
   makeTask,
   primaryActionOnDocument,
 } from '@/lib/skills/shared';
+import { correspondenceAmendmentReview } from '@/lib/skills/correspondenceReview';
 
 export const contractSkill: DocumentFamilySkill = {
   documentFamily: 'contract',
@@ -93,6 +94,12 @@ export const contractSkill: DocumentFamilySkill = {
 
     const decisions: SkillExecutionOutput['decisions'] = [];
     const actions: SkillExecutionOutput['actions'] = [];
+
+    // V1-13: correspondence that proposes a contract change is a human
+    // decision, never a ceiling or rate change (shared with the decision node).
+    const correspondence = correspondenceAmendmentReview(input.primaryDocument, input.relatedDocuments);
+    decisions.push(...correspondence.decisions);
+    actions.push(...correspondence.actions);
     const audit_notes: SkillExecutionOutput['audit_notes'] = [
       {
         id: 'audit:contract:evidence',

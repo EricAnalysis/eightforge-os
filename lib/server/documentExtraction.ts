@@ -99,6 +99,8 @@ import {
   stripUnsafeTextControls,
 } from '@/lib/extraction/textSanitization';
 import { hashCanonical, sha256Hex } from '@/lib/extraction/domain/hash';
+import { isEmailDocument, parseEmlMessage, EMAIL_PARSER } from '@/lib/extraction/email/emlMessage';
+import { buildEmailObservations } from '@/lib/extraction/email/emailObservations';
 import {
   attachLocatedOcrObservations,
   type LocatedOcrObservationSidecar,
@@ -301,6 +303,7 @@ export type ExtractionPayload = {
 
 type ExtractionMode =
   | 'text'
+  | 'email'
   | 'pdf_text'
   | 'pdf_fallback'
   | 'ocr_recovery'
@@ -336,6 +339,21 @@ function isSpreadsheet(fileName: string, mimeType: string | null): boolean {
   if (mimeType && SPREADSHEET_MIMES.has(mimeType.toLowerCase())) return true;
   return false;
 }
+
+/**
+ * Coverage of the one evidence page a parsed native email renders (V1, flag
+ * `EIGHTFORGE_EMAIL_EXTRACTION_ENABLED`): what was read, and why it may be
+ * incomplete. Recorded in content_layers_v1.document_text_coverage_v1.
+ */
+export type EmailTextCoverage = Readonly<{
+  parser: typeof EMAIL_PARSER;
+  source_method: 'email';
+  page_count: 1;
+  /** Unicode code points of evidence_v1.page_text[0].text. */
+  characters: number;
+  complete: boolean;
+  gaps: readonly string[];
+}>;
 
 function decodeTextPreview(bytes: ArrayBuffer): string | null {
   try {
@@ -1790,6 +1808,40 @@ export async function extractDocument(
     };
     return attachLocatedOcrObservations(payload, { pages: [] });
   };
+
+  if (process.env.EIGHTFORGE_EMAIL_EXTRACTION_ENABLED === '1' && isEmailDocument(fileName, mimeType)) {
+    // V1 native email (flag-gated, before the text path so raw MIME never
+    // becomes evidence text). One evidence page rendered from the parsed
+    // message, an email_message_v1 provenance layer and non-canonical
+    // correspondence observations. No typed fields and no contract, invoice or
+    // report derivations: an email is correspondence evidence, never contract
+    // authority (no NTE, party, date or rate candidates reach A2 from it).
+    const message = parseEmlMessage(fileBytes);
+    const text = message.status === 'parsed' ? message.text : '';
+    const payload = buildBase(metadata, 'email', text.length > MAX_PREVIEW_CHARS ? text.slice(0, MAX_PREVIEW_CHARS) : (text || null));
+    payload.file.mime_type = mimeType;
+    payload.file.size_bytes = size;
+    payload.extraction.detected_document_type = 'email_correspondence';
+    payload.fields.detected_document_type = 'email_correspondence';
+    payload.fields.typed_fields = null;
+    payload.extraction.content_layers_v1 = {
+      ...(payload.extraction.content_layers_v1 ?? {}),
+      document_text_coverage_v1: {
+        parser: EMAIL_PARSER, source_method: 'email', page_count: 1,
+        characters: message.status === 'parsed' ? message.characters : 0,
+        complete: message.status === 'parsed' && message.complete,
+        gaps: message.status === 'parsed' ? message.gaps : [message.reason],
+      } satisfies EmailTextCoverage,
+      ...(message.status === 'parsed'
+        ? { email_message_v1: message.layer, email_observations_v1: buildEmailObservations(message.text, message.layer) }
+        : { email_message_v1: { schema_version: 1, source_sha256: message.source_sha256, rejected: message.reason } }),
+    };
+    payload.extraction.evidence_v1 = buildEvidenceV1({
+      pageText: text.length > 0 ? [{ page_number: 1, text, source_method: 'email' as EvidenceSourceMethod }] : [],
+      documentTypeHint: 'email_correspondence',
+    });
+    return withoutLocatedOcrObservations(payload);
+  }
 
   if (isTextLike(fileName, mimeType)) {
     const fullDecoded = decodeTextPreview(fileBytes);

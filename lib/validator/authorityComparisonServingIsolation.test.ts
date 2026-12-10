@@ -35,6 +35,9 @@ vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: vi.fn(() => null) }));
 vi.mock('@/lib/validator/projectValidator', () => ({ runProjectValidation }));
 vi.mock('@/lib/validator/persistValidationRun', () => ({ persistValidationRun }));
+vi.mock('@/lib/validator/validationPublication', () => ({
+  markProjectValidationInputsRead: vi.fn(async () => '2026-12-10T00:00:00.000Z'),
+}));
 vi.mock('@/lib/canonical/publication/publishProjectTruthShadow', () => ({
   scheduleCanonicalProjectTruthShadowPublication: schedulePublication,
 }));
@@ -88,6 +91,7 @@ beforeEach(() => {
     runId: 'run-1',
     effectiveResult: SERVING_RESULT,
     persistedFindings: [],
+    publication: { status: 'published', downstream: { status: 'complete', errors: [] } },
   });
   runComparison.mockResolvedValue({ comparisonStatus: 'equivalent', projectId: PROJECT_ID });
   persistComparison.mockResolvedValue({ status: 'written', record: {} });
@@ -187,7 +191,7 @@ describe('one load, one serving result, one comparison', () => {
     const order: string[] = [];
     persistValidationRun.mockImplementation(async () => {
       order.push('persist_serving');
-      return { runId: 'run-1', effectiveResult: SERVING_RESULT, persistedFindings: [] };
+      return { runId: 'run-1', effectiveResult: SERVING_RESULT, persistedFindings: [], publication: { status: 'published', downstream: { status: 'complete', errors: [] } } };
     });
     schedulePublication.mockImplementation(() => {
       order.push('publish');
@@ -208,7 +212,7 @@ describe('comparison failure is non-blocking', () => {
     enableComparison();
     runComparison.mockRejectedValue(new Error('comparator exploded'));
 
-    await expect(runValidationFlow(flowParams())).resolves.toBeUndefined();
+    await expect(runValidationFlow(flowParams())).resolves.toEqual({ downstreamStatus: 'complete' });
     expect(persistValidationRun).toHaveBeenCalledTimes(1);
     expect(schedulePublication).toHaveBeenCalledTimes(1);
   });
@@ -217,7 +221,7 @@ describe('comparison failure is non-blocking', () => {
     enableComparison();
     persistComparison.mockResolvedValue({ status: 'failed', reason: 'bucket missing' });
 
-    await expect(runValidationFlow(flowParams())).resolves.toBeUndefined();
+    await expect(runValidationFlow(flowParams())).resolves.toEqual({ downstreamStatus: 'complete' });
     expect(persistValidationRun).toHaveBeenCalledTimes(1);
   });
 
@@ -225,7 +229,7 @@ describe('comparison failure is non-blocking', () => {
     enableComparison();
     persistComparison.mockRejectedValue(new Error('storage exploded'));
 
-    await expect(runValidationFlow(flowParams())).resolves.toBeUndefined();
+    await expect(runValidationFlow(flowParams())).resolves.toEqual({ downstreamStatus: 'complete' });
     expect(schedulePublication).toHaveBeenCalledTimes(1);
   });
 

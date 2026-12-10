@@ -33,6 +33,9 @@ vi.mock('@/lib/contracts/contractUploadGuidance', async (importOriginal) => {
     loadContractUploadGuidanceForDocument: mocks.loadContractUploadGuidanceForDocument,
   };
 });
+vi.mock('@/lib/validator/validationPublication', () => ({
+  markProjectValidationInputsRead: vi.fn(async () => '2026-12-10T00:00:00.000Z'),
+}));
 vi.mock('@/lib/validator/persistValidationRun', () => ({
   persistValidationRun: mocks.persistValidationRun,
 }));
@@ -487,6 +490,7 @@ describe('project validator rescued-category parity', () => {
       runId: VALIDATION_RUN_ID,
       effectiveResult: result,
       persistedFindings: result.findings,
+      publication: { status: 'published', downstream: { status: 'complete', errors: [] } },
     }));
     mocks.reportValidatorFreshnessShadow.mockResolvedValue(undefined);
     uploadedPublicationBodies.clear();

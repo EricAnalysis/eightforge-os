@@ -20,6 +20,9 @@ vi.mock('@/lib/validator/projectValidator', () => ({
 vi.mock('@/lib/validator/persistValidationRun', () => ({
   persistValidationRun: mocks.persist,
 }));
+vi.mock('@/lib/validator/validationPublication', () => ({
+  markProjectValidationInputsRead: vi.fn(async () => '2026-12-10T00:00:00.000Z'),
+}));
 vi.mock('@/lib/canonical/publication/publishProjectTruthShadow', () => ({
   scheduleCanonicalProjectTruthShadowPublication: mocks.schedulePublication,
 }));
@@ -38,6 +41,7 @@ describe('validator freshness shadow wiring', () => {
       runId: 'run-1',
       effectiveResult: { status: 'VALIDATED', findings: [] },
       persistedFindings: [],
+      publication: { status: 'published', downstream: { status: 'complete', errors: [] } },
     });
   });
 
@@ -61,6 +65,8 @@ describe('validator freshness shadow wiring', () => {
       // Authority metadata: null here because this harness stubs validation and
       // returns no execution context.
       null,
+      // The attempt's input-read mark, taken before validation loaded inputs.
+      { inputsReadAt: '2026-12-10T00:00:00.000Z' },
     );
     expect(mocks.schedulePublication).toHaveBeenCalledWith({
       projectId: 'project-1',

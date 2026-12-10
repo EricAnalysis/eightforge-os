@@ -6,6 +6,7 @@ import {
   normalizeUnitEquivalenceClass,
   statedRouteKey,
 } from '@/lib/validator/billingKeys';
+import { buildInvoiceLineToRateMap } from '@/lib/validator/projectValidator';
 import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 
 // FRI independent acceptance (2026-12-06), V1-09/V1-10: Codex relational controls.
@@ -76,6 +77,8 @@ describe('rate matcher dimensions beyond the code', () => {
     expect(normalizeUnitEquivalenceClass('per each')).toBe('ea');
     expect(normalizeUnitEquivalenceClass('percent')).toBe('percent');
     expect(normalizeUnitEquivalenceClass('per')).toBe('per');
+    expect(normalizeUnitEquivalenceClass('per   !!!')).toBe('per');
+    expect(normalizeUnitEquivalenceClass('x'.repeat(200))).toBeNull();
     expect(match([a], { route: 'ROW to DMS', unit_type: 'per cubic yard', unit_price: 27 }))
       .toEqual({ id: 'a', price: 27, ambiguous: false });
   });
@@ -134,5 +137,16 @@ describe('rate matcher distance bands (FRI V1-09)', () => {
 
   it('a tree size is never read as miles against an unbanded row', () => {
     expect(match([a], { route: 'ROW to DMS', description: `${exact.description} 25+`, unit_price: 27 })).toMatchObject({ id: 'a' });
+  });
+
+  it('a manual rate link to a withheld row stays unpriced instead of falling through to automated matching', () => {
+    const pricedItem = { source_document_id: 'contract-1', ...a, raw_value: null };
+    const withheldManual = { ...pricedItem, record_id: 'withheld-row', rate_amount: null };
+    const map = buildInvoiceLineToRateMap(
+      [{ id: 'line-1', rate_code: 'D01', description: exact.description, route: 'ROW to DMS', unit_type: 'CY', unit_price: 27 }],
+      [pricedItem],
+      new Map([['line-1', withheldManual]]),
+    );
+    expect(map.get('line-1')).toBeNull();
   });
 });

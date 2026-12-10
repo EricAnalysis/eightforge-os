@@ -105,10 +105,18 @@ const UNIT_CLASS_BY_ALIAS: ReadonlyMap<string, string> = new Map(
  * null for absent or blank input so a missing unit is never treated as equal to
  * another missing unit by accident at a call site that cares.
  */
+const MAX_UNIT_TEXT_LENGTH = 128;
+
 export function normalizeUnitEquivalenceClass(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const withoutPerPrefix = value.trim().toLowerCase().replace(/^per(?:\s+|\/)+(?=[a-z0-9])/u, '');
-  const text = withoutPerPrefix.replace(/[^a-z0-9]+/g, '');
+  if (typeof value !== 'string' || value.length > MAX_UNIT_TEXT_LENGTH) return null;
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+  const tail = trimmed.startsWith('per') ? trimmed.slice(3) : '';
+  const afterSeparator = tail ? tail.replace(/^[\s/]+/u, '') : '';
+  const stripped = afterSeparator.length > 0 && afterSeparator.length < tail.length
+    ? afterSeparator.replace(/[^a-z0-9]+/g, '')
+    : '';
+  const text = stripped || trimmed.replace(/[^a-z0-9]+/g, '');
   if (!text) return null;
   return UNIT_CLASS_BY_ALIAS.get(text) ?? text;
 }

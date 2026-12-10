@@ -3315,8 +3315,8 @@ export function buildInvoiceLineToRateMap(
   for (const line of invoiceLines) {
     const lineId = rowIdentifier(line, INVOICE_LINE_ID_KEYS, 'invoice_line');
     const manualRateLink = resolveManualRateLinkOverride(lineId, manualRateLinkOverrides);
-    if (manualRateLink && hasComparableContractRate(manualRateLink)) {
-      map.set(lineId, manualRateLink);
+    if (manualRateLink) {
+      map.set(lineId, hasComparableContractRate(manualRateLink) ? manualRateLink : null);
       continue;
     }
 

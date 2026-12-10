@@ -1,4 +1,4 @@
-import { findContractDateRoles, hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
+import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
 import { isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
 import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
 import {
@@ -3493,11 +3493,12 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   const effectiveIso = normalizeContractDateForDerivedAnchor(effectiveDateForDuration);
   const effectiveRefs = effectiveDateInheritedFromExecuted && executedRefs.length > 0
     ? [...executedRefs, ...effectiveDateInheritedFromExecutedEvidenceRefs]
-    : effectiveIso == null ? [] : document.evidence
-    .filter((item) => item.source_document_id === document.document_id
-      && findContractDateRoles(evidenceText(item)).some((hit) =>
-        hit.role === 'effective' && hit.iso === effectiveIso && hit.qualifier == null))
-    .map((item) => item.id);
+    : assessValueEvidence({
+      documentId: document.document_id,
+      value: effectiveIso,
+      evidence: document.evidence,
+      role: claimRoleForPipelineFact('contract', 'effective_date'),
+    }).supported.map((item) => item.id);
   const startInputRefs = termStartDerivation.dependency?.source_field === 'executed_date' ? executedRefs : effectiveRefs;
   const verifiedStartRefs = termStartDerivation.status === 'calculated'
     ? (startInputRefs.length > 0 ? [...termStartDateEvidenceRefs, ...startInputRefs] : [])
@@ -3508,8 +3509,10 @@ function normalizeContract(document: ExtractedNodeDocument): { facts: PipelineFa
   const termStartRefs = facts[facts.length - 1]!.evidence_refs;
   const endInputRefs = termEndDerivation.dependency?.source_field === 'executed_date' ? executedRefs
     : termEndDerivation.dependency?.source_field === 'effective_date' ? effectiveRefs : termStartRefs;
+  const durationSample = termDurationDerivation?.hit.clauseSample ?? executedRelativeDerivation?.clauseSample ?? '';
   const verifiedEndRefs = termEndDerivation.status === 'calculated'
-    ? (endInputRefs.length > 0 && termEndDateEvidenceRefs.length > 0 ? [...termEndDateEvidenceRefs, ...endInputRefs] : [])
+    ? (endInputRefs.length > 0 && termEndDateEvidenceRefs.length > 0 && !/\bworking\s+days?\b/i.test(durationSample)
+      ? [...termEndDateEvidenceRefs, ...endInputRefs] : [])
     : termEndDateEvidenceRefs;
   addFact(
     document,

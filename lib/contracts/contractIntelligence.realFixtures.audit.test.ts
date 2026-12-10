@@ -71,7 +71,9 @@ describe('contract intelligence real fixture calibration', () => {
     const analysis = getFixtureAnalysis('north_carolina_dn12189513');
 
     assert.equal(analysis.activation_model.activation_trigger_type?.state, 'missing_critical');
-    assert.deepEqual(issueIds(analysis), []);
+    assert.deepEqual(issueIds(analysis), ['derived_expiration_confirmation']);
+    assert.equal(analysis.term_model.expiration_date?.state, 'derived');
+    assert.deepEqual(analysis.term_model.expiration_date?.evidence_anchors, []);
     assert.ok(!analysis.trace_summary.detected_pattern_ids.includes('ntp_activation'));
     assert.ok(suppressedIssueIds(analysis).includes('missing_required_clause:activation_trigger'));
   });

@@ -2008,7 +2008,6 @@ const FIELD_KEY_ALIASES: Record<DocumentFamily | 'generic', Record<string, strin
     vendor_name: 'contractor_name',
     contractor: 'contractor_name',
     contract_date: 'executed_date',
-    effective_date: 'executed_date',
     nte_amount: 'contract_ceiling',
     not_to_exceed_amount: 'contract_ceiling',
     contract_sum: 'contract_ceiling',
@@ -2166,7 +2165,7 @@ const RAW_VALUE_ALIASES: Record<string, string[]> = {
   contractor_name: ['vendor_name', 'contractorName', 'contractor'],
   client_name: ['customer_name', 'owner_name', 'clientName', 'ownerName', 'bill_to_name'],
   owner_name: ['ownerName', 'client_name', 'customer_name'],
-  executed_date: ['contract_date', 'effective_date', 'executedDate'],
+  executed_date: ['contract_date', 'executedDate'],
   contract_ceiling: ['nte_amount', 'notToExceedAmount', 'contract_sum'],
   billed_amount: ['current_amount_due', 'currentPaymentDue', 'total_amount'],
   approved_amount: ['amountRecommendedForPayment', 'approved_amount', 'net_recommended_amount'],
@@ -4130,6 +4129,8 @@ function buildAdditionalFacts(params: {
                 : 'No evidence anchor available for this field.',
           ]
         : [];
+    const reviewState = rejectedDiagnostic === 'evidence_ambiguous_or_contradictory' ? 'conflicted' : state;
+    if (role.verifyExplicit) notes.push(...missingCtx);
 
     return withDisplayMetadata({
       id: factId,
@@ -4149,14 +4150,15 @@ function buildAdditionalFacts(params: {
       rawDisplay: rawValue,
       confidence: entry.source === 'structured_fields' ? 0.82 : entry.source === 'typed_fields' ? 0.74 : 0.68,
       confidenceLabel: confidenceLabel(entry.source === 'structured_fields' ? 0.82 : entry.source === 'typed_fields' ? 0.74 : 0.68),
-      confidenceReason: confidenceReason({ fact: null, anchors, decisionMeta: decision }),
-      reviewState: state,
-      statusLabel: factStatusLabel(state),
+      confidenceReason: missingCtx[0] ?? confidenceReason({ fact: null, anchors, decisionMeta: decision }),
+      reviewState,
+      statusLabel: factStatusLabel(reviewState),
       evidenceCount: anchors.length,
       primaryPage: anchors[0]?.pageNumber ?? null,
       anchors,
       normalizationNotes: notes,
       missingSourceContext: missingCtx,
+      evidenceDiagnostic: role.verifyExplicit ? adapterAssessment?.diagnostic ?? undefined : undefined,
       derivationKind: adapterValueFallback ? 'adapter_value_fallback' : entry.source,
       relatedDecisionIds: decision?.ids ?? [],
       relatedDecisionTitles: decision?.titles ?? [],

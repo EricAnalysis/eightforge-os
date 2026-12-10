@@ -4,6 +4,7 @@ import {
   type ClaimContextTest,
   type ClaimRole,
 } from '@/lib/extraction/claimEvidence/claimSupport';
+import { contractDateClaimRole } from '@/lib/extraction/claimEvidence/contractDateClaimRoles';
 import {
   INVOICE_CHECKS_PAYABLE_RE,
   INVOICE_CLIENT_LABEL_ONLY_LINE_RE,
@@ -88,8 +89,9 @@ export function claimRoleForPipelineFact(
   key: string,
   extraTests: readonly ClaimContextTest[] = [],
 ): ClaimRole {
-  const amount = amountClaimRole(family, key);
+  const role = (family === 'contract' ? contractDateClaimRole(key) : null) ?? amountClaimRole(family, key);
   const tests: ClaimContextTest[] = [...extraTests];
+  tests.push(...(role.contextTests ?? []));
   // The issuer / contractor side must not be read from a billed-party label.
   if (key === 'contractor_name') tests.push(statedAsBilledParty);
   // The billed party / owner side must not be read from an issuer label.
@@ -97,8 +99,8 @@ export function claimRoleForPipelineFact(
   if (family === 'invoice' && key === 'invoice_date') tests.push(statedAsInvoiceDate);
   if (family === 'invoice' && key === 'invoice_number') tests.push(statedAsInvoiceNumber);
   return {
-    ...amount,
-    verifyExplicit: amount.amountFamilies != null || tests.length > 0,
+    ...role,
+    verifyExplicit: role.verifyExplicit || role.amountFamilies != null || tests.length > 0,
     ...(tests.length > 0 ? { contextTests: tests } : {}),
   };
 }

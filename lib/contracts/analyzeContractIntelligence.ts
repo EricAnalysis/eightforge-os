@@ -1,4 +1,6 @@
 import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
+import { assessValueEvidence } from '@/lib/extraction/claimEvidence/claimSupport';
+import { claimRoleForPipelineFact } from '@/lib/pipeline/claimEvidenceRoles';
 import { CLAUSE_PATTERN_LIBRARY_V1_BY_ID } from '@/lib/contracts/clausePatternLibrary.v1';
 import { resolveRateScheduleRowCategory } from '@/lib/contracts/rateScheduleRowCategory';
 import { isSupportedPricedScheduleVersion, LEGACY_PRICED_SCHEDULE_RECONSTRUCTION_VERSION } from '@/lib/extraction/pdf/pricedScheduleVersion';
@@ -754,10 +756,13 @@ function buildFieldFamilies(
   const executedFact = document.fact_map.executed_date ?? null;
   setField(families, 'executed_date', {
     value: executedFact?.value ?? null,
-    state: stateFromFact(executedFact?.value ?? null, executedFact?.derivation_status, 'P1', executedFact?.evidence_diagnostic),
+    state: executedFact?.evidence_diagnostic === 'evidence_ambiguous_or_contradictory' ? 'conflicted'
+      : executedFact?.evidence_diagnostic ? 'missing_critical'
+      : stateFromFact(executedFact?.value ?? null, executedFact?.derivation_status, 'P1'),
     evidenceAnchors: executedFact?.evidence_refs ?? [],
     sourceFactIds: executedFact ? ['executed_date'] : [],
     confidence: executedFact?.confidence ?? null,
+    notes: executedFact?.missing_source_context ?? [],
   });
 
   const qualifiedExtraction = hasContractDateResolution(document.typed_fields, document.structured_fields);
@@ -770,30 +775,36 @@ function buildFieldFamilies(
   const effectiveInheritsExecution = !qualifiedExtraction &&
     /\beffective\s+(?:date|upon)\b[^.]{0,80}\bexecution\b/i.test(document.text_preview)
       && executedFact?.value != null;
+  const directEffectiveDate = typedEffectiveDate ?? effectiveDateDetection.value;
+  const effectiveAssessment = assessValueEvidence({
+    documentId: document.document_id,
+    value: directEffectiveDate,
+    evidence: document.evidence,
+    role: claimRoleForPipelineFact('contract', 'effective_date'),
+    preferredRefs: effectiveDateDetection.evidenceAnchors,
+  });
   setField(families, 'effective_date', {
     value:
-      typedEffectiveDate
-      ?? effectiveDateDetection.value
+      directEffectiveDate
       ?? (effectiveInheritsExecution ? executedFact?.value ?? null : null),
     state:
-      typedEffectiveDate || effectiveDateDetection.value
-        ? 'explicit'
+      directEffectiveDate
+        ? stateFromFact(directEffectiveDate, undefined, 'P1', effectiveAssessment.diagnostic ?? undefined)
         : effectiveInheritsExecution
           ? 'derived'
           : 'missing_critical',
-    evidenceAnchors: uniqueStrings([
-      ...effectiveDateDetection.evidenceAnchors,
-      ...(effectiveInheritsExecution ? executedFact?.evidence_refs ?? [] : []),
-    ]),
+    evidenceAnchors: directEffectiveDate
+      ? effectiveAssessment.supported.map((item) => item.id)
+      : effectiveInheritsExecution ? executedFact?.evidence_refs ?? [] : [],
     sourceFactIds:
-      typedEffectiveDate || effectiveDateDetection.value
+      directEffectiveDate
         ? ['effective_date']
         : executedFact?.value
           ? ['executed_date']
           : [],
     patternIds: effectiveInheritsExecution ? ['execution_based_term'] : [],
     confidence:
-      typedEffectiveDate || effectiveDateDetection.value
+      directEffectiveDate
         ? 0.72
         : effectiveInheritsExecution
           ? 0.62

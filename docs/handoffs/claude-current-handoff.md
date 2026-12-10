@@ -47,10 +47,81 @@ migration, extraction change, canonical publication change, autonomous AI
 execution change and unresolved security-sensitive change retains its own
 qualification and applicable production gate.
 
-### Completed V1 production releases
+### Financial reconciliation and Human Operator dependencies
+
+**Released December 10, 2026.** The final candidate
+`4f2c50b154739d897c774199b9af924f66bba399` merged as
+`396663ead7b40e7b253ff0fe379dc6d180f32e91`. The candidate, GitHub test
+merge, and merged commit shared tree
+`98179bc0ecf315d88a604713a7af86aa8e8798a2`. The Ready production deployment
+`dpl_96pJi3QQcGdUguFns1CrGaTiUF4P` was built from the merged commit and
+promoted to `eightforge.app`, `www.eightforge.app` (redirect), and
+`eightforge-os.vercel.app`.
+[Production deployment](https://vercel.com/ericanalysis-projects/eightforge-os/96pJi3QQcGdUguFns1CrGaTiUF4P)
+
+- 928 focused and affected tests passed, including the in-repo Golden authority,
+  source boundary, and transaction grain checks. All four Golden manifest checks
+  passed after matching Linux checkout line endings locally. The optional original
+  full-source corpus was unavailable in this run. The candidate's broad local
+  environmental failures were reused as baseline evidence. Both required CI
+  runs passed on the qualified tree, and post-merge main CI passed. The PR run recorded 7,721 passed and 147
+  skipped. Vercel preview, security, and agent checks passed.
+  [Push CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48568142110) ·
+  [PR CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48568155868) ·
+  [Main CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48568957963)
+- Authenticated production reads opened Golden invoice 2026-003 and its
+  page-one billed-amount anchor, loaded the recorded Validator view, and showed
+  both Golden invoice exposure rows with $815,559.35 in combined billed and
+  supported exposure. The signed-out file API returned 401. The deployment's
+  smoke window had zero matching error or fatal runtime entries. These reads
+  exercised stored decisions and Validator results. There was no hosted
+  reprocessing, production data mutation, paid AI invocation, or migration.
+- The prior #321 deployment `dpl_E26w9UK9eJArxNisaB5VKZEQkz84` remained Ready
+  and eligible for rollback after promotion. For a #323 incident, roll traffic
+  back to that deployment and repeat the authenticated reads. Git rollback
+  reverts merge `396663e` with `git revert -m 1 396663e` through the usual
+  checks. No database rollback is necessary.
+  [Rollback deployment](https://vercel.com/ericanalysis-projects/eightforge-os/E26w9UK9eJArxNisaB5VKZEQkz84)
+
+PR #321 supplied the contract-date evidence baseline for
+[PR #323](https://github.com/EricAnalysis/eightforge-os/pull/323). PR #323
+retains the evidence gate on the document's billed amount and uses the merged
+#321 date-role implementation. The invoice ledger applies exact decimal
+extension math and cent rounding, deduplicates physical line identities, and
+keeps stated, calculated and eligible dollars distinct. Existing subtotal
+copies with a preserved subtotal label are treated as fallbacks. Exposure
+keeps stated billed dollars available for risk reporting and uses the shared
+line sum when a fallback is needed. Contract and transaction support are
+evaluated independently of invoice arithmetic.
+
+**Human financial disposition.** The existing organization-scoped
+`POST /api/documents/{id}/facts/override` records an amount, actor and reason.
+`POST /api/documents/{id}/facts/anchor` binds a page and quoted monetary value
+to that override. The financial readers require the active override's own
+citation. Tax and retainage citations need a labelled monetary amount. The
+operator records a positive adjustment for a deduction and a negative
+adjustment for its reversal. Unsupported components leave unexplained
+variances open.
+
+After both records are available, `POST /api/projects/{id}/revalidate` forces
+a Validator run that refreshes the finding and exposure projection from the
+effective facts. Saving an
+override can request validation before the citation exists, so that run may
+still show the finding. The persisted document decision consumes the same
+cited values on its next authorized document reprocessing. The release
+qualification uses local records for this lifecycle.
+
+The upcoming Human Operator slice needs dedicated tax, retainage and signed
+adjustment controls, an evidence picker that binds the citation to the saved
+override, and clear feedback about pending Validator and document-decision
+refreshes. Users currently need direct API access to record these new
+financial fields. Carry forward the need for reliable extraction of tax and
+retainage as evidence-backed amount roles.
+
+### Completed December 9 invoice routing and extraction releases
 
 Both releases were independently qualified and promoted on December 9, 2026.
-Production serves the invoice field integrity release at
+Production then served the invoice field integrity release at
 `dpl_8MyukY7gV6T7r3dVQyoEqTdKt2nM` (main
 `4c50e0f47fd44ba7eba4ccc84c329839038a26ce`). Verified aliases are
 `eightforge.app`, `www.eightforge.app` (redirect), and

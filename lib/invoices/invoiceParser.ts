@@ -2337,6 +2337,17 @@ export function extractInvoiceTypedFields(params: {
         ?? resolvedTotalCandidate?.raw_text
         ?? subtotalCandidate?.raw_text
         ?? null,
+      // Which labelled role total_amount was read from. total_amount falls back
+      // to the amount due and then to the subtotal for existing readers; a
+      // subtotal copy is not a total the invoice states, so it never reconciles
+      // its own lines (lib/invoices/invoiceReconciliation.ts).
+      total_amount_basis: totalCandidate
+        ? 'stated_total'
+        : currentDueCandidate
+          ? 'current_due'
+          : subtotalCandidate
+            ? 'subtotal_fallback'
+            : null,
     },
   };
 }
@@ -2417,6 +2428,9 @@ function normalizeTypedInvoiceLine(
 
   return {
     id: `${invoiceId}:line:${index + 1}`,
+    ...(record.line_id != null || record.invoice_line_id != null || record.id != null
+      ? { line_id: record.line_id ?? record.invoice_line_id ?? record.id }
+      : {}),
     source_document_id: sourceDocumentId,
     document_id: sourceDocumentId,
     invoice_id: invoiceId,
@@ -2430,6 +2444,12 @@ function normalizeTypedInvoiceLine(
     quantity,
     unit,
     unit_price,
+    // Additive provenance: a stated price withheld above because quantity ×
+    // it contradicts the extension. unit_price itself is unchanged.
+    rejected_unit_price:
+      unit_price == null && structuredUnitPrice != null && quantity != null && line_total != null
+        ? structuredUnitPrice
+        : null,
     line_total,
     total_amount: line_total,
     billing_rate_key: recordString(record.billing_rate_key) ?? billingKeys.billing_rate_key,

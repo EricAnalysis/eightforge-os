@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
 import { collapseEffectiveFactRecords, type EffectiveFactRecord } from '@/lib/effectiveFacts';
+import type { DocumentFactOverrideRow } from '@/lib/documentFactOverrides';
+import { resolveAnchoredInvoiceOverrides, type InvoiceOverrideAnchor } from '@/lib/invoices/invoiceFactOverrides';
+import { buildCanonicalInvoiceRowsFromTypedFields, extractInvoiceTypedFields } from '@/lib/invoices/invoiceParser';
+import { runDocumentPipeline } from '@/lib/pipeline/documentPipeline';
+import { evaluateProjectExposure } from '@/lib/validator/exposure';
+import { applyEffectiveInvoiceFacts, buildFactsByDocumentId } from '@/lib/validator/projectValidator';
 import { evaluateContractInvoiceReconciliation } from '@/lib/validator/rulePacks/contractInvoiceReconciliation';
 import {
   buildValidationSummary,
@@ -17,6 +23,125 @@ import {
 const TEST_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const CONTRACT_DOCUMENT_ID = 'contract-1';
 const INVOICE_DOCUMENT_IDS = ['invoice-2026-002', 'invoice-2026-003'] as const;
+
+describe('invoice reconciliation from a stored extraction and human disposition', () => {
+  const documentId = INVOICE_DOCUMENT_IDS[0];
+  const organizationId = 'org-1';
+  const invoiceText = (footer: string[]) => [
+    'INVOICE',
+    'Invoice Number: 2026-002',
+    'Vendor: Example Debris Services LLC',
+    'Vegetative debris ROW to DMS 100 CYD $6.90 $690.00',
+    'Stump removal 12 EA $45.50 $546.00',
+    ...footer,
+  ].join('\n');
+
+  function evaluate(text: string, typed: Record<string, unknown>, overrides: DocumentFactOverrideRow[] = [],
+    anchors: InvoiceOverrideAnchor[] = []) {
+    const extractionData = {
+      fields: { typed_fields: typed },
+      extraction: { text_preview: text, content_layers_v1: { pdf: {
+        evidence: text.split('\n').map((line, index) => ({
+          id: `page-1-line-${index}`, kind: 'text', source_type: 'pdf', source_document_id: documentId,
+          description: line, text: line, location: { page: 1, label: line }, confidence: 0.9, weak: false,
+        })),
+      } } },
+    };
+    const pipeline = runDocumentPipeline({
+      documentId, documentType: 'invoice', documentName: 'invoice.pdf', documentTitle: 'Invoice',
+      projectName: null, extractionData, relatedDocs: [],
+      invoiceOverrides: resolveAnchoredInvoiceOverrides(overrides, anchors),
+    });
+    const { factsByDocumentId } = buildFactsByDocumentId({
+      documents: [{ id: documentId, organization_id: organizationId, project_id: 'project-1',
+        title: 'Invoice', name: 'invoice.pdf', document_type: 'invoice', created_at: TEST_TIMESTAMP }],
+      factRows: [], legacyRowsByDocumentId: new Map(), overrideRows: overrides, reviewRows: [], invoiceOverrideAnchors: anchors,
+    });
+    const canonical = buildCanonicalInvoiceRowsFromTypedFields({ documentId, typedFields: typed, extractionData });
+    assert.ok(canonical.invoiceRow);
+    const effective = applyEffectiveInvoiceFacts({
+      invoices: [canonical.invoiceRow], invoiceLines: canonical.invoiceLines, factsByDocumentId,
+      invoiceDocumentIds: [documentId],
+    });
+    const input = buildInput({ invoiceRows: effective.invoices, invoiceLines: effective.invoiceLines });
+    input.factsByDocumentId = factsByDocumentId;
+    const validator = evaluateContractInvoiceReconciliation(input);
+    const exposure = evaluateProjectExposure(input, validator.findings).summary?.invoices[0];
+    return {
+      decision: pipeline.decisions.find((item) => item.id.startsWith('invoice:amount_')),
+      ruleStatus: validator.summary.invoice_total_status,
+      exposure,
+    };
+  }
+
+  it.each([
+    { key: 'tax_amount', value: 8.5, quote: 'Sales Tax $8.50', total: 1244.5 },
+    { key: 'retainage_amount', value: 12.5, quote: 'Retainage ($12.50)', total: 1223.5 },
+    { key: 'invoice_adjustment_amount', value: 0.5, quote: 'Settlement deduction $0.50', total: 1235.5 },
+    { key: 'invoice_adjustment_amount', value: -0.5, quote: 'Settlement deduction reversal ($0.50)', total: 1236.5 },
+  ])('honors cited $key in both decisions after recomputing, preserving stated billed exposure', ({ key, value, quote, total }) => {
+    const text = invoiceText([quote, `Invoice Total $${total.toFixed(2)}`]);
+    const typed = extractInvoiceTypedFields({ text }) as unknown as Record<string, unknown>;
+    const override: DocumentFactOverrideRow = {
+      id: 'financial-review', organization_id: organizationId, document_id: documentId, field_key: key,
+      value_json: value, action_type: 'add', raw_value: null, reason: 'Read the separately labelled amount',
+      created_by: 'reviewer', created_at: TEST_TIMESTAMP, is_active: true, supersedes_override_id: null,
+    };
+    const anchor: InvoiceOverrideAnchor = {
+      id: 'financial-citation', organization_id: organizationId, document_id: documentId, override_id: override.id,
+      field_key: key, page_number: 1, quote_text: quote, snippet: null, is_primary: true,
+    };
+    for (const anchors of [
+      [],
+      [{ ...anchor, document_id: 'another-document' }],
+      [{ ...anchor, quote_text: '$99.00' }],
+      [{ ...anchor, quote_text: `Tax or retainage rate ${Math.abs(value)}%` }],
+    ]) {
+      const open = evaluate(text, typed, [override], anchors);
+      assert.equal(open.decision?.id, 'invoice:amount_unreconciled');
+      assert.equal(open.ruleStatus, 'MISMATCH');
+      assert.equal(open.exposure?.billed_amount, total);
+    }
+    const closed = evaluate(text, typed, [override], [anchor]);
+    assert.equal(closed.decision?.id, 'invoice:amount_confirmed');
+    assert.ok(closed.decision?.evidence_objects.some((evidence) => evidence.id === anchor.id && evidence.location.page === 1));
+    assert.equal(closed.ruleStatus, 'MATCH');
+    assert.equal(closed.exposure?.billed_amount, total);
+    assert.equal(closed.exposure?.billed_amount_source, 'invoice_total');
+  });
+
+  it('rejects a legacy subtotal copy and counts repeated typed identities once in the exposure fallback', () => {
+    const text = invoiceText(['Subtotal $1,236.00']);
+    const parsed = extractInvoiceTypedFields({ text });
+    const legacy = {
+      ...parsed,
+      raw_sections: { ...parsed.raw_sections, total_amount_basis: undefined },
+      line_items: [
+        { ...parsed.line_items[0], line_id: 'same-physical-row' },
+        { ...parsed.line_items[0], line_id: 'same-physical-row' },
+        parsed.line_items[1],
+      ],
+    };
+    const result = evaluate(text, legacy);
+    assert.equal(result.decision?.id, 'invoice:amount_missing');
+    assert.equal(result.ruleStatus, 'MISSING');
+    assert.equal(result.exposure?.billed_amount, 1236);
+    assert.equal(result.exposure?.billed_amount_source, 'line_total_fallback');
+  });
+
+  it('reads one rounded cent per physical fractional line, refusing an inflated stated total', () => {
+    const text = invoiceText(['Invoice Total $2.02']);
+    const parsed = extractInvoiceTypedFields({ text });
+    const physicalLine = { line_id: 'fractional-row', line_description: 'Fractional work',
+      quantity: 0.3, unit_price: 3.35, line_total: 1.01 };
+    const result = evaluate(text.split('\n').filter((line) => !line.includes('Stump') && !line.includes('Vegetative')).join('\n'),
+      { ...parsed, line_items: [physicalLine, physicalLine] });
+    assert.equal(result.decision?.id, 'invoice:amount_unreconciled');
+    assert.equal(result.ruleStatus, 'MISMATCH');
+    assert.equal(result.exposure?.billed_amount, 2.02);
+    assert.equal(result.exposure?.billed_amount_source, 'invoice_total');
+  });
+});
 
 function makeFactRecord(
   documentId: string,
@@ -719,5 +844,153 @@ describe('contract invoice reconciliation validator', () => {
       service_period_status: 'MISMATCH',
       invoice_total_status: 'MISMATCH',
     });
+  });
+  // The Validator reads the same cent-exact ledger as the document decision
+  // (lib/invoices/invoiceReconciliation.ts); the decision half of these cases is
+  // in lib/invoices/invoiceReconciliation.test.ts.
+  const ledgerInput = (params: {
+    total: number | null;
+    lines: Array<Record<string, unknown>>;
+    facts?: ValidatorFactRecord[];
+  }) => {
+    const input = buildInput({
+      rateScheduleItems: [makeRateItem('1A', 125)],
+      invoiceRows: [{ id: 'invoice-row-002', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_number: '2026-002',
+        total_amount: params.total }],
+      invoiceLines: params.lines.map((line, index) => ({ id: `line-${index}`, source_document_id: INVOICE_DOCUMENT_IDS[0],
+        invoice_id: 'invoice-row-002', invoice_number: '2026-002', description: `Service ${index}`, ...line })),
+    });
+    input.factsByDocumentId.set(INVOICE_DOCUMENT_IDS[0], [
+      makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'invoice_number', '2026-002'),
+      ...(params.facts ?? []),
+    ]);
+    const outcome = evaluateContractInvoiceReconciliation(input);
+    return {
+      status: outcome.summary.invoice_total_status,
+      finding: outcome.findings.find((item) => item.rule_id === 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS'),
+    };
+  };
+
+  it.each([
+    { name: 'closed gross', total: 100, lines: [60, 40], retainage: null, status: 'MATCH' },
+    { name: 'supported retainage', total: 90, lines: [100], retainage: 10, status: 'MATCH' },
+    { name: 'unsupported deduction', total: 90, lines: [100], retainage: null, status: 'MISMATCH' },
+    { name: 'sub-dollar difference', total: 99.5, lines: [100], retainage: null, status: 'MISMATCH' },
+    { name: 'missing line amount', total: 90, lines: [90, null], retainage: null, status: 'MISSING' },
+    { name: 'zero parsed lines', total: 1316717.29, lines: [], retainage: null, status: 'MISSING' },
+  ])('shared ledger: $name -> $status', ({ total, lines, retainage, status }) => {
+    const result = ledgerInput({
+      total,
+      lines: lines.map((amount) => ({ line_total: amount })),
+      facts: retainage != null ? [makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'retainage_amount', retainage)] : [],
+    });
+    assert.equal(result.status, status);
+    if (status === 'MATCH') assert.equal(result.finding, undefined);
+    if (status === 'MISSING') {
+      assert.equal(result.finding?.severity, 'warning');
+      assert.equal(result.finding?.field, 'line_items');
+    }
+    if (status === 'MISMATCH') assert.equal(result.finding?.severity, 'critical');
+    if (total === 99.5) assert.equal(result.finding?.variance, 0.5);
+  });
+
+  it('shared ledger: a line whose quantity × unit price is not its extension is a critical line finding', () => {
+    const result = ledgerInput({
+      total: 1050,
+      lines: [{ quantity: 10, unit_price: 100, line_total: 1000 }, { quantity: 2, unit_price: 25.5, line_total: 50 }],
+    });
+    assert.equal(result.status, 'MISMATCH');
+    assert.equal(result.finding?.field, 'line_items');
+    assert.equal(result.finding?.severity, 'critical');
+    assert.equal(result.finding?.evidence.length, 2, 'the offending line and the invoice total');
+  });
+
+  it('shared ledger: a stated unit price the parser withheld makes its line a critical line finding', () => {
+    const result = ledgerInput({
+      total: 1000,
+      lines: [{ quantity: 10, unit_price: null, rejected_unit_price: 90, line_total: 1000 }],
+    });
+    assert.equal(result.status, 'MISMATCH');
+    assert.equal(result.finding?.field, 'line_items');
+    assert.equal(result.finding?.severity, 'critical');
+  });
+
+  it('shared ledger: a line row repeating an id with other values fails loudly; the same values count once', () => {
+    const conflict = ledgerInput({ total: 300, lines: [{ line_total: 100 }, { line_total: 200 }] });
+    assert.equal(conflict.status, 'MATCH');
+    const input = buildInput({
+      rateScheduleItems: [makeRateItem('1A', 125)],
+      invoiceRows: [{ id: 'invoice-row-002', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_number: '2026-002', total_amount: 300 }],
+      invoiceLines: [
+        { id: 'line-a', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002', invoice_number: '2026-002', line_total: 100 },
+        { id: 'line-b', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002', invoice_number: '2026-002', line_total: 200 },
+        { id: 'line-a', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002', invoice_number: '2026-002', line_total: 100 },
+      ],
+    });
+    assert.equal(evaluateContractInvoiceReconciliation(input).summary.invoice_total_status, 'MATCH');
+    input.invoiceLines[2] = { ...input.invoiceLines[2]!, line_total: 150 };
+    const outcome = evaluateContractInvoiceReconciliation(input);
+    assert.equal(outcome.summary.invoice_total_status, 'MISMATCH');
+    const finding = outcome.findings.find((item) => item.rule_id === 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS');
+    assert.equal(finding?.field, 'line_items');
+    assert.equal(finding?.expected, 'One value per invoice line');
+  });
+
+  it('shared ledger: stated subtotal and tax take part in the closure', () => {
+    const facts = (subtotal: number) => [
+      makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'subtotal_amount', subtotal),
+      makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'tax_amount', 82.5),
+    ];
+    assert.equal(ledgerInput({ total: 1082.5, lines: [{ line_total: 1000 }], facts: facts(1000) }).status, 'MATCH');
+    const subtotalOff = ledgerInput({ total: 1082.5, lines: [{ line_total: 1000 }], facts: facts(1010) });
+    assert.equal(subtotalOff.status, 'MISMATCH');
+    assert.equal(subtotalOff.finding?.field, 'subtotal_amount');
+  });
+
+  it('shared ledger: a billed amount normalizeNode derived from the lines never reconciles them', () => {
+    const result = ledgerInput({
+      total: 100,
+      lines: [{ line_total: 100 }],
+      facts: [makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'billed_amount_basis', 'line_sum')],
+    });
+    assert.equal(result.status, 'MISSING');
+    assert.equal(result.finding, undefined);
+    // An operator who enters the total from the source restores it as stated.
+    const entered = ledgerInput({
+      total: null,
+      lines: [{ line_total: 100 }],
+      facts: [
+        makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'billed_amount_basis', 'line_sum'),
+        makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'billed_amount', 100, 'human_override'),
+      ],
+    });
+    assert.equal(entered.status, 'MATCH');
+  });
+
+  it('shared ledger: a canonical row whose total is the parser subtotal copy is not a stated total', () => {
+    const run = (basis: string) => {
+      const input = buildInput({
+        rateScheduleItems: [makeRateItem('1A', 125)],
+        invoiceRows: [{ id: 'invoice-row-002', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_number: '2026-002',
+          total_amount: 100, subtotal_amount: 100, raw_sections: { total_amount_basis: basis } }],
+        invoiceLines: [{ id: 'line-0', source_document_id: INVOICE_DOCUMENT_IDS[0], invoice_id: 'invoice-row-002',
+          invoice_number: '2026-002', description: 'Haul', line_total: 100 }],
+      });
+      return evaluateContractInvoiceReconciliation(input).summary.invoice_total_status;
+    };
+    assert.equal(run('stated_total'), 'MATCH');
+    assert.equal(run('subtotal_fallback'), 'MISSING');
+  });
+
+  it('a general deduction closes only on an operator source-bound adjustment, never an extracted one', () => {
+    const run = (source: ValidatorFactRecord['source'] | null, value: unknown = 80) => ledgerInput({
+      total: 920,
+      lines: [{ quantity: 10, unit_price: 100, line_total: 1000 }],
+      facts: source ? [makeFactRecord(INVOICE_DOCUMENT_IDS[0], 'invoice_adjustment_amount', value, source)] : [],
+    }).status;
+    assert.equal(run(null), 'MISMATCH');
+    assert.equal(run('normalized_row'), 'MISMATCH');
+    assert.equal(run('human_override', -80), 'MISMATCH');
+    assert.equal(run('human_override'), 'MATCH');
   });
 });

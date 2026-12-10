@@ -240,8 +240,8 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
   FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS: {
     title: 'Invoice total does not match its lines',
     category: INVOICE,
-    explanation: 'The invoice header total does not equal the sum of its billed line items, so the amount to approve is ambiguous.',
-    requiredAction: 'Reconcile the invoice header total against the billed line items and correct the invoice total before approval.',
+    explanation: 'The invoice header total is not reconciled to its billed line items, to the cent: the lines do not add up to it, a line\'s quantity × unit price is not its extension, a line has no amount, or no lines were read. The stated total stays as printed; the amount to approve is not established.',
+    requiredAction: 'Open the invoice and correct the line, subtotal, tax, retainage or total that was misread. If the invoice prints a deduction other than retainage, record it as a source-bound correction (invoice_adjustment_amount) citing its line; the same arithmetic then reruns.',
     actions: ['open_evidence_inspector'],
   },
   FINANCIAL_INVOICE_LINE_CODE_EXISTS_IN_CONTRACT: {

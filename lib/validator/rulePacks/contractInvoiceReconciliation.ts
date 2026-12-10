@@ -1,4 +1,15 @@
 import {
+  describeInvoiceReconciliation,
+  findHumanInvoiceAmount,
+  INVOICE_ADJUSTMENT_FACT_KEY,
+  INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  invoiceLedgerLineIdentity,
+  invoiceTotalIsSourceStated,
+  ledgerAmount,
+  reconcileInvoiceLedger,
+  reviewedInvoiceAdjustment,
+} from '@/lib/invoices/invoiceReconciliation';
+import {
   deriveBillingKeysForInvoiceLine,
   deriveInvoiceRateKey,
   indexRateScheduleItemsByCanonicalKeys,
@@ -186,6 +197,14 @@ type InvoiceMetadata = {
   period_start: string | null;
   period_end: string | null;
   total_amount: number | null;
+  /** Ledger inputs (lib/invoices/invoiceReconciliation.ts): stated subtotal, tax and retainage. */
+  subtotal_amount: number | null;
+  tax_amount: number | null;
+  retainage_amount: number | null;
+  /** An operator's source-bound deduction (never an extracted value). */
+  reviewed_adjustment_amount: number | null;
+  /** Fact records that say whether the total is source-stated (lib/invoices/invoiceReconciliation.ts). */
+  total_basis_records: ValidatorFactRecord[];
   row: InvoiceRow | null;
   line_items: CanonicalInvoiceLine[];
   vendor_facts: ValidatorFactRecord[];
@@ -193,6 +212,7 @@ type InvoiceMetadata = {
   period_start_facts: ValidatorFactRecord[];
   period_end_facts: ValidatorFactRecord[];
   total_facts: ValidatorFactRecord[];
+  component_facts: ValidatorFactRecord[];
 };
 
 type ResolvedVendorSource =
@@ -211,6 +231,8 @@ type CanonicalInvoiceLine = {
   service_item: string | null;
   material: string | null;
   unit_price: number | null;
+  rejected_unit_price: number | null;
+  quantity: number | null;
   line_total: number | null;
   row: InvoiceLineRow;
   billing_rate_key: string | null;
@@ -415,6 +437,11 @@ function createInvoiceMetadata(params: {
     period_start: null,
     period_end: null,
     total_amount: null,
+    subtotal_amount: null,
+    tax_amount: null,
+    retainage_amount: null,
+    reviewed_adjustment_amount: null,
+    total_basis_records: [],
     row: null,
     line_items: [],
     vendor_facts: [],
@@ -422,6 +449,7 @@ function createInvoiceMetadata(params: {
     period_start_facts: [],
     period_end_facts: [],
     total_facts: [],
+    component_facts: [],
   };
 }
 
@@ -530,6 +558,16 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
     metadata.period_start = factStringValue(periodStartFacts);
     metadata.period_end = factStringValue(periodEndFacts);
     metadata.total_amount = factNumberValue(totalFacts);
+    metadata.component_facts = findFactRecords(input.factsByDocumentId, [documentId],
+      ['subtotal_amount', 'tax_amount', 'retainage_amount', INVOICE_ADJUSTMENT_FACT_KEY]);
+    const ledgerFact = (key: string) => factNumberValue(metadata.component_facts.filter((fact) => fact.key === key));
+    metadata.subtotal_amount = ledgerFact('subtotal_amount');
+    metadata.tax_amount = ledgerFact('tax_amount');
+    metadata.retainage_amount = ledgerFact('retainage_amount');
+    metadata.reviewed_adjustment_amount = reviewedInvoiceAdjustment(
+      metadata.component_facts.filter((fact) => fact.key === INVOICE_ADJUSTMENT_FACT_KEY));
+    metadata.total_basis_records = findFactRecords(
+      input.factsByDocumentId, [documentId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS]);
     metadata.vendor_facts = vendorFacts;
     metadata.client_facts = clientFacts;
     metadata.period_start_facts = periodStartFacts;
@@ -584,8 +622,13 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
       readRowString(row, INVOICE_PERIOD_START_KEYS) ?? metadata.period_start;
     metadata.period_end =
       readRowString(row, INVOICE_PERIOD_END_KEYS) ?? metadata.period_end;
-    metadata.total_amount =
-      readRowNumber(row, INVOICE_TOTAL_KEYS) ?? metadata.total_amount;
+    const reviewedAmount = (key: string) => ledgerAmount(findHumanInvoiceAmount(
+      metadata.component_facts.filter((fact) => fact.key === key))?.value);
+    metadata.total_amount = ledgerAmount(findHumanInvoiceAmount(metadata.total_facts)?.value)
+      ?? readRowNumber(row, INVOICE_TOTAL_KEYS) ?? metadata.total_amount;
+    metadata.subtotal_amount = reviewedAmount('subtotal_amount') ?? readRowNumber(row, ['subtotal_amount']) ?? metadata.subtotal_amount;
+    metadata.tax_amount = reviewedAmount('tax_amount') ?? readRowNumber(row, ['tax_amount']) ?? metadata.tax_amount;
+    metadata.retainage_amount = reviewedAmount('retainage_amount') ?? readRowNumber(row, ['retainage_amount']) ?? metadata.retainage_amount;
 
     const rowIdentifiers = rowFactIdentifiers(row);
     for (const identifier of rowIdentifiers) {
@@ -630,6 +673,8 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
       service_item: serviceItemRaw,
       material: materialRaw,
       unit_price: readSemanticInvoiceUnitPrice(row),
+      rejected_unit_price: readRowNumber(row, ['rejected_unit_price']),
+      quantity: readRowNumber(row, INVOICE_LINE_QUANTITY_KEYS),
       line_total: readRowNumber(row, INVOICE_LINE_TOTAL_KEYS),
       row,
       billing_rate_key: keys.billing_rate_key,
@@ -992,65 +1037,123 @@ export function evaluateContractInvoiceReconciliation(
       serviceStatuses.push('MATCH');
     }
 
-    if (invoice.line_items.length === 0) {
+    // One cent-exact ledger shared with the document invoice decision
+    // (lib/invoices/invoiceReconciliation.ts). A missing line amount or a
+    // line-less invoice is incomplete, never a MATCH.
+    const ledger = reconcileInvoiceLedger({
+      total: invoiceTotalIsSourceStated({
+        records: invoice.total_basis_records,
+        totalKeys: INVOICE_TOTAL_KEYS,
+        row: invoice.row,
+      }) ? invoice.total_amount : null,
+      subtotal: invoice.subtotal_amount,
+      tax: invoice.tax_amount,
+      retainage: invoice.retainage_amount,
+      reviewedAdjustment: invoice.reviewed_adjustment_amount,
+      lines: invoice.line_items.map((line) => ({
+        line_id: invoiceLedgerLineIdentity(line.row),
+        line_total: line.line_total,
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        rejected_unit_price: line.rejected_unit_price,
+      })),
+    });
+    const ledgerDetail = describeInvoiceReconciliation(ledger, (value) => `$${value.toFixed(2)}`);
+    const ledgerLineEvidence = (lines: readonly CanonicalInvoiceLine[], note: string) => lines.slice(0, 12).map((line) => (
+      structuredRowEvidenceInput({
+        evidenceType: 'invoice_line',
+        row: line.row,
+        fieldName: 'line_total',
+        fieldValue: line.line_total,
+        note,
+      })
+    ));
+    const linesAt = (indexes: readonly number[]) =>
+      indexes.map((index) => invoice.line_items[index]).filter((line): line is CanonicalInvoiceLine => line != null);
+    const reviewedTotal = findHumanInvoiceAmount(invoice.total_facts);
+    const invoiceTotalEvidence = reviewedTotal ? evidenceFromFacts([reviewedTotal]) : invoice.row
+      ? [
+        structuredRowEvidenceInput({
+          evidenceType: 'invoice',
+          row: invoice.row,
+          fieldName: 'total_amount',
+          fieldValue: invoice.total_amount,
+          note: 'Invoice total compared against billed line item math.',
+        }),
+      ]
+      : evidenceFromFacts(invoice.total_facts);
+    const totalRuleEnabled = isRuleEnabled(input.ruleStateByRuleId, 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS');
+
+    if (ledger.status === 'reconciled') {
+      totalStatuses.push('MATCH');
+    } else if (ledger.status === 'incomplete') {
       totalStatuses.push('MISSING');
+      // A stated total whose lines were not (fully) read is surfaced, so the
+      // invoice neither passes nor drops out of reconciliation silently.
+      if ((ledger.reason === 'no_lines' || ledger.reason === 'line_amount_missing') && totalRuleEnabled) {
+        findings.push(
+          makeFinding({
+            projectId: input.project.id,
+            ruleId: 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS',
+            category: CATEGORY,
+            severity: 'warning',
+            subjectType: 'invoice',
+            subjectId: invoice.subject_id,
+            field: 'line_items',
+            expected: `Line items supporting ${invoice.total_amount}`,
+            actual: ledger.reason === 'no_lines'
+              ? 'No line items read'
+              : `${ledger.lines_without_amount.length} of ${ledger.line_count} line(s) without an amount`,
+            evidence: [
+              ...invoiceTotalEvidence,
+              ...ledgerLineEvidence(
+                linesAt(ledger.lines_without_amount),
+                'Invoice line with no amount; the total cannot be reconciled until it is read.',
+              ),
+            ],
+          }),
+        );
+      }
     } else {
-      const lineTotalValues = invoice.line_items
-        .map((line) => line.line_total)
-        .filter((value): value is number => value != null);
-      if (lineTotalValues.length === 0 || invoice.total_amount == null) {
-        totalStatuses.push('MISSING');
-      } else {
-        const lineTotalSum = lineTotalValues.reduce((sum, value) => sum + value, 0);
-        if (Math.abs(lineTotalSum - invoice.total_amount) > 0.01) {
-          totalStatuses.push('MISMATCH');
-          if (
-            isRuleEnabled(
-              input.ruleStateByRuleId,
-              'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS',
-            )
-          ) {
-            findings.push(
-              makeFinding({
-                projectId: input.project.id,
-                ruleId: 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS',
-                category: CATEGORY,
-                severity: 'critical',
-                subjectType: 'invoice',
-                subjectId: invoice.subject_id,
-                field: 'total_amount',
-                expected: invoice.total_amount,
-                actual: lineTotalSum,
-                variance: Math.abs(lineTotalSum - invoice.total_amount),
-                varianceUnit: 'USD',
-                evidence: [
-                  ...invoice.line_items.slice(0, 12).map((line) => (
-                    structuredRowEvidenceInput({
-                      evidenceType: 'invoice_line',
-                      row: line.row,
-                      fieldName: 'line_total',
-                      fieldValue: line.line_total,
-                      note: 'Invoice line total used in billed total reconciliation.',
-                    })
-                  )),
-                  ...(invoice.row
-                    ? [
-                      structuredRowEvidenceInput({
-                        evidenceType: 'invoice',
-                        row: invoice.row,
-                        fieldName: 'total_amount',
-                        fieldValue: invoice.total_amount,
-                        note: 'Invoice total compared against billed line item math.',
-                      }),
-                    ]
-                    : evidenceFromFacts(invoice.total_facts)),
-                ],
-              }),
-            );
-          }
-        } else {
-          totalStatuses.push('MATCH');
-        }
+      totalStatuses.push('MISMATCH');
+      if (totalRuleEnabled) {
+        const lineLevel = ledger.reason === 'line_arithmetic_inconsistent' || ledger.reason === 'duplicate_line_conflict';
+        const offendingLines = ledger.reason === 'line_arithmetic_inconsistent'
+          ? linesAt(ledger.lines_arithmetic_inconsistent)
+          : ledger.reason === 'duplicate_line_conflict'
+            ? linesAt(ledger.conflicting_line_indexes)
+            : invoice.line_items;
+        findings.push(
+          makeFinding({
+            projectId: input.project.id,
+            ruleId: 'FINANCIAL_INVOICE_TOTAL_RECONCILES_TO_LINE_ITEMS',
+            category: CATEGORY,
+            severity: 'critical',
+            subjectType: 'invoice',
+            subjectId: invoice.subject_id,
+            field: lineLevel ? 'line_items' : ledger.reason === 'subtotal_mismatch' ? 'subtotal_amount' : 'total_amount',
+            expected: ledger.reason === 'line_arithmetic_inconsistent'
+              ? 'Quantity × unit price = extension on every line'
+              : ledger.reason === 'duplicate_line_conflict'
+                ? 'One value per invoice line'
+                : ledger.reason === 'subtotal_mismatch' ? invoice.subtotal_amount : invoice.total_amount,
+            actual: lineLevel ? ledgerDetail : ledger.reason === 'subtotal_mismatch' ? ledger.line_sum : ledger.calculated_total,
+            variance: lineLevel ? null : Math.abs(ledger.variance ?? 0),
+            varianceUnit: lineLevel ? null : 'USD',
+            evidence: [
+              ...ledgerLineEvidence(
+                offendingLines,
+                ledger.reason === 'line_arithmetic_inconsistent'
+                  ? 'Invoice line whose extension is not quantity × unit price.'
+                  : ledger.reason === 'duplicate_line_conflict'
+                    ? 'Invoice line row repeating another line id with different values.'
+                    : 'Invoice line total used in billed total reconciliation.',
+              ),
+              ...invoiceTotalEvidence,
+              ...evidenceFromFacts(invoice.component_facts),
+            ],
+          }),
+        );
       }
     }
 

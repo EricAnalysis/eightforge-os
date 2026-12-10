@@ -2575,6 +2575,8 @@ const INVOICE_DISPLAY_HIDDEN_FACT_KEYS = new Set([
   'period_through',
   'period_from',
   'period_to',
+  // Reconciliation provenance, explained by the invoice amount decision.
+  'billed_amount_basis',
 ]);
 
 const INVOICE_PERIOD_RANGE_FACT_KEYS = new Set([

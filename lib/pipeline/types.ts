@@ -2,6 +2,7 @@ import type { RelatedDocInput } from '@/lib/documentIntelligence';
 import type { RatePageRange } from '@/lib/contracts/parseRatePageRanges';
 import type { ContractAnalysisResult } from '@/lib/contracts/types';
 import type { DocumentFactReviewRow } from '@/lib/documentFactReviews';
+import type { AnchoredInvoiceOverride } from '@/lib/invoices/invoiceFactOverrides';
 import type { EvidenceObject, ExtractionGap } from '@/lib/extraction/types';
 import type {
   ClaimEvidenceDiagnostic,
@@ -126,6 +127,7 @@ export interface SkillExecutionInput {
   projectName: string | null;
   allEvidenceById: Map<string, EvidenceObject>;
   contractAnalysis?: ContractAnalysisResult | null;
+  invoiceOverrides?: readonly AnchoredInvoiceOverride[];
 }
 
 export interface SkillExecutionOutput {
@@ -152,6 +154,7 @@ export interface ExtractNodeInput {
   projectName: string | null;
   extractionData: Record<string, unknown> | null;
   relatedDocs: RelatedDocInput[];
+  invoiceOverrides?: readonly AnchoredInvoiceOverride[];
   /**
    * Pre-loaded operator fact reviews for this document.
    * When provided, facts with derivation_status

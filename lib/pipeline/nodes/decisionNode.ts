@@ -3,6 +3,7 @@ import { contractSkill } from '@/lib/skills/contractSkill';
 import { invoiceSkill } from '@/lib/skills/invoiceSkill';
 import { paymentRecommendationSkill } from '@/lib/skills/paymentRecommendationSkill';
 import { ticketSkill } from '@/lib/skills/ticketSkill';
+import type { AnchoredInvoiceOverride } from '@/lib/invoices/invoiceFactOverrides';
 import type {
   DecisionNodeOutput,
   DocumentFamilySkill,
@@ -49,7 +50,7 @@ export function finalizePipelineDecision(decision: PipelineDecision): PipelineDe
   };
 }
 
-export function decisionNode(input: NormalizeNodeOutput): DecisionNodeOutput {
+export function decisionNode(input: NormalizeNodeOutput, invoiceOverrides?: readonly AnchoredInvoiceOverride[]): DecisionNodeOutput {
   const skill = SKILLS[input.primaryDocument.family] ?? null;
   if (!skill) {
     return {
@@ -76,6 +77,7 @@ export function decisionNode(input: NormalizeNodeOutput): DecisionNodeOutput {
     // related document's evidence never stands in for the primary's.
     allEvidenceById: buildDocumentQualifiedEvidenceIndex(input.evidence, input.primaryDocument.document_id),
     contractAnalysis: input.contractAnalysis ?? null,
+    invoiceOverrides,
   });
 
   return {

@@ -187,7 +187,7 @@ export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineRe
     relatedDocuments,
     contractAnalysis,
   };
-  const decided = decisionNode(analyzed);
+  const decided = decisionNode(analyzed, input.invoiceOverrides);
   const actioned = actionNode(decided);
   const audited = auditNode(actioned);
 

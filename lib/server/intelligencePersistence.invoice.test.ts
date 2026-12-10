@@ -107,6 +107,22 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
 
     const admin = {
       from(table: string) {
+        if (table === 'document_fact_overrides') {
+          const chain = { eq: vi.fn(() => chain), then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ error: null, data: [{
+              id: 'tax-review', organization_id: 'org-1', document_id: 'doc-1',
+              field_key: 'tax_amount', value_json: 13.5, reason: 'Read sales tax on page 2',
+              is_active: true, created_at: '2026-04-04T18:00:00.000Z',
+            }] }).then(resolve) };
+          return { select: () => chain };
+        }
+        if (table === 'document_fact_anchors') {
+          const chain = { eq: vi.fn(() => chain), in: vi.fn(async () => ({ error: null, data: [{
+            id: 'tax-citation', organization_id: 'org-1', document_id: 'doc-1', field_key: 'tax_amount',
+            override_id: 'tax-review', page_number: 2, quote_text: 'Sales tax $13.50', is_primary: true,
+          }] })) };
+          return { select: () => chain };
+        }
         if (table !== 'documents') {
           throw new Error(`Unexpected table ${table}`);
         }
@@ -163,6 +179,11 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
     assert.equal(result.family, 'invoice');
     assert.equal(result.execution_trace_persisted, true);
     assert.equal(result.canonical_persistence_error, null);
+    const { runDocumentPipeline } = await import('@/lib/pipeline/documentPipeline');
+    assert.deepEqual(vi.mocked(runDocumentPipeline).mock.calls[0]?.[0].invoiceOverrides, [{
+      key: 'tax_amount', value: 13.5, reason: 'Read sales tax on page 2', overrideId: 'tax-review',
+      anchorId: 'tax-citation', documentId: 'doc-1', page: 2, quote: 'Sales tax $13.50',
+    }]);
   });
 
   it('persists shadow rate diff after invoice and contract assembly snapshots exist', async () => {
@@ -405,6 +426,11 @@ function makePersistenceAdmin(params: {
   };
   return {
     from(table: string) {
+      if (table === 'document_fact_overrides') {
+        const chain = { eq: () => chain, then: (resolve: (value: unknown) => unknown) =>
+          Promise.resolve({ data: [], error: null }).then(resolve) };
+        return { select: () => chain };
+      }
       if (table === 'documents') {
         return {
           select() {

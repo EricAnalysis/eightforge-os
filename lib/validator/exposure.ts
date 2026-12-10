@@ -6,13 +6,22 @@ import {
   normalizeInvoiceNumber,
 } from '@/lib/validator/billingKeys';
 import {
+  INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  findHumanInvoiceAmount,
+  invoiceLedgerLineIdentity,
+  invoiceTotalIsSourceStated,
+  ledgerAmount,
+  reconcileInvoiceLedger,
+  type InvoiceLedgerLine,
+} from '@/lib/invoices/invoiceReconciliation';
+import {
+  findFactRecords,
   findFirstNumberFact,
   makeEvidenceInput,
   makeFinding,
   readRowNumber,
   readRowString,
   resolveRuleTolerance,
-  rowIdentifier,
   structuredRowEvidenceInput,
   type InvoiceLineRow,
   type InvoiceRow,
@@ -43,7 +52,6 @@ const INVOICE_TOTAL_KEYS = [
   'total',
   'amount',
 ] as const;
-const INVOICE_LINE_ID_KEYS = ['id', 'invoice_line_id', 'line_id'] as const;
 const INVOICE_LINE_INVOICE_NUMBER_KEYS = ['invoice_number', 'invoice_no', 'number'] as const;
 const INVOICE_LINE_RATE_CODE_KEYS = [
   'rate_code',
@@ -129,7 +137,8 @@ type InvoiceContext = {
   row: InvoiceRow | null;
   billed_amount: number | null;
   billed_amount_source: InvoiceExposureSummary['billed_amount_source'];
-  line_total_sum: number;
+  ledger_lines: InvoiceLedgerLine[];
+  ledger_line_ids: Set<string>;
   aliases: Set<string>;
   line_ids: Set<string>;
   group_internal_keys: Set<string>;
@@ -293,7 +302,8 @@ function ensureInvoiceContext(
     row: params.row ?? null,
     billed_amount: null,
     billed_amount_source: 'missing',
-    line_total_sum: 0,
+    ledger_lines: [],
+    ledger_line_ids: new Set(),
     aliases: new Set<string>(),
     line_ids: new Set<string>(),
     group_internal_keys: new Set<string>(),
@@ -567,7 +577,7 @@ export function evaluateProjectExposure(
 
   for (let index = 0; index < input.invoiceLines.length; index += 1) {
     const row = input.invoiceLines[index]!;
-    const lineId = rowIdentifier(row, INVOICE_LINE_ID_KEYS, 'invoice_line');
+    const lineId = readRowString(row, ['id', 'invoice_line_id', 'line_id']) ?? `invoice_line:${index + 1}`;
     const sourceDocumentId = readRowString(row, ['source_document_id', 'document_id']);
     const invoiceId = readRowString(row, ['invoice_id', 'source_invoice_id']);
     const invoiceNumber =
@@ -588,7 +598,6 @@ export function evaluateProjectExposure(
     invoiceContext.invoice_number = invoiceNumber ?? invoiceContext.invoice_number;
     invoiceContext.normalized_invoice_number =
       normalizeInvoiceNumber(invoiceContext.invoice_number) ?? invoiceContext.normalized_invoice_number;
-    invoiceContext.line_ids.add(lineId);
     addInvoiceAliases(invoiceContext, invoiceAliasMap, [
       invoiceNumber,
       sourceDocumentId,
@@ -602,6 +611,19 @@ export function evaluateProjectExposure(
     const material = readRowString(row, INVOICE_LINE_MATERIAL_KEYS);
     const unitPrice = readRowNumber(row, INVOICE_LINE_RATE_KEYS);
     const lineTotal = readRowNumber(row, INVOICE_LINE_TOTAL_KEYS);
+    const ledgerLine = {
+      line_id: invoiceLedgerLineIdentity(row),
+      line_total: lineTotal,
+      quantity: readRowNumber(row, ['quantity', 'qty']),
+      unit_price: unitPrice,
+      rejected_unit_price: readRowNumber(row, ['rejected_unit_price']),
+    };
+    invoiceContext.ledger_lines.push(ledgerLine);
+    if (ledgerLine.line_id != null) {
+      if (invoiceContext.ledger_line_ids.has(ledgerLine.line_id)) continue;
+      invoiceContext.ledger_line_ids.add(ledgerLine.line_id);
+    }
+    invoiceContext.line_ids.add(lineId);
     const quantity = deriveInvoiceLineQuantity(row, unitPrice, lineTotal);
     const keys = deriveBillingKeysForInvoiceLine({
       rate_code: rateCode,
@@ -637,9 +659,6 @@ export function evaluateProjectExposure(
       row,
     });
 
-    if (lineTotal != null) {
-      invoiceContext.line_total_sum = roundCurrency(invoiceContext.line_total_sum + lineTotal);
-    }
     invoiceContext.group_internal_keys.add(internalGroupKey);
 
     const existingGroup = groupContexts.get(internalGroupKey) ?? {
@@ -672,8 +691,25 @@ export function evaluateProjectExposure(
   }
 
   for (const invoice of invoiceContexts.values()) {
-    if (invoice.row) {
-      const billedAmount = readRowNumber(invoice.row, INVOICE_TOTAL_KEYS);
+    const invoiceDocId = resolveInvoiceSourceDocumentId(invoice, lineContexts);
+    // A billed amount the invoice does not state as a total (normalizeNode's
+    // billed_amount_basis, or the parser's subtotal copy on the canonical row)
+    // is not an invoice total; an operator's entered total outranks both. The
+    // same reading the shared invoice ledger uses. It falls through to the
+    // line-total fallback.
+    const totalRecords = invoiceDocId != null
+      ? findFactRecords(input.factsByDocumentId, [invoiceDocId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS])
+      : [];
+    const totalNotStated = !invoiceTotalIsSourceStated({
+      records: totalRecords,
+      totalKeys: INVOICE_TOTAL_KEYS,
+      row: invoice.row,
+    });
+
+    if (!totalNotStated) {
+      const reviewed = findHumanInvoiceAmount(totalRecords.filter((record) =>
+        INVOICE_TOTAL_KEYS.some((key) => key === record.key)));
+      const billedAmount = ledgerAmount(reviewed?.value) ?? readRowNumber(invoice.row ?? {}, INVOICE_TOTAL_KEYS);
       if (billedAmount != null) {
         invoice.billed_amount = billedAmount;
         invoice.billed_amount_source = 'invoice_total';
@@ -681,8 +717,7 @@ export function evaluateProjectExposure(
       }
     }
 
-    const invoiceDocId = resolveInvoiceSourceDocumentId(invoice, lineContexts);
-    if (invoiceDocId) {
+    if (invoiceDocId && !totalNotStated) {
       const fromFacts = findFirstNumberFact(
         input.factsByDocumentId,
         [invoiceDocId],
@@ -695,8 +730,9 @@ export function evaluateProjectExposure(
       }
     }
 
-    if (invoice.line_total_sum > 0) {
-      invoice.billed_amount = invoice.line_total_sum;
+    const fallback = reconcileInvoiceLedger({ total: null, lines: invoice.ledger_lines }).line_sum;
+    if (fallback != null) {
+      invoice.billed_amount = fallback;
       invoice.billed_amount_source = 'line_total_fallback';
     } else {
       invoice.billed_amount = null;
@@ -793,15 +829,15 @@ export function evaluateProjectExposure(
       ));
       const cappedContractSupported =
         invoice.billed_amount != null
-          ? Math.min(invoice.billed_amount, contractSupportedAmount)
+          ? Math.min(Math.max(0, invoice.billed_amount), contractSupportedAmount)
           : contractSupportedAmount;
       const cappedTransactionSupported =
         invoice.billed_amount != null
-          ? Math.min(invoice.billed_amount, transactionSupportedAmount)
+          ? Math.min(Math.max(0, invoice.billed_amount), transactionSupportedAmount)
           : transactionSupportedAmount;
       const cappedFullyReconciled =
         invoice.billed_amount != null
-          ? Math.min(invoice.billed_amount, fullyReconciledAmount)
+          ? Math.min(Math.max(0, invoice.billed_amount), fullyReconciledAmount)
           : fullyReconciledAmount;
       const unreconciledAmount =
         invoice.billed_amount != null

@@ -46,3 +46,48 @@ describe('rate matcher route discrimination', () => {
     expect(match([a, b], { description: `${exact.description} DMS to FDS` })).toMatchObject({ id: 'b', price: 29 });
   });
 });
+
+describe('rate matcher dimensions beyond the code', () => {
+  it('the operational fallback never prices a line with a row stating a different route', () => {
+    const noCode = { ...a, rate_code: null, description: 'Vegetative debris hauling' };
+    const result = matchRateScheduleItemForInvoiceLine(
+      { rate_code: null, description: 'Vegetative debris hauling', unit_type: 'CY', route: 'DMS to FDS', unit_price: 27 } as never,
+      indexRateScheduleItemsByCanonicalKeys([{ ...noCode, description: 'Hauling of vegetative debris material' }]),
+    );
+    expect(result.match).toBeNull();
+  });
+
+  it('the stated unit separates rows of one code, without rejecting every row on its own', () => {
+    const perTon = { ...a, record_id: 'ton', unit_type: 'TON', rate_amount: 40 };
+    expect(match([a, perTon], { route: 'ROW to DMS', unit_type: 'TON', unit_price: 27 }))
+      .toEqual({ id: 'ton', price: 40, ambiguous: false });
+    // A unit spelling no row shares leaves the exact code governing.
+    expect(match([a], { route: 'ROW to DMS', unit_type: 'Tons', unit_price: 27 })).toMatchObject({ id: 'a' });
+  });
+});
+
+describe('rate matcher distance bands (FRI V1-09)', () => {
+  const near = { ...a, record_id: 'near', distance_band: '0 to 15 Miles', rate_amount: 7.5 };
+  const far = { ...a, record_id: 'far', distance_band: '16 to 30 Miles', rate_amount: 9.25 };
+
+  it('a stated distance selects the band that contains it', () => {
+    expect(match([near, far], { route: 'ROW to DMS', description: `${exact.description} 16-30 miles`, unit_price: 7.5 }))
+      .toEqual({ id: 'far', price: 9.25, ambiguous: false });
+    expect(match([near, far], { route: 'ROW to DMS', description: `${exact.description} 12 miles`, unit_price: 9.25 }))
+      .toEqual({ id: 'near', price: 7.5, ambiguous: false });
+  });
+
+  it('no stated distance leaves differently priced bands ambiguous', () => {
+    expect(match([near, far], { route: 'ROW to DMS', unit_price: 9.25 })).toEqual({ id: null, price: null, ambiguous: true });
+  });
+
+  it('a distance outside every band selects nothing', () => {
+    expect(match([near, far], { route: 'ROW to DMS', description: `${exact.description} 31-60 miles`, unit_price: 9.25 }))
+      .toEqual({ id: null, price: null, ambiguous: false });
+  });
+
+  it('a tree size is never read as miles against an unbanded row', () => {
+    expect(match([a], { route: 'ROW to DMS', description: `${exact.description} 25+`, unit_price: 27 })).toMatchObject({ id: 'a' });
+  });
+});
+

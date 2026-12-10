@@ -14,6 +14,7 @@ import {
   deriveInvoiceRateKey,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
+  readInvoiceLineMatchDimensions,
 } from '@/lib/validator/billingKeys';
 import {
   collectRowIdentityKeys,
@@ -234,6 +235,9 @@ type CanonicalInvoiceLine = {
   rejected_unit_price: number | null;
   quantity: number | null;
   line_total: number | null;
+  /** Stated haul route and unit: independent dimensions the matcher discriminates on. */
+  route: string | null;
+  unit_type: string | null;
   row: InvoiceLineRow;
   billing_rate_key: string | null;
   description_match_key: string | null;
@@ -676,6 +680,7 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
       rejected_unit_price: readRowNumber(row, ['rejected_unit_price']),
       quantity: readRowNumber(row, INVOICE_LINE_QUANTITY_KEYS),
       line_total: readRowNumber(row, INVOICE_LINE_TOTAL_KEYS),
+      ...readInvoiceLineMatchDimensions(row),
       row,
       billing_rate_key: keys.billing_rate_key,
       description_match_key: keys.description_match_key,

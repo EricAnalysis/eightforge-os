@@ -206,6 +206,8 @@ export type RateScheduleItem = {
   service_item?: string | null;
   /** The route the source states for this row (e.g. `ROW to DMS`), when assembly read one. */
   route?: string | null;
+  /** The haul-distance band assembly read for this row (e.g. `16 to 30 Miles`), when its category prices by distance. */
+  distance_band?: string | null;
   source_category?: string | null;
   canonical_category?: string | null;
   category_confidence?: number | null;

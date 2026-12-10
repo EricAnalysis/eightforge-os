@@ -4,6 +4,7 @@ import {
   deriveInvoiceRateKey,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
+  readInvoiceLineMatchDimensions,
   normalizeRateDescription,
   normalizeInvoiceNumber,
 } from '@/lib/validator/billingKeys';
@@ -135,6 +136,8 @@ type CanonicalInvoiceLine = {
   invoice_rate_key: string | null;
   invoice_rate: number | null;
   unit_type: string | null;
+  /** Stated haul route (PR #318 `route`): discriminates route-variant rows. */
+  route: string | null;
   quantity: number | null;
   line_total: number | null;
   canonical_category: string | null;
@@ -230,6 +233,7 @@ function canonicalizeInvoiceLine(row: InvoiceLineRow): CanonicalInvoiceLine {
       ?? deriveInvoiceRateKey(invoiceNumber, keys.billing_rate_key),
     invoice_rate: readRowNumber(row, INVOICE_LINE_RATE_KEYS),
     unit_type: unitType,
+    route: readInvoiceLineMatchDimensions(row).route,
     quantity: readRowNumber(row, INVOICE_LINE_QUANTITY_KEYS),
     line_total: readRowNumber(row, INVOICE_LINE_TOTAL_KEYS),
     canonical_category: categoryResolution.canonical_category,
@@ -886,6 +890,7 @@ export function evaluateCrossDocumentRateVerification(
         material: line.material,
         unit_price: line.invoice_rate,
         unit_type: line.unit_type,
+        route: line.route,
         canonical_category: line.canonical_category,
         quantity: line.quantity,
         line_total: line.line_total,

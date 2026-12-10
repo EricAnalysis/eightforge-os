@@ -39,7 +39,10 @@ import {
   type GoverningDocumentFamily,
 } from '@/lib/documentPrecedence';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
-import { collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
+import { canonicalEffectiveFactKey, collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
+import { isInvoiceLedgerOverrideKey, resolveAnchoredInvoiceOverrides, type InvoiceOverrideAnchor } from '@/lib/invoices/invoiceFactOverrides';
+import { invoiceTotalIsSourceStated } from '@/lib/invoices/invoiceReconciliation';
+import { loadInvoiceFactOverrideAnchors } from '@/lib/server/loadInvoiceFactOverrides';
 import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/contracts/types';
 import {
   isDocumentFactOverridesTableUnavailableError,
@@ -1624,6 +1627,8 @@ export function buildFactsByDocumentId(params: {
   factRows: readonly ValidatorExtractionFactRow[];
   legacyRowsByDocumentId: Map<string, ValidatorLegacyExtractionRow>;
   overrideRows: readonly DocumentFactOverrideRow[];
+  invoiceOverrideAnchors?: readonly InvoiceOverrideAnchor[];
+  invoiceDocumentIds?: readonly string[];
   reviewRows: readonly DocumentFactReviewRow[];
   /** Effective region-bound human assertions (B3) for document fields. */
   regionAssertions?: readonly EffectiveRegionAssertion[];
@@ -1635,6 +1640,10 @@ export function buildFactsByDocumentId(params: {
   const normalizedByDocumentId = new Map<string, ValidatorExtractionFactRow[]>();
   const overridesByDocumentId = new Map<string, DocumentFactOverrideRow[]>();
   const reviewsByDocumentId = new Map<string, DocumentFactReviewRow[]>();
+  const invoiceDocumentIds = new Set(params.invoiceDocumentIds ?? params.documents
+    .filter((document) => document.document_type === 'invoice').map((document) => document.id));
+  const invoiceOverrides = new Map(resolveAnchoredInvoiceOverrides(params.overrideRows, params.invoiceOverrideAnchors ?? [])
+    .map((entry) => [entry.overrideId, entry]));
 
   for (const row of params.factRows) {
     if (row.status != null && row.status !== 'active') continue;
@@ -1753,6 +1762,7 @@ export function buildFactsByDocumentId(params: {
     }
 
     for (const [fieldKey, reviews] of reviewsByField.entries()) {
+      if (invoiceDocumentIds.has(document.id) && isInvoiceLedgerOverrideKey(canonicalEffectiveFactKey(fieldKey))) continue;
       const latest = reviews[0] ?? null;
       if (
         latest == null
@@ -1789,20 +1799,30 @@ export function buildFactsByDocumentId(params: {
     for (const [fieldKey, overrides] of overridesByField.entries()) {
       const activeOverride = overrides.find((override) => override.is_active) ?? null;
       if (!activeOverride) continue;
+      const invoiceField = invoiceDocumentIds.has(document.id) && isInvoiceLedgerOverrideKey(canonicalEffectiveFactKey(fieldKey));
+      const anchored = invoiceField ? invoiceOverrides.get(activeOverride.id) : undefined;
+      if (invoiceField && !anchored) continue;
 
       const note = activeOverride.reason && activeOverride.reason.trim().length > 0
         ? `Human fact override: ${activeOverride.reason.trim()}`
         : 'Human fact override.';
-      facts.push(
-        factRecord({
-          documentId: document.id,
-          key: fieldKey,
-          value: activeOverride.value_json,
-          source: 'human_override',
-          fieldType: null,
-          note,
-        }),
-      );
+      const record = factRecord({
+        documentId: document.id,
+        key: anchored?.key ?? fieldKey,
+        value: anchored?.value ?? activeOverride.value_json,
+        source: 'human_override',
+        fieldType: null,
+        note,
+      });
+      facts.push(anchored ? {
+        ...record,
+        evidence: record.evidence.map((entry) => ({
+          ...entry,
+          source_page: anchored.page,
+          record_id: anchored.anchorId,
+          note: `${note} Cited source: ${anchored.quote}`,
+        })),
+      } : record);
     }
 
     for (const assertion of reviewedDocumentFieldAssertions(params.regionAssertions ?? [])) {
@@ -3306,7 +3326,9 @@ function applyInvoiceScalarFact(
   const clientName = firstFactValue(factsByDocumentId, documentId, ['client_name', 'owner_name', 'bill_to_name']);
   const periodStart = firstFactValue(factsByDocumentId, documentId, ['period_start', 'service_period_start']);
   const periodEnd = firstFactValue(factsByDocumentId, documentId, ['period_end', 'service_period_end']);
-  const billedAmount = firstFactValue(factsByDocumentId, documentId, ['billed_amount', 'total_amount', 'invoice_total']);
+  const totalFacts = findFactRecords(factsByDocumentId, [documentId], INVOICE_TOTAL_KEYS);
+  const billedAmount = invoiceTotalIsSourceStated({ records: totalFacts, totalKeys: INVOICE_TOTAL_KEYS, row })
+    ? totalFacts[0]?.value : null;
 
   return {
     ...row,
@@ -3478,6 +3500,7 @@ export type ValidatorSourceReads = {
   readonly factRows: Awaited<ReturnType<typeof loadExtractionFactRows>>;
   readonly legacyRowsByDocumentId: Awaited<ReturnType<typeof loadLegacyExtractionRows>>;
   readonly overrideRows: DocumentFactOverrideRow[];
+  readonly invoiceOverrideAnchors?: InvoiceOverrideAnchor[];
   readonly reviewRows: Awaited<ReturnType<typeof loadDocumentFactReviews>>;
   readonly ruleStateByRuleId: Map<string, ValidationRuleState>;
   readonly mobileTickets: unknown[];
@@ -3565,13 +3588,14 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     documentRelationships,
   );
   const contractDocumentIdForGuidance = truthCategoryDocumentIds.contract_identity[0] ?? null;
-  const [contractUploadGuidance, invoiceLineRateLinkRows] = await Promise.all([
+  const [contractUploadGuidance, invoiceLineRateLinkRows, invoiceOverrideAnchors] = await Promise.all([
     contractDocumentIdForGuidance
       ? loadContractUploadGuidanceForDocument(getSupabaseAdmin()!, contractDocumentIdForGuidance).catch(
         () => null,
       )
       : Promise.resolve(null),
     loadInvoiceLineRateLinkRows(project),
+    loadInvoiceFactOverrideAnchors(getSupabaseAdmin()!, project.organization_id, overrideRows),
   ]);
 
   return {
@@ -3580,6 +3604,7 @@ export async function loadValidatorSourceReads(projectId: string): Promise<Valid
     factRows,
     legacyRowsByDocumentId,
     overrideRows,
+    invoiceOverrideAnchors,
     reviewRows,
     ruleStateByRuleId,
     mobileTickets,
@@ -3660,6 +3685,8 @@ export function deriveValidatorSourceSnapshot(
     legacyRowsByDocumentId,
     overrideRows,
     reviewRows,
+    invoiceOverrideAnchors: reads.invoiceOverrideAnchors,
+    invoiceDocumentIds: validationInvoiceDocumentIds,
     regionAssertions: regionAssertionResolution.effective,
   });
   const scopedInvoiceTruth = resolveValidationInvoiceScope({

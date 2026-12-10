@@ -1,8 +1,11 @@
 import {
   describeInvoiceReconciliation,
+  findHumanInvoiceAmount,
   INVOICE_ADJUSTMENT_FACT_KEY,
   INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  invoiceLedgerLineIdentity,
   invoiceTotalIsSourceStated,
+  ledgerAmount,
   reconcileInvoiceLedger,
   reviewedInvoiceAdjustment,
 } from '@/lib/invoices/invoiceReconciliation';
@@ -209,6 +212,7 @@ type InvoiceMetadata = {
   period_start_facts: ValidatorFactRecord[];
   period_end_facts: ValidatorFactRecord[];
   total_facts: ValidatorFactRecord[];
+  component_facts: ValidatorFactRecord[];
 };
 
 type ResolvedVendorSource =
@@ -445,6 +449,7 @@ function createInvoiceMetadata(params: {
     period_start_facts: [],
     period_end_facts: [],
     total_facts: [],
+    component_facts: [],
   };
 }
 
@@ -553,12 +558,14 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
     metadata.period_start = factStringValue(periodStartFacts);
     metadata.period_end = factStringValue(periodEndFacts);
     metadata.total_amount = factNumberValue(totalFacts);
-    const ledgerFact = (key: string) => factNumberValue(findFactRecords(input.factsByDocumentId, [documentId], [key]));
+    metadata.component_facts = findFactRecords(input.factsByDocumentId, [documentId],
+      ['subtotal_amount', 'tax_amount', 'retainage_amount', INVOICE_ADJUSTMENT_FACT_KEY]);
+    const ledgerFact = (key: string) => factNumberValue(metadata.component_facts.filter((fact) => fact.key === key));
     metadata.subtotal_amount = ledgerFact('subtotal_amount');
     metadata.tax_amount = ledgerFact('tax_amount');
     metadata.retainage_amount = ledgerFact('retainage_amount');
     metadata.reviewed_adjustment_amount = reviewedInvoiceAdjustment(
-      findFactRecords(input.factsByDocumentId, [documentId], [INVOICE_ADJUSTMENT_FACT_KEY]));
+      metadata.component_facts.filter((fact) => fact.key === INVOICE_ADJUSTMENT_FACT_KEY));
     metadata.total_basis_records = findFactRecords(
       input.factsByDocumentId, [documentId], [INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY, ...INVOICE_TOTAL_KEYS]);
     metadata.vendor_facts = vendorFacts;
@@ -615,11 +622,13 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
       readRowString(row, INVOICE_PERIOD_START_KEYS) ?? metadata.period_start;
     metadata.period_end =
       readRowString(row, INVOICE_PERIOD_END_KEYS) ?? metadata.period_end;
-    metadata.total_amount =
-      readRowNumber(row, INVOICE_TOTAL_KEYS) ?? metadata.total_amount;
-    metadata.subtotal_amount = readRowNumber(row, ['subtotal_amount']) ?? metadata.subtotal_amount;
-    metadata.tax_amount = readRowNumber(row, ['tax_amount']) ?? metadata.tax_amount;
-    metadata.retainage_amount = readRowNumber(row, ['retainage_amount']) ?? metadata.retainage_amount;
+    const reviewedAmount = (key: string) => ledgerAmount(findHumanInvoiceAmount(
+      metadata.component_facts.filter((fact) => fact.key === key))?.value);
+    metadata.total_amount = ledgerAmount(findHumanInvoiceAmount(metadata.total_facts)?.value)
+      ?? readRowNumber(row, INVOICE_TOTAL_KEYS) ?? metadata.total_amount;
+    metadata.subtotal_amount = reviewedAmount('subtotal_amount') ?? readRowNumber(row, ['subtotal_amount']) ?? metadata.subtotal_amount;
+    metadata.tax_amount = reviewedAmount('tax_amount') ?? readRowNumber(row, ['tax_amount']) ?? metadata.tax_amount;
+    metadata.retainage_amount = reviewedAmount('retainage_amount') ?? readRowNumber(row, ['retainage_amount']) ?? metadata.retainage_amount;
 
     const rowIdentifiers = rowFactIdentifiers(row);
     for (const identifier of rowIdentifiers) {
@@ -1042,7 +1051,7 @@ export function evaluateContractInvoiceReconciliation(
       retainage: invoice.retainage_amount,
       reviewedAdjustment: invoice.reviewed_adjustment_amount,
       lines: invoice.line_items.map((line) => ({
-        line_id: line.line_id,
+        line_id: invoiceLedgerLineIdentity(line.row),
         line_total: line.line_total,
         quantity: line.quantity,
         unit_price: line.unit_price,
@@ -1061,7 +1070,8 @@ export function evaluateContractInvoiceReconciliation(
     ));
     const linesAt = (indexes: readonly number[]) =>
       indexes.map((index) => invoice.line_items[index]).filter((line): line is CanonicalInvoiceLine => line != null);
-    const invoiceTotalEvidence = invoice.row
+    const reviewedTotal = findHumanInvoiceAmount(invoice.total_facts);
+    const invoiceTotalEvidence = reviewedTotal ? evidenceFromFacts([reviewedTotal]) : invoice.row
       ? [
         structuredRowEvidenceInput({
           evidenceType: 'invoice',
@@ -1140,6 +1150,7 @@ export function evaluateContractInvoiceReconciliation(
                     : 'Invoice line total used in billed total reconciliation.',
               ),
               ...invoiceTotalEvidence,
+              ...evidenceFromFacts(invoice.component_facts),
             ],
           }),
         );

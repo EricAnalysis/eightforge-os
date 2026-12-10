@@ -11,6 +11,8 @@ import { buildDocumentQualifiedEvidenceIndex, checkEvidenceRefIdentity, evidence
 import { claimRoleForPipelineFact, INVOICE_DATE_VALUE_RE } from '@/lib/pipeline/claimEvidenceRoles';
 import {
   INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY,
+  invoiceTotalIsSourceStated,
+  reconcileInvoiceLedger,
   type InvoiceBilledAmountBasis,
 } from '@/lib/invoices/invoiceReconciliation';
 import {
@@ -4292,20 +4294,19 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
     amountEvidence?.value ??
     null,
   );
-  const lineTotalSum = invoiceLines
-    .map((line) => parseNumber(line.line_total))
-    .filter((value): value is number => value != null)
-    .reduce((sum, value) => sum + value, 0);
-  const billedAmount = explicitTotalAmount ?? (lineTotalSum > 0 ? Number(lineTotalSum.toFixed(2)) : null) ?? subtotalAmount;
+  const lineTotalSum = explicitTotalAmount == null
+    ? reconcileInvoiceLedger({ total: null, lines: invoiceLines }).line_sum
+    : null;
+  const billedAmount = explicitTotalAmount ?? lineTotalSum ?? subtotalAmount;
   // A billed amount the invoice does not state as a total (the line sum, the
   // subtotal, or the parser's subtotal copy in total_amount) cannot reconcile
   // those same lines (lib/invoices/invoiceReconciliation.ts). The value is kept.
-  const totalAmountBasis = asRecord(document.typed_fields.raw_sections)?.total_amount_basis;
+  const sourceStatedTotal = invoiceTotalIsSourceStated({ records: [], totalKeys: [], row: invoiceRow });
   const billedAmountBasis: InvoiceBilledAmountBasis | null = billedAmount == null
     ? null
     : explicitTotalAmount == null
-      ? (lineTotalSum > 0 ? 'line_sum' : 'subtotal')
-      : totalAmountBasis === 'subtotal_fallback' ? 'subtotal' : null;
+      ? (lineTotalSum != null ? 'line_sum' : 'subtotal')
+      : !sourceStatedTotal ? 'subtotal' : null;
   let contractor = String(
     invoiceRow.vendor_name ??
     document.typed_fields.vendor_name ??
@@ -4369,14 +4370,14 @@ function normalizeInvoice(document: ExtractedNodeDocument): { facts: PipelineFac
     ? anchorRefsFor('invoice_totals_section')
     : (
       amountEvidence?.evidence.map((evidence) => evidence.id)
-      ?? (explicitTotalAmount == null && lineTotalSum > 0 ? lineItemEvidenceIds.slice(0, 12) : [])
+      ?? (lineTotalSum != null ? lineItemEvidenceIds.slice(0, 12) : [])
     );
   const servicePeriodEvidenceIds = anchorRefsFor('service_period');
   const invoiceNumberEvidenceIds = anchorRefsFor('invoice_number').length > 0
     ? anchorRefsFor('invoice_number')
     : invoiceEvidence.map((evidence) => evidence.id);
 
-  const billedFromLines = explicitTotalAmount == null && lineTotalSum > 0;
+  const billedFromLines = lineTotalSum != null;
   const lineTotalInputRefs = billedFromLines ? invoiceLineTotalInputRefs(document, invoiceLines) : [];
   const billedDerivation = billedFromLines
     ? { derivation: { status: 'calculated' as const, dependency: { source_field: 'line_items', anchor_inheritance: 'sum_line_totals' } } }

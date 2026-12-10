@@ -2428,6 +2428,9 @@ function normalizeTypedInvoiceLine(
 
   return {
     id: `${invoiceId}:line:${index + 1}`,
+    ...(record.line_id != null || record.invoice_line_id != null || record.id != null
+      ? { line_id: record.line_id ?? record.invoice_line_id ?? record.id }
+      : {}),
     source_document_id: sourceDocumentId,
     document_id: sourceDocumentId,
     invoice_id: invoiceId,

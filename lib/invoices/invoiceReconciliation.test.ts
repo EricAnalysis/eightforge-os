@@ -250,10 +250,10 @@ describe('shared invoice ledger: subtotal, tax, retainage, credits and adjustmen
       .toMatchObject({ status: 'unreconciled', reason: 'total_mismatch' });
   });
 
-  it('only a human, positive adjustment record is an adjustment', () => {
+  it('only a human record supplies a signed adjustment', () => {
     expect(reviewedInvoiceAdjustment([{ source: 'normalized_row', value: 80 }])).toBeNull();
     expect(reviewedInvoiceAdjustment([{ source: 'ai_enrichment', value: 80 }])).toBeNull();
-    expect(reviewedInvoiceAdjustment([{ source: 'human_override', value: -80 }])).toBeNull();
+    expect(reviewedInvoiceAdjustment([{ source: 'human_override', value: -80 }])).toBe(-80);
     expect(reviewedInvoiceAdjustment([{ source: 'human_override', value: 'n/a' }])).toBeNull();
     expect(reviewedInvoiceAdjustment([{ source: 'human_override', value: 80 }])).toBe(80);
     expect(reviewedInvoiceAdjustment([{ source: 'human_assertion', value: '$80.00' }])).toBe(80);
@@ -320,8 +320,8 @@ describe('shared invoice ledger: completeness, zeros and line identity', () => {
 
 describe('shared invoice ledger: is the billed total source-stated', () => {
   const totalKeys = ['billed_amount', 'total_amount'];
-  const stated = (records: Array<{ key: string; source: string }>, row?: Record<string, unknown>) =>
-    invoiceTotalIsSourceStated({ records, totalKeys, row });
+  const stated = (records: Array<{ key: string; source: string; value?: unknown }>, row?: Record<string, unknown>) =>
+    invoiceTotalIsSourceStated({ records: records.map((record) => ({ ...record, value: record.value })), totalKeys, row });
   it('a derived-basis marker withholds the total until an operator enters it', () => {
     expect(stated([{ key: 'billed_amount', source: 'normalized_row' }])).toBe(true);
     expect(stated([
@@ -329,7 +329,7 @@ describe('shared invoice ledger: is the billed total source-stated', () => {
       { key: 'billed_amount_basis', source: 'normalized_row' },
     ])).toBe(false);
     expect(stated([
-      { key: 'billed_amount', source: 'human_override' },
+      { key: 'billed_amount', source: 'human_override', value: 123 },
       { key: 'billed_amount_basis', source: 'normalized_row' },
     ])).toBe(true);
   });
@@ -339,7 +339,7 @@ describe('shared invoice ledger: is the billed total source-stated', () => {
     expect(stated([], { total_amount: 100, raw_sections: { total_amount_basis: 'stated_total' } })).toBe(true);
     expect(stated([], { total_amount: 100, raw_sections: { total_amount_basis: 'current_due' } })).toBe(true);
     expect(stated([], { total_amount: 100 })).toBe(true);
-    expect(stated([{ key: 'total_amount', source: 'human_assertion' }],
+    expect(stated([{ key: 'total_amount', source: 'human_assertion', value: 100 }],
       { total_amount: 100, raw_sections: { total_amount_basis: 'subtotal_fallback' } })).toBe(true);
   });
 });

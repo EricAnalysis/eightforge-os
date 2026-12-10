@@ -46,6 +46,10 @@ export type InvoiceBilledAmountBasis = 'line_sum' | 'subtotal';
 
 const HUMAN_FACT_SOURCES = new Set(['human_override', 'human_assertion', 'human_review']);
 
+export function findHumanInvoiceAmount<T extends { source: string; value: unknown }>(records: readonly T[]): T | undefined {
+  return records.find((record) => HUMAN_FACT_SOURCES.has(record.source) && ledgerAmount(record.value) != null);
+}
+
 /**
  * Whether an invoice's billed total is one the source states. It is not when
  * normalizeNode recorded a derived basis (pipeline facts), or when the
@@ -55,36 +59,39 @@ const HUMAN_FACT_SOURCES = new Set(['human_override', 'human_assertion', 'human_
  * `totalKeys` is a source-bound human record and outranks both markers.
  */
 export function invoiceTotalIsSourceStated(params: {
-  records: ReadonlyArray<{ key: string; source: string }>;
+  records: ReadonlyArray<{ key: string; source: string; value: unknown }>;
   totalKeys: readonly string[];
   row?: Record<string, unknown> | null;
 }): boolean {
   const keys = new Set(params.totalKeys);
-  if (params.records.some((record) => keys.has(record.key) && HUMAN_FACT_SOURCES.has(record.source))) return true;
+  if (findHumanInvoiceAmount(params.records.filter((record) => keys.has(record.key)))) return true;
   if (params.records.some((record) => record.key === INVOICE_BILLED_AMOUNT_BASIS_FACT_KEY)) return false;
   const rawSections = params.row?.raw_sections;
-  const rowBasis = rawSections != null && typeof rawSections === 'object' && !Array.isArray(rawSections)
-    ? (rawSections as Record<string, unknown>).total_amount_basis
-    : null;
-  return rowBasis !== 'subtotal_fallback';
+  if (rawSections == null || typeof rawSections !== 'object' || Array.isArray(rawSections)) return true;
+  const { total_amount_basis: basis, invoice_totals_text: totalsText } = rawSections as Record<string, unknown>;
+  if (basis != null) return basis !== 'subtotal_fallback';
+  // Older parser snapshots retained the winning label but did not tag its role.
+  if (typeof totalsText !== 'string') return true;
+  const firstLabel = /\b(?:sub\s*total|(?:grand\s+|invoice\s+)?total|(?:current\s+)?(?:amount|payment)\s+due)\b/i.exec(totalsText)?.[0];
+  return firstLabel == null || !/^sub\s*total$/i.test(firstLabel);
 }
 
 /**
  * A deduction printed on the invoice with no extracted role (not tax or
  * retainage). Only an operator records it, through the existing document fact
- * override path, as the positive amount deducted; extraction never writes it.
+ * override path, as a signed deduction; extraction never writes it.
  * Readers accept it from a human source only (reviewedInvoiceAdjustment).
  */
 export const INVOICE_ADJUSTMENT_FACT_KEY = 'invoice_adjustment_amount';
 
-/** The operator's adjustment, or null: human-sourced, finite and positive only. */
+/** Positive deductions and negative reversals use the same signed convention. */
 export function reviewedInvoiceAdjustment(
   records: ReadonlyArray<{ source: string; value: unknown }>,
 ): number | null {
   for (const record of records) {
     if (record.source !== 'human_override' && record.source !== 'human_assertion') continue;
     const amount = ledgerAmount(record.value);
-    if (amount != null && amount > 0) return amount;
+    if (amount != null) return amount;
   }
   return null;
 }
@@ -92,6 +99,8 @@ export function reviewedInvoiceAdjustment(
 export type InvoiceLedgerLine = {
   /** Stable line identity (row id). Lines sharing one id are one physical line. */
   line_id?: unknown;
+  invoice_line_id?: unknown;
+  id?: unknown;
   line_total?: unknown;
   total?: unknown;
   quantity?: unknown;
@@ -171,36 +180,63 @@ export function ledgerAmount(value: unknown): number | null {
     negative = true;
     text = parenthesized[1]!.trim();
   }
-  text = text.replace(/[$,\s]/g, '');
+  if (text.startsWith('$')) text = text.slice(1).trimStart();
   if (text.startsWith('-')) {
     if (negative) return null;
     negative = true;
-    text = text.slice(1);
+    text = text.slice(1).trimStart();
+    if (text.startsWith('$')) text = text.slice(1).trimStart();
   }
-  if (!/^\d+(?:\.\d+)?$|^\.\d+$/.test(text)) return null;
-  const parsed = Number(text);
+  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/.test(text)) return null;
+  const parsed = Number(text.replaceAll(',', ''));
   if (!Number.isFinite(parsed)) return null;
   return negative ? -parsed : parsed;
 }
 
-/**
- * Whole cents, rounded half away from zero. The binary product is first cut
- * to 15 significant digits so 1.005 -> 101 cents and 43894 x 6.9 -> 30286860.
- */
-export function toCents(value: number): number {
-  const scaled = Number((Math.abs(value) * 100).toPrecision(15));
-  const cents = Math.round(scaled);
-  return value < 0 ? -cents : cents;
+function decimalParts(value: number): { coefficient: bigint; exponent: number } {
+  const [mantissa, exponent = '0'] = value.toString().split('e');
+  const [integer, fraction = ''] = mantissa!.split('.');
+  return { coefficient: BigInt(integer + fraction), exponent: Number(exponent) - fraction.length };
 }
 
-function fromCents(cents: number): number {
-  return cents / 100;
+const ZERO = BigInt(0);
+const TWO = BigInt(2);
+const TEN = BigInt(10);
+
+function minorUnits(coefficient: bigint, exponent: number): bigint {
+  const scale = exponent + 2;
+  if (scale >= 0) return coefficient * TEN ** BigInt(scale);
+  const divisor = TEN ** BigInt(-scale);
+  return (coefficient + (coefficient < ZERO ? -divisor : divisor) / TWO) / divisor;
+}
+
+function amountCents(value: number): bigint {
+  const { coefficient, exponent } = decimalParts(value);
+  return minorUnits(coefficient, exponent);
+}
+
+export function toCents(value: number): number {
+  return Number(amountCents(value));
+}
+
+function extensionCents(quantity: number, unitPrice: number): bigint {
+  const left = decimalParts(quantity);
+  const right = decimalParts(unitPrice);
+  return minorUnits(left.coefficient * right.coefficient, left.exponent + right.exponent);
+}
+
+function fromCents(cents: bigint): number {
+  return Number(cents) / 100;
 }
 
 function lineIdentity(value: unknown): string | null {
   if (typeof value === 'string' && value.trim() !== '') return value.trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return null;
+}
+
+export function invoiceLedgerLineIdentity(row: InvoiceLedgerLine | null | undefined): string | null {
+  return lineIdentity(row?.line_id) ?? lineIdentity(row?.invoice_line_id) ?? lineIdentity(row?.id);
 }
 
 type ReadLine = { amount: number | null; quantity: number | null; unitPrice: number | null };
@@ -217,7 +253,7 @@ function readLine(line: InvoiceLedgerLine | null | undefined): ReadLine {
 }
 
 function sameLine(left: ReadLine, right: ReadLine): boolean {
-  const cents = (value: number | null) => (value == null ? null : toCents(value));
+  const cents = (value: number | null) => (value == null ? null : amountCents(value));
   return cents(left.amount) === cents(right.amount)
     && left.quantity === right.quantity
     && left.unitPrice === right.unitPrice;
@@ -238,11 +274,11 @@ export function reconcileInvoiceLedger(input: InvoiceLedgerInput): InvoiceReconc
   const conflictingIndexes: number[] = [];
   const firstById = new Map<string, ReadLine>();
   let distinctLines = 0;
-  let sumCents = 0;
+  let sumCents = ZERO;
 
   lines.forEach((line, index) => {
     const read = readLine(line);
-    const id = lineIdentity((line ?? {}).line_id);
+    const id = invoiceLedgerLineIdentity(line);
     if (id != null) {
       const first = firstById.get(id);
       if (first) {
@@ -258,19 +294,19 @@ export function reconcileInvoiceLedger(input: InvoiceLedgerInput): InvoiceReconc
       linesWithoutAmount.push(index);
       return;
     }
-    sumCents += toCents(read.amount);
+    sumCents += amountCents(read.amount);
     if (read.quantity != null && read.unitPrice != null) {
-      if (toCents(read.quantity * read.unitPrice) !== toCents(read.amount)) arithmeticInconsistent.push(index);
+      if (extensionCents(read.quantity, read.unitPrice) !== amountCents(read.amount)) arithmeticInconsistent.push(index);
     } else if (read.quantity != null) {
       arithmeticUnverified.push(index);
     }
   });
 
-  const lineSumCents = distinctLines > 0 && linesWithoutAmount.length === 0 ? sumCents : null;
-  const taxCents = tax != null ? toCents(tax) : 0;
-  const retainageCents = retainage != null ? toCents(Math.abs(retainage)) : null;
-  const adjustmentCents = reviewedAdjustment != null ? toCents(Math.abs(reviewedAdjustment)) : null;
-  const grossCents = lineSumCents != null ? lineSumCents + taxCents : null;
+  const lineSumCents = distinctLines > 0 && linesWithoutAmount.length === 0 && conflictingIndexes.length === 0 ? sumCents : null;
+  const taxCents = tax != null ? amountCents(tax) : ZERO;
+  const retainageCents = retainage != null ? amountCents(Math.abs(retainage)) : ZERO;
+  const adjustmentCents = reviewedAdjustment != null ? amountCents(reviewedAdjustment) : ZERO;
+  const calculatedCents = lineSumCents != null ? lineSumCents + taxCents - retainageCents - adjustmentCents : null;
 
   const base = {
     line_count: distinctLines,
@@ -294,7 +330,7 @@ export function reconcileInvoiceLedger(input: InvoiceLedgerInput): InvoiceReconc
     ...base,
     status,
     reason,
-    calculated_total: grossCents != null ? fromCents(grossCents) : null,
+    calculated_total: calculatedCents != null ? fromCents(calculatedCents) : null,
     reconciled_total: null,
     eligible_amount: null,
     variance,
@@ -303,38 +339,31 @@ export function reconcileInvoiceLedger(input: InvoiceLedgerInput): InvoiceReconc
   if (conflictingIndexes.length > 0) return open('unreconciled', 'duplicate_line_conflict', null);
   if (total == null) return open('incomplete', 'total_not_stated', null);
   if (distinctLines === 0) return open('incomplete', 'no_lines', null);
-  if (lineSumCents == null || grossCents == null) return open('incomplete', 'line_amount_missing', null);
+  if (lineSumCents == null || calculatedCents == null) return open('incomplete', 'line_amount_missing', null);
 
-  const totalCents = toCents(total);
+  const totalCents = amountCents(total);
   if (arithmeticInconsistent.length > 0) {
-    return open('unreconciled', 'line_arithmetic_inconsistent', fromCents(grossCents - totalCents));
+    return open('unreconciled', 'line_arithmetic_inconsistent', fromCents(calculatedCents - totalCents));
   }
-  if (subtotal != null && toCents(subtotal) !== lineSumCents) {
-    return open('unreconciled', 'subtotal_mismatch', fromCents(lineSumCents - toCents(subtotal)));
+  if (subtotal != null && amountCents(subtotal) !== lineSumCents) {
+    return open('unreconciled', 'subtotal_mismatch', fromCents(lineSumCents - amountCents(subtotal)));
   }
 
-  const closes = (reason: InvoiceReconciliationReason, calculatedCents: number): InvoiceReconciliation => ({
+  const closes = (reason: InvoiceReconciliationReason): InvoiceReconciliation => ({
     ...base,
     status: 'reconciled',
     reason,
     calculated_total: fromCents(calculatedCents),
-    reconciled_total: total,
-    eligible_amount: total,
+    reconciled_total: fromCents(totalCents),
+    eligible_amount: fromCents(totalCents),
     variance: 0,
   });
-  if (grossCents === totalCents) return closes('closed_gross', grossCents);
-  if (retainageCents != null && grossCents - retainageCents === totalCents) {
-    return closes('closed_net_of_retainage', grossCents - retainageCents);
+  if (calculatedCents === totalCents) {
+    if (adjustmentCents !== ZERO) return closes('closed_with_reviewed_adjustment');
+    if (retainageCents !== ZERO) return closes('closed_net_of_retainage');
+    return closes('closed_gross');
   }
-  if (adjustmentCents != null) {
-    if (grossCents - adjustmentCents === totalCents) {
-      return closes('closed_with_reviewed_adjustment', grossCents - adjustmentCents);
-    }
-    if (retainageCents != null && grossCents - retainageCents - adjustmentCents === totalCents) {
-      return closes('closed_with_reviewed_adjustment', grossCents - retainageCents - adjustmentCents);
-    }
-  }
-  return open('unreconciled', 'total_mismatch', fromCents(grossCents - totalCents));
+  return open('unreconciled', 'total_mismatch', fromCents(calculatedCents - totalCents));
 }
 
 /** Plain-language account of a ledger outcome, for decisions and findings. */
@@ -346,7 +375,7 @@ export function describeInvoiceReconciliation(result: InvoiceReconciliation, for
     case 'closed_net_of_retainage':
       return `The lines total ${formatMoney(result.line_sum ?? 0)}${taxNote}; less retainage of ${formatMoney(Math.abs(result.retainage ?? 0))} they equal the stated total ${formatMoney(result.stated_total ?? 0)}.`;
     case 'closed_with_reviewed_adjustment':
-      return `The lines total ${formatMoney(result.line_sum ?? 0)}${taxNote}; with ${result.retainage != null ? `retainage of ${formatMoney(Math.abs(result.retainage))} and ` : ''}the reviewed adjustment of ${formatMoney(Math.abs(result.reviewed_adjustment ?? 0))} they equal the stated total ${formatMoney(result.stated_total ?? 0)}.`;
+      return `The lines total ${formatMoney(result.line_sum ?? 0)}${taxNote}. After ${result.retainage ? `retainage of ${formatMoney(Math.abs(result.retainage))} and ` : ''}the signed reviewed deduction of ${formatMoney(result.reviewed_adjustment ?? 0)}, the result equals the stated total ${formatMoney(result.stated_total ?? 0)}.`;
     case 'total_not_stated':
       return 'The invoice does not state a total the lines can be reconciled to.';
     case 'no_lines':
@@ -360,7 +389,7 @@ export function describeInvoiceReconciliation(result: InvoiceReconciliation, for
     case 'subtotal_mismatch':
       return `The lines total ${formatMoney(result.line_sum ?? 0)}, but the stated subtotal is ${formatMoney(result.subtotal ?? 0)}.`;
     case 'total_mismatch':
-      return `The lines total ${formatMoney(result.line_sum ?? 0)}${taxNote}, but the stated total is ${formatMoney(result.stated_total ?? 0)}${result.retainage != null ? ` (retainage ${formatMoney(Math.abs(result.retainage))} does not close the difference)` : ''}; the ${formatMoney(Math.abs(result.variance ?? 0))} difference is unexplained.`;
+      return `The lines total ${formatMoney(result.line_sum ?? 0)}${taxNote}. After applying any supported deductions, the calculated total is ${formatMoney(result.calculated_total ?? 0)} and the stated total is ${formatMoney(result.stated_total ?? 0)}. The ${formatMoney(Math.abs(result.variance ?? 0))} difference is unexplained.`;
     default: {
       const exhaustive: never = result.reason;
       return exhaustive;

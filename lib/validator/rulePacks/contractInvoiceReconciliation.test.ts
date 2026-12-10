@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
 import { collapseEffectiveFactRecords, type EffectiveFactRecord } from '@/lib/effectiveFacts';
+import type { DocumentFactOverrideRow } from '@/lib/documentFactOverrides';
+import { resolveAnchoredInvoiceOverrides, type InvoiceOverrideAnchor } from '@/lib/invoices/invoiceFactOverrides';
+import { buildCanonicalInvoiceRowsFromTypedFields, extractInvoiceTypedFields } from '@/lib/invoices/invoiceParser';
+import { runDocumentPipeline } from '@/lib/pipeline/documentPipeline';
+import { evaluateProjectExposure } from '@/lib/validator/exposure';
+import { applyEffectiveInvoiceFacts, buildFactsByDocumentId } from '@/lib/validator/projectValidator';
 import { evaluateContractInvoiceReconciliation } from '@/lib/validator/rulePacks/contractInvoiceReconciliation';
 import {
   buildValidationSummary,
@@ -17,6 +23,125 @@ import {
 const TEST_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 const CONTRACT_DOCUMENT_ID = 'contract-1';
 const INVOICE_DOCUMENT_IDS = ['invoice-2026-002', 'invoice-2026-003'] as const;
+
+describe('invoice reconciliation from a stored extraction and human disposition', () => {
+  const documentId = INVOICE_DOCUMENT_IDS[0];
+  const organizationId = 'org-1';
+  const invoiceText = (footer: string[]) => [
+    'INVOICE',
+    'Invoice Number: 2026-002',
+    'Vendor: Example Debris Services LLC',
+    'Vegetative debris ROW to DMS 100 CYD $6.90 $690.00',
+    'Stump removal 12 EA $45.50 $546.00',
+    ...footer,
+  ].join('\n');
+
+  function evaluate(text: string, typed: Record<string, unknown>, overrides: DocumentFactOverrideRow[] = [],
+    anchors: InvoiceOverrideAnchor[] = []) {
+    const extractionData = {
+      fields: { typed_fields: typed },
+      extraction: { text_preview: text, content_layers_v1: { pdf: {
+        evidence: text.split('\n').map((line, index) => ({
+          id: `page-1-line-${index}`, kind: 'text', source_type: 'pdf', source_document_id: documentId,
+          description: line, text: line, location: { page: 1, label: line }, confidence: 0.9, weak: false,
+        })),
+      } } },
+    };
+    const pipeline = runDocumentPipeline({
+      documentId, documentType: 'invoice', documentName: 'invoice.pdf', documentTitle: 'Invoice',
+      projectName: null, extractionData, relatedDocs: [],
+      invoiceOverrides: resolveAnchoredInvoiceOverrides(overrides, anchors),
+    });
+    const { factsByDocumentId } = buildFactsByDocumentId({
+      documents: [{ id: documentId, organization_id: organizationId, project_id: 'project-1',
+        title: 'Invoice', name: 'invoice.pdf', document_type: 'invoice', created_at: TEST_TIMESTAMP }],
+      factRows: [], legacyRowsByDocumentId: new Map(), overrideRows: overrides, reviewRows: [], invoiceOverrideAnchors: anchors,
+    });
+    const canonical = buildCanonicalInvoiceRowsFromTypedFields({ documentId, typedFields: typed, extractionData });
+    assert.ok(canonical.invoiceRow);
+    const effective = applyEffectiveInvoiceFacts({
+      invoices: [canonical.invoiceRow], invoiceLines: canonical.invoiceLines, factsByDocumentId,
+      invoiceDocumentIds: [documentId],
+    });
+    const input = buildInput({ invoiceRows: effective.invoices, invoiceLines: effective.invoiceLines });
+    input.factsByDocumentId = factsByDocumentId;
+    const validator = evaluateContractInvoiceReconciliation(input);
+    const exposure = evaluateProjectExposure(input, validator.findings).summary?.invoices[0];
+    return {
+      decision: pipeline.decisions.find((item) => item.id.startsWith('invoice:amount_')),
+      ruleStatus: validator.summary.invoice_total_status,
+      exposure,
+    };
+  }
+
+  it.each([
+    { key: 'tax_amount', value: 8.5, quote: 'Sales Tax $8.50', total: 1244.5 },
+    { key: 'retainage_amount', value: 12.5, quote: 'Retainage ($12.50)', total: 1223.5 },
+    { key: 'invoice_adjustment_amount', value: 0.5, quote: 'Settlement deduction $0.50', total: 1235.5 },
+    { key: 'invoice_adjustment_amount', value: -0.5, quote: 'Settlement deduction reversal ($0.50)', total: 1236.5 },
+  ])('honors cited $key in both decisions after recomputing, preserving stated billed exposure', ({ key, value, quote, total }) => {
+    const text = invoiceText([quote, `Invoice Total $${total.toFixed(2)}`]);
+    const typed = extractInvoiceTypedFields({ text }) as unknown as Record<string, unknown>;
+    const override: DocumentFactOverrideRow = {
+      id: 'financial-review', organization_id: organizationId, document_id: documentId, field_key: key,
+      value_json: value, action_type: 'add', raw_value: null, reason: 'Read the separately labelled amount',
+      created_by: 'reviewer', created_at: TEST_TIMESTAMP, is_active: true, supersedes_override_id: null,
+    };
+    const anchor: InvoiceOverrideAnchor = {
+      id: 'financial-citation', organization_id: organizationId, document_id: documentId, override_id: override.id,
+      field_key: key, page_number: 1, quote_text: quote, snippet: null, is_primary: true,
+    };
+    for (const anchors of [
+      [],
+      [{ ...anchor, document_id: 'another-document' }],
+      [{ ...anchor, quote_text: '$99.00' }],
+      [{ ...anchor, quote_text: `Tax or retainage rate ${Math.abs(value)}%` }],
+    ]) {
+      const open = evaluate(text, typed, [override], anchors);
+      assert.equal(open.decision?.id, 'invoice:amount_unreconciled');
+      assert.equal(open.ruleStatus, 'MISMATCH');
+      assert.equal(open.exposure?.billed_amount, total);
+    }
+    const closed = evaluate(text, typed, [override], [anchor]);
+    assert.equal(closed.decision?.id, 'invoice:amount_confirmed');
+    assert.ok(closed.decision?.evidence_objects.some((evidence) => evidence.id === anchor.id && evidence.location.page === 1));
+    assert.equal(closed.ruleStatus, 'MATCH');
+    assert.equal(closed.exposure?.billed_amount, total);
+    assert.equal(closed.exposure?.billed_amount_source, 'invoice_total');
+  });
+
+  it('rejects a legacy subtotal copy and counts repeated typed identities once in the exposure fallback', () => {
+    const text = invoiceText(['Subtotal $1,236.00']);
+    const parsed = extractInvoiceTypedFields({ text });
+    const legacy = {
+      ...parsed,
+      raw_sections: { ...parsed.raw_sections, total_amount_basis: undefined },
+      line_items: [
+        { ...parsed.line_items[0], line_id: 'same-physical-row' },
+        { ...parsed.line_items[0], line_id: 'same-physical-row' },
+        parsed.line_items[1],
+      ],
+    };
+    const result = evaluate(text, legacy);
+    assert.equal(result.decision?.id, 'invoice:amount_missing');
+    assert.equal(result.ruleStatus, 'MISSING');
+    assert.equal(result.exposure?.billed_amount, 1236);
+    assert.equal(result.exposure?.billed_amount_source, 'line_total_fallback');
+  });
+
+  it('reads one rounded cent per physical fractional line, refusing an inflated stated total', () => {
+    const text = invoiceText(['Invoice Total $2.02']);
+    const parsed = extractInvoiceTypedFields({ text });
+    const physicalLine = { line_id: 'fractional-row', line_description: 'Fractional work',
+      quantity: 0.3, unit_price: 3.35, line_total: 1.01 };
+    const result = evaluate(text.split('\n').filter((line) => !line.includes('Stump') && !line.includes('Vegetative')).join('\n'),
+      { ...parsed, line_items: [physicalLine, physicalLine] });
+    assert.equal(result.decision?.id, 'invoice:amount_unreconciled');
+    assert.equal(result.ruleStatus, 'MISMATCH');
+    assert.equal(result.exposure?.billed_amount, 2.02);
+    assert.equal(result.exposure?.billed_amount_source, 'invoice_total');
+  });
+});
 
 function makeFactRecord(
   documentId: string,

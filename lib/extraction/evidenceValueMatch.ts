@@ -141,30 +141,6 @@ export function wholeValueOccurrences(haystack: string, needle: string, max = 16
   return found;
 }
 
-/**
- * True when the needle stands in the text as its own token. Evidence that merely
- * contains the characters ("25" inside "2025-01-01" or "$250.00") does not
- * state the value.
- */
-export function containsWholeValue(haystack: string, needle: string): boolean {
-  const hay = haystack.toLowerCase();
-  const find = needle.toLowerCase();
-  if (!find) return false;
-  const startsWithDigit = /^\d/.test(find);
-  const endsWithDigit = /\d$/.test(find);
-  for (let at = hay.indexOf(find); at >= 0; at = hay.indexOf(find, at + 1)) {
-    const before = hay.slice(Math.max(0, at - 2), at);
-    const after = hay.slice(at + find.length, at + find.length + 3);
-    // A digit, letter, or numeric separator joining more digits extends the token.
-    if (/[\p{L}\p{N}]$/u.test(before) || (startsWithDigit && /\d[.,]$/.test(before))) continue;
-    if (/^[\p{L}\p{N}]/u.test(after) && !(endsWithDigit && /^(st|nd|rd|th)(?![\p{L}])/u.test(after))) continue;
-    // "25.00" still states 25; "25.50" and "25,000" do not.
-    if (endsWithDigit && /^[.,]\d/.test(after) && !/^\.00(?!\d)/.test(after)) continue;
-    return true;
-  }
-  return false;
-}
-
 export function hasInspectableValue(value: unknown): boolean {
   if (value == null) return false;
   if (typeof value === 'string') return value.trim().length > 0;

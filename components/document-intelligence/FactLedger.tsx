@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   buildInvoiceLedgerLineDisplay,
   compareDocumentFactsForLedger,
@@ -539,78 +540,166 @@ function formatContractPricingTotal(value: number | null | undefined): string | 
   }).format(value);
 }
 
-export function ContractPricingAssemblySection({
-  rows,
+const LONG_PRICING_DESCRIPTION_THRESHOLD = 120;
+
+export function ExpandablePricingDescription({
+  description,
 }: {
-  rows: readonly ContractPricingAssemblyRow[];
+  description: string;
 }) {
-  if (rows.length === 0) return null;
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
+  const isLong = description.trim().length > LONG_PRICING_DESCRIPTION_THRESHOLD;
+
+  if (!isLong) {
+    return <div className="break-words">{description}</div>;
+  }
 
   return (
-    <section className="border-b border-white/8 bg-white/[0.02] px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div>
+      <div
+        id={contentId}
+        className={expanded ? 'break-words' : 'line-clamp-2 break-words'}
+      >
+        {description}
+      </div>
+      <button
+        type="button"
+        onClick={() => setExpanded((current) => !current)}
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        className="mt-1 inline-flex items-center rounded-sm text-[10px] font-medium text-[var(--ef-purple-accent)] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ef-purple-accent)]"
+      >
+        {expanded ? 'Show less' : 'Show more'}
+      </button>
+    </div>
+  );
+}
+
+export function ContractPricingAssemblySection({
+  rows,
+  defaultExpanded = false,
+}: {
+  rows: readonly ContractPricingAssemblyRow[];
+  defaultExpanded?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const baseId = useId();
+
+  if (rows.length === 0) return null;
+
+  const triggerId = `${baseId}-trigger`;
+  const panelId = `${baseId}-panel`;
+  const needsReviewCount = rows.filter((row) => {
+    const label = pricingStateLabel(row);
+    return label === 'Needs review' || label === 'Missing evidence';
+  }).length;
+
+  return (
+    <section
+      className="border-b border-white/8 bg-white/[0.02]"
+      data-testid="contract-pricing-assembly"
+    >
+      <button
+        id={triggerId}
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => setExpanded((current) => !current)}
+        className="w-full px-4 py-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ef-purple-accent)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ef-purple-accent)]">
             Contract Pricing Assembly
           </p>
-          <p className="mt-1 text-[11px] text-[var(--ef-text-soft)]">
-            Assembled pricing structures from the contract rate schedule. Used by validation to compare invoice work against governing contract pricing.
-          </p>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {needsReviewCount > 0 ? (
+              <span className="rounded border border-[var(--ef-warning-a30)] bg-[var(--ef-warning-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--ef-warning-soft)]">
+                {needsReviewCount} needs review
+              </span>
+            ) : null}
+            <span className="rounded border border-[var(--ef-border-white-10)] bg-white/[0.03] px-2 py-0.5 text-[10px] text-[var(--ef-text-secondary)]">
+              {rows.length} row{rows.length === 1 ? '' : 's'}
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 text-[var(--ef-text-muted)] transition-transform duration-150 ${
+                expanded ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </div>
         </div>
-        <span className="rounded border border-[var(--ef-border-white-10)] bg-white/[0.03] px-2 py-0.5 text-[10px] text-[var(--ef-text-secondary)]">
-          {rows.length} row{rows.length === 1 ? '' : 's'}
-        </span>
-      </div>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ef-text-soft)]">
+          Assembled pricing structures from the contract rate schedule. Used by validation to compare invoice work against governing contract pricing.
+        </p>
+      </button>
 
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[40rem] text-[11px]">
-          <thead>
-            <tr className="border-b border-[var(--ef-border-white-10)] text-[var(--ef-text-soft)]">
-              <th className="pb-2 pr-3 text-left font-semibold">Category</th>
-              <th className="pb-2 pr-3 text-left font-semibold">Description or Scope</th>
-              <th className="pb-2 pr-3 text-left font-semibold">Unit</th>
-              <th className="pb-2 pr-3 text-right font-semibold">Rate</th>
-              <th className="pb-2 pr-3 text-left font-semibold">Source</th>
-              <th className="pb-2 text-left font-semibold">State</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--ef-border-white-06)]">
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td className="py-2 pr-3 text-[var(--ef-text-secondary)]">{row.category ?? 'Unavailable'}</td>
-                <td className="py-2 pr-3 text-[var(--ef-text-primary)]">
-                  <div>{row.description}</div>
-                  {row.quantityText || row.totalAmount != null ? (
-                    <p className="mt-1 text-[10px] text-[var(--ef-text-soft)]">
-                      {[row.quantityText, formatContractPricingTotal(row.totalAmount)]
-                        .filter(Boolean)
-                        .join(' / ')}
-                    </p>
-                  ) : null}
-                  {row.rawText ? (
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-[10px] text-[var(--ef-text-faint)]">Raw row</summary>
-                      <p className="mt-1 text-[10px] text-[var(--ef-text-soft)]">{row.rawText}</p>
-                    </details>
-                  ) : null}
-                </td>
-                <td className="py-2 pr-3 text-[var(--ef-text-secondary)]">{row.unit ?? 'Unavailable'}</td>
-                <td className="py-2 pr-3 text-right font-semibold tabular-nums text-[var(--ef-text-primary)]">
-                  {formatContractPricingRate(row.rate)}
-                </td>
-                <td className="py-2 pr-3 text-[var(--ef-text-secondary)]">
-                  {row.page != null ? `Page ${row.page}` : row.sourceAnchor ? 'Evidence anchor' : 'Unavailable'}
-                </td>
-                <td className="py-2">
-                  <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${pricingStateClass(row)}`}>
-                    {pricingStateLabel(row)}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {expanded ? (
+        <div
+          id={panelId}
+          role="region"
+          aria-labelledby={triggerId}
+          className="border-t border-white/6 px-4 pb-3 pt-2"
+        >
+          <div className="max-h-[min(55vh,28rem)] overflow-auto">
+            <table className="w-full min-w-[40rem] text-[11px]">
+              <thead className="sticky top-0 z-[1] bg-[var(--ef-background-secondary)]">
+                <tr className="border-b border-[var(--ef-border-white-10)] text-[var(--ef-text-soft)]">
+                  <th className="pb-2 pr-3 text-left font-semibold">Category</th>
+                  <th className="pb-2 pr-3 text-left font-semibold">Description or Scope</th>
+                  <th className="pb-2 pr-3 text-left font-semibold">Unit</th>
+                  <th className="pb-2 pr-3 text-right font-semibold">Rate</th>
+                  <th className="pb-2 pr-3 text-left font-semibold">Source</th>
+                  <th className="pb-2 text-left font-semibold">State</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--ef-border-white-06)]">
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="min-w-[7rem] py-2 pr-3 align-top text-[var(--ef-text-secondary)]">
+                      {row.category ?? 'Unavailable'}
+                    </td>
+                    <td className="min-w-[13rem] max-w-[18rem] py-2 pr-3 align-top text-[var(--ef-text-primary)]">
+                      <ExpandablePricingDescription description={row.description} />
+                      {row.quantityText || row.totalAmount != null ? (
+                        <p className="mt-1 text-[10px] text-[var(--ef-text-soft)]">
+                          {[row.quantityText, formatContractPricingTotal(row.totalAmount)]
+                            .filter(Boolean)
+                            .join(' / ')}
+                        </p>
+                      ) : null}
+                      {row.rawText ? (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer rounded-sm text-[10px] text-[var(--ef-text-faint)] hover:text-[var(--ef-text-secondary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ef-purple-accent)]">
+                            Raw row
+                          </summary>
+                          <p className="mt-1 break-words whitespace-pre-wrap text-[10px] text-[var(--ef-text-soft)]">
+                            {row.rawText}
+                          </p>
+                        </details>
+                      ) : null}
+                    </td>
+                    <td className="py-2 pr-3 align-top text-[var(--ef-text-secondary)]">
+                      {row.unit ?? 'Unavailable'}
+                    </td>
+                    <td className="whitespace-nowrap py-2 pr-3 align-top text-right font-semibold tabular-nums text-[var(--ef-text-primary)]">
+                      {formatContractPricingRate(row.rate)}
+                    </td>
+                    <td className="whitespace-nowrap py-2 pr-3 align-top text-[var(--ef-text-secondary)]">
+                      {row.page != null ? `Page ${row.page}` : row.sourceAnchor ? 'Evidence anchor' : 'Unavailable'}
+                    </td>
+                    <td className="whitespace-nowrap py-2 align-top">
+                      <span className={`inline-block rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${pricingStateClass(row)}`}>
+                        {pricingStateLabel(row)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

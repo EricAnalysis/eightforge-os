@@ -35,9 +35,18 @@ import {
   inferGoverningDocumentFamily,
   resolveDuplicateDocumentIdsForAuthority,
   resolveDuplicateResolutionEligibleIds,
+  resolveContractCeilingChain,
   resolveDocumentTruthCategoryIds,
+  type DocumentRelationshipRecord as ContractCeilingRelationshipRecord,
   type GoverningDocumentFamily,
+  type ResolvedDocumentPrecedenceFamily as ContractCeilingPrecedenceFamily,
 } from '@/lib/documentPrecedence';
+import { classifyContractCeilingAmountBasis } from '@/lib/contracts/contractCeiling';
+import {
+  determineContractCeiling,
+  type ContractCeilingDetermination,
+  type ContractCeilingInstrument,
+} from '@/lib/contracts/contractCeilingApplicability';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import { collapseEffectiveFactRecords } from '@/lib/effectiveFacts';
 import type { ContractAnalysisResult, ContractRateScheduleRow } from '@/lib/contracts/types';
@@ -69,6 +78,7 @@ import {
   collectRowIdentityKeys,
   findFactRecords,
   findFirstFactRecord,
+  findFirstStringFact,
   normalizeCode,
   readRowNumber,
   readRowString,
@@ -221,6 +231,14 @@ const RATE_SCHEDULE_FACT_KEYS = [
   'rate_schedule_pages',
 ];
 const NTE_FACT_KEYS = ['nte_amount', 'contract_ceiling'] as const;
+const CONTRACT_NUMBER_FACT_KEYS = ['contract_number'] as const;
+const EFFECTIVE_DATE_FACT_KEYS = ['effective_date'] as const;
+const EXECUTED_DATE_FACT_KEYS = ['executed_date'] as const;
+const HUMAN_FACT_SOURCES: ReadonlySet<ValidatorFactRecord['source']> = new Set([
+  'human_override',
+  'human_assertion',
+  'human_review',
+]);
 const CONTRACT_CEILING_TYPE_FACT_KEYS = ['contract_ceiling_type'] as const;
 const RATE_SCHEDULE_PRESENT_FACT_KEYS = [
   'rate_schedule_present',
@@ -2944,6 +2962,94 @@ export function buildContractPricingExecution(
   };
 }
 
+/**
+ * Each contract-family instrument the ceiling may follow, from canonical facts:
+ * its stated ceiling (and how the source states it), effective and execution
+ * dates, contractor and contract number. A human-reviewed amount is binding:
+ * the operator confirmed it as the contract's ceiling.
+ */
+export function buildContractCeilingInstruments(params: {
+  documentIds: readonly string[];
+  precedenceFamilies: readonly ContractCeilingPrecedenceFamily[];
+  factsByDocumentId: Map<string, ValidatorFactRecord[]>;
+  documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
+}): Map<string, ContractCeilingInstrument<ValidatorFactRecord>> {
+  const recordById = new Map(params.precedenceFamilies
+    .flatMap((family) => family.documents)
+    .map((document) => [document.id, document] as const));
+  const instruments = new Map<string, ContractCeilingInstrument<ValidatorFactRecord>>();
+  for (const documentId of params.documentIds) {
+    if (instruments.has(documentId)) continue;
+    const fact = findFirstFactRecord(params.factsByDocumentId, [documentId], NTE_FACT_KEYS);
+    const amount = toNumber(fact?.value ?? null);
+    const basis = fact == null || amount == null ? 'stated'
+      : HUMAN_FACT_SOURCES.has(fact.source) ? 'binding'
+        : classifyContractCeilingAmountBasis({ amount, pages: params.documentPageText?.get(documentId) ?? [] }).basis;
+    const record = recordById.get(documentId) ?? null;
+    instruments.set(documentId, {
+      documentId,
+      amount,
+      basis,
+      effectiveDate: findFirstStringFact(params.factsByDocumentId, [documentId], EFFECTIVE_DATE_FACT_KEYS)
+        ?? record?.effective_date ?? null,
+      executedDate: findFirstStringFact(params.factsByDocumentId, [documentId], EXECUTED_DATE_FACT_KEYS),
+      partyName: findFirstStringFact(params.factsByDocumentId, [documentId], CONTRACTOR_NAME_FACT_KEYS),
+      contractNumber: findFirstStringFact(params.factsByDocumentId, [documentId], CONTRACT_NUMBER_FACT_KEYS),
+      operatorOverride: record?.operator_override_precedence === true,
+      fact: amount == null ? null : fact,
+    });
+  }
+  return instruments;
+}
+
+/**
+ * The contractual ceiling for this execution: the current determination and
+ * the dated one for any billing date, by one resolver over one instrument set.
+ * Without a governing contract, an amendment never supplies the ceiling: only
+ * the contract-identity documents are read.
+ */
+export function resolveValidatorContractCeiling(params: {
+  precedenceFamilies: readonly ContractCeilingPrecedenceFamily[];
+  documentRelationships: readonly ContractCeilingRelationshipRecord[];
+  factsByDocumentId: Map<string, ValidatorFactRecord[]>;
+  contractIdentityDocumentIds: readonly string[];
+  documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
+}): Pick<ValidatorFactLookups, 'nteFact' | 'contractCeiling' | 'ceilingAsOf'> {
+  const chain = resolveContractCeilingChain({
+    families: params.precedenceFamilies,
+    relationships: params.documentRelationships,
+  });
+  if (!chain) {
+    return {
+      nteFact: findFirstFactRecord(params.factsByDocumentId, params.contractIdentityDocumentIds, NTE_FACT_KEYS),
+    };
+  }
+  const instruments = buildContractCeilingInstruments({
+    documentIds: [
+      chain.governor.id,
+      ...chain.linked.map((entry) => entry.document.id),
+      ...chain.unlinkedDocumentIds,
+      ...chain.correspondenceDocumentIds,
+    ],
+    precedenceFamilies: params.precedenceFamilies,
+    factsByDocumentId: params.factsByDocumentId,
+    documentPageText: params.documentPageText,
+  });
+  const contractCeiling = determineContractCeiling({ chain, instruments });
+  const dated = new Map<string, ContractCeilingDetermination<ValidatorFactRecord>>();
+  return {
+    nteFact: contractCeiling.status === 'selected' ? contractCeiling.step.instrument.fact : null,
+    contractCeiling,
+    ceilingAsOf: (date: string) => {
+      const cached = dated.get(date);
+      if (cached) return cached;
+      const result = determineContractCeiling({ chain, instruments, asOfDate: date });
+      dated.set(date, result);
+      return result;
+    },
+  };
+}
+
 function buildFactLookups(params: {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
   contractValidationContext: ValidatorContractAnalysisContext | null;
@@ -2952,6 +3058,9 @@ function buildFactLookups(params: {
   truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
   humanReviewGate?: HumanReviewPricingGate;
+  precedenceFamilies: readonly ContractCeilingPrecedenceFamily[];
+  documentRelationships: readonly ContractCeilingRelationshipRecord[];
+  documentPageText?: ReadonlyMap<string, readonly ValidatorDocumentPageText[]>;
 }): ValidatorFactLookups {
   const contractIdentityDocumentIds = uniqueDocumentIds([
     ...params.truthCategoryDocumentIds.contract_identity,
@@ -2960,6 +3069,15 @@ function buildFactLookups(params: {
     ...params.truthCategoryDocumentIds.amendments,
     ...contractIdentityDocumentIds,
   ]);
+  // The ceiling follows the contract's dated amends chain, never the first
+  // amendment fact in the project (which upload order or fact source decided).
+  const ceiling = resolveValidatorContractCeiling({
+    precedenceFamilies: params.precedenceFamilies,
+    documentRelationships: params.documentRelationships,
+    factsByDocumentId: params.factsByDocumentId,
+    contractIdentityDocumentIds,
+    documentPageText: params.documentPageText,
+  });
   const invoiceFactDocumentIds = uniqueDocumentIds([
     ...params.governingDocumentIds.invoice,
     ...params.familyDocumentIds.invoice,
@@ -2984,11 +3102,7 @@ function buildFactLookups(params: {
     contractIdentityDocumentIds,
     CONTRACTOR_NAME_FACT_KEYS,
   );
-  const nteFact = findFirstFactRecord(
-    params.factsByDocumentId,
-    amendedContractDocumentIds,
-    NTE_FACT_KEYS,
-  );
+  const nteFact = ceiling.nteFact;
   const rateScheduleFacts = findFactRecords(
     params.factsByDocumentId,
     rateFactDocumentIds,
@@ -3067,6 +3181,8 @@ function buildFactLookups(params: {
       ),
     ),
     nteFact,
+    ...(ceiling.contractCeiling ? { contractCeiling: ceiling.contractCeiling } : {}),
+    ...(ceiling.ceilingAsOf ? { ceilingAsOf: ceiling.ceilingAsOf } : {}),
     contractDocumentId: params.contractValidationContext?.document_id ?? contractIdentityDocumentIds[0] ?? null,
     contractCeilingTypeFact,
     contractCeilingType:
@@ -3709,6 +3825,7 @@ export function deriveValidatorSourceSnapshot(
     currentEvidenceByDocumentId: regionAssertionResolution.currentEvidenceByDocumentId,
   });
   const assembledContractPricingRows = retainAssembledContractPricingRows(humanReviewedPricing.rows);
+  const documentPageText = buildDocumentPageText(legacyRowsByDocumentId);
   const baseFactLookups = buildFactLookups({
     factsByDocumentId,
     contractValidationContext,
@@ -3717,6 +3834,9 @@ export function deriveValidatorSourceSnapshot(
     truthCategoryDocumentIds,
     assembledContractPricingRows,
     humanReviewGate: humanReviewedPricing.gate,
+    precedenceFamilies,
+    documentRelationships,
+    documentPageText,
   });
 
   return {
@@ -3749,7 +3869,7 @@ export function deriveValidatorSourceSnapshot(
     sourceArtifactSnapshotDigest: buildSourceArtifactSnapshotDigest(sourceArtifactSnapshot),
     heldRegionAssertions: regionAssertionResolution.held,
     humanReviewWithheldRows: humanReviewedPricing.withheld,
-    documentPageText: buildDocumentPageText(legacyRowsByDocumentId),
+    documentPageText,
   };
 }
 

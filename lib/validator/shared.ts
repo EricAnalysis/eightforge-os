@@ -8,6 +8,7 @@ import type {
 import type { CanonicalProjectTruthExecutionContext } from '@/lib/canonical/authority/canonicalExecutionContext';
 import type { SourceIdentityReadFailure } from '@/lib/sourceIdentityReadFailure';
 import type { ContractAnalysisResult } from '@/lib/contracts/types';
+import type { ContractCeilingDetermination } from '@/lib/contracts/contractCeilingApplicability';
 import type { ContractPricingAssemblyRow } from '@/lib/contracts/contractPricingAssembly';
 import type { AuthoredRateRowQuarantine } from '@/lib/contracts/authoredRowQuarantine';
 import type { EvidenceObject } from '@/lib/extraction/types';
@@ -343,7 +344,16 @@ export type ValidatorFactLookups = {
   pricingContextDocumentIds: string[];
   complianceContextDocumentIds: string[];
   amendmentContextDocumentIds: string[];
+  /** The binding ceiling's source fact when one governs currently; null when none does. */
   nteFact: ValidatorFactRecord | null;
+  /**
+   * The contractual ceiling currently governing: the contract's dated amends
+   * chain, same party and contract, estimate versus binding, conflicts kept.
+   * Absent when no governing contract was resolved (and on hand-built inputs).
+   */
+  contractCeiling?: ContractCeilingDetermination<ValidatorFactRecord>;
+  /** The ceiling in effect on a billing date (YYYY-MM-DD), by the same resolver. */
+  ceilingAsOf?: (date: string) => ContractCeilingDetermination<ValidatorFactRecord>;
   contractDocumentId: string | null;
   contractCeilingTypeFact: ValidatorFactRecord | null;
   contractCeilingType: string | null;
@@ -1057,7 +1067,21 @@ export function messageForFinding(finding: ValidationFinding): string {
   return humanizeRuleId(finding.rule_id);
 }
 
+/**
+ * A finding whose correction is a different fact than its rule's default: an
+ * undated amendment is corrected on its effective date, an undated invoice on
+ * its invoice date.
+ */
+const FINDING_FACT_KEYS_BY_RULE_FIELD: Record<string, Record<string, string[]>> = {
+  FINANCIAL_NTE_FACT_MISSING: {
+    effective_date: ['effective_date'],
+    invoice_date: ['invoice_date'],
+  },
+};
+
 export function factKeysForFinding(finding: ValidationFinding): string[] {
+  const byField = finding.field ? FINDING_FACT_KEYS_BY_RULE_FIELD[finding.rule_id]?.[finding.field] : undefined;
+  if (byField) return byField;
   const explicit = FINDING_FACT_KEYS_BY_RULE_ID[finding.rule_id];
   if (explicit) return explicit;
 

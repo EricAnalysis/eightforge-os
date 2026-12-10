@@ -938,6 +938,106 @@ export function resolveDocumentTruthCategoryIds(params: {
   };
 }
 
+export type ContractCeilingChainAmendment = Readonly<{
+  document: ResolvedDocumentPrecedenceRecord;
+  /** The documents this amendment directly amends (the base or another linked amendment). */
+  amendsDocumentIds: readonly string[];
+}>;
+
+export type ContractCeilingChain = Readonly<{
+  governor: ResolvedDocumentPrecedenceRecord;
+  /** Eligible amendments connected to the governing contract by `amends` edges, directly or through each other. */
+  linked: readonly ContractCeilingChainAmendment[];
+  /** Eligible amendments of this project with no `amends` path to the governing contract. */
+  unlinkedDocumentIds: readonly string[];
+  /** Amendment-classified correspondence (an email or letter): a proposal, never an instrument. */
+  correspondenceDocumentIds: readonly string[];
+}>;
+
+const CORRESPONDENCE_DOCUMENT_TYPES = new Set(['email', 'e mail', 'correspondence', 'letter']);
+const CORRESPONDENCE_FILE_RE = /\.(?:eml|msg)$/i;
+
+function isCorrespondenceDocument(document: DocumentPrecedenceRecord): boolean {
+  return CORRESPONDENCE_DOCUMENT_TYPES.has(normalizeText(document.document_type))
+    || CORRESPONDENCE_FILE_RE.test(document.name ?? '');
+}
+
+/**
+ * The structure a contract ceiling may follow: the governing contract and the
+ * amendments connected to it by `amends` relationships. Structure only, no
+ * dates, values or parties: an amendment joins the chain through a
+ * relationship (operator-confirmed or accepted from a proposal), never because
+ * it was uploaded last. Only same-project, active, non-duplicate amendments
+ * count; superseded, archived, draft and reference-only records never do.
+ */
+export function resolveContractCeilingChain(params: {
+  families: readonly ResolvedDocumentPrecedenceFamily[];
+  relationships?: readonly DocumentRelationshipRecord[];
+}): ContractCeilingChain | null {
+  const { families, relationships = [] } = params;
+  const family = families.find((entry) => entry.family === 'contract');
+  const governor = family?.documents.find((document) => document.id === family.governing_document_id);
+  if (!family || !governor) return null;
+
+  const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
+    [...relationships],
+    resolveDuplicateResolutionEligibleIds(families.flatMap((entry) => entry.documents)),
+  ));
+  const amendmentCandidates = family.documents.filter((document) =>
+    document.id !== governor.id
+      && document.resolved_subtype === 'amendment'
+      && document.project_id != null
+      && document.project_id === governor.project_id
+      && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
+      && !duplicateIds.has(document.id));
+  const correspondenceDocumentIds = amendmentCandidates
+    .filter(isCorrespondenceDocument)
+    .map((document) => document.id)
+    .sort(compareStrings);
+  const amendments = amendmentCandidates.filter((document) => !isCorrespondenceDocument(document));
+  const amendmentIds = new Set(amendments.map((document) => document.id));
+  const scoped = relationships.filter((edge) =>
+    edge.project_id === governor.project_id
+      && edge.source_document_id !== edge.target_document_id
+      && canonicalizeRelationshipType(edge.relationship_type) === 'amends'
+      && amendmentIds.has(edge.source_document_id)
+      && (amendmentIds.has(edge.target_document_id) || edge.target_document_id === governor.id));
+
+  // Direction matters: an amendment modifies the base, possibly through another
+  // linked amendment. Nothing is inherited from a detached or other-project endpoint.
+  const linked = new Set<string>([governor.id]);
+  let lastSize = -1;
+  while (lastSize !== linked.size) {
+    lastSize = linked.size;
+    for (const edge of scoped) {
+      if (linked.has(edge.target_document_id)) linked.add(edge.source_document_id);
+    }
+  }
+  const amendsBySource = new Map<string, Set<string>>();
+  for (const edge of scoped) {
+    if (!linked.has(edge.source_document_id) || !linked.has(edge.target_document_id)) continue;
+    const targets = amendsBySource.get(edge.source_document_id) ?? new Set<string>();
+    targets.add(edge.target_document_id);
+    amendsBySource.set(edge.source_document_id, targets);
+  }
+
+  return {
+    governor,
+    linked: amendments
+      .filter((document) => linked.has(document.id))
+      .sort((left, right) => compareStrings(left.id, right.id))
+      .map((document) => ({
+        document,
+        amendsDocumentIds: [...(amendsBySource.get(document.id) ?? [])].sort(compareStrings),
+      })),
+    unlinkedDocumentIds: amendments
+      .filter((document) => !linked.has(document.id))
+      .map((document) => document.id)
+      .sort(compareStrings),
+    correspondenceDocumentIds,
+  };
+}
+
 export function resolveDocumentPrecedence(params: {
   documents: DocumentPrecedenceRecord[];
   relationships?: DocumentRelationshipRecord[];

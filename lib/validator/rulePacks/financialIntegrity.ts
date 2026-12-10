@@ -19,6 +19,7 @@ import {
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
 import { runRateBasedContractValidationRules } from '@/lib/validator/rulePacks/rateBasedContractValidation';
+import { runContractCeilingRules } from '@/lib/validator/rulePacks/contractCeilingFindings';
 
 const CATEGORY = 'financial_integrity';
 
@@ -442,94 +443,9 @@ export function runFinancialIntegrityRules(
     }
   }
 
-  const nte = toNumber(input.factLookups.nteFact?.value ?? null);
-  const billedTotal = input.projectTotals.billed_total;
-
-  if (
-    nte == null &&
-    !rateBasedCeiling &&
-    isRuleEnabled(input.ruleStateByRuleId, 'FINANCIAL_NTE_FACT_MISSING')
-  ) {
-    findings.push(
-      makeFinding({
-        projectId: input.project.id,
-        ruleId: 'FINANCIAL_NTE_FACT_MISSING',
-        category: CATEGORY,
-        severity: 'info',
-        subjectType: 'project',
-        subjectId: input.project.id,
-        field: 'nte_amount',
-        expected: 'extracted NTE fact',
-        actual: 'missing',
-        blockedReason: 'NTE not extracted - contract may need review',
-        actionEligible: true,
-        evidence: input.familyDocumentIds.contract.map((documentId) =>
-          makeEvidenceInput({
-            evidence_type: 'document',
-            source_document_id: documentId,
-            record_id: documentId,
-            note: 'Contract document linked for NTE extraction.',
-          }),
-        ),
-      }),
-    );
-  }
-
-  if (nte == null || billedTotal == null) {
-    return findings;
-  }
-
-  if (
-    billedTotal > nte &&
-    isRuleEnabled(input.ruleStateByRuleId, 'FINANCIAL_NTE_EXCEEDED')
-  ) {
-    findings.push(
-      makeFinding({
-        projectId: input.project.id,
-        ruleId: 'FINANCIAL_NTE_EXCEEDED',
-        category: CATEGORY,
-        severity: 'critical',
-        subjectType: 'project',
-        subjectId: input.project.id,
-        field: 'billed_total',
-        expected: nte,
-        actual: billedTotal,
-        variance: billedTotal - nte,
-        varianceUnit: 'USD',
-        evidence: [
-          ...invoiceEvidence(input),
-          ...((input.factLookups.nteFact?.evidence ?? []).map((evidence) =>
-            makeEvidenceInput(evidence),
-          )),
-        ],
-      }),
-    );
-  } else if (
-    billedTotal > nte * 0.8 &&
-    isRuleEnabled(input.ruleStateByRuleId, 'FINANCIAL_NTE_APPROACHING')
-  ) {
-    findings.push(
-      makeFinding({
-        projectId: input.project.id,
-        ruleId: 'FINANCIAL_NTE_APPROACHING',
-        category: CATEGORY,
-        severity: 'info',
-        subjectType: 'project',
-        subjectId: input.project.id,
-        field: 'billed_total',
-        expected: nte,
-        actual: billedTotal,
-        variance: nte - billedTotal,
-        varianceUnit: 'USD',
-        evidence: [
-          ...invoiceEvidence(input),
-          ...((input.factLookups.nteFact?.evidence ?? []).map((evidence) =>
-            makeEvidenceInput(evidence),
-          )),
-        ],
-      }),
-    );
-  }
+  // The contractual ceiling (dated, identity-bound, estimate versus binding) is
+  // decided once in the fact lookups; its findings live in their own pack.
+  findings.push(...runContractCeilingRules(input, { rateBasedCeiling }));
 
   return findings;
 }

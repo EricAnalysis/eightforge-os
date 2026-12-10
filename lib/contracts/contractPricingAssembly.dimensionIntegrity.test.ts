@@ -89,6 +89,24 @@ describe('diameter-band variants survive assembly (6529bc5)', () => {
     expect(out).toHaveLength(3);
   });
 
+  it('preserves an explicit size cell through long raw context and holds unreadable source dimensions', () => {
+    const rawText = 'Long source note '.repeat(500);
+    const sized = { ...tree(1, '6" - 12"'), size_band: '6" - 12"', raw_text: rawText };
+    const unreadable = { ...tree(2, '13" - 24"'), raw_text: rawText + '13" - 24"' };
+    const rows = selected([sized, unreadable]);
+    expect(rows.find((row) => row.id === sized.row_id)?.rate).toBe(95);
+    expect(rows.find((row) => row.id === unreadable.row_id)).toMatchObject({
+      rate: null, rateAuthority: { status: 'review_required', basis: 'dimensions_unverified' },
+    });
+    const items = buildRateScheduleItemsWithHumanReview({
+      factsByDocumentId: new Map(), rateDocumentIds: [SCOPE.documentId],
+      contractValidationContext: null, assembledContractPricingRows: rows,
+    }).items;
+    expect(matchRateScheduleItemForInvoiceLine({
+      rate_code: null, description: 'Hazardous Tree Removal', unit_type: 'EA', size_band: '18 inches',
+    }, indexRateScheduleItemsByCanonicalKeys(items)).match).toBeNull();
+  });
+
   it('selects the stated size through assembly and withholds differently priced sizes without a size', () => {
     const larger = { ...tree(2, '13" - 24"'), rate: 175, rate_amount: 175 };
     const items = buildRateScheduleItemsWithHumanReview({
@@ -172,4 +190,3 @@ describe('assembled route and distance reach the Validator matcher', () => {
     expect(result.ambiguous).toBe(true);
   });
 });
-

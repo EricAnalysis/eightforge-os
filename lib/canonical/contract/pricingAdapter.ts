@@ -266,7 +266,7 @@ export function adaptAssembledPricingRow(
     pricingDimensionSources: row.pricingDimensionSources ?? null,
     equipmentType: null,
     personnelClassification: null,
-    sizeOrDiameterBand: null,
+    sizeOrDiameterBand: nonEmpty(row.sizeBand),
 
     quantity,
     totalAmount,

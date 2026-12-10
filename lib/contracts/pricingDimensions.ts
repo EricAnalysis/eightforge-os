@@ -224,6 +224,27 @@ export function readPricingSizeRanges(text: string): PricingSizeRange[] {
   })).filter(({ min, max }) => Number.isFinite(min) && min <= max), ({ min, max }) => `${min}:${max}`)];
 }
 
+/**
+ * A structured size cell takes precedence. Otherwise read each source field
+ * independently. Null identifies unreadable evidence, while [] means the
+ * available fields contained no size constraint.
+ */
+export function readContractPricingSizeEvidence(
+  sizeCell: string | null | undefined,
+  description: string | null | undefined,
+  rawText: string | null | undefined,
+): readonly PricingSizeRange[] | null {
+  if (sizeCell?.trim()) {
+    const ranges = readPricingSizeRanges(sizeCell);
+    return ranges.length > 0 ? ranges : null;
+  }
+  if (!canReadPricingDimensionText(description) || !canReadPricingDimensionText(rawText)) return null;
+  return uniqueBy([
+    ...readPricingSizeRanges(description ?? ''),
+    ...readPricingSizeRanges(rawText ?? ''),
+  ], ({ min, max }) => `${min}:${max}`);
+}
+
 export function parseAuthoredPricingDimensions(value: string | null | undefined): ParsedPricingDimensions {
   const source = canReadPricingDimensionText(value) ? value?.trim() ?? '' : '';
   if (!source) {

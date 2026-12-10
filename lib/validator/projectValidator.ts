@@ -1,6 +1,6 @@
 import { readInvoiceRateMatchInput, resolveManualRateLinkOverride } from '@/lib/validator/invoiceRateMatchInput';
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
-import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
+import { readContractPricingSizeEvidence } from '@/lib/contracts/pricingDimensions';
 import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
 import { rehydratePhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 import { resolveProvenanceCaptureState } from '@/lib/extraction/provenance/provenanceCaptureState';
@@ -1912,7 +1912,12 @@ function normalizeRateScheduleItem(
   // A persisted row (the typed rate table, the trace) carries its own rate
   // authority; a withheld rate stays withheld on every road in.
   const sourceRowId = readRowString(row, ['row_id', 'id']) ?? recordId;
-  const rateAmount = sourceRowId.startsWith('rate_row:fallback:')
+  const sizeRanges = readContractPricingSizeEvidence(
+    readRowString(row, ['size_band', 'diameter_band']),
+    readRowString(row, ['source_description', 'description']),
+    readRowString(row, ['raw_text', 'rate_raw']),
+  );
+  const rateAmount = sizeRanges == null || sourceRowId.startsWith('rate_row:fallback:')
     || rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority))
     ? null
     : row.rate_decided_by_assembly === true
@@ -1997,9 +2002,7 @@ function normalizeRateScheduleItem(
     source_kind: readRowString(row, ['source_kind']),
     route: readRowString(row, ['route', 'origin_destination', 'haul_route']),
     distance_band: readRowString(row, ['distance_band']),
-    size_ranges: readPricingSizeRanges([
-      semanticDescription, readRowString(row, ['size_band', 'diameter_band']), readRowString(row, ['raw_text']),
-    ].filter(Boolean).join(' | ')),
+    size_ranges: sizeRanges ?? [],
     source_quality: readRowString(row, ['source_quality']),
     confidence: readRowString(row, ['confidence', 'state']),
     authoredValueCorrection,
@@ -2085,6 +2088,7 @@ export function buildRateScheduleItemsWithHumanReview(params: RateScheduleItemsP
     route: row.route,
     // The distance band is a contractual dimension too: it reaches the matcher.
     distance_band: row.distanceBand,
+    size_band: row.sizeBand,
     unit: row.unit,
     unit_type: row.unit,
     rate: row.rate,

@@ -12,7 +12,7 @@ import {
   parseAuthoredPricingDimensions,
   pricingDistanceDisplayLabel,
   pricingRouteDisplayLabel,
-  readPricingSizeRanges,
+  readContractPricingSizeEvidence,
   toLegacyContractPricingDimensions,
   type ParsedPricingDimensions,
 } from '@/lib/contracts/pricingDimensions';
@@ -155,6 +155,7 @@ export type ContractPricingAssemblyRow = {
   description: string;
   route: string | null;
   distanceBand: string | null;
+  sizeBand?: string | null;
   /** Source-neutral typed interpretation; legacy display fields remain above. */
   pricingDimensions?: ParsedPricingDimensions;
   pricingDimensionSources?: {
@@ -1873,7 +1874,8 @@ function authoredEquivalenceGrainKey(row: ContractPricingAssemblyRow): string | 
  * bands are different variants even when rate and description agree.
  */
 function statedSizeBands(row: ContractPricingAssemblyRow): string {
-  return readPricingSizeRanges(`${row.sourceDescription ?? ''} ${row.rawText ?? ''}`)
+  const bands = readContractPricingSizeEvidence(row.sizeBand, row.sourceDescription, row.rawText);
+  return (bands ?? [])
     .map(({ min, max }) => `${min}:${max}`)
     .sort()
     .join(',');
@@ -2566,15 +2568,18 @@ export function assembleContractPricingRowsWithCandidates(
       // null there is a withheld or unreadable amount, never an invitation to
       // read digits back out of the raw text.
       // Older extractions persisted fallback amounts before column-role withholding existed.
-      const rateAuthority: ContractRateAuthority | null = sourceKind === 'fallback'
-        && row.rate_authority?.status !== 'review_required'
-        ? {
-            status: 'review_required',
-            basis: 'column_roles_unverified',
-            candidate_rate: row.rate_amount ?? row.rate ?? null,
-            candidate_rate_raw: rawText,
-          }
-        : row.rate_authority ?? null;
+      const sizeBand = clean(row.size_band ?? row.diameter_band);
+      const sizeEvidence = readContractPricingSizeEvidence(sizeBand, observedSourceDescription, rawText);
+      const rateAuthority: ContractRateAuthority | null = rateWithheldByAuthority(row.rate_authority)
+        ? row.rate_authority ?? null
+        : sizeEvidence == null || sourceKind === 'fallback'
+          ? {
+              status: 'review_required',
+              basis: sizeEvidence == null ? 'dimensions_unverified' : 'column_roles_unverified',
+              candidate_rate: row.rate_amount ?? row.rate ?? null,
+              candidate_rate_raw: rawText,
+            }
+          : row.rate_authority ?? null;
       const rateWithheld = rateWithheldByAuthority(rateAuthority);
       let rate = rateWithheld
         ? null
@@ -2825,6 +2830,7 @@ export function assembleContractPricingRowsWithCandidates(
           description,
           route,
           distanceBand: distance.value,
+          ...(sizeBand ? { sizeBand } : {}),
           pricingDimensions,
           pricingDimensionSources,
           unit,

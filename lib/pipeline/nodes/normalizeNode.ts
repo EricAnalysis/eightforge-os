@@ -4972,7 +4972,7 @@ function buildInvoiceOperationalRateDiffFromPersistedSnapshots(params: {
   );
   if (invoiceRows.length === 0) return null;
 
-  const contract = params.relatedDocuments
+  const pricedContracts = params.relatedDocuments
     .filter((document) => document.family === 'contract')
     .map((document) => ({
       document,
@@ -4981,9 +4981,11 @@ function buildInvoiceOperationalRateDiffFromPersistedSnapshots(params: {
         'canonicalContractRateScheduleAssembly',
       ),
     }))
-    .filter((entry) => entry.rows.length > 0)
-    .sort((left, right) => left.document.document_id.localeCompare(right.document.document_id))[0];
+    .filter((entry) => entry.rows.length > 0);
 
+  // Document id order is not a binding: with several priced contracts no
+  // operational rate diff is drawn (claude/field-relational-intelligence a3ec591).
+  const contract = pricedContracts.length === 1 ? pricedContracts[0] : null;
   if (!contract) return null;
 
   return buildCanonicalOperationalRateDiff({

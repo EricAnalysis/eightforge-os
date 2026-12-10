@@ -2,6 +2,7 @@ import { xrefPrimaryFact, xrefRelatedDocumentFact } from '@/lib/intelligence/gro
 import type { DocumentFamilySkill, SkillExecutionOutput } from '@/lib/pipeline/types';
 import {
   evidenceForFact,
+  findBoundContract,
   findRelatedDocument,
   getBooleanFact,
   getNumberFact,
@@ -48,7 +49,13 @@ export const invoiceSkill: DocumentFamilySkill = {
     'Billed amount mismatch',
   ],
   run(input): SkillExecutionOutput {
-    const contractDocument = findRelatedDocument(input.relatedDocuments, 'contract');
+    // Bound by a stated, namespaced contract reference or the billed party;
+    // never by upload order. Several candidates or a contradicted reference
+    // leave the invoice unbound (a named gap below, not a guess).
+    const contractDocument = findBoundContract(input.primaryDocument, input.relatedDocuments);
+    const unboundContractCount = contractDocument
+      ? 0
+      : input.relatedDocuments.filter((document) => document.family === 'contract').length;
     const paymentRecommendation = findRelatedDocument(input.relatedDocuments, 'payment_recommendation');
     const supportDocument = input.relatedDocuments.find((document) =>
       document.family === 'ticket' || document.family === 'spreadsheet',
@@ -108,6 +115,14 @@ export const invoiceSkill: DocumentFamilySkill = {
         status: 'info' as const,
         message: `${scopeLabel} Invoice context${contractDocument ? ' linked to a contract record' : ''}${paymentRecommendation ? ' and a payment recommendation' : ''}${supportDocument ? ' with quantity support documents' : ''}.`,
       },
+      ...(unboundContractCount > 0
+        ? [{
+            id: 'audit:invoice:contract_unbound',
+            stage: 'decision' as const,
+            status: 'warning' as const,
+            message: `Invoice not bound to any of ${unboundContractCount} project contract record${unboundContractCount === 1 ? '' : 's'}: no single contract shares a stated contract, PO, bid or SWC number in the same namespace, or matches the billed party without contradiction. Contract ceiling checks for this invoice are withheld.`,
+          }]
+        : []),
     ];
 
     if (invoiceNumber && invoiceEvidence.length > 0) {

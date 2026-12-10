@@ -47,6 +47,63 @@ migration, extraction change, canonical publication change, autonomous AI
 execution change and unresolved security-sensitive change retains its own
 qualification and applicable production gate.
 
+### Contractual ceiling applicability
+
+[PR #324](https://github.com/EricAnalysis/eightforge-os/pull/324) was independently
+qualified on December 10, 2026. Candidate `95c6d7af16cab5f01115c76f3b229dbe136f040c`,
+GitHub test merge `f1ba5738f58f876a056ec15eea815610aec503d5` and production merge
+`9cf61d8daa4c79a02ae1318b215ed6c9b43537a4` share tree
+`5416b4e0d88b8a985c3376754af4456e3457a746`. The tree includes PR #323's
+cent-exact invoice reconciliation and the concurrently merged #325 Pricing
+Assembly presentation change.
+
+- Validator compares the existing billed exposure amounts in cents against the
+  ceiling applicable to each invoice date. Same-day invoices share one
+  cumulative amount. Pre-effective billing requires operator review. The
+  exposure calculation and approval eligibility paths keep their existing
+  responsibilities.
+- Project Overview, Project Truth, project Ask and ForgeWing use the shared
+  applicability determination. The Validator summary stores a source-cited,
+  dated JSON projection for historical readers. Document Ask labels its
+  amount as a document observation. Unresolved identity, authority or dates
+  withhold the affected governing amount.
+- A human review confirms or corrects the source reading. Binding authority
+  requires supporting clause evidence. An increase or decrease without a
+  verified revised total remains unresolved. Link and precedence gaps route
+  to Linked Documents. Amount, date and identity gaps route to document Facts.
+- The final candidate passed 241 focused tests and local TypeScript. Both Full
+  Vitest runs reported 7,769 passed and 147 skipped. The 60-query Ask harness,
+  Vercel preview and Security Review passed. Adding source evidence to the
+  synthetic cleared fixture preserved the sealed ForgeWing requests.
+  [Push CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48580250048) ·
+  [PR CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48580266115) ·
+  [Ask harness](https://github.com/EricAnalysis/eightforge-os/actions/runs/48580266251)
+
+Production serves deployment `dpl_3vnofvKZ4PDCYsVsfRqxu2naGMHz`, built from
+the matching merge commit and promoted explicitly. Both `eightforge.app` and
+`eightforge-os.vercel.app` resolved to it, and `www.eightforge.app` redirected to
+the primary host. The signed-in Golden workspace and deterministic project Ask
+both reported that the governing ceiling is unresolved pending a verified
+effective date. Overview and recorded Validator showed $815,559.35 billed, with
+both invoice rows matching their recorded supported amounts. The authenticated
+ceiling and Ask requests returned 200. The signed-out ceiling request returned
+401. The deployment smoke window had zero error or fatal entries and no
+shadow-diagnostic POSTs. The smoke used stored data and ran without reprocessing,
+production data changes, provider calls or migrations.
+[Live deployment](https://vercel.com/ericanalysis-projects/eightforge-os/3vnofvKZ4PDCYsVsfRqxu2naGMHz) ·
+[Post-merge main CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48581521244)
+
+The previous live #323 deployment `dpl_96pJi3QQcGdUguFns1CrGaTiUF4P` was Ready
+before promotion and remains the traffic rollback target. If rollback is needed,
+restore production aliases to that build and repeat the authenticated financial
+and contractual reads. A Git revert of `9cf61d8` with mainline parent 1 preserves
+the earlier main history. This release needs no database rollback.
+
+Remaining dependencies are the conditional and provisional authority
+publication work, cited-instrument proposals, and correspondence authority.
+Each must pass its own qualification. A delta-only amendment requires an
+evidence-backed revised total before this release can enforce its ceiling.
+
 ### Financial reconciliation and Human Operator dependencies
 
 **Released December 10, 2026.** The final candidate

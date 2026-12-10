@@ -227,8 +227,8 @@ describe('governing pricing in the shared Validator input', () => {
       projectId,
       legacyRateScheduleItems: [],
       assembledContractPricingRows: [
-        pricingAssemblyRow({ ...authored, rowId: 'awarded-haul', rate: 12.5 }),
-        { ...pricingAssemblyRow({ ...authored, rowId: 'bidder-haul', rate: 8.25 }), sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID },
+        { ...pricingAssemblyRow({ ...authored, rowId: 'awarded-haul', rate: 12.5 }), id: 'awarded-haul' },
+        { ...pricingAssemblyRow({ ...authored, rowId: 'bidder-haul', rate: 8.25 }), id: 'bidder-haul', sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID },
       ],
       documentRelationships: [{
         source_document_id: RATE_EXHIBIT_DOCUMENT_ID,
@@ -260,7 +260,12 @@ describe('governing pricing in the shared Validator input', () => {
         rateItem({ ...authored, recordId: 'sheet-haul', documentId: RATE_EXHIBIT_DOCUMENT_ID, rateCode: null, rate: 14.5 }),
       ],
       assembledContractPricingRows: [
-        { ...pricingAssemblyRow({ ...authored, rowId: 'sheet-haul', rate: 14.5 }), sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID },
+        {
+          ...pricingAssemblyRow({ ...authored, rowId: 'sheet-haul', rate: 14.5 }),
+          id: 'sheet-haul',
+          sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID,
+          authoredValueCorrection: false,
+        },
       ],
       documentRelationships: [{
         source_document_id: RATE_EXHIBIT_DOCUMENT_ID,

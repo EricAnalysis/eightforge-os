@@ -439,7 +439,9 @@ export function adaptProjectTruthPublicationSource(source: ProjectTruthPublicati
   // could diverge from the truth that actually produced the findings, which
   // would make the published artifact misleading evidence.
   const authoritativePricing = source.authoritativeRegistry?.contractPricing ?? null;
-  const pricingCandidates = authoritativePricing != null
+  const pricingPublicationWithheld = source.requirePricingPublicationAuthority === true
+    && authoritativePricing == null;
+  const pricingCandidates = authoritativePricing != null || pricingPublicationWithheld
     ? []
     : adaptAssembledPricingRows(source.assembledContractPricingRows, {
       documentId: pricingGoverningId,
@@ -506,7 +508,13 @@ export function adaptProjectTruthPublicationSource(source: ProjectTruthPublicati
     detail: 'Current validator input does not expose a typed contract-term reference collection',
     rawValues: {}, sourceCoordinates: {}, evidenceSurvivesElsewhere: true, canonicalRecoveryPossible: true,
   })] : [];
-  const gaps = [...sourceBinding.gaps, ...contractTermGaps, ...invoice.gaps, ...matches.gaps, ...reconciliations.gaps, ...exposure.gaps]
+  const pricingAuthorityGaps = pricingPublicationWithheld && source.assembledContractPricingRows.length > 0 ? [stableGap({
+    boundary: 'manifest', reason: 'unsupported_state', sourceIdentity: 'governing-pricing',
+    rejectingFunction: 'adaptProjectTruthPublicationSource',
+    detail: 'Governing pricing publication requires an established canonical Validator registry.',
+    rawValues: {}, sourceCoordinates: {}, evidenceSurvivesElsewhere: true, canonicalRecoveryPossible: true,
+  })] : [];
+  const gaps = [...sourceBinding.gaps, ...contractTermGaps, ...pricingAuthorityGaps, ...invoice.gaps, ...matches.gaps, ...reconciliations.gaps, ...exposure.gaps]
     .sort((left, right) => left.gapKey.localeCompare(right.gapKey, 'en-US'));
   return {
     registryWithoutTransactions,

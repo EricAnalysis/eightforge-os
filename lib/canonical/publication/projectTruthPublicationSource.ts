@@ -52,4 +52,6 @@ export type ProjectTruthPublicationSource = {
    * Null in legacy mode, where no authoritative registry exists.
    */
   readonly authoritativeRegistry?: CanonicalProjectTruth | null;
+  /** The live publication path requires a qualified registry to publish governing rates. */
+  readonly requirePricingPublicationAuthority?: boolean;
 };

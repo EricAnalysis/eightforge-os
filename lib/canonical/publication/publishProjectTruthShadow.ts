@@ -121,6 +121,7 @@ export function sourceFromInput(input: CanonicalProjectTruthShadowPublicationInp
     // A bare `registry != null` check would let a duplicate-authority-blocked
     // registry's contested pricing rows reach the shadow artifact labeled
     // "authoritative", even though no authority actually selected them.
+    requirePricingPublicationAuthority: true,
     authoritativeRegistry: input.validatorInput.projectTruthAuthority != null
       && isCanonicalAuthorityEstablished(input.validatorInput.projectTruthAuthority)
       ? input.validatorInput.projectTruthAuthority.registry

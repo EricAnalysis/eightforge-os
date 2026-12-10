@@ -19,6 +19,7 @@ import type {
   ValidatorDocumentPageText,
   ValidatorFactRecord,
   ValidatorFactSource,
+  ValidatorFindingResult,
 } from '@/lib/validator/shared';
 
 // Validator acceptance for the contractual ceiling: canonical facts → the one

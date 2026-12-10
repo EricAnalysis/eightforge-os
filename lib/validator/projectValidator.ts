@@ -1,4 +1,8 @@
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
+import {
+  classifyContractualAuthority,
+  type ContractualAuthorityDocument,
+} from '@/lib/contracts/instrumentAuthority';
 import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
 import { rehydratePhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 import { resolveProvenanceCaptureState } from '@/lib/extraction/provenance/provenanceCaptureState';
@@ -534,7 +538,7 @@ function isCanonicalRateAuthorityDocument(
 function isPricingAuthorityDocument(
   document: Pick<ValidatorDocumentRow, 'title' | 'name' | 'document_type' | 'intelligence_trace'> | null,
 ): boolean {
-  if (!document) return false;
+  if (!document || !classifyContractualAuthority(document).binding) return false;
   if (isCanonicalRateAuthorityDocument(document)) return true;
 
   const label = [
@@ -1579,8 +1583,15 @@ export function buildDocumentIdsByFamily(
   for (const document of documents) {
     if (precedenceDocumentIds.has(document.id)) continue;
     const family = inferGoverningDocumentFamily(document);
+    const authority = classifyContractualAuthority(document);
     addFamilyDocument(familyDocumentIds, family, document.id);
-    if (family && governingDocumentIds[family].length === 0) {
+    const canGovernFallback =
+      family === 'contract'
+        ? authority.binding && !authority.dependent
+        : family === 'rate_sheet'
+          ? authority.binding
+          : true;
+    if (family && canGovernFallback && governingDocumentIds[family].length === 0) {
       governingDocumentIds[family].push(document.id);
     }
   }
@@ -2448,6 +2459,7 @@ function pricingReconstructionParity(
 function resolveEligiblePricingSourceDocumentIds(params: {
   readonly truthCategoryDocumentIds: ProjectValidatorInput['truthCategoryDocumentIds'];
   readonly documentById: ReadonlyMap<string, ValidatorDocumentRow>;
+  readonly precedenceDocumentById?: ReadonlyMap<string, ContractualAuthorityDocument>;
   readonly excludedDocumentIds: ReadonlySet<string>;
   readonly inactiveDocumentIds: ReadonlySet<string>;
 }): readonly string[] {
@@ -2462,7 +2474,9 @@ function resolveEligiblePricingSourceDocumentIds(params: {
     if (params.excludedDocumentIds.has(documentId)) return false;
     if (params.inactiveDocumentIds.has(documentId)) return false;
     const document = params.documentById.get(documentId) ?? null;
-    return document != null && isCanonicalRateAuthorityDocument(document);
+    if (!document || !isCanonicalRateAuthorityDocument(document)) return false;
+    const authorityRecord = params.precedenceDocumentById?.get(documentId) ?? document;
+    return classifyContractualAuthority(authorityRecord).binding;
   });
 }
 
@@ -2581,7 +2595,22 @@ function prepareContractValidationContext(
   const relationshipContext = buildContractRelationshipContext(
     params.truthCategoryDocumentIds,
   );
-  const contractDocumentId = params.truthCategoryDocumentIds.contract_identity[0] ?? null;
+  // ── Pricing source scope, resolved once for every return path below ───────
+  const precedenceFamilies = params.precedenceFamilies ?? [];
+  const documentRelationships = params.documentRelationships ?? [];
+  const excludedDocumentIds = params.excludedValidationDocumentIds ?? new Set<string>();
+  const documentById = new Map(params.documents.map((document) => [document.id, document] as const));
+  const precedenceDocumentById = new Map(
+    precedenceFamilies.flatMap((family) =>
+      family.documents.map((document) => [document.id, document] as const),
+    ),
+  );
+  const isBindingPricingDocumentId = (documentId: string): boolean => {
+    const authorityRecord = precedenceDocumentById.get(documentId) ?? documentById.get(documentId);
+    return authorityRecord ? classifyContractualAuthority(authorityRecord).binding : true;
+  };
+  const contractDocumentId =
+    params.truthCategoryDocumentIds.contract_identity.find(isBindingPricingDocumentId) ?? null;
   const sourceSnapshot = params.sourceArtifactSnapshot?.find(
     (entry) => entry.documentId === contractDocumentId,
   ) ?? null;
@@ -2591,11 +2620,6 @@ function prepareContractValidationContext(
   };
   const sourceSha256 = sourceSnapshot?.sourceSha256 ?? null;
 
-  // ── Pricing source scope, resolved once for every return path below ───────
-  const precedenceFamilies = params.precedenceFamilies ?? [];
-  const documentRelationships = params.documentRelationships ?? [];
-  const excludedDocumentIds = params.excludedValidationDocumentIds ?? new Set<string>();
-  const documentById = new Map(params.documents.map((document) => [document.id, document] as const));
   const inactiveDocumentIds = new Set(
     precedenceFamilies.flatMap((family) =>
       family.documents
@@ -2606,6 +2630,7 @@ function prepareContractValidationContext(
   const ordinarilyEligiblePricingDocumentIds = resolveEligiblePricingSourceDocumentIds({
     truthCategoryDocumentIds: params.truthCategoryDocumentIds,
     documentById,
+    precedenceDocumentById,
     excludedDocumentIds,
     inactiveDocumentIds,
   });
@@ -2632,7 +2657,8 @@ function prepareContractValidationContext(
           sourceSnapshotByDocumentId.get(sourceId)?.sourceSha256 != null
           && sourceSnapshotByDocumentId.get(targetId)?.sourceSha256 != null
         ))
-      && !inactiveDocumentIds.has(sourceId))
+      && !inactiveDocumentIds.has(sourceId)
+      && isBindingPricingDocumentId(sourceId))
     .map(([sourceId]) => sourceId);
   const eligiblePricingDocumentIds = [...new Set([
     ...ordinarilyEligiblePricingDocumentIds,
@@ -3139,6 +3165,7 @@ export async function readProjectContractCeiling(params: {
 
 function buildFactLookups(params: {
   factsByDocumentId: Map<string, ValidatorFactRecord[]>;
+  documents?: readonly Pick<ValidatorDocumentRow, 'id' | 'title' | 'name' | 'document_type'>[];
   contractValidationContext: ValidatorContractAnalysisContext | null;
   familyDocumentIds: ValidatorDocumentIdsByFamily;
   governingDocumentIds: ValidatorDocumentIdsByFamily;
@@ -3168,10 +3195,22 @@ function buildFactLookups(params: {
     ...params.governingDocumentIds.invoice,
     ...params.familyDocumentIds.invoice,
   ]);
+  const precedenceDocumentById = new Map(
+    params.precedenceFamilies.flatMap((family) =>
+      family.documents.map((document) => [document.id, document] as const),
+    ),
+  );
+  const documentById = new Map(
+    (params.documents ?? []).map((document) => [document.id, document] as const),
+  );
+  const isBindingRateDocumentId = (documentId: string): boolean => {
+    const authorityRecord = precedenceDocumentById.get(documentId) ?? documentById.get(documentId);
+    return authorityRecord ? classifyContractualAuthority(authorityRecord).binding : true;
+  };
   const rateFactDocumentIds = uniqueDocumentIds([
     ...contractIdentityDocumentIds,
     ...params.truthCategoryDocumentIds.pricing,
-  ]);
+  ]).filter(isBindingRateDocumentId);
 
   const contractProjectCodeFacts = findFactRecords(
     params.factsByDocumentId,
@@ -3914,10 +3953,25 @@ export function deriveValidatorSourceSnapshot(
   // Human-reviewed rate rows (B3) join the one assembled-row list that both the
   // legacy projection and canonical truth consume. Only documents that are rate
   // sources in this execution contribute, exactly as for extracted rows.
+  const precedenceDocumentById = new Map(
+    precedenceFamilies.flatMap((family) =>
+      family.documents.map((document) => [document.id, document] as const),
+    ),
+  );
+  const documentByIdForAuthority = new Map(
+    documents.map((document) => [document.id, document] as const),
+  );
+  const isBindingReviewedRateDocument = (documentId: string): boolean => {
+    const authorityRecord =
+      precedenceDocumentById.get(documentId) ?? documentByIdForAuthority.get(documentId);
+    return authorityRecord ? classifyContractualAuthority(authorityRecord).binding : true;
+  };
   const reviewedRateDocumentIds = new Set(uniqueDocumentIds([
     ...truthCategoryDocumentIds.contract_identity,
     ...truthCategoryDocumentIds.pricing,
-  ]).filter((documentId) => !excludedValidationDocumentIds.has(documentId)));
+  ]).filter((documentId) =>
+    !excludedValidationDocumentIds.has(documentId) && isBindingReviewedRateDocument(documentId),
+  ));
   // The single seam before legacy and canonical projection: an effective
   // human-reviewed row supersedes the machine rows for its physical target.
   const humanReviewedPricing = applyHumanReviewedPricing({
@@ -3930,6 +3984,7 @@ export function deriveValidatorSourceSnapshot(
   const documentPageText = buildDocumentPageText(legacyRowsByDocumentId);
   const baseFactLookups = buildFactLookups({
     factsByDocumentId,
+    documents,
     contractValidationContext,
     familyDocumentIds,
     governingDocumentIds,

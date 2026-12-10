@@ -26,9 +26,9 @@
  * date is on or before the date in question). Nothing here skips a stage.
  *
  * Deterministic, title-level only. An operator who ranks a document in
- * Document precedence (`operator_override_precedence`) has decided its
- * authority; that decision is respected for title-derived proposal and
- * authorization classes, never for correspondence.
+ * Document precedence (`operator_override_precedence`) orders eligible binding
+ * candidates within their family; ranking never turns correspondence, proposals,
+ * drafts, or authorization records into binding instruments.
  */
 
 export type ContractualAuthorityClass =
@@ -62,10 +62,11 @@ export type ContractualAuthority = Readonly<{
 
 const CORRESPONDENCE_TYPES = new Set(['email', 'e mail', 'correspondence', 'letter']);
 const CORRESPONDENCE_FILE_RE = /\.(?:eml|msg)$/i;
+const MAX_IDENTITY_FIELD_CHARS = 512;
 /** Message subjects as stored in a title ("RE: …", "Fw: …"). */
-const MESSAGE_SUBJECT_RE = /^\s*(?:(?:re|fw|fwd)\s*:\s*)+/i;
+const MESSAGE_SUBJECT_RE = /^\s*(?:re|fw|fwd)\s*:(?:\s*(?:re|fw|fwd)\s*:)*\s*/i;
 /** The same subject saved as a file name, where the colon becomes an underscore ("RE_ …", "Fw_ …"). */
-const MESSAGE_FILE_SUBJECT_RE = /^\s*(?:(?:re|fw|fwd)_\s*)+/i;
+const MESSAGE_FILE_SUBJECT_RE = /^\s*(?:re|fw|fwd)_(?:\s*(?:re|fw|fwd)_)*\s*/i;
 /** Named as a message, not merely about one ("Email Hosting Services Agreement" is an agreement). */
 const CORRESPONDENCE_RE = /\b(?:correspondence|e-?mail\s+(?:chain|thread|message|from|to|re)|cover\s+letter|transmittal\s+letter)\b/i;
 const AUTHORIZATION_RE = /\b(?:minutes|agenda|board\s+(?:action|resolution|approval)|council\s+(?:action|resolution)|commission\s+(?:action|meeting)|resolution\s+(?:no\.?|number|#)\s*\S+)\b/i;
@@ -77,7 +78,9 @@ const MOU_RE = /\b(?:memorandum\s+of\s+(?:understanding|agreement)|mou|moa)\b/i;
 const AMENDMENT_RE = /\b(?:amendment|addendum|modification|supplemental\s+agreement)\b/i;
 
 function identityText(document: ContractualAuthorityDocument): string {
-  return [document.title ?? '', (document.name ?? '').replace(/\.[a-z0-9]{2,5}$/i, '')]
+  const title = (document.title ?? '').slice(0, MAX_IDENTITY_FIELD_CHARS);
+  const name = (document.name ?? '').slice(0, MAX_IDENTITY_FIELD_CHARS).replace(/\.[a-z0-9]{2,5}$/i, '');
+  return [title, name]
     .join(' ')
     .replace(/[_]+/g, ' ')
     .replace(/(?<=[a-z])(?=[A-Z])/g, ' ');
@@ -102,26 +105,27 @@ function result(authorityClass: ContractualAuthorityClass, signal: string | null
 
 export function classifyContractualAuthority(document: ContractualAuthorityDocument): ContractualAuthority {
   const text = identityText(document);
-  const type = normalizedType(document.document_type);
+  const type = normalizedType((document.document_type ?? '').slice(0, MAX_IDENTITY_FIELD_CHARS));
+  const boundedTitle = (document.title ?? '').slice(0, MAX_IDENTITY_FIELD_CHARS);
+  const boundedName = (document.name ?? '').slice(0, MAX_IDENTITY_FIELD_CHARS);
 
   if (CORRESPONDENCE_TYPES.has(type)) return result('correspondence', `document type ${type}`);
-  if (CORRESPONDENCE_FILE_RE.test(document.name ?? '')) return result('correspondence', document.name ?? null);
-  const subject = MESSAGE_SUBJECT_RE.exec(document.title ?? '') ?? MESSAGE_FILE_SUBJECT_RE.exec(document.name ?? '');
+  if (CORRESPONDENCE_FILE_RE.test(boundedName)) return result('correspondence', boundedName || null);
+  const subject = MESSAGE_SUBJECT_RE.exec(boundedTitle) ?? MESSAGE_FILE_SUBJECT_RE.exec(boundedName);
   if (subject) return result('correspondence', subject[0].trim());
   const mail = CORRESPONDENCE_RE.exec(text);
   if (mail) return result('correspondence', mail[0]);
 
-  const override = document.operator_override_precedence === true;
-  if (normalizedType(document.authority_status) === 'draft' && !override) return result('proposal', 'authority status draft');
+  if (normalizedType(document.authority_status) === 'draft') return result('proposal', 'authority status draft');
 
   const authorization = AUTHORIZATION_RE.exec(text);
-  if (authorization && !override) {
+  if (authorization) {
     const unapproved = UNAPPROVED_RE.exec(text);
     return result('authorization_record', authorization[0],
       unapproved ? false : APPROVED_RE.test(text) ? true : null);
   }
   const proposal = PROPOSAL_RE.exec(text);
-  if (proposal && !override) return result('proposal', proposal[0]);
+  if (proposal) return result('proposal', proposal[0]);
 
   const changeOrder = CHANGE_ORDER_RE.exec(text);
   if (changeOrder) return result('change_order', changeOrder[0]);

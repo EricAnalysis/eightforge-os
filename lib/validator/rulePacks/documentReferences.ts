@@ -52,6 +52,28 @@ function compareLocations(left: Location, right: Location): number {
     || left.offset - right.offset;
 }
 
+const MAX_REFERENCE_SCAN_PAGES = 200;
+const MAX_REFERENCE_PAGE_CHARS = 32_768;
+const MAX_REFERENCE_DOC_CHARS = 262_144;
+
+function boundedOrderedPages(
+  pages: readonly { page: number; text: string }[],
+): Array<{ page: number; text: string }> {
+  const ordered = [...pages]
+    .sort((left, right) => left.page - right.page)
+    .slice(0, MAX_REFERENCE_SCAN_PAGES);
+  const result: Array<{ page: number; text: string }> = [];
+  let remaining = MAX_REFERENCE_DOC_CHARS;
+  for (const entry of ordered) {
+    if (remaining <= 0) break;
+    const text = (entry.text ?? '').slice(0, Math.min(MAX_REFERENCE_PAGE_CHARS, remaining));
+    if (text.length === 0) continue;
+    remaining -= text.length;
+    result.push({ page: entry.page, text });
+  }
+  return result;
+}
+
 /** Documents resolved as amendments, or that are the amending side of an `amends` relationship. */
 function amendmentDocumentIds(input: ProjectValidatorInput): Set<string> {
   const ids = new Set<string>(input.truthCategoryDocumentIds.amendments ?? []);
@@ -101,7 +123,7 @@ function runReferencedAmendmentRules(input: ProjectValidatorInput): ValidatorFin
   const locationsByNumber = new Map<number, Location[]>();
   for (const documentId of scanned) {
     const ownNumber = identityByDocument.get(documentId);
-    const pages = [...(pageTextByDocument.get(documentId) ?? [])].sort((left, right) => left.page - right.page);
+    const pages = boundedOrderedPages(pageTextByDocument.get(documentId) ?? []);
     for (const { page, text } of pages) {
       for (const reference of detectNumberedAmendmentReferences(text)) {
         if (reference.number === ownNumber || satisfied.has(reference.number)) continue;
@@ -170,16 +192,26 @@ function runReferencedAmendmentRules(input: ProjectValidatorInput): ValidatorFin
  * no identity conflict into a non-authoritative `amends` proposal; only the
  * operator's link_relationship action creates the relationship.
  */
-const LABELLED_IDENTIFIER_RE = /\b(?:contract|agreement|project|bid|solicitation|swc|ewa)\s*(?:nos?\.?|number|num\.?|#)\s*[:#]?\s*(?:[A-Z]{2,5}\s+)?([A-Z]{0,4}\d[A-Z0-9]*(?:[-/.][A-Z0-9]+)*)/gi;
+const LABELLED_IDENTIFIER_RE = /\b(?:contract|agreement|project|bid|solicitation|swc|ewa) ?(?:nos?\.?|number|num\.?|#) ?[:#]? ?(?:[A-Z]{2,5} )?([A-Z]{0,4}\d[A-Z0-9]{0,31}(?:[-/.][A-Z0-9]{1,32}){0,7})/gi;
+const IDENTIFIER_TOKEN_RE = /[A-Za-z0-9]+(?:[-/.][A-Za-z0-9]+)*/g;
 const MIN_IDENTIFIER_DIGITS = 5;
+const MAX_IDENTIFIER_LENGTH = 64;
+const MAX_IDENTIFIER_SEGMENTS = 8;
+const MAX_STATED_IDENTIFIERS_PER_DOC = 64;
+const MAX_KNOWN_IDENTIFIERS = 256;
 const MAX_CITATION_PAGES = 4;
 const EXCERPT_RADIUS = 60;
 const EFFECTIVE_DATE_KEYS = ['effective_date', 'execution_date', 'executed_date', 'change_order_date'] as const;
 const CONTRACTOR_KEYS = ['contractor_name', 'vendor_name'] as const;
 const CONTRACT_NUMBER_KEYS = ['contract_number'] as const;
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function countDigits(value: string): number {
+  let digits = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code >= 48 && code <= 57) digits += 1;
+  }
+  return digits;
 }
 
 function excerptAround(text: string, start: number, end: number): string {
@@ -188,18 +220,77 @@ function excerptAround(text: string, start: number, end: number): string {
   return text.slice(from, to).trim().slice(0, 300);
 }
 
+function normalizedBoundedPages(
+  pages: readonly { page: number; text: string }[],
+): Array<{ page: number; normalized: string }> {
+  return boundedOrderedPages(pages).map(({ page, text }) => ({
+    page,
+    normalized: text.replace(/\s+/g, ' '),
+  }));
+}
+
 /** Labelled identifiers a document's page text states, with the first page and text stating each. */
-function statedIdentifiers(pages: readonly { page: number; text: string }[]): Map<string, { page: number; text: string }> {
+function statedIdentifiersFromNormalizedPages(
+  pages: readonly { page: number; normalized: string }[],
+): Map<string, { page: number; text: string }> {
   const stated = new Map<string, { page: number; text: string }>();
-  for (const { page, text } of [...pages].sort((left, right) => left.page - right.page)) {
-    const normalized = text.replace(/\s+/g, ' ');
+  for (const { page, normalized } of pages) {
     for (const match of normalized.matchAll(LABELLED_IDENTIFIER_RE)) {
       const identifier = (match[1] ?? '').replace(/[-/.]+$/, '').toUpperCase();
-      if ((identifier.match(/\d/g) ?? []).length < MIN_IDENTIFIER_DIGITS) continue;
-      if (!stated.has(identifier)) stated.set(identifier, { page, text: match[0].trim().slice(0, 300) });
+      if (identifier.length > MAX_IDENTIFIER_LENGTH || countDigits(identifier) < MIN_IDENTIFIER_DIGITS) continue;
+      if (!stated.has(identifier)) {
+        stated.set(identifier, { page, text: match[0].trim().slice(0, 300) });
+        if (stated.size >= MAX_STATED_IDENTIFIERS_PER_DOC) return stated;
+      }
     }
   }
   return stated;
+}
+
+function collectCitedIdentifierMatches(
+  pages: readonly { page: number; normalized: string }[],
+  knownIdentifiers: ReadonlySet<string>,
+): Map<string, Array<{ page: number; excerpt: string }>> {
+  const citationsByIdentifier = new Map<string, Array<{ page: number; excerpt: string }>>();
+  if (knownIdentifiers.size === 0) return citationsByIdentifier;
+
+  for (const { page, normalized } of pages) {
+    const matchedOnPage = new Set<string>();
+    for (const match of normalized.matchAll(IDENTIFIER_TOKEN_RE)) {
+      const rawToken = match[0];
+      const matchStart = match.index ?? 0;
+      if (countDigits(rawToken) < MIN_IDENTIFIER_DIGITS) continue;
+      const upperToken = rawToken.toUpperCase();
+
+      // Collect segment start offsets (beginning of token and after each [-/.]).
+      const segmentStarts: number[] = [0];
+      for (let idx = 0; idx < upperToken.length; idx += 1) {
+        const ch = upperToken.charCodeAt(idx);
+        if (ch === 45 || ch === 46 || ch === 47) {
+          segmentStarts.push(idx + 1);
+        }
+      }
+      const firstCandidateIndex = Math.max(0, segmentStarts.length - MAX_IDENTIFIER_SEGMENTS);
+      for (let segIdx = firstCandidateIndex; segIdx < segmentStarts.length; segIdx += 1) {
+        const relStart = segmentStarts[segIdx]!;
+        const suffixLen = upperToken.length - relStart;
+        if (suffixLen > MAX_IDENTIFIER_LENGTH || suffixLen < MIN_IDENTIFIER_DIGITS) continue;
+        const candidate = relStart === 0 ? upperToken : upperToken.slice(relStart);
+        if (matchedOnPage.has(candidate) || !knownIdentifiers.has(candidate)) continue;
+        if (countDigits(candidate) < MIN_IDENTIFIER_DIGITS) continue;
+        matchedOnPage.add(candidate);
+        const existing = citationsByIdentifier.get(candidate) ?? [];
+        if (existing.length < MAX_CITATION_PAGES) {
+          existing.push({
+            page,
+            excerpt: excerptAround(normalized, matchStart + relStart, matchStart + upperToken.length),
+          });
+          citationsByIdentifier.set(candidate, existing);
+        }
+      }
+    }
+  }
+  return citationsByIdentifier;
 }
 
 /** One unconflicted fact value; a fact with competing observations is not a stated value. */
@@ -279,13 +370,19 @@ export function runCitedInstrumentRules(input: ProjectValidatorInput): Validator
     && authorityOf(documentId).binding)
     .sort((left, right) => left.localeCompare(right, 'en-US'));
   const statedByBase = new Map(baseIds.map((documentId) =>
-    [documentId, statedIdentifiers(pageTextByDocument.get(documentId) ?? [])] as const));
+    [documentId, statedIdentifiersFromNormalizedPages(normalizedBoundedPages(pageTextByDocument.get(documentId) ?? []))] as const));
   const knownIdentifiers = new Set<string>();
-  for (const stated of statedByBase.values()) for (const identifier of stated.keys()) knownIdentifiers.add(identifier);
+  for (const stated of statedByBase.values()) {
+    for (const identifier of stated.keys()) {
+      knownIdentifiers.add(identifier);
+      if (knownIdentifiers.size >= MAX_KNOWN_IDENTIFIERS) break;
+    }
+    if (knownIdentifiers.size >= MAX_KNOWN_IDENTIFIERS) break;
+  }
 
   const findings: ValidatorFindingResult[] = [];
   for (const instrument of instruments) {
-    const pages = [...(pageTextByDocument.get(instrument.id) ?? [])].sort((left, right) => left.page - right.page);
+    const pages = normalizedBoundedPages(pageTextByDocument.get(instrument.id) ?? []);
     if (pages.length === 0) continue;
     const instrumentParty = stringFact(input, instrument.id, CONTRACTOR_KEYS);
     const instrumentNumber = stringFact(input, instrument.id, CONTRACT_NUMBER_KEYS);
@@ -297,14 +394,10 @@ export function runCitedInstrumentRules(input: ProjectValidatorInput): Validator
       field_value: effectiveDate ?? 'not stated',
       note: 'The instrument\'s effective date is not established by this finding.',
     });
+    const citationsByIdentifier = collectCitedIdentifierMatches(pages, knownIdentifiers);
     let matchedAny = false;
-    for (const identifier of [...knownIdentifiers].sort()) {
-      const tokenRe = new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(identifier)}(?![A-Za-z0-9]|[-/.][A-Za-z0-9])`, 'i');
-      const citations = pages.flatMap(({ page, text }) => {
-        const normalized = text.replace(/\s+/g, ' ');
-        const match = tokenRe.exec(normalized);
-        return match ? [{ page, excerpt: excerptAround(normalized, match.index, match.index + match[0].length) }] : [];
-      }).slice(0, MAX_CITATION_PAGES);
+    for (const identifier of [...citationsByIdentifier.keys()].sort()) {
+      const citations = citationsByIdentifier.get(identifier) ?? [];
       if (citations.length === 0) continue;
       matchedAny = true;
       const targets = baseIds.filter((documentId) => statedByBase.get(documentId)?.has(identifier));
@@ -377,7 +470,7 @@ export function runCitedInstrumentRules(input: ProjectValidatorInput): Validator
     // The instrument names the contract it modifies, but no binding project
     // document states that identifier: the relationship stays unresolved and
     // the operator is told what is missing.
-    const cited = statedIdentifiers(pages);
+    const cited = statedIdentifiersFromNormalizedPages(pages);
     if (cited.size === 0) continue;
     const identifiers = [...cited.keys()].sort().slice(0, 3);
     findings.push(makeFinding({

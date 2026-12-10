@@ -51,6 +51,7 @@ import type {
 } from '@/types/validator';
 
 type ValidatorTabProps = {
+  contractualCeiling?: import('@/lib/contracts/contractCeilingApplicability').ProjectContractCeiling | null;
   projectId: string;
   documents?: readonly CanonicalProjectTruthDocumentInput[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
@@ -380,6 +381,7 @@ function ReadinessSummaryRow(props: {
 
 export function ValidatorTab({
   projectId,
+  contractualCeiling,
   documents = [],
   documentRelationships = [],
   transactionDatasets = [],
@@ -919,11 +921,11 @@ export function ValidatorTab({
                   {formatCurrency(gateAmount)}
                 </strong>
               </span>
-              {summary.nte_amount != null ? (
+              {contractualCeiling?.status === 'selected' && contractualCeiling.amount != null ? (
                 <span>
                   Ceiling{' '}
                   <strong className="ef-tabular font-semibold text-[var(--ef-text-primary)]">
-                    {formatCurrency(summary.nte_amount)}
+                    {formatCurrency(contractualCeiling.amount)}
                   </strong>
                 </span>
               ) : null}

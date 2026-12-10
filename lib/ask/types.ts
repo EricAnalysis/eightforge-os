@@ -305,6 +305,7 @@ export interface AskProjectRecord {
 }
 
 export interface RetrievalResult {
+  contractualCeiling?: import('@/lib/contracts/contractCeilingApplicability').ProjectContractCeiling | null;
   facts: StructuredFact[];
   /** Withheld machine observations; existing human review may resolve the key. */
   factConflicts?: import('@/lib/extraction/activeFactConflicts').ActiveExtractionFactConflict[];

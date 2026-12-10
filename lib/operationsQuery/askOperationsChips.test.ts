@@ -65,7 +65,10 @@ describe('askOperationsChips', () => {
           status: 'active',
           created_at: '2024-01-01T00:00:00.000Z',
           validation_summary_json: {
-            nte_amount: 100,
+            nte_amount: 999,
+            contract_ceiling_applicability: {
+              status: 'selected', amount: 100, asOfDate: '2026-12-10', documentIds: ['contract'],
+            },
             total_billed: 90,
           },
         },

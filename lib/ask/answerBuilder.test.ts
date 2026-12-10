@@ -3,7 +3,7 @@ import { describe, it } from 'vitest';
 import { buildAskResponse } from '@/lib/ask/answerBuilder';
 
 describe('ask answer builder', () => {
-  it('returns sourced fact response', () => {
+  it('returns the shared governing amount rather than a stale document amount', () => {
     const response = buildAskResponse({
       question: {
         intent: 'fact_question',
@@ -12,6 +12,11 @@ describe('ask answer builder', () => {
         originalQuestion: 'What is the contract ceiling?',
       },
       retrieval: {
+        contractualCeiling: {
+          status: 'selected', amount: 2700000, documentIds: ['governing-amendment'], sourcePage: 2,
+          factId: 'contract-ceiling', effectiveDate: '2026-03-01', asOfDate: '2026-12-10',
+          instrumentRole: 'amendment', retroactive: false, requirement: null,
+        },
         facts: [
           {
             id: 'fact-1',
@@ -41,9 +46,9 @@ describe('ask answer builder', () => {
       orgId: 'org-1',
     });
 
-    assert.match(response.answer, /\$2,500,000/);
+    assert.match(response.answer, /\$2,700,000/);
     assert.equal(response.retrievalUsed, 'facts');
-    assert.equal(response.sources[0]?.type, 'fact');
+    assert.equal(response.sources[0]?.documentId, 'governing-amendment');
     assert.ok(response.confidenceScore >= 80);
   });
 
@@ -140,7 +145,7 @@ describe('ask answer builder', () => {
     assert.ok(response.sources.some((source) => source.type === 'validator'));
   });
 
-  it('returns ceiling versus billed reasoning answer', () => {
+  it('withholds an overrun inferred from old ceiling and billing facts', () => {
     const response = buildAskResponse({
       question: {
         intent: 'fact_question',
@@ -200,11 +205,8 @@ describe('ask answer builder', () => {
       orgId: 'org-1',
     });
 
-    assert.match(response.answer, /over the ceiling/i);
-    assert.equal(response.retrievalUsed, 'relationships');
-    assert.equal(response.relationships?.[0]?.type, 'ceiling_vs_billed');
-    assert.ok(response.sources.some((source) => source.type === 'calculation'));
-    assert.ok(response.sources.some((source) => source.type === 'fact'));
+    assert.match(response.answer, /provide one billing or effective date/i);
+    assert.equal(response.relationships, undefined);
   });
 
   it('returns contractor mismatch reasoning answer', () => {

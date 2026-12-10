@@ -125,11 +125,19 @@ function validateRows(fixture: string, projectId: string, projectName: string, s
   const documents = state.documents.map((spec) => documentRow(fixture, projectId, spec));
   const relationships = state.relationships.map((spec) => relationshipRow(fixture, projectId, spec));
   const titles = new Map(state.documents.map((spec) => [spec.key, spec.title]));
+  const legacyRowsByDocumentId = new Map(state.documents.flatMap((spec, index) => {
+    if (!spec.sourcePageText) return [];
+    const documentId = documents[index]!.id;
+    return [[documentId, {
+      document_id: documentId,
+      data: { extraction: { evidence_v1: { page_text: [{ page_number: 1, text: spec.sourcePageText }] } } },
+    }] as const];
+  }));
   const reads = {
     project: { id: projectId, organization_id: QUALIFICATION_ORGANIZATION_ID, name: projectName, code: fixture, validation_status: 'FINDINGS_OPEN',
       validation_summary_json: null, validation_phase: state.phase },
     documents, factRows: state.facts.map((spec) => factRow(fixture, projectId, titles.get(spec.documentKey) ?? '', spec)),
-    legacyRowsByDocumentId: new Map(), overrideRows: [], reviewRows: [], ruleStateByRuleId: new Map(), mobileTickets: [], loadTickets: [], transactionData: null,
+    legacyRowsByDocumentId, overrideRows: [], reviewRows: [], ruleStateByRuleId: new Map(), mobileTickets: [], loadTickets: [], transactionData: null,
     sourceArtifactSnapshotResult: SOURCE_ARTIFACTS, regionAssertionRows: [],
     precedenceFamilies: resolveDocumentPrecedence({ documents: documents as never, relationships: relationships as never }),
     documentRelationships: relationships, contractUploadGuidance: null, invoiceLineRateLinkRows: [],

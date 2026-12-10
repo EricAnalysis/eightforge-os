@@ -1,3 +1,4 @@
+import { recordedSelectedCeiling } from '@/lib/contracts/contractCeilingApplicability';
 import {
   logCoverageGap,
   openProjectLinks,
@@ -350,13 +351,14 @@ function rankNteApproach(
   const scored = rollups
     .map((r) => {
       const s = resolveProjectValidatorSummary(r.project);
-      const nte = s.nte_amount;
+      const recorded = recordedSelectedCeiling(r.project.validation_summary_json);
+      const nte = recorded?.amount;
       const billed = s.total_billed;
       const util =
         nte != null && nte > 0 && billed != null && Number.isFinite(billed)
           ? billed / nte
           : null;
-      return { r, util, nte, billed };
+      return { r, util, nte, billed, date: recorded?.asOfDate };
     })
     .filter((x) => x.util != null)
     .sort((a, b) => (b.util ?? 0) - (a.util ?? 0))
@@ -364,18 +366,18 @@ function rankNteApproach(
 
   if (scored.length === 0) return operationsMissing(intentType);
 
-  const evidence = scored.map(({ r, util, nte, billed }) =>
+  const evidence = scored.map(({ r, util, nte, billed, date }) =>
     evidenceRow(
       rollups,
       r,
-      `NTE utilization ~${((util ?? 0) * 100).toFixed(1)}% (billed ${billed ?? '—'} vs NTE ${nte ?? '—'} from validation summary).`,
+      `NTE utilization ~${((util ?? 0) * 100).toFixed(1)}% (billed ${billed ?? '—'} vs NTE ${nte ?? '—'} recorded by Validator on ${date}).`,
       `rank:nte:${r.project.id}`,
     ),
   );
   const top = scored[0]!.r;
   return buildAskOperationsResult({
     intentType,
-    result: `Highest NTE utilization: ${top.project.name} (~${((scored[0]!.util ?? 0) * 100).toFixed(1)}% of recorded NTE).`,
+    result: `Highest recorded billed-to-ceiling ratio: ${top.project.name} (~${((scored[0]!.util ?? 0) * 100).toFixed(1)}% of recorded NTE).`,
     evidence,
     status: 'Ranked',
     nextAction: queuePrimaryNextAction('approaching_nte'),
@@ -399,8 +401,8 @@ function rankHighestContract(
 ): AskOperationsResult {
   const ranked = rollups
     .map((r) => {
-      const s = resolveProjectValidatorSummary(r.project);
-      return { r, nte: s.nte_amount };
+      const recorded = recordedSelectedCeiling(r.project.validation_summary_json);
+      return { r, nte: recorded?.amount, date: recorded?.asOfDate };
     })
     .filter((x) => x.nte != null && x.nte > 0)
     .sort((a, b) => (b.nte ?? 0) - (a.nte ?? 0))
@@ -408,11 +410,11 @@ function rankHighestContract(
 
   if (ranked.length === 0) return operationsMissing(intentType);
 
-  const evidence = ranked.map(({ r, nte }) =>
+  const evidence = ranked.map(({ r, nte, date }) =>
     evidenceRow(
       rollups,
       r,
-      `Recorded NTE / ceiling from validation summary: ${nte?.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}.`,
+      `Ceiling recorded by Validator on ${date}: ${nte?.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}.`,
       `rank:contract:${r.project.id}`,
     ),
   );
@@ -482,29 +484,30 @@ function rankUninvoicedExposure(
   const scored = rollups
     .map((r) => {
       const s = resolveProjectValidatorSummary(r.project);
-      const nte = s.nte_amount;
+      const recorded = recordedSelectedCeiling(r.project.validation_summary_json);
+      const nte = recorded?.amount;
       const billed = s.total_billed;
       const remaining =
         nte != null && billed != null && nte >= billed ? nte - billed : null;
-      return { r, remaining, atRisk: s.total_at_risk };
+      return { r, remaining, atRisk: s.total_at_risk, date: recorded?.asOfDate };
     })
     .filter((x) => x.remaining != null && x.remaining > 0)
     .sort((a, b) => (b.remaining ?? 0) - (a.remaining ?? 0))
     .slice(0, 5);
 
   if (scored.length > 0) {
-    const evidence = scored.map(({ r, remaining }) =>
+    const evidence = scored.map(({ r, remaining, date }) =>
       evidenceRow(
         rollups,
         r,
-        `Remaining capacity vs billed (NTE − billed): ${(remaining ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}.`,
+        `Recorded ceiling less recorded billing on ${date}: ${(remaining ?? 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}.`,
         `rank:uninvoiced:${r.project.id}`,
       ),
     );
     const top = scored[0]!.r;
     return buildAskOperationsResult({
       intentType,
-      result: `Highest remaining capacity before NTE (structured): ${top.project.name}.`,
+      result: `Largest recorded difference between ceiling and billed amount: ${top.project.name}.`,
       evidence,
       status: 'Ranked',
       nextAction: 'Confirm uninvoiced exposure against invoices in the project workspace.',

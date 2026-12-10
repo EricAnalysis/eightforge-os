@@ -33,7 +33,6 @@ const sourceIds = (ids: number[], identities: string[]) => ids.forEach(id => can
 sourceIds([1, 23], ['project:synthetic-project:invoice:SYN-101:billed_amount']);
 sourceIds([3, 24, 54], ['project:synthetic-project:validator-summary']);
 sourceIds([2, 27, 28, 29], ['project:synthetic-project:validator-summary']);
-sourceIds([42], ['project:synthetic-project:total_billed', 'project:synthetic-project:nte_amount']);
 sourceIds([5], ['project:synthetic-project:validator-summary']);
 sourceIds([4], ['synthetic-total-fact', 'project:synthetic-project:invoice:SYN-101:billed_amount']);
 // Exposure is a prebuilt validation snapshot field, not an independently
@@ -49,7 +48,8 @@ refusal([5], /ticket.*cost/i);
 material([4], ['815,559', 'SYN-101']);
 material([6, 29], ['115,559']);
 material([25, 53, 57], ['none', 'execution']);
-material([42], ['1,000,000', '815,559']);
+// A stored scalar and project total cannot prove dated contractual proximity.
+refusal([42], /ceiling.*dated cumulative billing/i);
 material([49], ['no document', 'canonical']);
 material([52], ['no document', 'canonical']);
 material([17, 60], ['Synthetic Operations', '1']);

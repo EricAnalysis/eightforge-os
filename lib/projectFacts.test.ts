@@ -1133,7 +1133,7 @@ describe('resolveCanonicalProjectFacts', () => {
     const contractRows = sections.find((section) => section.key === 'contract')?.rows ?? [];
     assert.equal(contractRows.find((row) => row.key === 'governing_contract')?.value, 'Golden Project Governing Contract');
     assert.equal(contractRows.find((row) => row.key === 'governing_contract')?.state, 'derived');
-    assert.equal(contractRows.find((row) => row.key === 'contract_ceiling')?.value, '$250,000');
+    assert.match(contractRows.find((row) => row.key === 'contract_ceiling')?.value ?? '', /unavailable/i);
     assert.equal(
       contractRows.find((row) => row.key === 'rate_schedule')?.value,
       'Rate schedule present. Activation or eligibility language may require operator review.',

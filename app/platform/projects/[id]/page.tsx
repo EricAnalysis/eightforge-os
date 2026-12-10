@@ -28,9 +28,11 @@ export default function ProjectDetailPage({
       activityEvents: data.activityEvents,
       members: data.members,
       validationFindings: data.validationFindings,
+      contractualCeiling: data.contractualCeiling,
     });
   }, [
     data.activityEvents,
+    data.contractualCeiling,
     data.decisions,
     data.documentReviews,
     data.documents,
@@ -111,6 +113,7 @@ export default function ProjectDetailPage({
   return (
     <ProjectOverview
       model={model}
+      contractualCeiling={data.contractualCeiling}
       documents={data.documents}
       documentRelationships={data.documentRelationships}
       transactionDatasets={data.transactionDatasets}
@@ -127,6 +130,7 @@ export default function ProjectDetailPage({
       validatorTab={(issueObjects) => (
         <ValidatorTab
           projectId={id}
+          contractualCeiling={data.contractualCeiling}
           documents={data.documents}
           documentRelationships={data.documentRelationships}
           transactionDatasets={data.transactionDatasets}

@@ -765,6 +765,7 @@ export function ValidatorEvidenceDrawer({
     projectId: activeFinding.project_id,
     findingId: activeFinding.id,
     subjectId: activeFinding.subject_id,
+    field: activeFinding.field,
     evidence: evidence.map((item) => ({ documentId: item.source_document_id, page: item.source_page })),
   }).flatMap((action) => (
     action.kind === 'open_linked_documents' || action.kind === 'upload_document' ? [action] : []

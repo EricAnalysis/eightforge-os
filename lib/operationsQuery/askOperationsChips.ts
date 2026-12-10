@@ -1,3 +1,4 @@
+import { recordedSelectedCeiling } from '@/lib/contracts/contractCeilingApplicability';
 import { DECISION_OPEN_STATUSES } from '@/lib/overdue';
 import { resolveProjectValidatorSummary } from '@/lib/projectOverview';
 import type { OperationalQueueModel } from '@/lib/server/operationalQueue';
@@ -58,7 +59,7 @@ export function computeAskOperationsPortfolioSignals(
 
   const hasNteRisk = rollups.some((r) => {
     const s = resolveProjectValidatorSummary(r.project);
-    const nte = s.nte_amount;
+    const nte = recordedSelectedCeiling(r.project.validation_summary_json)?.amount;
     const billed = s.total_billed;
     const util =
       nte != null && nte > 0 && billed != null && Number.isFinite(billed) ? billed / nte : null;

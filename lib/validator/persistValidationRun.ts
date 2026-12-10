@@ -859,6 +859,7 @@ function buildEffectiveValidatorResult(params: {
       ?? params.result.exposure
       ?? null,
     nte_amount: params.result.summary.nte_amount ?? null,
+    contract_ceiling_applicability: params.result.summary.contract_ceiling_applicability ?? null,
     total_billed:
       params.result.summary.total_billed
       ?? params.result.exposure?.total_billed_amount

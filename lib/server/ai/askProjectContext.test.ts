@@ -57,6 +57,24 @@ describe('buildAskProjectContext', () => {
     }));
   });
 
+  it('gives ForgeWing the dated authority result without the older summary value', async () => {
+    const contractualCeiling = {
+      status: 'conflict', asOfDate: '2026-10-01', amount: null, documentIds: ['change-1', 'change-2'],
+      sourcePage: null, factId: null, instrumentRole: null, effectiveDate: null, retroactive: false, requirement: null,
+    };
+    retrieveProjectTruthMock.mockResolvedValue({
+      contractualCeiling, facts: [], validatorFindings: [], decisions: [], documents: [], relationships: [], rawData: {},
+    });
+    const context = await buildAskProjectContext({
+      admin: {} as never, orgId: 'org-1', projectId: 'project-1',
+      question: 'What was the contractual ceiling as of 2026-10-01?',
+      project: { id: 'project-1', name: 'Fixture', validation_status: null, validation_summary_json: { nte_amount: 12345 } },
+      readReviewedTruth: async () => ({ status: 'ok', effective: [], held: [] }),
+    });
+    expect(context.retrieval.contractualCeiling).toEqual(contractualCeiling);
+    expect(context.project.validationSummary).toBeNull();
+  });
+
   it('rejects a mismatched project row before retrieval', async () => {
     await assert.rejects(
       () => buildAskProjectContext({

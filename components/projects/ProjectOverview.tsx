@@ -57,6 +57,7 @@ import type { ValidationEvidence, ValidationFinding } from '@/types/validator';
 
 type ProjectOverviewProps = {
   model: ProjectOverviewModel;
+  contractualCeiling?: import('@/lib/contracts/contractCeilingApplicability').ProjectContractCeiling | null;
   documents?: ProjectDocumentRow[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
   transactionDatasets?: CanonicalProjectTransactionDatasetInput[];
@@ -1142,6 +1143,7 @@ function ApprovalStatusPanel({ model }: { model: ProjectOverviewModel }) {
 
 export function ProjectOverview({
   model,
+  contractualCeiling,
   documents = [],
   documentRelationships = [],
   transactionDatasets = [],
@@ -1450,6 +1452,7 @@ export function ProjectOverview({
     documentRelationships,
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
+    contractualCeiling,
   });
   const overviewBriefing = resolveCanonicalProjectOverviewBriefing({
     validationStatus: model.project.validation_status ?? null,
@@ -1460,6 +1463,7 @@ export function ProjectOverview({
     documentRelationships,
     transactionDatasets,
     precomputed: precomputedTransactionSummary,
+    contractualCeiling,
     requiredReviewCount,
   });
 

@@ -8,6 +8,7 @@ import type {
 import type { CanonicalProjectTruthExecutionContext } from '@/lib/canonical/authority/canonicalExecutionContext';
 import type { SourceIdentityReadFailure } from '@/lib/sourceIdentityReadFailure';
 import type { ContractAnalysisResult } from '@/lib/contracts/types';
+import type { ContractCeilingDetermination } from '@/lib/contracts/contractCeilingApplicability';
 import type { ContractPricingAssemblyRow } from '@/lib/contracts/contractPricingAssembly';
 import type { AuthoredRateRowQuarantine } from '@/lib/contracts/authoredRowQuarantine';
 import type { EvidenceObject } from '@/lib/extraction/types';
@@ -343,7 +344,17 @@ export type ValidatorFactLookups = {
   pricingContextDocumentIds: string[];
   complianceContextDocumentIds: string[];
   amendmentContextDocumentIds: string[];
+  /** The binding ceiling's source fact when one governs currently; null when none does. */
   nteFact: ValidatorFactRecord | null;
+  /**
+   * The contractual ceiling currently governing: the contract's dated amends
+   * chain, same party and contract, estimate versus binding, conflicts kept.
+   * Absent when no governing contract was resolved (and on hand-built inputs).
+   */
+  contractCeiling?: ContractCeilingDetermination<ValidatorFactRecord>;
+  /** The ceiling in effect on a billing date (YYYY-MM-DD), by the same resolver. */
+  ceilingEvaluationDate?: string;
+  ceilingAsOf?: (date: string) => ContractCeilingDetermination<ValidatorFactRecord>;
   contractDocumentId: string | null;
   contractCeilingTypeFact: ValidatorFactRecord | null;
   contractCeilingType: string | null;
@@ -792,6 +803,8 @@ export function makeFinding(params: {
   severity: ValidationSeverity;
   subjectType: string;
   subjectId: string;
+  checkKeyQualifier?: string;
+  approvalGateEffect?: ValidationFinding['approval_gate_effect'];
   status?: ValidationFinding['status'];
   field?: string | null;
   expected?: unknown;
@@ -803,7 +816,7 @@ export function makeFinding(params: {
   actionEligible?: boolean;
   evidence?: FindingEvidenceInput[];
 }): ValidatorFindingResult {
-  const checkKey = `${params.ruleId}:${params.subjectId}`;
+  const checkKey = [params.ruleId, params.subjectId, params.checkKeyQualifier].filter(Boolean).join(':');
   const id = [checkKey, params.field ?? null]
     .filter((value): value is string => typeof value === 'string' && value.length > 0)
     .join(':');
@@ -849,6 +862,7 @@ export function makeFinding(params: {
       )),
       decision_eligible: params.decisionEligible ?? false,
       action_eligible: params.actionEligible ?? false,
+    ...(params.approvalGateEffect ? { approval_gate_effect: params.approvalGateEffect } : {}),
       linked_decision_id: null,
       linked_action_id: null,
       resolved_by_user_id: null,
@@ -1057,7 +1071,29 @@ export function messageForFinding(finding: ValidationFinding): string {
   return humanizeRuleId(finding.rule_id);
 }
 
+/**
+ * A finding whose correction is a different fact than its rule's default: an
+ * undated amendment is corrected on its effective date, an undated invoice on
+ * its invoice date.
+ */
+const FINDING_FACT_KEYS_BY_RULE_FIELD: Record<string, Record<string, string[]>> = {
+  FINANCIAL_NTE_FACT_MISSING: {
+    effective_date: ['effective_date'],
+    invoice_date: ['invoice_date'],
+    ceiling_basis: ['contract_ceiling', 'nte_amount'],
+    ceiling_amount_role: ['contract_ceiling', 'nte_amount'],
+    ceiling_instrument_identity: ['contractor_name', 'contract_number'],
+    amendment_link: [],
+    ceiling_in_effect: [],
+    ceiling_billing_identity: ['invoice_number'],
+    ceiling_invoice_period: ['invoice_date', 'effective_date'],
+    billed_amount: ['billed_amount'],
+  },
+};
+
 export function factKeysForFinding(finding: ValidationFinding): string[] {
+  const byField = finding.field ? FINDING_FACT_KEYS_BY_RULE_FIELD[finding.rule_id]?.[finding.field] : undefined;
+  if (byField) return byField;
   const explicit = FINDING_FACT_KEYS_BY_RULE_ID[finding.rule_id];
   if (explicit) return explicit;
 
@@ -1230,6 +1266,7 @@ export function buildValidationSummary(
     reconciliation?: ProjectReconciliationSummary | null;
     exposure?: ProjectExposureSummary | null;
     nte_amount?: number | null;
+    contract_ceiling_applicability?: import('@/lib/contracts/contractCeilingApplicability').ProjectContractCeiling | null;
     total_billed?: number | null;
     contractDocumentId?: string | null;
     contractValidationContext?: ValidatorContractAnalysisContext | null;
@@ -1319,6 +1356,7 @@ export function buildValidationSummary(
     exposure:
       options.exposure ?? null,
     nte_amount: options.nte_amount ?? null,
+    contract_ceiling_applicability: options.contract_ceiling_applicability ?? null,
     total_billed: options.total_billed ?? null,
     requires_verification_amount: requiresVerificationAmount,
     requires_verification:

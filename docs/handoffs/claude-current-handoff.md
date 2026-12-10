@@ -49,10 +49,10 @@ qualification and applicable production gate.
 
 ### Completed V1 production releases
 
-Both releases were independently qualified and promoted on December 9, 2026.
-Production serves the invoice field integrity release at
-`dpl_8MyukY7gV6T7r3dVQyoEqTdKt2nM` (main
-`4c50e0f47fd44ba7eba4ccc84c329839038a26ce`). Verified aliases are
+Three scoped releases were independently qualified and promoted on
+December 9, 2026. Production serves the contract extraction integrity release
+at `dpl_G5B3qFUPnqaLtaMrLp93pknYmhTt` (main
+`fffab01228670c27b5dce29b0c2913b784bf4add`). Verified aliases are
 `eightforge.app`, `www.eightforge.app` (redirect), and
 `eightforge-os.vercel.app`. Custom-domain auto-assignment is disabled.
 
@@ -89,9 +89,73 @@ Production serves the invoice field integrity release at
 For a #318 incident, roll traffic back to the verified Ready ENG-4 deployment
 `dpl_CmJas8M9Fcm3CvfCj9UrKFQvc6aQ`, verify aliases, and repeat the affected
 authenticated reads. To undo #318 in Git, revert merge commit `4c50e0f` with
-`git revert -m 1 4c50e0f` through the usual PR checks. Neither release requires
-schema or data rollback. Both live smoke runs used stored data and left
-processing untouched.
+`git revert -m 1 4c50e0f` through the usual PR checks.
+
+#### Contract extraction integrity acceptance
+
+**Pass for the scoped release.** The final candidate
+`b30d838425324852ca2ce693484016423e699b38` and merge
+`fffab01228670c27b5dce29b0c2913b784bf4add` share Git tree
+`e387c5b52067fd5517e50a2424abeee68b6b4f17`. Vercel built that merge as a
+staged production deployment. After main CI passed, the promoted deployment's
+Git metadata and all three production aliases matched the release.
+[PR #319](https://github.com/EricAnalysis/eightforge-os/pull/319) ·
+[Production deployment](https://vercel.com/ericanalysis-projects/eightforge-os/G5B3qFUPnqaLtaMrLp93pknYmhTt)
+
+- **Dates and terms.** Typed extraction and `evidence_v1` share date-role
+  resolution. Conflicting and approval-conditioned dates remain observations.
+  Bid cutoffs, work completion, and upper-bound durations cannot supply
+  expiration. The initial term and an adjacent renewal stay distinct. Scalar
+  normalization skips the date and term observation arrays.
+- **Parties.** An explicit principal-and-agent definition recovers the
+  State of Tennessee in the withheld synthetic case. An explicit contractor
+  definition wins over incidental text. Shared name validation rejects form
+  headings, placeholders, and malformed captures. Current extraction values
+  take precedence in the normalization and document-view compatibility
+  readers. The three Security Review findings on party, signature-date, and
+  amount matching closed after bounded matching corrections.
+- **Provisions and prices.** Contract PDF extraction retains source lines for
+  provision boundaries and mixed wage and price tables. Pricing detection and
+  the contract rate reader hold wage rows and preserve supported service
+  prices, including overtime rates. Prior ENG-4 routing and invoice attribution
+  proof was reused, with targeted invoice and PDF regression coverage where
+  the shared dependencies changed.
+
+The provider-free PDF fixtures were `pr319-role-conflict-v1`,
+`pr319-missing-roles-v1`, `pr319-party-prices-v1`, and
+`pr319-wages-only-v1`. Their fixture file has Git blob
+`4fbf1905885ca583e0bfb50f194272ca2da4bf5d`. The original contract corpus was
+unavailable for acceptance. Stored production documents supplied read-path
+smoke only. The existing nonpaginated text compatibility path can fail page
+coordinate validation in the pipeline reader and remains a separate issue.
+[Independent fixtures](https://github.com/EricAnalysis/eightforge-os/blob/b30d838425324852ca2ce693484016423e699b38/lib/server/documentExtraction.pr319Acceptance.test.ts)
+
+Node 24.23.0 TypeScript and production build passed. Focused acceptance,
+invoice regressions, rate eligibility, and all 40 Golden transaction integrity
+checks passed. The manifest check used the byte-identical Git blob in the local
+Windows checkout. Both exact-head Full Vitest runs, Vercel Preview and
+Security Review, and post-merge main Full Vitest passed. The advisory Vercel
+review completed with zero suggestions. Supabase Preview skipped.
+[PR CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48388115614) ·
+[Push CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48388096970) ·
+[Main CI](https://github.com/EricAnalysis/eightforge-os/actions/runs/48389052539)
+
+Authenticated production reads covered Documents, a stored contract's dates,
+parties, evidence and pricing, a stored invoice's parties and four billed
+lines, and the project's approval and execution surfaces. The smoke window
+returned zero error or fatal runtime log entries. Smoke used stored records.
+The release involved no hosted reprocessing, production data mutation, paid
+evaluation, or migration.
+
+For a #319 incident, use the verified Ready #318 deployment
+`dpl_8MyukY7gV6T7r3dVQyoEqTdKt2nM` for rollback, verify aliases, and repeat
+the affected authenticated reads. A Git revert should target merge
+`fffab01` with first parent `-m 1` through the usual PR checks.
+
+Remaining convergence work includes original-corpus parity, source-bound claim
+spans and replay, the A2 party-entity verifier migration, contract identifier
+conflict handling, and atomic validator publication. Continue the digest-bound
+region and unread priced-page work through its own scoped qualification.
 
 ### Backend convergence verdict
 
@@ -139,7 +203,7 @@ unavailable on this host, but the refs and committed reports are readable.
 
 ### Next convergence work
 
-Continue Batch 2 from current main with the remaining contract date and party
+Continue Batch 2 from current main with source-bound contract date and party
 evidence, digest-bound region checks, and unread priced-page handling. Qualify
 each change as a scoped PR. Reuse #317's routing and #318's invoice attribution
 proof wherever the tested dependencies still match. Keep original-source parity

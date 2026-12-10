@@ -1,4 +1,4 @@
-import { readNamedPricingRoute, readPricingSizeRanges, readUnambiguousPricingDistance, type PricingSizeRange } from '@/lib/contracts/pricingDimensions';
+import { canReadPricingDimensionText, readNamedPricingRoute, readPricingSizeRanges, readUnambiguousPricingDistance, type PricingSizeRange } from '@/lib/contracts/pricingDimensions';
 import { normalizeCode, readRowString } from '@/lib/validator/shared';
 
 /**
@@ -866,7 +866,7 @@ const ROUTE_RE = new RegExp(
  * on purpose: an unreadable route never discriminates.
  */
 export function statedRouteKey(value: string | null | undefined): string | null {
-  if (typeof value !== 'string' || value.trim() === '') return null;
+  if (typeof value !== 'string' || !canReadPricingDimensionText(value) || value.trim() === '') return null;
   const match = value.toLowerCase().replace(/-(?!>)/g, ' ').replace(/\s+/g, ' ').match(ROUTE_RE);
   if (!match) {
     return normalizeRateDescription(readNamedPricingRoute(value));
@@ -945,6 +945,7 @@ function routeFitsLine(lineRoute: string | null, candidate: RateScheduleMatchabl
 
 /** Shared by automatic and manually linked row selection. */
 export function rateScheduleDimensionFilter(line: InvoiceLineMatchable): (item: RateScheduleMatchable) => boolean {
+  if (![line.description, line.route, line.distance_band, line.size_band].every(canReadPricingDimensionText)) return () => false;
   const route = invoiceLineRouteKey(line);
   const miles = invoiceLineMileRange(line);
   const sizes = readPricingSizeRanges(line.size_band ?? line.description ?? '');

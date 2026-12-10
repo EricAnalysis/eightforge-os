@@ -1,6 +1,7 @@
+import { canReadPricingDimensionText, readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   parseAuthoredPricingDimensions,
@@ -64,5 +65,13 @@ describe('pricing dimensions', () => {
   it('contains no source-family or fixture-specific behavior', () => {
     const parserSource = readFileSync('lib/contracts/pricingDimensions.ts', 'utf8');
     assert.doesNotMatch(parserSource, /Golden|TDOT|MDOT|Goodlettsville|Williamson|fixture|contractor|documentId|pageNumber/i);
+  });
+});
+
+describe('pricing dimension input bounds', () => {
+  it('normalizes authored spacing and leaves overlong fields unresolved', () => {
+    expect(readPricingSizeRanges('6"     to 12"')).toEqual([{ min: 6, max: 12 }]);
+    expect(canReadPricingDimensionText('Long source note '.repeat(500))).toBe(false);
+    expect(readPricingSizeRanges('Long source note '.repeat(500))).toEqual([]);
   });
 });

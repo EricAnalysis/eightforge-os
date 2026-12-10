@@ -43,6 +43,14 @@ type DistanceMatch = {
   readonly ambiguous: boolean;
 };
 
+// Dimension fields describe one line or cell. Bound synchronous parsing even
+// when a persisted human override bypassed the extraction reader.
+const MAX_PRICING_DIMENSION_TEXT_LENGTH = 4096;
+
+export function canReadPricingDimensionText(value: string | null | undefined): boolean {
+  return (value?.length ?? 0) <= MAX_PRICING_DIMENSION_TEXT_LENGTH;
+}
+
 const ROUTE_SEPARATOR = String.raw`(?:-*to-*|t[06]|10|[-\u2013\u2014]|(?:-+>)|\u2192)`;
 
 function uniqueBy<T>(values: readonly T[], key: (value: T) => string): readonly T[] {
@@ -95,7 +103,7 @@ function routeMatches(value: string): readonly RouteMatch[] {
 
 /** Read a named site route without parsing unrelated mileage expressions. */
 export function readNamedPricingRoute(value: string): string | null {
-  if (!/\b(?:plant|landfill|facility|site|yard|dms)\b/i.test(value)) return null;
+  if (!canReadPricingDimensionText(value) || !/\b(?:plant|landfill|facility|site|yard|dms)\b/i.test(value)) return null;
   const routes = uniqueBy(routeMatches(value), (match) => match.rawSpan.toLowerCase());
   const route = routes.length === 1 ? routes[0] : null;
   return route?.kind === 'site_to_site' || route?.kind === 'other' ? route.rawSpan : null;
@@ -196,7 +204,8 @@ function distanceKey(band: ParsedDistanceBand): string {
 
 /** Read mileage independently of routes when the caller only needs a distance. */
 export function readUnambiguousPricingDistance(value: string | null | undefined): ParsedDistanceBand | null {
-  const distances = uniqueBy(distanceMatches(value ?? ''), (match) => distanceKey(match.band));
+  if (!canReadPricingDimensionText(value)) return null;
+  const distances = uniqueBy(distanceMatches(collapseWhitespace(value ?? '')), (match) => distanceKey(match.band));
   const match = distances.length === 1 ? distances[0] : null;
   return match && !match.ambiguous ? match.band : null;
 }
@@ -205,7 +214,8 @@ export type PricingSizeRange = { min: number; max: number };
 
 /** Only inch-marked expressions identify size. Bare numbers may be haul mileage. */
 export function readPricingSizeRanges(text: string): PricingSizeRange[] {
-  const matches = text.matchAll(
+  if (!canReadPricingDimensionText(text)) return [];
+  const matches = collapseWhitespace(text).matchAll(
     /\b(\d{1,4}(?:\.\d{1,4})?)\s*(?:"|inch(?:es)?\b|in\.)?\s*(?:[-–—]|to)\s*(\d{1,4}(?:\.\d{1,4})?)\s*(?:"|inch(?:es)?\b|in\.)|\b(\d{1,4}(?:\.\d{1,4})?)\s*(?:"|inch(?:es)?\b|in\.)(?:\s*(and\s+(?:greater|larger|above|over|up)\b|or\s+(?:greater|larger|more)\b|\+))?/gi,
   );
   return [...uniqueBy([...matches].map((match) => ({
@@ -215,7 +225,7 @@ export function readPricingSizeRanges(text: string): PricingSizeRange[] {
 }
 
 export function parseAuthoredPricingDimensions(value: string | null | undefined): ParsedPricingDimensions {
-  const source = value?.trim() ?? '';
+  const source = canReadPricingDimensionText(value) ? value?.trim() ?? '' : '';
   if (!source) {
     return {
       routeKind: 'unresolved', routeRawSpan: null, distanceBand: null,

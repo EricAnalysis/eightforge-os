@@ -744,8 +744,8 @@ function findingForUnit(
       ruleId: 'CROSS_DOCUMENT_CATEGORY_NEEDS_REVIEW',
       severity: 'warning',
       field: 'canonical_category',
-      expected: 'Verified contract pricing, billed rate and confident work categories',
-      actual: unit.reason,
+      expected: 'confident canonical category',
+      actual: unit.canonical_category ?? 'unresolved',
     },
   };
 

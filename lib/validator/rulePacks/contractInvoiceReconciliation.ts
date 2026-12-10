@@ -1119,9 +1119,11 @@ export function evaluateContractInvoiceReconciliation(
 
     for (const line of invoice.line_items) {
       const manual = resolveManualRateLinkOverride(line.line_id, input.manualRateLinkOverrides);
-      const validManual = manual && hasComparableContractRate(manual) ? manual : null;
-      const { candidates: scheduleCandidates, match: scheduleItem } = validManual
-        ? { candidates: [validManual], match: validManual }
+      const { candidates: scheduleCandidates, match: scheduleItem } = manual
+        ? {
+            candidates: [manual],
+            match: hasComparableContractRate(manual) ? manual : null,
+          }
         : matchRateScheduleItemForInvoiceLine({
             ...readInvoiceRateMatchInput(line.row),
             unit_price: line.unit_price,

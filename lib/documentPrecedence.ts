@@ -1008,8 +1008,15 @@ export function resolveContractCeilingChain(params: {
   const { families, relationships = [] } = params;
   const family = families.find((entry) => entry.family === 'contract');
   const governor = family?.documents.find((document) => document.id === family.governing_document_id);
-  if (!family || !governor || !governor.project_id || !classifyContractualAuthority(governor).binding
+  if (!family || !governor || !governor.project_id
     || authorityTier(normalizeAuthorityStatus(governor.authority_status ?? null)) !== 0) return null;
+  // Only a base agreement governs the ceiling. A dependent instrument (MOU,
+  // change order, amendment) selected only because no base contract is in the
+  // project modifies an agreement that is missing: its amount is not published
+  // until the base contract is attached, unless the operator ranked it to govern.
+  const governorAuthority = classifyContractualAuthority(governor);
+  if (!governorAuthority.binding
+    || (governorAuthority.dependent && governor.operator_override_precedence !== true)) return null;
 
   const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
     [...relationships],

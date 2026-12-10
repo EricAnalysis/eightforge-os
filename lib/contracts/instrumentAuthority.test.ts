@@ -235,6 +235,21 @@ describe('TDOT: MOUs under the SWC contract', () => {
     expect(ceiling).toMatchObject({ status: 'selected', amount: 100_000_000 });
   });
 
+  it('MOUs or a change order without the base contract publish no ceiling until it is attached', () => {
+    for (const documents of [[mouPhillips], [mouPhillips, mouAshBritt], [doc('co', 'Change Order No. 3')]]) {
+      const { ceiling, chain } = determine({ documents, facts: { ...facts, co: { contract_ceiling: 5_780_250 } } });
+      expect(chain).toBeNull();
+      expect(ceiling).toMatchObject({ status: 'unavailable', reason: 'no_governing_contract' });
+    }
+  });
+
+  it('an MOU the operator ranked to govern is the governing agreement', () => {
+    const ranked = { ...mouPhillips, operator_override_precedence: true, precedence_rank: 1 };
+    const { ceiling, chain } = determine({ documents: [ranked], facts });
+    expect(chain?.governor.id).toBe('mou-phillips');
+    expect(ceiling).toMatchObject({ status: 'selected', amount: 2_000_000 });
+  });
+
   it("another contractor's MOU linked to the SWC contract is excluded on identity, not applied", () => {
     const { ceiling } = determine({
       documents: [swc, mouAshBritt], relationships: [amends('mou-ashbritt', 'swc')], facts,

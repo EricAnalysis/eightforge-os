@@ -14,6 +14,7 @@ import { finalizeDecision } from '@/lib/server/decisionClosure';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import type { ValidationEvidence, ValidatorResult } from '@/types/validator';
 import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
+import { VALIDATOR_PACKS } from '@/lib/validator/ruleCoverage';
 
 vi.mock('@/lib/server/supabaseAdmin', () => ({
   getSupabaseAdmin: vi.fn(),
@@ -336,10 +337,12 @@ function validationFinding(overrides: Partial<TestFinding>): TestFinding {
 function validatorResult(
   findings: TestFinding[] = [validationFinding({})],
   summary: Record<string, unknown> = {},
+  rulesApplied: readonly string[] = VALIDATOR_PACKS,
 ): ValidatorResult {
   return {
     status: 'BLOCKED',
-    rulesApplied: ['financial_integrity'],
+    // A complete run by default: every pack evaluated (76ae6ce DL-2 coverage).
+    rulesApplied: [...rulesApplied],
     blocked_reasons: [],
     findings,
     summary,
@@ -509,6 +512,66 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(resolvedEvents[0]?.new_value?.status, 'resolved');
     assert.equal(resolvedEvents[0]?.new_value?.run_id, RUN_ID);
     assert.equal(resolvedEvents[0]?.new_value?.trigger_source, 'manual');
+  });
+
+  // 76ae6ce audit DL-2: a check that did not run is not evidence of resolution.
+  it('a run gated at required sources resolves no finding of a pack it skipped', async () => {
+    const db = new MockDatabase();
+    db.findings = [validationFinding({
+      id: 'ticket-finding', run_id: 'old-run', rule_id: 'TICKET_QTY_CYD_MISMATCH',
+      check_key: 'TICKET_QTY_CYD_MISMATCH:t-1', subject_id: 't-1',
+      linked_decision_id: 'decision-held', linked_action_id: 'item-held',
+    }) as unknown as Row];
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+
+    // The gated path: early packs plus required_sources, then stop.
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      rule_id: 'SOURCES_NO_TICKET_DATA', check_key: 'SOURCES_NO_TICKET_DATA:project',
+    })], {}, [
+      'authored_rate_row_quarantine', 'human_review_integrity', 'transaction_grain_conflict',
+      'canonical_truth_integrity', 'required_sources',
+    ]), 'manual');
+
+    assert.equal(db.findings.find((finding) => finding.id === 'ticket-finding')?.status, 'open');
+    assert.equal(db.findings.find((finding) => finding.id === 'ticket-finding')?.resolved_at ?? null, null);
+    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.event_type === 'validation_finding_resolved');
+    assert.equal(resolvedEvents.length, 0);
+    // Its decision and execution item are preserved, not dismissed or superseded.
+    const decisionSync = vi.mocked(syncValidatorDecisions).mock.calls[0]?.[0];
+    assert.deepEqual([...(decisionSync?.preserveDecisionIds ?? [])], ['decision-held']);
+    const itemSync = vi.mocked(syncExecutionItems).mock.calls[0]?.[0];
+    assert.deepEqual([...(itemSync?.preserveExecutionItemIds ?? [])], ['item-held']);
+  });
+
+  it('a failed pack resolves nothing it produces', async () => {
+    const db = new MockDatabase();
+    db.findings = [validationFinding({
+      id: 'nte-finding', run_id: 'old-run', rule_id: 'FINANCIAL_NTE_EXCEEDED',
+      check_key: 'FINANCIAL_NTE_EXCEEDED:project', subject_id: 'project',
+    }) as unknown as Row];
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+
+    const packs = VALIDATOR_PACKS.map((pack) => (pack === 'financial_integrity' ? 'financial_integrity:failed' : pack));
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})], {}, packs), 'manual');
+
+    assert.equal(db.findings.find((finding) => finding.id === 'nte-finding')?.status, 'open');
+  });
+
+  it('an unmapped rule is held on a partial run and resolved on a complete one', async () => {
+    const partial = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(partial as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})], {}, ['financial_integrity']), 'manual');
+    assert.equal(partial.findings.find((finding) => finding.id === 'stale-finding')?.status, 'open');
+
+    const complete = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(complete as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    const resolved = complete.findings.find((finding) => finding.id === 'stale-finding');
+    assert.equal(resolved?.status, 'resolved');
+    // Not observed: no person is recorded as having resolved it.
+    assert.equal(resolved?.resolved_by_user_id, null);
   });
 
   it('persists N approval blockers once when their N execution items are synchronized', async () => {

@@ -38,15 +38,17 @@ export function runRateSchedulePartyPartitionRules(input: ProjectValidatorInput)
       subjectType: 'document',
       subjectId: entry.documentId,
       field: applicabilityUnknown ? 'contract_applicability' : 'contractor_name',
-      expected: entry.projectContractor ?? 'established project contractor',
-      actual: entry.documentContractor ?? 'no contractor named',
+      expected: applicabilityUnknown ? 'Incorporation into the current governing contract'
+        : entry.projectContractor ?? 'established project contractor',
+      actual: applicabilityUnknown ? 'Contract applicability unproven'
+        : entry.documentContractor ?? 'no contractor named',
       decisionEligible: true,
       actionEligible: !applicabilityUnknown,
       evidence: [{
         evidence_type: 'rate_document_party_partition',
         source_document_id: target,
         record_id: entry.documentId,
-        field_name: 'contractor_name',
+        field_name: applicabilityUnknown ? 'contract_applicability' : 'contractor_name',
         field_value: {
           reason: entry.reason,
           document_contractor: entry.documentContractor,

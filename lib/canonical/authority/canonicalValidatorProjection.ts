@@ -1,3 +1,4 @@
+import { canonicalTaxonomyKeyForAllowedCategory } from '@/lib/validator/rateTaxonomy';
 import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 /**
  * The single canonical-to-validator projection.
@@ -112,6 +113,7 @@ function projectRow(
   const sourceDescription = nonEmptyOrNull(row.sourceDescription);
   const serviceItem = authoritativeString(row.serviceType);
   const sourceCategory = authoritativeString(row.category);
+  const taxonomyKey = canonicalTaxonomyKeyForAllowedCategory(sourceCategory);
 
   const core = {
     rate_code: rateCode,
@@ -161,8 +163,8 @@ function projectRow(
       authoritativeString(row.sizeOrDiameterBand), sourceDescription, row.rawValues.rawText,
     ].filter(Boolean).join(' | ')),
     source_category: sourceCategory,
-    canonical_category: sourceCategory,
-    category_confidence: row.category.confidence,
+    canonical_category: taxonomyKey ?? sourceCategory,
+    category_confidence: taxonomyKey ? 1 : row.category.confidence,
     source_kind: row.sourceFamily.adapterId,
     source_quality: row.resolution.state,
     confidence: row.rate.state,

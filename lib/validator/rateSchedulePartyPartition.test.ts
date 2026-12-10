@@ -4,6 +4,16 @@ import {
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
 } from '@/lib/validator/billingKeys';
+import {
+  buildComparisonSourceSnapshot,
+  CONTRACT_DOCUMENT_ID,
+  INVOICE_DOCUMENT_ID,
+  pricingAssemblyRow,
+  RATE_EXHIBIT_DOCUMENT_ID,
+  rateItem,
+} from '@/lib/canonical/comparison/__fixtures__/authorityComparisonFixtures';
+import { buildValidatorInputFromSourceSnapshot } from '@/lib/validator/projectValidator';
+import { evaluateCrossDocumentRateVerification } from '@/lib/validator/rulePacks/crossDocumentRateVerification';
 import { partitionRateScheduleItemsByParty } from '@/lib/validator/rateSchedulePartyPartition';
 import type { RateScheduleItem, ValidatorFactRecord } from '@/lib/validator/shared';
 
@@ -151,3 +161,48 @@ describe('party partition on main', () => {
   });
 });
 
+
+describe('governing pricing in the shared Validator input', () => {
+  it.each(['legacy', 'canonical'] as const)('withholds a same-party wrong-instrument rate in %s authority', (authorityMode) => {
+    const projectId = 'contract-scope';
+    const description = 'HAUL 0-15 MILES';
+    const authored = { rowId: 'haul', description, unit: 'CY', category: 'Vegetative Collect, Remove & Haul' };
+    const snapshot = buildComparisonSourceSnapshot({
+      projectId,
+      legacyRateScheduleItems: [
+        { ...rateItem({ ...authored, recordId: 'base-haul', rateCode: null, rate: 12.5 }), canonical_category: 'vegetative_removal' },
+        rateItem({ ...authored, recordId: 'wrong-instrument-haul', documentId: RATE_EXHIBIT_DOCUMENT_ID, rateCode: null, rate: 30 }),
+      ],
+      assembledContractPricingRows: [
+        pricingAssemblyRow({ ...authored, rowId: 'base-haul', rate: 12.5 }),
+        { ...pricingAssemblyRow({ ...authored, rowId: 'wrong-instrument-haul', rate: 30 }), sourceDocumentId: RATE_EXHIBIT_DOCUMENT_ID },
+      ],
+      // The schedule's asserted link is to a different instrument, not to this contract.
+      documentRelationships: [{
+        source_document_id: RATE_EXHIBIT_DOCUMENT_ID,
+        target_document_id: 'other-contract',
+        relationship_type: 'attached_to',
+      }],
+    });
+    const input = buildValidatorInputFromSourceSnapshot({
+      ...snapshot,
+      factsByDocumentId: facts([
+        contractor(CONTRACT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+        contractor(RATE_EXHIBIT_DOCUMENT_ID, 'Awarded Hauling LLC'),
+      ]),
+      invoiceLines: [{
+        ...snapshot.invoiceLines[0], source_document_id: INVOICE_DOCUMENT_ID,
+        unit_price: 30, material: 'Vegetative',
+      }],
+    }, { authorityMode });
+    expect(input.assembledContractPricingRows).toHaveLength(2);
+    expect(input.factLookups.rateScheduleItems.map((row) => row.source_document_id)).toEqual([CONTRACT_DOCUMENT_ID]);
+    expect(input.rateSchedulePartyWithheld).toEqual([expect.objectContaining({
+      documentId: RATE_EXHIBIT_DOCUMENT_ID, reason: 'contract_applicability_unproven',
+    })]);
+    expect(input.invoiceLineToRateMap.values().next().value?.rate_amount).toBe(12.5);
+    const verification = evaluateCrossDocumentRateVerification(input).summary.validation_units[0];
+    expect(verification?.contract_rate).toBe(12.5);
+    expect(verification?.comparison_status).not.toBe('match');
+  });
+});

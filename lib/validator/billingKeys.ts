@@ -901,7 +901,7 @@ export function readInvoiceLineMatchDimensions(row: Record<string, unknown>): {
 }
 
 function invoiceLineRouteKey(line: InvoiceLineMatchable): string | null {
-  return statedRouteKey(line.route) ?? statedRouteKey(line.description);
+  return structuredRouteKey(line.route) ?? statedRouteKey(line.description);
 }
 
 type MileRange = { min: number; max: number };
@@ -936,10 +936,14 @@ function distanceFitsLine(lineRange: MileRange | null, candidate: RateScheduleMa
   return lineRange.min >= candidateRange.min && lineRange.max <= candidateRange.max;
 }
 
+function structuredRouteKey(value: string | null | undefined): string | null {
+  return statedRouteKey(value) ?? normalizeRateDescription(value);
+}
+
 /** A row prices a routed line only when it states no route or the same one. */
 function routeFitsLine(lineRoute: string | null, candidate: RateScheduleMatchable): boolean {
   if (lineRoute == null) return true;
-  const candidateRoute = statedRouteKey(candidate.route);
+  const candidateRoute = structuredRouteKey(candidate.route);
   return candidateRoute == null || candidateRoute === lineRoute;
 }
 
@@ -964,7 +968,7 @@ export function rateScheduleDimensionFilter(line: InvoiceLineMatchable): (item: 
 function hasUnresolvedPriceVariants<T extends RateScheduleMatchable>(line: InvoiceLineMatchable, candidates: readonly T[]): boolean {
   if (new Set(candidates.map((item) => item.rate_amount)).size < 2) return false;
   const varies = (read: (item: T) => unknown) => new Set(candidates.map(read)).size > 1;
-  return (!invoiceLineRouteKey(line) && varies((item) => statedRouteKey(item.route)))
+  return (!invoiceLineRouteKey(line) && varies((item) => structuredRouteKey(item.route)))
     || (!invoiceLineMileRange(line) && varies((item) => item.distance_band ?? null))
     || (!normalizeUnitEquivalenceClass(line.unit_type ?? line.unit) && varies((item) => normalizeUnitEquivalenceClass(item.unit_type)))
     || (!line.canonical_category && !line.material && varies((item) => item.canonical_category ?? item.source_category ?? null))

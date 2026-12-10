@@ -4174,8 +4174,9 @@ export function buildValidatorInputFromSourceSnapshot(
       const artifact = artifacts.get(document.id);
       const artifactAt = Date.parse(artifact?.artifactCreatedAt ?? '');
       const processedAt = Date.parse(document.processed_at ?? '');
-      if (!artifact?.exactSourceIdentity || !Number.isFinite(artifactAt) || !Number.isFinite(processedAt)) continue;
-      sourceRevisionTimestampByDocument.set(document.id, Math.max(artifactAt, processedAt));
+      if (!artifact?.exactSourceIdentity || !Number.isFinite(artifactAt)
+        || !Number.isFinite(processedAt) || processedAt < artifactAt) continue;
+      sourceRevisionTimestampByDocument.set(document.id, processedAt);
     }
   }
   const manualRateLinkClassification = classifyManualRateLinks({

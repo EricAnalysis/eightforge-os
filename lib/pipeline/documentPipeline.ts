@@ -1,4 +1,4 @@
-import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
+import { proofBearingRateRowCounts } from '@/lib/contracts/rateAuthority';
 import { actionNode } from '@/lib/pipeline/nodes/actionNode';
 import { auditNode } from '@/lib/pipeline/nodes/auditNode';
 import { decisionNode } from '@/lib/pipeline/nodes/decisionNode';
@@ -123,24 +123,7 @@ function toIssues(decisions: GeneratedDecision[]): IntelligenceIssue[] {
     }));
 }
 
-/**
- * FRI independent acceptance (2026-12-06), V1-02/V1-08: the rate-row count is
- * the number of proof-bearing rows (a published, non-withheld rate). Review-
- * only candidates (null rate, withheld or role-unproven authority) stay in the
- * inventory and are reported beside the count, never inside it.
- */
-export function proofBearingRateRowCounts(rows: readonly unknown[] | null | undefined): { proven: number; review: number } {
-  let proven = 0;
-  let review = 0;
-  for (const entry of rows ?? []) {
-    const row = (entry ?? {}) as Record<string, unknown>;
-    const rate = typeof row.rate === 'number' ? row.rate : typeof row.rate_amount === 'number' ? row.rate_amount : null;
-    const withheld = rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority));
-    if (rate != null && Number.isFinite(rate) && !withheld) proven += 1;
-    else review += 1;
-  }
-  return { proven, review };
-}
+export { proofBearingRateRowCounts } from '@/lib/contracts/rateAuthority';
 
 /** The persisted count follows the canonical rows, never an earlier assembly stage. */
 function withCanonicalRateRowCount<
@@ -224,10 +207,21 @@ export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineRe
       })()
     : null;
 
+  const rateRowCounts = contractAnalysis
+    ? proofBearingRateRowCounts(contractAnalysis.rate_schedule_rows)
+    : null;
   const analyzed = {
     ...normalized,
-    primaryDocument: contractAnalysis
-      ? withCanonicalRateRowCount(primaryDocument, proofBearingRateRowCounts(contractAnalysis.rate_schedule_rows))
+    ...(rateRowCounts
+      ? {
+          facts: {
+            ...normalized.facts,
+            rate_row_count: rateRowCounts.proven,
+          },
+        }
+      : {}),
+    primaryDocument: rateRowCounts
+      ? withCanonicalRateRowCount(primaryDocument, rateRowCounts)
       : primaryDocument,
     relatedDocuments,
     contractAnalysis,

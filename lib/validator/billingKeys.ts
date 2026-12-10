@@ -1,4 +1,12 @@
-import { canReadPricingDimensionText, readNamedPricingRoute, readPricingSizeRanges, readUnambiguousPricingDistance, type PricingSizeRange } from '@/lib/contracts/pricingDimensions';
+import {
+  canReadPricingDimensionText,
+  pricingSizeRangeContains,
+  pricingSizeRangeKey,
+  readNamedPricingRoute,
+  readPricingSizeRanges,
+  readUnambiguousPricingDistance,
+  type PricingSizeRange,
+} from '@/lib/contracts/pricingDimensions';
 import { normalizeCode, readRowString } from '@/lib/validator/shared';
 
 /**
@@ -98,9 +106,9 @@ const UNIT_CLASS_BY_ALIAS: ReadonlyMap<string, string> = new Map(
  * another missing unit by accident at a call site that cares.
  */
 export function normalizeUnitEquivalenceClass(value: unknown): string | null {
-  const text = typeof value === 'string'
-    ? value.toLowerCase().replace(/[^a-z0-9]+/g, '')
-    : '';
+  if (typeof value !== 'string') return null;
+  const withoutPerPrefix = value.trim().toLowerCase().replace(/^per(?:\s+|\/)+(?=[a-z0-9])/u, '');
+  const text = withoutPerPrefix.replace(/[^a-z0-9]+/g, '');
   if (!text) return null;
   return UNIT_CLASS_BY_ALIAS.get(text) ?? text;
 }
@@ -958,7 +966,7 @@ export function rateScheduleDimensionFilter(line: InvoiceLineMatchable): (item: 
       && routeFitsLine(route, item)
       && distanceFitsLine(miles, item)
       && (sizes.length === 0 || bands.length === 0 || sizes.every((size) =>
-        bands.some((band) => size.min >= band.min && size.max <= band.max)));
+        bands.some((band) => pricingSizeRangeContains(band, size))));
   };
 }
 
@@ -970,7 +978,7 @@ function hasUnresolvedPriceVariants<T extends RateScheduleMatchable>(line: Invoi
     || (!normalizeUnitEquivalenceClass(line.unit_type ?? line.unit) && varies((item) => normalizeUnitEquivalenceClass(item.unit_type)))
     || (!line.canonical_category && !line.material && varies((item) => item.canonical_category ?? item.source_category ?? null))
     || (readPricingSizeRanges(line.size_band ?? line.description ?? '').length === 0
-      && varies((item) => JSON.stringify(item.size_ranges ?? [])));
+      && varies((item) => (item.size_ranges ?? []).map(pricingSizeRangeKey).sort().join(',')));
 }
 
 export function matchRateScheduleItemForInvoiceLine<T extends RateScheduleMatchable>(

@@ -121,6 +121,7 @@ import {
 } from '@/lib/validator/shared';
 import {
   deriveBillingKeysForRateScheduleItem,
+  hasComparableContractRate,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
   readServiceItemFromScheduleRow,
@@ -3314,7 +3315,7 @@ export function buildInvoiceLineToRateMap(
   for (const line of invoiceLines) {
     const lineId = rowIdentifier(line, INVOICE_LINE_ID_KEYS, 'invoice_line');
     const manualRateLink = resolveManualRateLinkOverride(lineId, manualRateLinkOverrides);
-    if (manualRateLink) {
+    if (manualRateLink && hasComparableContractRate(manualRateLink)) {
       map.set(lineId, manualRateLink);
       continue;
     }

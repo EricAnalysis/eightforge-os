@@ -12,6 +12,7 @@ import {
   parseAuthoredPricingDimensions,
   pricingDistanceDisplayLabel,
   pricingRouteDisplayLabel,
+  pricingSizeRangeKey,
   readContractPricingSizeEvidence,
   toLegacyContractPricingDimensions,
   type ParsedPricingDimensions,
@@ -1876,7 +1877,7 @@ function authoredEquivalenceGrainKey(row: ContractPricingAssemblyRow): string | 
 function statedSizeBands(row: ContractPricingAssemblyRow): string {
   const bands = readContractPricingSizeEvidence(row.sizeBand, row.sourceDescription, row.rawText);
   return (bands ?? [])
-    .map(({ min, max }) => `${min}:${max}`)
+    .map(pricingSizeRangeKey)
     .sort()
     .join(',');
 }
@@ -1952,14 +1953,18 @@ function coverageKey(row: ContractPricingAssemblyRow): string {
 function descriptionSlotKey(row: ContractPricingAssemblyRow): string {
   const authored = authoredEquivalenceGrainKey(row);
   if (authored) return authored;
+  const sizeBands = statedSizeBands(row);
 
   return [
     grainDocumentScope(row),
     `page:${row.page ?? 'null'}`,
     `category:${normalizeDedupeText(row.category)}`,
     `sourceDescription:${normalizeDedupeText(row.sourceDescription)}`,
-    // FRI V1-09: a different stated route is a different slot.
+    // FRI V1-09: a different stated route, unit, distance band or size band is a different slot.
+    ...(row.unit ? [`unit:${normalizeDedupeText(row.unit)}`] : []),
     ...(row.route ? [`route:${normalizeDedupeText(row.route)}`] : []),
+    ...(row.distanceBand ? [`distance:${normalizeDedupeText(row.distanceBand)}`] : []),
+    ...(sizeBands ? [`band:${sizeBands}`] : []),
   ].join('|');
 }
 

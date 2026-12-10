@@ -90,7 +90,8 @@ export function resolveValidatorRuleActions(context: ValidatorRuleActionContext)
   const ceilingActions: readonly ValidatorRuleActionKind[] | undefined = context.ruleId === 'FINANCIAL_NTE_FACT_MISSING'
     ? context.field === 'amendment_link' || context.field === 'ceiling_in_effect'
       ? ['open_linked_documents', 'open_evidence_inspector']
-      : context.field === 'ceiling_instrument_identity'
+      // A proposed change: read what the source states, then link the executed instrument.
+      : context.field === 'ceiling_instrument_identity' || context.field === 'ceiling_change_authority'
         ? ['open_evidence_inspector', 'open_linked_documents']
         : ['open_evidence_inspector']
     : undefined;

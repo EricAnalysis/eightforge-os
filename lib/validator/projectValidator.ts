@@ -3070,6 +3070,7 @@ export function resolveValidatorContractCeiling(params: {
       ...chain.linked.map((entry) => entry.document.id),
       ...chain.unlinkedDocumentIds,
       ...chain.correspondenceDocumentIds,
+      ...(chain.nonBindingDocumentIds ?? []),
     ] : [],
     precedenceFamilies: params.precedenceFamilies,
     factsByDocumentId: params.factsByDocumentId,

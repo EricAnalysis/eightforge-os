@@ -1,3 +1,8 @@
+import {
+  classifyContractualAuthority,
+  type ContractualAuthorityClass,
+} from '@/lib/contracts/instrumentAuthority';
+
 export const DOCUMENT_ROLE_VALUES = [
   'base_contract',
   'contract_amendment',
@@ -588,6 +593,27 @@ function rolePriority(
   }
 }
 
+/**
+ * Contractual authority from the document's own identity
+ * (lib/contracts/instrumentAuthority.ts) bounds its rank in the contract
+ * family: a change order, amendment or memorandum of understanding filed as a
+ * contract ranks as an amendment, and correspondence, proposals and
+ * authorization records rank as supporting documents. A later upload of one of
+ * them never outranks the base contract it depends on. Operator overrides sort
+ * ahead of role priority and are unaffected.
+ */
+function contractAuthorityPriority(
+  document: DocumentPrecedenceRecord,
+  family: GoverningDocumentFamily,
+  priority: number,
+): number {
+  if (family !== 'contract') return priority;
+  const authority = classifyContractualAuthority(document);
+  if (!authority.binding) return Math.max(priority, rolePriority('contract', 'supporting_attachment', 'supporting_document'));
+  if (authority.dependent) return Math.max(priority, rolePriority('contract', 'contract_amendment', 'amendment'));
+  return priority;
+}
+
 function compareStrings(left: string, right: string): number {
   return left.localeCompare(right, 'en-US');
 }
@@ -953,15 +979,12 @@ export type ContractCeilingChain = Readonly<{
   unlinkedDocumentIds: readonly string[];
   /** Amendment-classified correspondence (an email or letter): a proposal, never an instrument. */
   correspondenceDocumentIds: readonly string[];
+  /**
+   * Proposed, draft or unexecuted instruments and authorization records
+   * (minutes, agendas, resolutions): never an instrument, even when linked.
+   */
+  nonBindingDocumentIds?: readonly string[];
 }>;
-
-const CORRESPONDENCE_DOCUMENT_TYPES = new Set(['email', 'e mail', 'correspondence', 'letter']);
-const CORRESPONDENCE_FILE_RE = /\.(?:eml|msg)$/i;
-
-function isCorrespondenceDocument(document: DocumentPrecedenceRecord): boolean {
-  return CORRESPONDENCE_DOCUMENT_TYPES.has(normalizeText(document.document_type))
-    || CORRESPONDENCE_FILE_RE.test(document.name ?? '');
-}
 
 /**
  * The structure a contract ceiling may follow: the governing contract and the
@@ -970,6 +993,13 @@ function isCorrespondenceDocument(document: DocumentPrecedenceRecord): boolean {
  * relationship (operator-confirmed or accepted from a proposal), never because
  * it was uploaded last. Only same-project, active, non-duplicate amendments
  * count; superseded, archived, draft and reference-only records never do.
+ *
+ * Contractual authority comes from the document's own identity
+ * (lib/contracts/instrumentAuthority.ts): correspondence, proposals and
+ * authorization records never govern and never join the chain. A change
+ * order, amendment or memorandum of understanding filed as a base contract is
+ * a dependent instrument, not a competing governing contract: it joins only
+ * through an `amends` link.
  */
 export function resolveContractCeilingChain(params: {
   families: readonly ResolvedDocumentPrecedenceFamily[];
@@ -978,7 +1008,7 @@ export function resolveContractCeilingChain(params: {
   const { families, relationships = [] } = params;
   const family = families.find((entry) => entry.family === 'contract');
   const governor = family?.documents.find((document) => document.id === family.governing_document_id);
-  if (!family || !governor || !governor.project_id || isCorrespondenceDocument(governor)
+  if (!family || !governor || !governor.project_id || !classifyContractualAuthority(governor).binding
     || authorityTier(normalizeAuthorityStatus(governor.authority_status ?? null)) !== 0) return null;
 
   const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
@@ -989,9 +1019,11 @@ export function resolveContractCeilingChain(params: {
     edge.project_id === governor.project_id && edge.source_document_id === governor.id
       && canonicalizeRelationshipType(edge.relationship_type) === 'supersedes')
     .map((edge) => edge.target_document_id));
+  const authority = new Map(family.documents.map((document) =>
+    [document.id, classifyContractualAuthority(document).authorityClass] as const));
   const competingGovernorIds = family.documents.filter((document) =>
     document.id !== governor.id && document.project_id === governor.project_id
-      && document.resolved_subtype === 'base_contract' && !isCorrespondenceDocument(document)
+      && document.resolved_subtype === 'base_contract' && authority.get(document.id) === 'unclassified'
       && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
       && !duplicateIds.has(document.id) && !superseded.has(document.id)
       && (!governor.operator_override_precedence || (document.operator_override_precedence
@@ -1002,16 +1034,20 @@ export function resolveContractCeilingChain(params: {
     .map((document) => document.id).sort(compareStrings);
   const amendmentCandidates = family.documents.filter((document) =>
     document.id !== governor.id
-      && document.resolved_subtype === 'amendment'
+      && (document.resolved_subtype === 'amendment'
+        || (document.resolved_subtype === 'base_contract' && authority.get(document.id) !== 'unclassified'))
       && document.project_id != null
       && document.project_id === governor.project_id
       && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
       && !duplicateIds.has(document.id));
-  const correspondenceDocumentIds = amendmentCandidates
-    .filter(isCorrespondenceDocument)
+  const idsOf = (classes: readonly ContractualAuthorityClass[]) => amendmentCandidates
+    .filter((document) => classes.includes(authority.get(document.id)!))
     .map((document) => document.id)
     .sort(compareStrings);
-  const amendments = amendmentCandidates.filter((document) => !isCorrespondenceDocument(document));
+  const correspondenceDocumentIds = idsOf(['correspondence']);
+  const nonBindingDocumentIds = idsOf(['proposal', 'authorization_record']);
+  const amendments = amendmentCandidates.filter((document) =>
+    !['correspondence', 'proposal', 'authorization_record'].includes(authority.get(document.id)!));
   const amendmentIds = new Set(amendments.map((document) => document.id));
   const scoped = relationships.filter((edge) =>
     edge.project_id === governor.project_id
@@ -1053,6 +1089,7 @@ export function resolveContractCeilingChain(params: {
       .map((document) => document.id)
       .sort(compareStrings),
     correspondenceDocumentIds,
+    nonBindingDocumentIds,
   };
 }
 
@@ -1086,7 +1123,7 @@ export function resolveDocumentPrecedence(params: {
       resolved_role: resolvedRole,
       resolved_subtype: resolvedSubtype,
       authority_tier: authorityTier(normalizedAuthorityStatus),
-      role_priority: rolePriority(family, resolvedRole, resolvedSubtype),
+      role_priority: contractAuthorityPriority(document, family, rolePriority(family, resolvedRole, resolvedSubtype)),
       effective_timestamp: parseTimestamp(document.effective_date ?? null),
       created_timestamp: parseTimestamp(document.created_at) ?? 0,
     };

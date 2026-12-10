@@ -51,6 +51,8 @@ export type ContractCeilingExclusionReason =
   | 'identity_unverified'
   | 'not_linked'
   | 'correspondence'
+  /** A proposed, draft or unexecuted instrument, or an authorization record: never an instrument. */
+  | 'not_binding'
   | 'not_yet_effective';
 
 export type ContractCeilingExclusion = Readonly<{
@@ -156,6 +158,7 @@ export function determineContractCeiling<F>(params: {
   for (const [ids, reason] of [
     [chain.unlinkedDocumentIds, 'not_linked'],
     [chain.correspondenceDocumentIds, 'correspondence'],
+    [chain.nonBindingDocumentIds ?? [], 'not_binding'],
   ] as const) {
     for (const documentId of ids) {
       const { amount, unresolvedAmountRole } = instrumentOf(documentId);

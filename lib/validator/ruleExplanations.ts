@@ -98,6 +98,13 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     requiredAction: 'Upload the referenced amendment and identify it by its number, or confirm the reference does not require the document.',
     actions: ['open_evidence_inspector', 'upload_document', 'open_linked_documents'],
   },
+  SOURCES_CITED_INSTRUMENT_UNLINKED: {
+    title: 'Instrument cites a document it is not linked to',
+    category: SOURCE_DOCUMENTS,
+    explanation: 'A change order, amendment or modification cites the identifier another project document states as its own, but the two are not linked. Until an operator links them, the instrument does not change that document\'s amount, scope or terms.',
+    requiredAction: 'Open the cited pages, then review the proposed amends link in Document precedence: link it if the instrument amends that document and confirm its effective date, or reject the proposal with a reason.',
+    actions: ['open_evidence_inspector', 'open_linked_documents'],
+  },
 
   // Rate-based contract validation
   FINANCIAL_RATE_BASED_SCHEDULE_REQUIRED: {

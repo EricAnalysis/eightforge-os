@@ -1,4 +1,4 @@
-import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
+import { logActivityEvent, type ActivityInput } from '@/lib/server/activity/logActivityEvent';
 import { normalizeValidationFinding } from '@/lib/validator/findingSemantics';
 import type { ValidationFinding, ValidationTriggerSource } from '@/types/validator';
 
@@ -69,30 +69,44 @@ function lifecycleEventType(
   return null;
 }
 
+/**
+ * The lifecycle event a finding transition records, or null when the
+ * transition records none. Pure: the atomic Validator publication passes it to
+ * the database, which writes it in the publication transaction
+ * (20261210010000); other callers deliver it with logActivityEvent.
+ */
+export function buildValidationFindingLifecycleActivity(
+  context: ValidationFindingActivityContext,
+): ActivityInput | null {
+  const eventType = lifecycleEventType(context.previousFinding, context.currentFinding);
+  if (!eventType) return null;
+  return {
+    organization_id: context.organizationId,
+    project_id: context.projectId,
+    entity_type: 'project_validation_finding',
+    entity_id: context.findingId,
+    event_type: eventType,
+    changed_by: context.changedBy ?? null,
+    old_value: lifecycleValue(context.previousFinding),
+    new_value: {
+      ...lifecycleValue(context.currentFinding),
+      ...(context.runId ? { run_id: context.runId } : {}),
+      ...(eventType === 'validation_finding_resolved' && context.triggerSource
+        ? { trigger_source: context.triggerSource }
+        : {}),
+      ...(context.closureKind ? { closure_kind: context.closureKind } : {}),
+    },
+  };
+}
+
 export async function emitValidationFindingLifecycleActivity(
   context: ValidationFindingActivityContext,
 ): Promise<ValidationFindingLifecycleActivityResult> {
   try {
-    const eventType = lifecycleEventType(context.previousFinding, context.currentFinding);
-    if (!eventType) return { ok: true, emitted: false };
+    const event = buildValidationFindingLifecycleActivity(context);
+    if (!event) return { ok: true, emitted: false };
 
-    const result = await logActivityEvent({
-      organization_id: context.organizationId,
-      project_id: context.projectId,
-      entity_type: 'project_validation_finding',
-      entity_id: context.findingId,
-      event_type: eventType,
-      changed_by: context.changedBy ?? null,
-      old_value: lifecycleValue(context.previousFinding),
-      new_value: {
-        ...lifecycleValue(context.currentFinding),
-        ...(context.runId ? { run_id: context.runId } : {}),
-        ...(eventType === 'validation_finding_resolved' && context.triggerSource
-          ? { trigger_source: context.triggerSource }
-          : {}),
-        ...(context.closureKind ? { closure_kind: context.closureKind } : {}),
-      },
-    });
+    const result = await logActivityEvent(event);
 
     if (!result.ok) {
       return { ok: false, emitted: true, error: result.error };

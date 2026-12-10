@@ -43,6 +43,8 @@ describe('validator rule coverage', () => {
     'rulePacks/invoiceTransactionReconciliation.ts': 'invoice_transaction_reconciliation',
     'rulePacks/rateBasedContractValidation.ts': 'financial_integrity',
     'rulePacks/requiredSources.ts': 'required_sources',
+    // #327: projectValidator records PACK_RATE_SCHEDULE_PARTY_PARTITION after running this module.
+    'rulePacks/rateSchedulePartyPartition.ts': 'rate_schedule_party_partition',
     'rulePacks/ticketIntegrity.ts': 'ticket_integrity',
     'rulePacks/transactionGrainConflict.ts': 'transaction_grain_conflict',
     'exposure.ts': 'exposure',
@@ -63,7 +65,8 @@ describe('validator rule coverage', () => {
       const source = readFileSync(path.join(root, module), 'utf8');
       const ids = new Set([
         ...[...source.matchAll(/rule_?[Ii]d:\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
-        ...[...source.matchAll(/_RULE_ID\s*=\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
+        // Rule-id constants: FOO_RULE_ID = '...' and RULE_FOO = '...'.
+        ...[...source.matchAll(/(?:_RULE_ID|\bRULE_[A-Z0-9_]+)\s*=\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
       ]);
       for (const id of ids) {
         if (packForRule(id) !== producer) problems.push(`${module}: ${id} -> ${packForRule(id)} (expected ${producer})`);

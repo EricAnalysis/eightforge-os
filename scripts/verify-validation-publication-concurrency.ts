@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { psqlServiceRoleClient, sqlLiteral } from './lib/psqlServiceRoleClient';
 
 /**
- * Disposable two-session qualification of publish_validation_run
- * (20261210010000). Each case holds one publication open in a real
- * transaction, observes the second session waiting on the project row lock,
- * then commits and checks what the second session was allowed to do.
+ * Disposable two-session qualification of publish_validation_run and
+ * claim_validation_downstream (20261210010000). Each case holds one call open
+ * in a real transaction, observes the second session waiting on the lock
+ * (the project row for a publication, the project's advisory lock for a
+ * downstream claim), then commits and checks what the second session was
+ * allowed to do.
  */
 const databaseUrl = process.env.PUBLICATION_DATABASE_URL;
 if (!databaseUrl) throw new Error('PUBLICATION_DATABASE_URL is required');
@@ -65,11 +67,26 @@ function item(existing: string | null): string {
   }]);
 }
 
+/** The run event every publication must carry; run 'a' also creates FINDING. */
+function activity(run: string): string {
+  const events: object[] = [{
+    entity_type: 'project_validation_run', entity_id: runs[run], event_type: 'validation_run_completed',
+    old_value: null, new_value: { status: 'BLOCKED' },
+  }];
+  if (run === 'a') {
+    events.push({
+      entity_type: 'project_validation_finding', entity_id: FINDING, event_type: 'validation_finding_generated',
+      old_value: null, new_value: { status: 'open' },
+    });
+  }
+  return JSON.stringify(events);
+}
+
 function publish(run: string, readPublication: string | null, existing: string | null): string {
   return `SELECT public.publish_validation_run(${q(ORG)}, ${q(PROJECT)}, ${q(runs[run])}, ${q(readAt[run])}::timestamptz,
     ${q(readPublication ? runs[readPublication] : null)}::uuid, ARRAY['financial_integrity'], 'BLOCKED',
     jsonb_build_object('marker', ${q(run)}), '{"findings_count":1,"critical_count":1,"warning_count":0,"info_count":0}'::jsonb,
-    ${q(item(existing))}::jsonb, ARRAY[]::uuid[])::text;`;
+    ${q(item(existing))}::jsonb, ARRAY[]::uuid[], ARRAY[]::uuid[], ${q(activity(run))}::jsonb)::text;`;
 }
 
 function state() {
@@ -78,8 +95,10 @@ function state() {
     'evidence', (SELECT count(*) FROM public.project_validation_evidence e JOIN public.project_validation_findings f ON f.id=e.finding_id
                  WHERE f.project_id=${q(PROJECT)}),
     'marker', (SELECT validation_summary_json->>'marker' FROM public.projects WHERE id=${q(PROJECT)}),
-    'published', (SELECT count(*) FROM public.project_validation_publications WHERE project_id=${q(PROJECT)} AND outcome='published'))`) as {
-    open: number; evidence: number; marker: string | null; published: number;
+    'published', (SELECT count(*) FROM public.project_validation_publications WHERE project_id=${q(PROJECT)} AND outcome='published'),
+    'activity', (SELECT count(*) FROM public.activity_events WHERE project_id=${q(PROJECT)}),
+    'claims', (SELECT count(*) FROM public.project_validation_publications WHERE project_id=${q(PROJECT)} AND downstream_claim_token IS NOT NULL))`) as {
+    open: number; evidence: number; marker: string | null; published: number; activity: number; claims: number;
   };
 }
 
@@ -124,9 +143,10 @@ db.runSql(`
   const replay = await race('same-run', publish('a', null, null), publish('a', null, null));
   check(replay.code === 0 && /already_published/.test(replay.stdout), `C1 replay: ${replay.stdout} ${replay.stderr}`);
   const after = state();
-  check(after.open === 1 && after.evidence === 1 && after.published === 1 && after.marker === 'a', `C1 state ${JSON.stringify(after)}`);
+  check(after.open === 1 && after.evidence === 1 && after.published === 1 && after.marker === 'a' && after.activity === 2,
+    `C1 state ${JSON.stringify(after)}`);
 }
-console.log('C1 CONCURRENT SAME-RUN PUBLICATION: ONE RESULT, EXACT REPLAY: PASS');
+console.log('C1 CONCURRENT SAME-RUN PUBLICATION: ONE RESULT, ONE AUDIT, EXACT REPLAY: PASS');
 
 // C2: a newer attempt holds the lock; an older one waits, then is refused as
 // superseded and changes nothing.
@@ -134,7 +154,7 @@ console.log('C1 CONCURRENT SAME-RUN PUBLICATION: ONE RESULT, EXACT REPLAY: PASS'
   const refused = await race('superseded', publish('b', 'a', FINDING), publish('c', 'a', FINDING));
   check(refused.code === 0 && /refused_superseded/.test(refused.stdout), `C2 refusal: ${refused.stdout} ${refused.stderr}`);
   const after = state();
-  check(after.marker === 'b' && after.open === 1 && after.published === 2, `C2 state ${JSON.stringify(after)}`);
+  check(after.marker === 'b' && after.open === 1 && after.published === 2 && after.activity === 3, `C2 state ${JSON.stringify(after)}`);
   check(runStatus('c') === 'failed', 'C2 older run marked failed');
 }
 console.log('C2 CONCURRENT OLDER ATTEMPT REFUSED AS SUPERSEDED: PASS');
@@ -150,6 +170,24 @@ console.log('C2 CONCURRENT OLDER ATTEMPT REFUSED AS SUPERSEDED: PASS');
   const done = await retried.complete;
   check(done.code === 0 && /"status": "published"/.test(done.stdout), `C3 retry: ${done.stdout} ${done.stderr}`);
   const after = state();
-  check(after.marker === 'e' && after.open === 1 && after.evidence === 1 && after.published === 4, `C3 state ${JSON.stringify(after)}`);
+  check(after.marker === 'e' && after.open === 1 && after.evidence === 1 && after.published === 4 && after.activity === 5,
+    `C3 state ${JSON.stringify(after)}`);
 }
 console.log('C3 CONCURRENT STALE READ REFUSED, RETRY PUBLISHES ONE RESULT: PASS');
+
+// C4: two downstream synchronizations of the latest publication start at once
+// (a request and a recovery sweep, or two sweeps). The second waits on the
+// project's claim lock, then finds the claim held: exactly one runs.
+{
+  const claim = (who: string) =>
+    `SELECT public.claim_validation_downstream(${q(runs.e)}, ${q(who)}, 900)::text;`;
+  const second = await race('claim', claim('request'), claim('recovery'));
+  check(second.code === 0 && /"status": "busy"/.test(second.stdout) && second.stdout.includes(runs.e),
+    `C4 second claim: ${second.stdout} ${second.stderr}`);
+  const after = state();
+  check(after.claims === 1, `C4 claims ${JSON.stringify(after)}`);
+  const holder = db.runSql(`SELECT json_build_object('by', downstream_claimed_by, 'status', downstream_status)
+    FROM public.project_validation_publications WHERE run_id=${q(runs.e)}`) as { by: string; status: string };
+  check(holder.by === 'request' && holder.status === 'pending', `C4 holder ${JSON.stringify(holder)}`);
+}
+console.log('C4 CONCURRENT DOWNSTREAM CLAIMS: ONE SYNCHRONIZATION PER PROJECT: PASS');

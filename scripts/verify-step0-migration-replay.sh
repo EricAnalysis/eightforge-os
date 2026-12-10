@@ -2912,9 +2912,12 @@ WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
 "${psql[@]}" --file scripts/sql/verify-customer-header-mapping-lifecycle.sql
 "${psql[@]}" --file scripts/sql/verify-assertion-source-provenance.sql
 # Main-adapted atomic Validator publication (20261210010000): atomicity,
-# stale-read / superseded / replay guards, organization boundary, ACL, then
-# two real SQL sessions racing on the project lock.
+# stale-read / superseded / replay / partial-read guards, durable activity and
+# change history, downstream claims, organization and member authority
+# boundaries, ACL; then rollback retention and old-application compatibility;
+# then two real SQL sessions racing on the project lock and the downstream claim.
 "${psql[@]}" --file scripts/sql/verify-validation-run-atomic-publication.sql
+"${psql[@]}" --file scripts/sql/verify-validation-run-atomic-publication-rollback.sql
 PUBLICATION_DATABASE_URL="${replay_database_url}" \
 WSLENV="${WSLENV:+${WSLENV}:}PUBLICATION_DATABASE_URL" \
   npx --no-install vite-node --config vitest.config.ts \

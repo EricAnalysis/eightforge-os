@@ -7,10 +7,12 @@
 // the project's validation state and the run completion in one call.
 //
 // Protection boundaries are stated in the migration header: atomic and
-// concurrent publication, superseded-run refusal and exact replay are
+// concurrent publication, superseded-run refusal, exact replay, complete prior
+// reads, durable activity and exclusive downstream synchronization are
 // provided; run leases and input-revision freshness are not (deferred V1
 // fence).
 
+import type { ActivityInput } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 type AdminClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
@@ -57,6 +59,26 @@ export type ValidationPublicationItem = {
   evidence: ValidationPublicationEvidence[];
 };
 
+/**
+ * An activity event the publication writes in its own transaction. The
+ * database supplies organization, project, actor (the run's triggering user)
+ * and run id, and refuses an event that does not name what the publication did.
+ */
+export type ValidationPublicationActivity = Pick<ActivityInput, 'entity_type' | 'entity_id' | 'event_type'> & {
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+};
+
+export function publicationActivity(event: ActivityInput): ValidationPublicationActivity {
+  return {
+    entity_type: event.entity_type,
+    entity_id: event.entity_id,
+    event_type: event.event_type,
+    old_value: event.old_value ?? null,
+    new_value: event.new_value ?? null,
+  };
+}
+
 export type ValidationPublicationRequest = {
   organizationId: string;
   projectId: string;
@@ -69,6 +91,13 @@ export type ValidationPublicationRequest = {
   counts: { findings_count: number; critical_count: number; warning_count: number; info_count: number };
   items: readonly ValidationPublicationItem[];
   resolveFindingIds: readonly string[];
+  /**
+   * Every other open finding the attempt read and leaves open. With the
+   * carried and resolved ids it must account for every open finding of the
+   * project, or the database refuses the read as stale.
+   */
+  heldFindingIds: readonly string[];
+  activity: readonly ValidationPublicationActivity[];
 };
 
 export type ValidationPublicationOutcome =
@@ -76,6 +105,8 @@ export type ValidationPublicationOutcome =
       status: 'published';
       findings: Array<{ ordinal: number; check_key: string; id: string; carried: boolean }>;
       resolved: string[];
+      /** Activity events committed with the publication. */
+      activityEventCount: number;
       decidedAt: string;
     }
   | {
@@ -148,6 +179,7 @@ function parseOutcome(raw: unknown): ValidationPublicationOutcome {
       status: 'published',
       findings: (value.findings as Array<{ ordinal: number; check_key: string; id: string; carried: boolean }>) ?? [],
       resolved: (value.resolved as string[]) ?? [],
+      activityEventCount: Number(value.activity_event_count ?? 0),
       decidedAt,
     };
   }
@@ -180,6 +212,8 @@ export async function publishValidationRun(
     p_counts: request.counts,
     p_findings: request.items,
     p_resolve_finding_ids: [...request.resolveFindingIds],
+    p_held_finding_ids: [...request.heldFindingIds],
+    p_activity: request.activity,
   };
   let { data, error } = await admin.rpc('publish_validation_run', args);
   if (isTransportError(error as RpcError)) {
@@ -195,6 +229,12 @@ export async function publishValidationRun(
 
 export type ValidationDownstreamStatus = 'pending' | 'complete' | 'failed' | 'superseded' | 'not_published';
 
+/**
+ * Longer than any server function may run (Vercel caps a function at 800 s),
+ * so an expired claim means its holder is gone and a step it began has ended.
+ */
+export const VALIDATION_DOWNSTREAM_LEASE_SECONDS = 15 * 60;
+
 export async function loadValidationDownstreamStatus(
   admin: AdminClient,
   runId: string,
@@ -209,17 +249,67 @@ export async function loadValidationDownstreamStatus(
   return ((data as { downstream_status?: ValidationDownstreamStatus } | null)?.downstream_status) ?? 'not_published';
 }
 
+export type ValidationDownstreamClaim =
+  | { status: 'claimed'; claimToken: string; claimedUntil: string }
+  | { status: 'busy'; heldByRunId: string | null; claimedUntil: string | null }
+  | { status: Exclude<ValidationDownstreamStatus, 'pending' | 'failed'> };
+
+/** One synchronization per project at a time (claim_validation_downstream). */
+export async function claimValidationDownstream(
+  admin: AdminClient,
+  params: { runId: string; claimant: string; leaseSeconds?: number },
+): Promise<ValidationDownstreamClaim> {
+  const { data, error } = await admin.rpc('claim_validation_downstream', {
+    p_run_id: params.runId,
+    p_claimant: params.claimant,
+    p_lease_seconds: params.leaseSeconds ?? VALIDATION_DOWNSTREAM_LEASE_SECONDS,
+  });
+  if (error) throw new Error(`Failed to claim downstream synchronization for run ${params.runId}: ${error.message}`);
+  const value = (data ?? {}) as Record<string, unknown>;
+  if (value.status === 'claimed' && typeof value.claim_token === 'string') {
+    return { status: 'claimed', claimToken: value.claim_token, claimedUntil: String(value.claimed_until ?? '') };
+  }
+  if (value.status === 'busy') {
+    return {
+      status: 'busy',
+      heldByRunId: typeof value.held_by_run_id === 'string' ? value.held_by_run_id : null,
+      claimedUntil: typeof value.claimed_until === 'string' ? value.claimed_until : null,
+    };
+  }
+  if (value.status === 'complete' || value.status === 'superseded' || value.status === 'not_published') {
+    return { status: value.status };
+  }
+  throw new Error(`Unexpected downstream claim outcome for run ${params.runId}: ${JSON.stringify(value.status ?? null)}`);
+}
+
+export type ValidationDownstreamClaimState = 'active' | 'expired' | 'lost' | ValidationDownstreamStatus;
+
+/** Whether the holder may run its next step. */
+export async function checkValidationDownstreamClaim(
+  admin: AdminClient,
+  params: { runId: string; claimToken: string },
+): Promise<ValidationDownstreamClaimState> {
+  const { data, error } = await admin.rpc('check_validation_downstream_claim', {
+    p_run_id: params.runId,
+    p_claim_token: params.claimToken,
+  });
+  if (error) throw new Error(`Failed to check downstream claim for run ${params.runId}: ${error.message}`);
+  return data as ValidationDownstreamClaimState;
+}
+
+/** Records the holder's outcome and ends its claim; 'released' only ends it. */
 export async function recordValidationDownstreamOutcome(
   admin: AdminClient,
-  params: { runId: string; outcome: 'complete' | 'failed'; error?: string | null },
-): Promise<ValidationDownstreamStatus> {
+  params: { runId: string; claimToken: string; outcome: 'complete' | 'failed' | 'released'; error?: string | null },
+): Promise<ValidationDownstreamStatus | 'claim_lost'> {
   const { data, error } = await admin.rpc('record_validation_downstream_outcome', {
     p_run_id: params.runId,
+    p_claim_token: params.claimToken,
     p_outcome: params.outcome,
     p_error: params.error ?? null,
   });
   if (error) throw new Error(`Failed to record downstream outcome for run ${params.runId}: ${error.message}`);
-  return data as ValidationDownstreamStatus;
+  return data as ValidationDownstreamStatus | 'claim_lost';
 }
 
 /**

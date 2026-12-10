@@ -31,7 +31,7 @@ export function describeAskContractCeiling(ceiling: ProjectContractCeiling | nul
   const currency = amount == null ? null : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
   const label = asOfDate ? 'Contractual ceiling on ' + asOfDate : 'Current governing contractual ceiling';
   const answer = needsDate
-    ? 'Provide one billing or effective date in YYYY-MM-DD format to check a historical or invoice-period ceiling. Open Validator for cumulative billing findings.'
+    ? 'The comparison is unavailable without dated cumulative billing evidence. Provide one billing or effective date in YYYY-MM-DD format to check the applicable ceiling, or open Validator for cumulative billing findings.'
     : selected
       ? label + ' is ' + currency + (ceiling?.effectiveDate ? ', effective from ' + ceiling.effectiveDate : '') + '.'
       : ceilingAvailabilityMessage(ceiling) + (ceiling?.status === 'estimate' && currency ? ' The source estimate is ' + currency + '.' : '');

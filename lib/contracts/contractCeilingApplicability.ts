@@ -345,3 +345,15 @@ export function ceilingAvailabilityMessage(ceiling: ProjectContractCeiling | nul
     default: return 'Governing contractual ceiling unavailable.';
   }
 }
+
+/** Historical Validator output. Legacy scalar amounts have no date or instrument. */
+export function recordedSelectedCeiling(summary: unknown): { amount: number; asOfDate: string } | null {
+  if (summary == null || typeof summary !== 'object') return null;
+  const entry = (summary as { contract_ceiling_applicability?: unknown }).contract_ceiling_applicability;
+  if (entry == null || typeof entry !== 'object') return null;
+  const { status, amount, asOfDate, documentIds } = entry as Partial<ProjectContractCeiling>;
+  return status === 'selected' && typeof amount === 'number' && Number.isFinite(amount)
+    && typeof asOfDate === 'string' && contractCeilingDay(asOfDate) === asOfDate
+    && Array.isArray(documentIds) && documentIds.some((id) => typeof id === 'string' && id.length > 0)
+    ? { amount, asOfDate } : null;
+}

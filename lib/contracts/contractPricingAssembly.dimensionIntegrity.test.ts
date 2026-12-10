@@ -88,6 +88,21 @@ describe('diameter-band variants survive assembly (6529bc5)', () => {
     const out = selected([tree(1, '6" - 12"'), tree(2, '13" - 24"'), tree(3, '25" and greater')]);
     expect(out).toHaveLength(3);
   });
+
+  it('selects the stated size through assembly and withholds differently priced sizes without a size', () => {
+    const larger = { ...tree(2, '13" - 24"'), rate: 175, rate_amount: 175 };
+    const items = buildRateScheduleItemsWithHumanReview({
+      factsByDocumentId: new Map(),
+      rateDocumentIds: [SCOPE.documentId],
+      contractValidationContext: null,
+      assembledContractPricingRows: selected([tree(1, '6" - 12"'), larger]),
+    }).items;
+    const index = indexRateScheduleItemsByCanonicalKeys(items);
+    const line = { rate_code: null, description: 'Hazardous Tree Removal', unit_type: 'EA', unit_price: 95 };
+    expect(matchRateScheduleItemForInvoiceLine(line, index)).toMatchObject({ match: null, ambiguous: true });
+    expect(matchRateScheduleItemForInvoiceLine({ ...line, size_band: '18 inches' }, index).match?.rate_amount).toBe(175);
+    expect(matchRateScheduleItemForInvoiceLine({ ...line, unit_type: 'TON' }, index).match).toBeNull();
+  });
 });
 
 describe('incidental contractual amounts never become governing service rates', () => {

@@ -57,12 +57,12 @@ describe('rate matcher dimensions beyond the code', () => {
     expect(result.match).toBeNull();
   });
 
-  it('the stated unit separates rows of one code, without rejecting every row on its own', () => {
+  it('the stated unit separates rows of one code and rejects incompatible rows', () => {
     const perTon = { ...a, record_id: 'ton', unit_type: 'TON', rate_amount: 40 };
     expect(match([a, perTon], { route: 'ROW to DMS', unit_type: 'TON', unit_price: 27 }))
       .toEqual({ id: 'ton', price: 40, ambiguous: false });
     // A unit spelling no row shares leaves the exact code governing.
-    expect(match([a], { route: 'ROW to DMS', unit_type: 'Tons', unit_price: 27 })).toMatchObject({ id: 'a' });
+    expect(match([a], { route: 'ROW to DMS', unit_type: 'Tons', unit_price: 27 })).toMatchObject({ id: null });
   });
 });
 

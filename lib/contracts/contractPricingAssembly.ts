@@ -12,6 +12,7 @@ import {
   parseAuthoredPricingDimensions,
   pricingDistanceDisplayLabel,
   pricingRouteDisplayLabel,
+  readPricingSizeRanges,
   toLegacyContractPricingDimensions,
   type ParsedPricingDimensions,
 } from '@/lib/contracts/pricingDimensions';
@@ -1872,10 +1873,8 @@ function authoredEquivalenceGrainKey(row: ContractPricingAssemblyRow): string | 
  * bands are different variants even when rate and description agree.
  */
 function statedSizeBands(row: ContractPricingAssemblyRow): string {
-  const bands = `${row.sourceDescription ?? ''} ${row.rawText ?? ''}`.matchAll(
-    /\b(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)?\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)|\b(\d+(?:\.\d+)?)\s*(?:"|inch(?:es)?\b|in\.)\s*(?:and\s+(?:greater|larger|above|over|up)\b|or\s+(?:greater|larger|more)\b|\+)/gi,
-  );
-  return [...new Set([...bands].map((band) => (band[3] ? `${band[3]}+` : `${band[1]}-${band[2]}`)))]
+  return readPricingSizeRanges(`${row.sourceDescription ?? ''} ${row.rawText ?? ''}`)
+    .map(({ min, max }) => `${min}:${max}`)
     .sort()
     .join(',');
 }
@@ -1906,6 +1905,9 @@ function sourceObservationKey(row: ContractPricingAssemblyRow): string {
 }
 
 function dedupeKey(row: ContractPricingAssemblyRow): string {
+  if (rateWithheldByAuthority(row.rateAuthority)) {
+    return [grainDocumentScope(row), row.id, row.sourceAnchor ?? ''].join('|');
+  }
   return authoredEquivalenceGrainKey(row) ?? sourceObservationKey(row);
 }
 
@@ -2142,7 +2144,7 @@ function selectOperatorFacingRows(rows: ContractPricingAssemblyRow[]): ContractP
     if (!shouldKeepOperatorRow(row)) continue;
     const explicitProfessionalServicesReview =
       row.confidence === 'needs_review' && row.sourceKind === 'professional_services_table';
-    if (!explicitProfessionalServicesReview && row.confidence === 'needs_review') {
+    if (!explicitProfessionalServicesReview && !rateWithheldByAuthority(row.rateAuthority) && row.confidence === 'needs_review') {
       const trustedCoverageWinner = trustedCoverageRows.get(coverageKey(row));
       if (trustedCoverageWinner) {
         recordDropped(trustedCoverageWinner, row, 'trusted_coverage_suppression');
@@ -2177,11 +2179,9 @@ function selectOperatorFacingRows(rows: ContractPricingAssemblyRow[]): ContractP
   const uncategorized: ContractPricingAssemblyRow[] = [];
   for (const row of bestByDedupeKey.values()) {
     if (!row.category) {
-      // Only canonical-source rows (row_id prefix 'contract:') with no resolvable
-      // Williamson category are preserved — e.g. generic FEMA price sheets surfaced
-      // via vision extraction. OCR-noise rows (source_kind 'rate_schedule', 'fallback',
-      // 'exhibit_a_*') lack a canonical source anchor and remain dropped.
-      if (row.sourceKind === 'canonical') {
+      // Preserve uncategorized canonical rows and anchored observations explicitly
+      // held for review. The latter retain evidence without a comparable rate.
+      if (row.sourceKind === 'canonical' || rateWithheldByAuthority(row.rateAuthority)) {
         uncategorized.push(row);
       }
       continue;
@@ -2565,7 +2565,16 @@ export function assembleContractPricingRowsWithCandidates(
       // A row that carries a rate authority has already decided its rate. A
       // null there is a withheld or unreadable amount, never an invitation to
       // read digits back out of the raw text.
-      const rateAuthority = row.rate_authority ?? null;
+      // Older extractions persisted fallback amounts before column-role withholding existed.
+      const rateAuthority: ContractRateAuthority | null = sourceKind === 'fallback'
+        && row.rate_authority?.status !== 'review_required'
+        ? {
+            status: 'review_required',
+            basis: 'column_roles_unverified',
+            candidate_rate: row.rate_amount ?? row.rate ?? null,
+            candidate_rate_raw: rawText,
+          }
+        : row.rate_authority ?? null;
       const rateWithheld = rateWithheldByAuthority(rateAuthority);
       let rate = rateWithheld
         ? null

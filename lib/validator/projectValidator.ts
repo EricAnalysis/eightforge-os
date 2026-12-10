@@ -1,4 +1,6 @@
+import { readInvoiceRateMatchInput, resolveManualRateLinkOverride } from '@/lib/validator/invoiceRateMatchInput';
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
+import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 import { parseContractRateAuthority, rateWithheldByAuthority } from '@/lib/contracts/rateAuthority';
 import { rehydratePhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 import { resolveProvenanceCaptureState } from '@/lib/extraction/provenance/provenanceCaptureState';
@@ -118,11 +120,9 @@ import {
   type ValidatorDocumentPageText,
 } from '@/lib/validator/shared';
 import {
-  deriveBillingKeysForInvoiceLine,
   deriveBillingKeysForRateScheduleItem,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
-  readInvoiceLineMatchDimensions,
   readServiceItemFromScheduleRow,
 } from '@/lib/validator/billingKeys';
 import { resolveCanonicalRateCategory } from '@/lib/validator/rateTaxonomy';
@@ -279,32 +279,6 @@ const INVOICE_LINE_QUANTITY_KEYS = [
   'cubic_yards',
   'tons',
 ] as const;
-const INVOICE_LINE_RATE_CODE_KEYS = [
-  'rate_code',
-  'contract_rate_code',
-  'item_code',
-  'service_code',
-  'line_code',
-  'service_item_code',
-] as const;
-const INVOICE_LINE_DESCRIPTION_KEYS = [
-  'description',
-  'rate_description',
-  'item_description',
-  'line_description',
-  'service_item',
-  'service_description',
-  'name',
-  'item',
-  'rate_raw',
-] as const;
-const INVOICE_LINE_MATERIAL_KEYS = ['material', 'material_type', 'debris_type'] as const;
-const INVOICE_LINE_SERVICE_ITEM_KEYS = [
-  'service_item',
-  'service_item_code',
-  'line_service_item',
-] as const;
-
 type StructuredTable =
   | 'mobile_tickets'
   | 'load_tickets';
@@ -1895,7 +1869,7 @@ function normalizeRateScheduleItem(
       record_id: recordId,
       rate_code: null,
       unit_type: null,
-      rate_amount: toNumber(value),
+      rate_amount: null,
       material_type: null,
       description,
       raw_value: value,
@@ -1916,7 +1890,7 @@ function normalizeRateScheduleItem(
       record_id: recordId,
       rate_code: null,
       unit_type: null,
-      rate_amount: value,
+      rate_amount: null,
       material_type: null,
       description,
       raw_value: value,
@@ -1937,13 +1911,14 @@ function normalizeRateScheduleItem(
   // amount pricing authority by another road.
   // A persisted row (the typed rate table, the trace) carries its own rate
   // authority; a withheld rate stays withheld on every road in.
-  const rateAmount = rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority))
+  const sourceRowId = readRowString(row, ['row_id', 'id']) ?? recordId;
+  const rateAmount = sourceRowId.startsWith('rate_row:fallback:')
+    || rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority))
     ? null
     : row.rate_decided_by_assembly === true
     ? (typeof row.rate_amount === 'number' && Number.isFinite(row.rate_amount) ? row.rate_amount : null)
     : toNumber(
-      readRowString(row, ['rate_amount', 'rate_raw'])
-        ?? row.rate_amount
+      row.rate_amount
         ?? row.rate
         ?? row.amount
         ?? row.price
@@ -2020,8 +1995,11 @@ function normalizeRateScheduleItem(
     canonical_category: categoryResolution.canonical_category,
     category_confidence: categoryResolution.category_confidence,
     source_kind: readRowString(row, ['source_kind']),
-    route: readRowString(row, ['route']),
+    route: readRowString(row, ['route', 'origin_destination', 'haul_route']),
     distance_band: readRowString(row, ['distance_band']),
+    size_ranges: readPricingSizeRanges([
+      semanticDescription, readRowString(row, ['size_band', 'diameter_band']), readRowString(row, ['raw_text']),
+    ].filter(Boolean).join(' | ')),
     source_quality: readRowString(row, ['source_quality']),
     confidence: readRowString(row, ['confidence', 'state']),
     authoredValueCorrection,
@@ -3337,51 +3315,13 @@ export function buildInvoiceLineToRateMap(
       continue;
     }
 
-    const rateCode = readRowString(line, INVOICE_LINE_RATE_CODE_KEYS);
-    const description = readRowString(line, INVOICE_LINE_DESCRIPTION_KEYS);
-    const serviceItem = readRowString(line, INVOICE_LINE_SERVICE_ITEM_KEYS);
-    const material = readRowString(line, INVOICE_LINE_MATERIAL_KEYS);
-    const canonicalKeys = deriveBillingKeysForInvoiceLine({
-      rate_code: rateCode,
-      description,
-      service_item: serviceItem,
-      material,
-    });
-
-    map.set(
-      lineId,
-      matchRateScheduleItemForInvoiceLine(
-        {
-          rate_code: rateCode,
-          description,
-          service_item: serviceItem,
-          material,
-          billing_rate_key: canonicalKeys.billing_rate_key,
-          description_match_key: canonicalKeys.description_match_key,
-          // Route and unit are independent contractual dimensions: they
-          // discriminate rows before the billed rate is compared.
-          ...readInvoiceLineMatchDimensions(line),
-          unit_price: readSemanticInvoiceUnitPrice(line),
-        },
-        scheduleIndex,
-      ).match,
-    );
+    map.set(lineId, matchRateScheduleItemForInvoiceLine({
+      ...readInvoiceRateMatchInput(line),
+      unit_price: readSemanticInvoiceUnitPrice(line),
+    }, scheduleIndex).match);
   }
 
   return map;
-}
-
-function resolveManualRateLinkOverride(
-  lineId: string,
-  manualRateLinkOverrides: ReadonlyMap<string, RateScheduleItem>,
-): RateScheduleItem | null {
-  const exact = manualRateLinkOverrides.get(lineId);
-  if (exact) return exact;
-
-  const synthesizedLegacyMatch = /^typed:(.+):invoice:line:(\d+)$/u.exec(lineId);
-  if (!synthesizedLegacyMatch) return null;
-
-  return manualRateLinkOverrides.get(`fact:${synthesizedLegacyMatch[1]}:line:${synthesizedLegacyMatch[2]}`) ?? null;
 }
 
 function readSemanticInvoiceUnitPrice(line: InvoiceLineRow): number | null {

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
+import { assembleContractPricingRowsWithCandidates } from '@/lib/contracts/contractPricingAssembly';
+import { buildContractRateScheduleRows } from '@/lib/contracts/contractRateScheduleRows';
+import { buildInvoiceLineToRateMap, buildRateScheduleItemsWithHumanReview } from '@/lib/validator/projectValidator';
 import { buildCanonicalInvoiceRowsFromTypedFields } from '@/lib/invoices/invoiceParser';
 import { deriveBillingKeysForRateScheduleItem } from '@/lib/validator/billingKeys';
 import { evaluateCrossDocumentRateVerification } from '@/lib/validator/rulePacks/crossDocumentRateVerification';
@@ -168,6 +171,42 @@ function buildInput(params: {
 }
 
 describe('cross document rate verification', () => {
+  it('retains text-derived evidence while withholding the rate through Validator and cross-document verification', () => {
+    const description = 'Vegetative Debris Removal';
+    const extracted = buildContractRateScheduleRows({
+      rateTable: null,
+      rateSchedulePages: [3],
+      sourceEntries: [{ id: 'pdf:text:p3:b1', page: 3, text: `${description} $3.00 per ton` }],
+    });
+    const assembled = assembleContractPricingRowsWithCandidates(extracted, {
+      documentId: CONTRACT_DOCUMENT_ID, sourceVersionIdentity: null,
+    }).selectedRows;
+    const { items } = buildRateScheduleItemsWithHumanReview({
+      factsByDocumentId: new Map(),
+      rateDocumentIds: [CONTRACT_DOCUMENT_ID],
+      contractValidationContext: null,
+      assembledContractPricingRows: assembled,
+    });
+    assert.equal(items.length, 1);
+    assert.equal(items[0]!.rate_amount, null);
+    const invoiceLine = {
+      id: 'withheld-rate-line', description: items[0]!.source_description, invoice_number: '1',
+      material: 'Vegetative', unit: 'TON', unit_price: 90, quantity: 10, line_total: 900,
+    };
+    assert.equal(buildInvoiceLineToRateMap([invoiceLine], items).get(invoiceLine.id), null);
+    const result = evaluateCrossDocumentRateVerification(buildInput({
+      rateScheduleItems: items,
+      invoiceLines: [invoiceLine],
+      transactionRows: [{ invoice_number: '1', material: 'Vegetative', service_item: description, transaction_quantity: 10 }],
+    }));
+    const [unit] = result.summary.validation_units;
+    assert.equal(unit?.comparison_status, 'needs_review');
+    assert.equal(unit?.contract_rate, null);
+    assert.deepEqual(unit?.source_rows.contract_record_ids, [items[0]!.record_id]);
+    assert.equal(result.summary.matched_units, 0);
+  });
+
+
   it('uses a manual rate link when the inline automated matcher has no schedule item', () => {
     const lineId = 'fact:invoice-doc:line:6';
     const manualRateItem: RateScheduleItem = {

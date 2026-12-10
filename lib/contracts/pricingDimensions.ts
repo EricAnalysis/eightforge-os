@@ -75,7 +75,7 @@ function routeMatches(value: string): readonly RouteMatch[] {
     add(
       'site_to_site',
       new RegExp(
-        String.raw`\b(?:site|facility|yard|DMS)\s+[A-Z0-9][A-Z0-9._-]*\s*${ROUTE_SEPARATOR}\s*(?:site|facility|yard|DMS)\s+[A-Z0-9][A-Z0-9._-]*\b`,
+        String.raw`\b(?:site|facility|yard|DMS)\s+[A-Z0-9][A-Z0-9._-]{0,127}\s*${ROUTE_SEPARATOR}\s*(?:site|facility|yard|DMS)\s+[A-Z0-9][A-Z0-9._-]{0,127}\b`,
         'gi',
       ),
     );
@@ -91,6 +91,14 @@ function routeMatches(value: string): readonly RouteMatch[] {
   }
 
   return matches;
+}
+
+/** Read a named site route without parsing unrelated mileage expressions. */
+export function readNamedPricingRoute(value: string): string | null {
+  if (!/\b(?:plant|landfill|facility|site|yard|dms)\b/i.test(value)) return null;
+  const routes = uniqueBy(routeMatches(value), (match) => match.rawSpan.toLowerCase());
+  const route = routes.length === 1 ? routes[0] : null;
+  return route?.kind === 'site_to_site' || route?.kind === 'other' ? route.rawSpan : null;
 }
 
 function distanceBand(input: {
@@ -184,6 +192,26 @@ function distanceKey(band: ParsedDistanceBand): string {
   if (band.rawExpression?.match(/\bany\s+distance\b/i)) return 'miles:any';
   if (band.exactMiles != null) return `miles:exact:${band.exactMiles}`;
   return `miles:${band.minMiles ?? '*'}:${band.openEnded ? '*' : (band.maxMiles ?? '*')}`;
+}
+
+/** Read mileage independently of routes when the caller only needs a distance. */
+export function readUnambiguousPricingDistance(value: string | null | undefined): ParsedDistanceBand | null {
+  const distances = uniqueBy(distanceMatches(value ?? ''), (match) => distanceKey(match.band));
+  const match = distances.length === 1 ? distances[0] : null;
+  return match && !match.ambiguous ? match.band : null;
+}
+
+export type PricingSizeRange = { min: number; max: number };
+
+/** Only inch-marked expressions identify size. Bare numbers may be haul mileage. */
+export function readPricingSizeRanges(text: string): PricingSizeRange[] {
+  const matches = text.matchAll(
+    /\b(\d{1,4}(?:\.\d{1,4})?)\s*(?:"|inch(?:es)?\b|in\.)?\s*(?:[-–—]|to)\s*(\d{1,4}(?:\.\d{1,4})?)\s*(?:"|inch(?:es)?\b|in\.)|\b(\d{1,4}(?:\.\d{1,4})?)\s*(?:"|inch(?:es)?\b|in\.)(?:\s*(and\s+(?:greater|larger|above|over|up)\b|or\s+(?:greater|larger|more)\b|\+))?/gi,
+  );
+  return [...uniqueBy([...matches].map((match) => ({
+    min: Number(match[1] ?? match[3]),
+    max: match[2] ? Number(match[2]) : match[4] ? Number.POSITIVE_INFINITY : Number(match[3]),
+  })).filter(({ min, max }) => Number.isFinite(min) && min <= max), ({ min, max }) => `${min}:${max}`)];
 }
 
 export function parseAuthoredPricingDimensions(value: string | null | undefined): ParsedPricingDimensions {

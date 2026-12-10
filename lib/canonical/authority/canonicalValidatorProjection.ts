@@ -1,3 +1,4 @@
+import { readPricingSizeRanges } from '@/lib/contracts/pricingDimensions';
 /**
  * The single canonical-to-validator projection.
  *
@@ -154,6 +155,11 @@ function projectRow(
     description,
     source_description: sourceDescription,
     service_item: serviceItem,
+    route: authoritativeString(row.route),
+    distance_band: authoritativeString(row.distanceBand),
+    size_ranges: readPricingSizeRanges([
+      authoritativeString(row.sizeOrDiameterBand), sourceDescription, row.rawValues.rawText,
+    ].filter(Boolean).join(' | ')),
     source_category: sourceCategory,
     canonical_category: sourceCategory,
     category_confidence: row.category.confidence,

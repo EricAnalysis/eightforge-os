@@ -147,9 +147,9 @@ describe('the Validator cannot read a withheld rate back out of raw text', () =>
     expect(result.every((item) => item.rate_amount == null)).toBe(true);
   });
 
-  it('a legacy row with no authority record reads exactly as before', () => {
+  it('a legacy raw value remains evidence without a typed rate', () => {
     const result = items({ facts: [{ row_id: 'legacy-1', description: 'Operator', unit_type: 'Hour', rate_raw: '$8.75' }] });
-    expect(result.map((item) => item.rate_amount)).toEqual([8.75]);
+    expect(result.map((item) => item.rate_amount)).toEqual([null]);
   });
 });
 

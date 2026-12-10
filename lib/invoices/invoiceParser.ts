@@ -2389,10 +2389,10 @@ function normalizeTypedInvoiceLine(
     ?? recordString(record.service_item_code)
     ?? line_description;
   const quantity = recordNumber(record.quantity ?? record.qty);
-  const unit = recordString(record.unit ?? record.uom);
+  const unit = recordString(record.unit_type ?? record.unit ?? record.uom ?? record.unit_of_measure);
   // The route the line states (PR #318); carried so the rate matcher can
   // discriminate route-variant contract rows. Never derived from the unit.
-  const route = recordString(record.route ?? record.origin_destination);
+  const route = recordString(record.route ?? record.origin_destination ?? record.haul_route);
   const line_total = recordNumber(record.line_total ?? record.total ?? record.amount);
   const structuredUnitPrice = recordNumber(
     record.unit_price
@@ -2447,6 +2447,12 @@ function normalizeTypedInvoiceLine(
     quantity,
     unit,
     ...(route ? { route } : {}),
+    ...(typeof (record.distance_band ?? record.haul_distance) === 'string'
+      ? { distance_band: recordString(record.distance_band ?? record.haul_distance) }
+      : {}),
+    ...(typeof (record.size_band ?? record.diameter_band) === 'string'
+      ? { size_band: recordString(record.size_band ?? record.diameter_band) }
+      : {}),
     unit_price,
     // Additive provenance: a stated price withheld above because quantity ×
     // it contradicts the extension. unit_price itself is unchanged.

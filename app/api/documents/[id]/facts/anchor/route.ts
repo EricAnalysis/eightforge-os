@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  isDocumentFactAnchorsTableUnavailableError,
-  mapDocumentFactAnchorRow,
-  type DocumentFactAnchorRow,
-} from '@/lib/documentFactAnchors';
 import { getActorContext } from '@/lib/server/getActorContext';
+import { recordDocumentFactAnchor } from '@/lib/server/recordDocumentFactAnchor';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 
 function jsonError(message: string, status: number) {
@@ -81,88 +77,26 @@ export async function POST(
       ? (body.anchorJson as Record<string, unknown>)
       : null;
 
-  const { data: document, error: documentError } = await admin
-    .from('documents')
-    .select('id, organization_id')
-    .eq('id', documentId)
-    .maybeSingle();
+  // Project truth review ENG-5: document/override scope, demotion of the prior
+  // primary anchor, the new anchor and its activity record commit in one
+  // transaction (record_document_fact_anchor). A failure keeps the prior
+  // primary anchor and reports no success.
+  const recorded = await recordDocumentFactAnchor(admin, {
+    organizationId,
+    documentId,
+    actorId,
+    fieldKey,
+    overrideId,
+    anchorType,
+    startPage: pageNumber,
+    endPage: pageNumber,
+    snippet,
+    quoteText,
+    rectJson,
+    anchorJson,
+    resetAnchorTypes: null,
+  }, 'Fact anchors are not available yet (table or record_document_fact_anchor missing from the PostgREST schema cache). Apply the document_fact_anchors migrations and reload the API schema.');
+  if (!recorded.ok) return jsonError(recorded.error, recorded.status);
 
-  if (documentError) return jsonError(documentError.message, 500);
-  if (!document || document.organization_id !== organizationId) {
-    return jsonError('Document not found', 404);
-  }
-
-  if (overrideId) {
-    const { data: override, error: overrideError } = await admin
-      .from('document_fact_overrides')
-      .select('id, organization_id, document_id')
-      .eq('id', overrideId)
-      .maybeSingle();
-
-    if (overrideError) return jsonError(overrideError.message, 500);
-    if (
-      !override ||
-      override.organization_id !== organizationId ||
-      override.document_id !== documentId
-    ) {
-      return jsonError('Override not found', 404);
-    }
-  }
-
-  const resetPrimary = await admin
-    .from('document_fact_anchors')
-    .update({ is_primary: false })
-    .eq('organization_id', organizationId)
-    .eq('document_id', documentId)
-    .eq('field_key', fieldKey)
-    .match(overrideId ? { override_id: overrideId } : { override_id: null })
-    .eq('is_primary', true);
-
-  if (resetPrimary.error) {
-    if (isDocumentFactAnchorsTableUnavailableError(resetPrimary.error)) {
-      return jsonError(
-        'Fact anchors are not available yet (table missing or not exposed in PostgREST schema cache). Apply the document_fact_anchors migration and reload the API schema.',
-        503,
-      );
-    }
-    return jsonError(resetPrimary.error.message, 500);
-  }
-
-  const { data: inserted, error: insertError } = await admin
-    .from('document_fact_anchors')
-    .insert({
-      organization_id: organizationId,
-      document_id: documentId,
-      field_key: fieldKey,
-      override_id: overrideId,
-      anchor_type: anchorType,
-      page_number: pageNumber,
-      start_page: pageNumber,
-      end_page: pageNumber,
-      snippet,
-      quote_text: quoteText,
-      rect_json: rectJson,
-      anchor_json: anchorJson,
-      created_by: actorId,
-      is_primary: true,
-    })
-    .select(
-      'id, organization_id, document_id, field_key, override_id, anchor_type, page_number, start_page, end_page, snippet, quote_text, rect_json, anchor_json, created_by, created_at, is_primary',
-    )
-    .single();
-
-  if (insertError) {
-    if (isDocumentFactAnchorsTableUnavailableError(insertError)) {
-      return jsonError(
-        'Fact anchors are not available yet (table missing or not exposed in PostgREST schema cache). Apply the document_fact_anchors migration and reload the API schema.',
-        503,
-      );
-    }
-    return jsonError(insertError.message, 500);
-  }
-
-  return NextResponse.json({
-    ok: true,
-    anchor: mapDocumentFactAnchorRow(inserted as DocumentFactAnchorRow),
-  });
+  return NextResponse.json({ ok: true, anchor: recorded.anchor });
 }

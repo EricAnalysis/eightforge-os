@@ -47,14 +47,17 @@ migration, extraction change, canonical publication change, autonomous AI
 execution change and unresolved security-sensitive change retains its own
 qualification and applicable production gate.
 
-### Backend qualification for PRs #326 through #329
+### Consolidated backend release and separate migration readiness
 
-The December 11 qualification handoff pins [the four backend candidates and
-the combined tree](./backend-pr-326-329-qualification-2026-12-11.md). It records
-CI, the staged promotion sequence, and the open Security Review gate. The
-team setting is disabled by owner direction, and the pinned candidates have
-no current Vercel Security Review result.
-Production still serves the accepted contractual ceiling release documented below.
+The December 11 [release record](./consolidated-backend-release-2026-12-11.md)
+pins the deployed tree for PR #335 and records the authenticated production
+smoke, initial database timeouts, and verified rollback. PRs #326 through #331
+and #333 are in the release. Paid Vercel Agent reviews and native email
+extraction remain disabled.
+
+The [migration readiness report](./backend-migration-readiness-332-334-2026-12-11.md)
+covers #332 and #334. Both await explicit owner authorization for merge and
+application. Keep recovery unscheduled.
 
 ### Contractual ceiling applicability
 

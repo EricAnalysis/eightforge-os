@@ -2,6 +2,10 @@
 
 December 11, 2026
 
+This record preserves the earlier qualification. See the [consolidated backend
+release](./consolidated-backend-release-2026-12-11.md) for the later production
+decision and independent security disposition.
+
 The four PRs and the combined code tree are available for targeted Codex acceptance. Production still serves the accepted #324 build. Merge and production promotion were outside this assignment.
 
 ## Candidate pins

@@ -1,5 +1,6 @@
 import { pickPreferredExtractionBlob } from '@/lib/blobExtractionSelection';
 import {
+  canSupplyStandaloneContractPricing,
   classifyContractualAuthority,
   type ContractualAuthorityDocument,
 } from '@/lib/contracts/instrumentAuthority';
@@ -538,7 +539,7 @@ function isCanonicalRateAuthorityDocument(
 function isPricingAuthorityDocument(
   document: Pick<ValidatorDocumentRow, 'title' | 'name' | 'document_type' | 'intelligence_trace'> | null,
 ): boolean {
-  if (!document || !classifyContractualAuthority(document).binding) return false;
+  if (!document || !canSupplyStandaloneContractPricing(document)) return false;
   if (isCanonicalRateAuthorityDocument(document)) return true;
 
   const label = [
@@ -732,10 +733,17 @@ export function buildExcludedValidationDocumentIds(params: {
     excluded.add(duplicateDocumentId);
   }
 
+  const authorityRecords = new Map(params.precedenceFamilies.flatMap((family) =>
+    family.documents.map((document) => [document.id, document] as const)));
   for (const relationship of params.documentRelationships) {
     const relationshipType = relationship.relationship_type?.trim().toLowerCase() ?? '';
     if (!VALIDATION_EXCLUDED_RELATIONSHIP_TYPES.has(relationshipType)) continue;
     const targetDocumentId = relationship.target_document_id?.trim();
+    const source = authorityRecords.get(relationship.source_document_id);
+    const target = targetDocumentId ? authorityRecords.get(targetDocumentId) : null;
+    if ((target?.family === 'contract' || target?.family === 'rate_sheet')
+      && canonicalizeRelationshipType(relationshipType) === 'supersedes'
+      && source && !canSupplyStandaloneContractPricing(source)) continue;
     if (targetDocumentId) excluded.add(targetDocumentId);
   }
 
@@ -2476,7 +2484,7 @@ function resolveEligiblePricingSourceDocumentIds(params: {
     const document = params.documentById.get(documentId) ?? null;
     if (!document || !isCanonicalRateAuthorityDocument(document)) return false;
     const authorityRecord = params.precedenceDocumentById?.get(documentId) ?? document;
-    return classifyContractualAuthority(authorityRecord).binding;
+    return canSupplyStandaloneContractPricing(authorityRecord);
   });
 }
 
@@ -2607,7 +2615,7 @@ function prepareContractValidationContext(
   );
   const isBindingPricingDocumentId = (documentId: string): boolean => {
     const authorityRecord = precedenceDocumentById.get(documentId) ?? documentById.get(documentId);
-    return authorityRecord ? classifyContractualAuthority(authorityRecord).binding : true;
+    return authorityRecord ? canSupplyStandaloneContractPricing(authorityRecord) : true;
   };
   const contractDocumentId =
     params.truthCategoryDocumentIds.contract_identity.find(isBindingPricingDocumentId) ?? null;
@@ -3205,7 +3213,7 @@ function buildFactLookups(params: {
   );
   const isBindingRateDocumentId = (documentId: string): boolean => {
     const authorityRecord = precedenceDocumentById.get(documentId) ?? documentById.get(documentId);
-    return authorityRecord ? classifyContractualAuthority(authorityRecord).binding : true;
+    return authorityRecord ? canSupplyStandaloneContractPricing(authorityRecord) : true;
   };
   const rateFactDocumentIds = uniqueDocumentIds([
     ...contractIdentityDocumentIds,
@@ -3964,7 +3972,7 @@ export function deriveValidatorSourceSnapshot(
   const isBindingReviewedRateDocument = (documentId: string): boolean => {
     const authorityRecord =
       precedenceDocumentById.get(documentId) ?? documentByIdForAuthority.get(documentId);
-    return authorityRecord ? classifyContractualAuthority(authorityRecord).binding : true;
+    return authorityRecord ? canSupplyStandaloneContractPricing(authorityRecord) : true;
   };
   const reviewedRateDocumentIds = new Set(uniqueDocumentIds([
     ...truthCategoryDocumentIds.contract_identity,

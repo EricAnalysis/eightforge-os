@@ -51,6 +51,9 @@ describe('classifyContractualAuthority', () => {
     [null, 'Fw_ Agreement Update Compensation.pdf', 'correspondence'],
     ['RE: Amendment No. 2', 're.pdf', 'correspondence'],
     ['Agreement Update', 'update.pdf', 'correspondence', { document_type: 'email' }],
+    ['Agreement Update', `${'long-name-'.repeat(60)}.eml`, 'correspondence'],
+    ['Agreement Update', 'update.pdf', 'proposal', { document_type: 'proposal' }],
+    ['Agreement Update', 'update.pdf', 'authorization_record', { document_type: 'board minutes' }],
     ['Proposed Amendment 3 - CPI increase', 'p.pdf', 'proposal'],
     ['Change Order Request 4', 'cor.pdf', 'proposal'],
     ['Amendment 2 (unsigned)', 'a.pdf', 'proposal'],
@@ -352,6 +355,15 @@ describe('Escambia: draft board minutes and proposed authorizations', () => {
       .map((finding) => [finding.subject_id, finding.blocked_reason]));
     expect(notes.minutes).toContain('This draft or unapproved authorization record');
     expect(notes.proposed).toContain('This proposed or unexecuted instrument');
+  });
+
+  it('keeps the signed base governing beside a higher-ranked proposed replacement', () => {
+    const proposedBase = doc('proposed-base', 'Draft Replacement Agreement', {
+      document_subtype: 'base_contract', operator_override_precedence: true, precedence_rank: 1,
+    });
+    const { chain, ceiling } = determine({ documents: [panhandle, proposedBase], facts });
+    expect(chain?.governor.id).toBe('panhandle');
+    expect(ceiling).toMatchObject({ status: 'selected', amount: 2_000_000 });
   });
 
   it('a draft governing agreement establishes no ceiling, even when ranked', () => {

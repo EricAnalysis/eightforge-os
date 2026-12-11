@@ -110,7 +110,7 @@ export function classifyContractualAuthority(document: ContractualAuthorityDocum
   const boundedName = (document.name ?? '').slice(0, MAX_IDENTITY_FIELD_CHARS);
 
   if (CORRESPONDENCE_TYPES.has(type)) return result('correspondence', `document type ${type}`);
-  if (CORRESPONDENCE_FILE_RE.test(boundedName)) return result('correspondence', boundedName || null);
+  if (CORRESPONDENCE_FILE_RE.test(document.name?.slice(-4) ?? '')) return result('correspondence', boundedName || null);
   const subject = MESSAGE_SUBJECT_RE.exec(boundedTitle) ?? MESSAGE_FILE_SUBJECT_RE.exec(boundedName);
   if (subject) return result('correspondence', subject[0].trim());
   const mail = CORRESPONDENCE_RE.exec(text);
@@ -118,22 +118,28 @@ export function classifyContractualAuthority(document: ContractualAuthorityDocum
 
   if (normalizedType(document.authority_status) === 'draft') return result('proposal', 'authority status draft');
 
-  const authorization = AUTHORIZATION_RE.exec(text);
+  const authorization = AUTHORIZATION_RE.exec(text) ?? AUTHORIZATION_RE.exec(type);
   if (authorization) {
     const unapproved = UNAPPROVED_RE.exec(text);
     return result('authorization_record', authorization[0],
       unapproved ? false : APPROVED_RE.test(text) ? true : null);
   }
-  const proposal = PROPOSAL_RE.exec(text);
+  const proposal = PROPOSAL_RE.exec(text) ?? PROPOSAL_RE.exec(type);
   if (proposal) return result('proposal', proposal[0]);
 
-  const changeOrder = CHANGE_ORDER_RE.exec(text);
+  const changeOrder = CHANGE_ORDER_RE.exec(text) ?? CHANGE_ORDER_RE.exec(type);
   if (changeOrder) return result('change_order', changeOrder[0]);
-  const mou = MOU_RE.exec(text);
+  const mou = MOU_RE.exec(text) ?? MOU_RE.exec(type);
   if (mou) return result('memorandum_of_understanding', mou[0]);
-  const amendment = AMENDMENT_RE.exec(text);
+  const amendment = AMENDMENT_RE.exec(text) ?? AMENDMENT_RE.exec(type);
   if (amendment) return result('amendment', amendment[0]);
   return result('unclassified', null);
+}
+
+/** Eligibility to supply original pricing when the governing relationship is established. */
+export function canSupplyStandaloneContractPricing(document: ContractualAuthorityDocument): boolean {
+  const authority = classifyContractualAuthority(document);
+  return authority.binding && !authority.dependent;
 }
 
 export function contractualAuthorityLabel(authority: ContractualAuthority): string {

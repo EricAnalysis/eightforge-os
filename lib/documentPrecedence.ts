@@ -1,4 +1,5 @@
 import {
+  canSupplyStandaloneContractPricing,
   classifyContractualAuthority,
   type ContractualAuthorityClass,
 } from '@/lib/contracts/instrumentAuthority';
@@ -831,19 +832,13 @@ function isContractGoverningCandidate(
   document: EnrichedDocument,
   relationshipStats: Map<string, RelationshipStats>,
 ): boolean {
-  const authority = classifyContractualAuthority(document);
-  if (authority.dependent || authority.authorityClass === 'correspondence' || authority.authorityClass === 'authorization_record') {
-    return false;
-  }
+  if (!canSupplyStandaloneContractPricing(document)) return false;
   switch (document.resolved_subtype) {
     case 'base_contract':
       return true;
     case 'replacement_contract':
       return (relationshipStats.get(document.id)?.outgoing_supersedes ?? 0) > 0
         || Boolean(document.operator_override_precedence);
-    case 'pricing_schedule':
-    case 'compliance_requirements':
-      return Boolean(document.operator_override_precedence) && authority.binding;
     default:
       return false;
   }
@@ -880,9 +875,7 @@ function selectGoverningDocument(params: {
   if (eligibleDocuments.length === 0) return null;
 
   if (family === 'rate_sheet') {
-    const bindingRateSheets = eligibleDocuments.filter(
-      (document) => classifyContractualAuthority(document).binding,
-    );
+    const bindingRateSheets = eligibleDocuments.filter(canSupplyStandaloneContractPricing);
     return bindingRateSheets[0] ?? null;
   }
 
@@ -925,10 +918,7 @@ export function resolveDocumentTruthCategoryIds(params: {
   const rateDocs = familyByKey.get('rate_sheet')?.documents ?? [];
   const contractIdentity = orderedFamilyDocumentIds(
     contractDocs.filter((document) => {
-      const authority = authorityOf(document);
-      if (authority.dependent || authority.authorityClass === 'correspondence' || authority.authorityClass === 'authorization_record') {
-        return false;
-      }
+      if (!canSupplyStandaloneContractPricing(document)) return false;
       return document.resolved_subtype === 'base_contract'
         || document.resolved_subtype === 'replacement_contract';
     }),
@@ -946,16 +936,16 @@ export function resolveDocumentTruthCategoryIds(params: {
   const pricingIds = Array.from(new Set([
     ...orderedFamilyDocumentIds(
       contractDocs.filter((document) =>
-        normalizeText(document.document_type) === 'price sheet' && authorityOf(document).binding,
+        normalizeText(document.document_type) === 'price sheet' && canSupplyStandaloneContractPricing(document),
       ),
     ),
     ...orderedFamilyDocumentIds(
       contractDocs.filter((document) =>
-        document.resolved_subtype === 'pricing_schedule' && authorityOf(document).binding,
+        document.resolved_subtype === 'pricing_schedule' && canSupplyStandaloneContractPricing(document),
       ),
     ),
     ...orderedFamilyDocumentIds(
-      rateDocs.filter((document) => authorityOf(document).binding),
+      rateDocs.filter(canSupplyStandaloneContractPricing),
     ),
   ]));
 
@@ -1002,7 +992,10 @@ export function resolveDocumentTruthCategoryIds(params: {
     const record = allPrecedenceById.get(documentId);
     return record ? authorityOf(record).binding : true;
   };
-  const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']).filter(isBindingKnownDocumentId);
+  const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']).filter((id) => {
+    const document = allPrecedenceById.get(id);
+    return document == null || canSupplyStandaloneContractPricing(document);
+  });
   const linkedComplianceIds = relationshipLinkedDocumentIds(['supplements']);
   const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']).filter(isBindingKnownDocumentId);
 

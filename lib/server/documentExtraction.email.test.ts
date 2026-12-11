@@ -168,6 +168,16 @@ describe('email precedence boundary', () => {
     expect(inferGoverningDocumentFamily({ ...email, document_role: 'contract_amendment' })).toBe('contract');
   });
 
+  it('keeps an attached native email out of the contract pricing category', () => {
+    const relationships = [{
+      project_id: 'p', source_document_id: email.id, target_document_id: signed.id,
+      relationship_type: 'attached_to',
+    }];
+    const families = resolveDocumentPrecedence({ documents: [email, signed], relationships });
+    expect(families.find((family) => family.family === 'contract')?.governing_document_id).toBe(signed.id);
+    expect(resolveDocumentTruthCategoryIds({ families, relationships }).pricing).toEqual([signed.id]);
+  });
+
   it('with no contract present the email is still not governing; with a signed contract, the contract governs', () => {
     const alone = resolveDocumentPrecedence({ documents: [email] });
     expect(alone.find((f) => f.family === 'contract')?.governing_document_id ?? null).toBeNull();

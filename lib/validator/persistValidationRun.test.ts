@@ -5,6 +5,7 @@ import {
   buildEvidenceInserts,
   extractUuidPrefix,
   persistValidationRun,
+  runValidationDownstream,
 } from '@/lib/validator/persistValidationRun';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
@@ -15,6 +16,8 @@ import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import type { ValidationEvidence, ValidatorResult } from '@/types/validator';
 import { validatorRuleCatalogueFingerprint } from '@/lib/validator/ruleCatalogueFingerprint';
 import { VALIDATOR_PACKS } from '@/lib/validator/ruleCoverage';
+import { ValidationPublicationRefusedError } from '@/lib/validator/validationPublication';
+import { recoverValidationDownstream } from '@/lib/validator/validationDownstreamRecovery';
 
 vi.mock('@/lib/server/supabaseAdmin', () => ({
   getSupabaseAdmin: vi.fn(),
@@ -95,9 +98,12 @@ type AdminClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
 
 class MockQuery {
   private filters: { column: string; value: unknown }[] = [];
+  private notFilters: { column: string; value: unknown }[] = [];
   private inFilters: { column: string; values: unknown[] }[] = [];
   private selected = '';
   private payload: Row | Row[] | null = null;
+  private orderColumn: string | null = null;
+  private window: [number, number] | null = null;
 
   constructor(
     private readonly db: MockDatabase,
@@ -132,11 +138,18 @@ class MockQuery {
     return this;
   }
 
-  order() {
+  neq(column: string, value: unknown) {
+    this.notFilters.push({ column, value });
     return this;
   }
 
-  range() {
+  range(from: number, to: number) {
+    this.window = [from, to];
+    return this;
+  }
+
+  order(column?: string) {
+    if (!this.orderColumn && column) this.orderColumn = column;
     return this;
   }
 
@@ -166,9 +179,12 @@ class MockQuery {
       table: this.table,
       op: this.op,
       filters: this.filters,
+      notFilters: this.notFilters,
       inFilters: this.inFilters,
       payload: this.payload,
       selected: this.selected,
+      orderColumn: this.orderColumn,
+      window: this.window,
     });
 
     if (single) {
@@ -198,6 +214,26 @@ class MockDatabase {
   decisionFeedback: Row[] = [];
   executionItems: Row[] = [];
   rateLinks: Row[] = [];
+  publications: Row[] = [];
+  /** activity_events written by publish_validation_run (in its transaction). */
+  activity: Row[] = [];
+  /** project_validation_publication_changes. */
+  publicationChanges: Row[] = [];
+  /** At most this many rows per response (PostgREST max-rows). */
+  maxRows = 1000;
+  private clockTick = 0;
+  private runInserts = 0;
+  /** Called inside publish_validation_run before anything is applied (fault/race injection). */
+  beforePublish: ((args: Row) => void) | null = null;
+  /** Called after the projection is applied and before commit (fault injection mid-publication). */
+  midPublish: ((args: Row) => void) | null = null;
+  /** Drops the last row of the next N open-finding reads (a partial read). */
+  truncateOpenReads = 0;
+  /** Called before each claim attempt. */
+  beforeClaim: ((args: Row) => void) | null = null;
+  /** Called before each downstream claim check (supersession/race injection). */
+  beforeClaimCheck: ((args: Row) => void) | null = null;
+  private claimTokens = 0;
   findings: Row[] = [
     {
       id: 'stale-finding',
@@ -223,13 +259,257 @@ class MockDatabase {
     return new MockQuery(this, table);
   }
 
+  clock(): string {
+    this.clockTick += 1;
+    return new Date(Date.UTC(2026, 11, 10, 0, 0, 0, this.clockTick)).toISOString();
+  }
+
+  async rpc(name: string, args: Row): Promise<{ data: unknown; error: { code: string; message: string } | null }> {
+    const fail = (code: string, message: string) => ({ data: null, error: { code, message } });
+    if (name === 'mark_validation_inputs_read') {
+      const project = this.projects.find((row) => row.id === args.p_project_id);
+      if (!project || project.organization_id !== args.p_organization_id) {
+        return fail('42501', 'validation_project_organization_mismatch');
+      }
+      return { data: this.clock(), error: null };
+    }
+    if (name === 'claim_validation_downstream') {
+      this.beforeClaim?.(args);
+      const row = this.publications.find((entry) => entry.run_id === args.p_run_id && entry.outcome === 'published');
+      if (!row) return { data: { status: 'not_published' }, error: null };
+      if (row.downstream_status !== 'pending' && row.downstream_status !== 'failed') {
+        return { data: { status: row.downstream_status }, error: null };
+      }
+      const now = this.clock();
+      const holder = this.publications.find((entry) => entry.project_id === row.project_id
+        && entry.downstream_claim_token != null && String(entry.downstream_claimed_until) > now);
+      if (holder) {
+        return { data: { status: 'busy', held_by_run_id: holder.run_id, claimed_until: holder.downstream_claimed_until }, error: null };
+      }
+      this.claimTokens += 1;
+      const token = `claim-${this.claimTokens}`;
+      const until = new Date(Date.parse(now) + Number(args.p_lease_seconds) * 1000).toISOString();
+      Object.assign(row, { downstream_claim_token: token, downstream_claimed_until: until, downstream_claimed_by: args.p_claimant });
+      return { data: { status: 'claimed', claim_token: token, claimed_until: until }, error: null };
+    }
+    if (name === 'check_validation_downstream_claim') {
+      this.beforeClaimCheck?.(args);
+      const row = this.publications.find((entry) => entry.run_id === args.p_run_id && entry.outcome === 'published');
+      if (!row) return { data: 'not_published', error: null };
+      if (row.downstream_claim_token !== args.p_claim_token) return { data: 'lost', error: null };
+      if (row.downstream_status !== 'pending' && row.downstream_status !== 'failed') return { data: row.downstream_status, error: null };
+      if (String(row.downstream_claimed_until) <= this.clock()) return { data: 'expired', error: null };
+      return { data: 'active', error: null };
+    }
+    if (name === 'record_validation_downstream_outcome') {
+      const row = this.publications.find((entry) => entry.run_id === args.p_run_id && entry.outcome === 'published');
+      if (!row) return { data: 'not_published', error: null };
+      if (args.p_claim_token == null || row.downstream_claim_token !== args.p_claim_token) return { data: 'claim_lost', error: null };
+      const release = () => Object.assign(row, { downstream_claim_token: null, downstream_claimed_until: null, downstream_claimed_by: null });
+      if (args.p_outcome === 'released' || (row.downstream_status !== 'pending' && row.downstream_status !== 'failed')) {
+        release();
+        return { data: row.downstream_status, error: null };
+      }
+      row.downstream_status = args.p_outcome;
+      row.downstream_attempts = Number(row.downstream_attempts ?? 0) + 1;
+      row.downstream_error = args.p_outcome === 'failed' ? String(args.p_error ?? 'unspecified') : null;
+      row.downstream_updated_at = this.clock();
+      release();
+      return { data: row.downstream_status, error: null };
+    }
+    if (name === 'publish_validation_run') {
+      // A concurrent writer (a person, another request) commits before this transaction.
+      this.beforePublish?.(args);
+      // One transaction: every table is restored if anything throws.
+      const saved = structuredClone({
+        projects: this.projects, runs: this.runs, findings: this.findings,
+        evidenceRows: this.evidenceRows, publications: this.publications,
+        activity: this.activity, publicationChanges: this.publicationChanges,
+      });
+      try {
+        return { data: this.publish(args), error: null };
+      } catch (error) {
+        Object.assign(this, saved);
+        const code = (error as { code?: string }).code ?? 'P0001';
+        return fail(code, (error as Error).message);
+      }
+    }
+    return fail('42883', `function ${name} does not exist`);
+  }
+
+  /** JavaScript port of publish_validation_run (20261210010000). */
+  private publish(args: Row) {
+    const raise = (code: string, message: string) => Object.assign(new Error(message), { code });
+    const project = this.projects.find((row) => row.id === args.p_project_id);
+    if (!project) throw raise('55000', 'validation_project_not_found');
+    if (project.organization_id !== args.p_organization_id) throw raise('42501', 'validation_project_organization_mismatch');
+    const run = this.runs.find((row) => row.id === args.p_run_id && row.project_id === args.p_project_id);
+    if (!run) throw raise('55000', 'validation_run_not_found');
+
+    const ledger = this.publications.find((row) => row.run_id === args.p_run_id);
+    if (ledger) {
+      if (ledger.inputs_read_at !== args.p_inputs_read_at) throw raise('55000', 'validation_run_publication_conflict');
+      if (ledger.outcome === 'published') {
+        return {
+          status: 'already_published',
+          findings: this.findings.filter((row) => row.run_id === args.p_run_id).map((row) => ({ check_key: row.check_key, id: row.id })),
+          resolved: [],
+          decided_at: ledger.decided_at,
+        };
+      }
+      return { status: ledger.outcome, superseded_by_run_id: ledger.superseded_by_run_id, findings: [], resolved: [], decided_at: ledger.decided_at };
+    }
+    if (run.status !== 'running') throw raise('55000', 'validation_run_not_running');
+    const now = this.clock();
+    const published = this.publications.filter((row) => row.project_id === args.p_project_id && row.outcome === 'published');
+    const newer = published
+      .filter((row) => String(row.inputs_read_at) > String(args.p_inputs_read_at))
+      .sort((a, b) => String(b.inputs_read_at).localeCompare(String(a.inputs_read_at)))[0];
+    if (newer) {
+      Object.assign(run, { status: 'failed', completed_at: now });
+      this.publications.push({
+        run_id: args.p_run_id, project_id: args.p_project_id, organization_id: args.p_organization_id,
+        outcome: 'refused_superseded', inputs_read_at: args.p_inputs_read_at, decided_at: now,
+        superseded_by_run_id: newer.run_id, downstream_status: null,
+      });
+      return { status: 'refused_superseded', superseded_by_run_id: newer.run_id, findings: [], resolved: [], decided_at: now };
+    }
+    const latest = [...published].sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)))[0];
+    if ((latest?.run_id ?? null) !== (args.p_read_publication_run_id ?? null)) {
+      throw raise('55000', 'validation_publication_read_stale');
+    }
+
+    for (const row of published) {
+      if (row.downstream_status === 'pending' || row.downstream_status === 'failed') {
+        Object.assign(row, { downstream_status: 'superseded', downstream_updated_at: now });
+      }
+    }
+    const runRow = run;
+    this.publications.push({
+      run_id: args.p_run_id, project_id: args.p_project_id, organization_id: args.p_organization_id,
+      outcome: 'published', inputs_read_at: args.p_inputs_read_at, decided_at: now,
+      decided_by_user_id: runRow.triggered_by_user_id ?? null, superseded_by_run_id: null,
+      activity_event_count: 0, downstream_status: 'pending', downstream_attempts: 0, downstream_error: null,
+      downstream_updated_at: now, downstream_claim_token: null, downstream_claimed_until: null, downstream_claimed_by: null,
+    });
+
+    const out: Row[] = [];
+    const touched = new Set<string>();
+    for (const item of args.p_findings as Row[]) {
+      const status = String(item.status ?? 'open');
+      const expected = (item.existing_finding_id as string | null) ?? null;
+      let carried = false;
+      let previousRun: unknown = null;
+      if (status === 'open') {
+        const current = this.findings.find((row) =>
+          row.project_id === args.p_project_id && row.check_key === item.check_key && row.status === 'open');
+        previousRun = current?.run_id ?? null;
+        if (((current?.id as string | undefined) ?? null) !== expected) throw raise('55000', 'validation_publication_read_stale');
+        if (expected && item.id !== expected) throw raise('22023', 'validation_publication_carried_id_mismatch');
+        carried = expected !== null;
+      }
+      const { evidence, ordinal, existing_finding_id: _existing, ...columns } = item;
+      void _existing;
+      let replaced: Row[] | null = null;
+      if (carried) {
+        replaced = this.evidenceRows.filter((entry) => entry.finding_id === item.id).map((entry) => ({ ...entry }));
+        const row = this.findings.find((entry) => entry.id === item.id)!;
+        Object.assign(row, {
+          run_id: args.p_run_id, category: columns.category, severity: columns.severity, field: columns.field,
+          expected: columns.expected, actual: columns.actual, variance: columns.variance,
+          variance_unit: columns.variance_unit, blocked_reason: columns.blocked_reason,
+          decision_eligible: columns.decision_eligible, action_eligible: columns.action_eligible, updated_at: now,
+        });
+        this.evidenceRows = this.evidenceRows.filter((entry) => entry.finding_id !== item.id);
+      } else {
+        this.findings.push({ ...columns, run_id: args.p_run_id, project_id: args.p_project_id, created_at: now, updated_at: now });
+      }
+      for (const entry of (evidence as Row[]) ?? []) {
+        this.evidenceRows.push({ id: `evidence-${this.evidenceRows.length}`, finding_id: item.id, ...entry });
+      }
+      this.publicationChanges.push({
+        run_id: args.p_run_id, finding_id: item.id, change_kind: carried ? 'carried' : 'created',
+        previous_run_id: carried ? previousRun : null, replaced_evidence: replaced,
+        published_evidence_count: ((evidence as Row[]) ?? []).length,
+      });
+      touched.add(String(item.id));
+      out.push({ ordinal, check_key: item.check_key, id: item.id, carried });
+    }
+
+    const resolved: string[] = [];
+    for (const row of this.findings) {
+      if (row.project_id === args.p_project_id
+        && (args.p_resolve_finding_ids as string[]).includes(String(row.id))
+        && row.status === 'open' && !touched.has(String(row.id))) {
+        Object.assign(row, { status: 'resolved', resolved_by_user_id: null, resolved_at: now, updated_at: now });
+        resolved.push(String(row.id));
+        this.publicationChanges.push({ run_id: args.p_run_id, finding_id: row.id, change_kind: 'resolved',
+          previous_run_id: row.run_id, replaced_evidence: null, published_evidence_count: 0 });
+      }
+    }
+    // Completeness: every open finding left untouched was read and held.
+    const held = new Set((args.p_held_finding_ids as string[] | null) ?? []);
+    if (this.findings.some((row) => row.project_id === args.p_project_id && row.status === 'open'
+      && !touched.has(String(row.id)) && !held.has(String(row.id)))) {
+      throw raise('55000', 'validation_publication_read_stale');
+    }
+    Object.assign(project, { validation_status: args.p_validation_status, validation_summary_json: args.p_validation_summary });
+    const counts = args.p_counts as Row;
+    Object.assign(run, {
+      status: 'complete', rules_applied: args.p_rules_applied, findings_count: counts.findings_count,
+      critical_count: counts.critical_count, warning_count: counts.warning_count, info_count: counts.info_count,
+      completed_at: now,
+    });
+    // Durable audit: activity is written in the publication, attributed to the run's user.
+    let runEvent = false;
+    let activityCount = 0;
+    const resolve = new Set((args.p_resolve_finding_ids as string[] | null) ?? []);
+    for (const event of (args.p_activity as Row[] | null) ?? []) {
+      const entity = String(event.entity_id ?? '');
+      if (event.entity_type === 'project_validation_run') {
+        if (event.event_type !== 'validation_run_completed' || entity !== args.p_run_id || runEvent) {
+          throw raise('22023', 'validation_publication_activity_invalid');
+        }
+        runEvent = true;
+      } else if (event.entity_type === 'project_validation_finding') {
+        if (event.event_type === 'validation_finding_resolved') {
+          if (!resolve.has(entity)) throw raise('22023', 'validation_publication_activity_invalid');
+          if (!resolved.includes(entity)) continue;
+        } else if (event.event_type === 'validation_finding_generated' || event.event_type === 'validation_finding_changed') {
+          if (!touched.has(entity)) throw raise('22023', 'validation_publication_activity_invalid');
+        } else {
+          throw raise('22023', 'validation_publication_activity_invalid');
+        }
+      } else {
+        throw raise('22023', 'validation_publication_activity_invalid');
+      }
+      this.activity.push({
+        organization_id: args.p_organization_id, project_id: args.p_project_id,
+        entity_type: event.entity_type, entity_id: entity, event_type: event.event_type,
+        changed_by: event.event_type === 'validation_finding_resolved' ? null : runRow.triggered_by_user_id ?? null,
+        old_value: event.old_value ?? null,
+        new_value: { ...((event.new_value as Row | null) ?? {}), run_id: args.p_run_id },
+        created_at: now,
+      });
+      activityCount += 1;
+    }
+    if (!runEvent) throw raise('22023', 'validation_publication_activity_missing');
+    this.midPublish?.(args);
+    const ledgerRow = this.publications.find((row) => row.run_id === args.p_run_id)!;
+    ledgerRow.activity_event_count = activityCount;
+    return { status: 'published', findings: out, resolved, activity_event_count: activityCount, decided_at: now };
+  }
+
   execute(query: {
     table: string;
     op: 'select' | 'insert' | 'update' | 'delete';
     filters: { column: string; value: unknown }[];
+    notFilters: { column: string; value: unknown }[];
     inFilters: { column: string; values: unknown[] }[];
     payload: Row | Row[] | null;
     selected: string;
+    orderColumn?: string | null;
+    window?: [number, number] | null;
   }) {
     if (query.op === 'insert') return this.insert(query);
     if (query.op === 'update') return this.update(query);
@@ -245,6 +525,8 @@ class MockDatabase {
     if (table === 'decision_feedback') return this.decisionFeedback;
     if (table === 'execution_items') return this.executionItems;
     if (table === 'invoice_line_rate_links') return this.rateLinks;
+    if (table === 'project_validation_publications') return this.publications;
+    if (table === 'activity_events') return this.activity;
     return [];
   }
 
@@ -265,9 +547,28 @@ class MockDatabase {
     for (const inFilter of query.inFilters) {
       rows = rows.filter((row) => inFilter.values.includes(row[inFilter.column]));
     }
+    for (const filter of query.notFilters) {
+      rows = rows.filter((row) => row[filter.column] !== filter.value);
+    }
+    if (query.table === 'project_validation_publications') {
+      rows.sort((a, b) => String(b.decided_at ?? '').localeCompare(String(a.decided_at ?? '')));
+    }
 
     if (query.table === 'project_validation_runs') {
       rows.sort((a, b) => String(b.completed_at ?? b.run_at ?? '').localeCompare(String(a.completed_at ?? a.run_at ?? '')));
+    }
+    if (query.orderColumn === 'id') {
+      rows.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    }
+    if (query.op === 'select') {
+      const [from, to] = query.window ?? [0, Number.MAX_SAFE_INTEGER];
+      rows = rows.slice(from, Math.min(to + 1, from + this.maxRows));
+      if (this.truncateOpenReads > 0 && query.table === 'project_validation_findings'
+        && query.filters.some((filter) => filter.column === 'status' && filter.value === 'open')
+        && !query.inFilters.length && rows.length > 0) {
+        this.truncateOpenReads -= 1;
+        rows = rows.slice(0, -1);
+      }
     }
 
     return rows;
@@ -275,7 +576,9 @@ class MockDatabase {
 
   private insert(query: Parameters<MockDatabase['execute']>[0]) {
     if (query.table === 'project_validation_runs') {
-      const row = { id: RUN_ID, ...(query.payload as Row) };
+      // The first run of a test is RUN_ID; later runs get their own ids.
+      this.runInserts += 1;
+      const row = { id: this.runInserts === 1 ? RUN_ID : `${RUN_ID}-${this.runInserts}`, ...(query.payload as Row) };
       this.runs.push(row);
       return { data: [{ id: row.id }], error: null };
     }
@@ -299,7 +602,7 @@ class MockDatabase {
   }
 
   private update(query: Parameters<MockDatabase['execute']>[0]) {
-    const rows = this.selectRows(query);
+    const rows = this.selectRows({ ...query, window: null });
     for (const row of rows) {
       Object.assign(row, query.payload);
     }
@@ -390,6 +693,22 @@ function contractDecision(overrides: Row = {}): Row {
     },
     ...overrides,
   };
+}
+
+type RecordedActivity = {
+  organization_id: string;
+  project_id: string | null;
+  entity_type: string;
+  entity_id: string;
+  event_type: string;
+  changed_by: string | null;
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+};
+
+/** Activity committed by publish_validation_run (not delivered after commit). */
+function activityEvents(db: MockDatabase): RecordedActivity[] {
+  return db.activity as unknown as RecordedActivity[];
 }
 
 function persistedOpenFindings(db: MockDatabase) {
@@ -496,10 +815,10 @@ describe('persistValidationRun core persistence', () => {
 
     const snapshotOptions = vi.mocked(persistApprovalSnapshot).mock.calls[0]?.[3];
     assert.equal(snapshotOptions?.runId, RUN_ID);
-    assert.deepEqual(snapshotOptions?.findingIds, ['finding-1']);
+    // Server-assigned ids of the published open findings.
+    assert.deepEqual(snapshotOptions?.findingIds, persistedOpenFindings(db).map((finding) => finding.id));
 
-    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(resolvedEvents.length, 1);
     assert.equal(resolvedEvents[0]?.entity_id, 'stale-finding');
@@ -538,8 +857,7 @@ describe('persistValidationRun core persistence', () => {
 
     assert.equal(db.findings.find((finding) => finding.id === 'ticket-finding')?.status, 'open');
     assert.equal(db.findings.find((finding) => finding.id === 'ticket-finding')?.resolved_at ?? null, null);
-    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(resolvedEvents.length, 0);
     // Its decision and execution item are preserved, not dismissed or superseded.
@@ -648,7 +966,7 @@ describe('persistValidationRun core persistence', () => {
       trigger_entity_type: 'decision',
       trigger_entity_id: 'decision-1',
     });
-    assert.deepEqual(snapshotOptions?.findingIds, ['finding-1', 'finding-2', 'finding-3']);
+    assert.deepEqual(snapshotOptions?.findingIds, persistedOpenFindings(db).map((finding) => finding.id));
 
     const persisted = persistedOpenFindings(db);
     assert.equal(persisted.length, blockerCount);
@@ -670,8 +988,7 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
 
-    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
     assert.deepEqual(resolvedEvents.map((event) => event.entity_id).sort(), [
       'stale-finding',
@@ -687,8 +1004,7 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult(), 'document_processed');
 
-    const resolvedEvent = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvent = activityEvents(db)
       .find((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(resolvedEvent?.new_value?.trigger_source, 'document_processed');
   });
@@ -700,8 +1016,7 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
 
-    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(resolvedEvents.length, 0);
   });
@@ -713,8 +1028,7 @@ describe('persistValidationRun core persistence', () => {
     await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
     await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
 
-    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(resolvedEvents.length, 1);
   });
@@ -728,8 +1042,7 @@ describe('persistValidationRun core persistence', () => {
       persistValidationRun(PROJECT_ID, validatorResult(), 'document_processed'),
     ]);
 
-    const resolvedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(resolvedEvents.length, 1);
     assert.equal(resolvedEvents[0]?.entity_id, 'stale-finding');
@@ -747,8 +1060,7 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
 
-    const completedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const completedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_run_completed');
     assert.equal(completedEvents.length, 1);
     assert.equal(completedEvents[0]?.new_value?.resolved_findings, 1);
@@ -762,8 +1074,7 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult([current]), 'manual');
 
-    const lifecycleEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const lifecycleEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved'
         || event.event_type === 'validation_finding_changed');
     assert.equal(lifecycleEvents.length, 0);
@@ -779,8 +1090,7 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult([current]), 'manual');
 
-    const changedEvents = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const changedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_changed');
     assert.equal(changedEvents.length, 1);
     assert.equal(changedEvents[0]?.entity_id, 'existing-finding');
@@ -789,21 +1099,21 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(db.findings[0]?.status, 'open');
   });
 
-  it('keeps a validation run successful when lifecycle event delivery rejects', async () => {
+  it('writes publication activity in the publication, never through post-commit delivery', async () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    vi.mocked(logActivityEvent).mockImplementation(async (event) => {
-      if (event.event_type === 'validation_finding_resolved') {
-        throw new Error('activity unavailable');
-      }
-      return { ok: true, id: 'activity-1' };
-    });
+    vi.mocked(logActivityEvent).mockRejectedValue(new Error('activity delivery unavailable'));
 
-    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual', 'user-1');
 
     assert.equal(db.runs[0]?.status, 'complete');
-    assert.equal(db.runs[0]?.findings_count, 1);
     assert.equal(db.findings.find((finding) => finding.id === 'stale-finding')?.status, 'resolved');
+    // Nothing was handed to best-effort delivery; the events are committed rows.
+    assert.equal(vi.mocked(logActivityEvent).mock.calls.length, 0);
+    assert.deepEqual(activityEvents(db).map((event) => event.event_type).sort(), [
+      'validation_finding_generated', 'validation_finding_resolved', 'validation_run_completed',
+    ]);
+    assert.equal(db.publications[0]?.activity_event_count, 3);
   });
 
   it('correlates a decision-triggered snapshot and resolved event to the same run', async () => {
@@ -820,8 +1130,7 @@ describe('persistValidationRun core persistence', () => {
     );
 
     const snapshotOptions = vi.mocked(persistApprovalSnapshot).mock.calls[0]?.[3];
-    const resolvedEvent = vi.mocked(logActivityEvent).mock.calls
-      .map(([event]) => event)
+    const resolvedEvent = activityEvents(db)
       .find((event) => event.event_type === 'validation_finding_resolved');
     assert.equal(snapshotOptions?.runId, RUN_ID);
     assert.equal(snapshotOptions?.triggerEntity?.trigger_entity_id, 'decision-1');
@@ -1210,7 +1519,7 @@ describe('persistValidationRun core persistence', () => {
     assert.equal(db.runs[0].findings_count, 1);
   });
 
-  it('loads existing open and resolved findings in check-key batches', async () => {
+  it('loads resolved finding history in check-key batches', async () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
     const manyFindings = Array.from({ length: 205 }, (_, index) => validationFinding({
@@ -1224,9 +1533,11 @@ describe('persistValidationRun core persistence', () => {
 
     await persistValidationRun(PROJECT_ID, validatorResult(manyFindings), 'manual');
 
+    // Open findings are read whole (paged, then proven complete by the
+    // database); resolved history is read in check-key batches.
     assert.deepEqual(
       db.existingFindingCheckKeyBatchSizes,
-      [25, 25, 25, 25, 25, 25, 25, 25, 5, 25, 25, 25, 25, 25, 25, 25, 25, 5],
+      [25, 25, 25, 25, 25, 25, 25, 25, 5],
     );
     assert.equal(db.runs[0].status, 'complete');
     assert.equal(db.runs[0].findings_count, 205);
@@ -1375,16 +1686,16 @@ describe('finding recurrence integrity', () => {
   it('records an automatic closure as not observed, never as a person', async () => {
     const db = freshDb();
     await persistValidationRun(PROJECT_ID, validatorResult([recurring()]), 'manual', 'user-1');
-    vi.mocked(logActivityEvent).mockClear();
     await persistValidationRun(PROJECT_ID, validatorResult([]), 'manual', 'user-1');
     const closed = db.findings.find((row) => row.check_key === CHECK_KEY);
     assert.equal(closed?.status, 'resolved');
     assert.equal(closed?.resolved_by_user_id, null);
-    const event = vi.mocked(logActivityEvent).mock.calls.map(([entry]) => entry)
+    const event = activityEvents(db)
       .find((entry) => entry.event_type === 'validation_finding_resolved');
     assert.equal(event?.changed_by, null);
     assert.equal(event?.new_value?.closure_kind, 'not_observed');
-    assert.equal(event?.new_value?.run_id, RUN_ID);
+    // Attributed to the run that resolved it (the second run).
+    assert.equal(event?.new_value?.run_id, db.runs.at(-1)?.id);
   });
 
   const clearedThrough = {
@@ -1484,5 +1795,368 @@ describe('finding recurrence integrity', () => {
     const actual = db.findings.filter((entry) => entry.status === 'open').map((entry) => String(entry.check_key)).sort();
     assert.deepEqual(predicted, [CHECK_KEY, 'OTHER:line-2']);
     assert.deepEqual(actual, predicted);
+  });
+});
+
+// Main-adapted atomic publication (20261210010000). The mock database ports
+// publish_validation_run, including rollback of every table on error; the
+// PostgreSQL behaviour itself is qualified by
+// scripts/sql/verify-validation-run-atomic-publication.sql.
+describe('atomic validation publication', () => {
+  function publishedState(db: MockDatabase) {
+    return structuredClone({
+      findings: db.findings, evidence: db.evidenceRows,
+      project: { status: db.projects[0].validation_status, summary: db.projects[0].validation_summary_json },
+    });
+  }
+
+  it('a failure part way through publication changes nothing that was published', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '10' })],
+    })]), 'manual');
+    const before = publishedState(db);
+    const activityBefore = structuredClone(db.activity);
+    const changesBefore = structuredClone(db.publicationChanges);
+    vi.mocked(syncExecutionItems).mockClear();
+    vi.mocked(syncValidatorDecisions).mockClear();
+
+    db.midPublish = () => { throw Object.assign(new Error('injected failure after projection'), { code: 'XX000' }); };
+    await assert.rejects(persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      severity: 'warning',
+      evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '99' })],
+    })]), 'manual'));
+
+    // Findings, their evidence and the project's published state are untouched,
+    // and so are the audit records: no activity or history of an unpublished result.
+    assert.deepEqual(publishedState(db), before);
+    assert.deepEqual(db.activity, activityBefore);
+    assert.deepEqual(db.publicationChanges, changesBefore);
+    assert.equal(db.runs.at(-1)?.status, 'failed');
+    assert.equal(db.publications.length, 1);
+    // A failed publication never reaches downstream synchronization.
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+  });
+
+  it('an attempt that read its inputs before an already published one is refused as superseded', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const olderRead = db.clock();
+    const newerRead = db.clock();
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({ severity: 'warning' })]), 'manual',
+      undefined, null, undefined, null, { inputsReadAt: newerRead });
+    const newer = publishedState(db);
+    vi.mocked(syncValidatorDecisions).mockClear();
+
+    const refusal = await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})]), 'manual',
+      undefined, null, undefined, null, { inputsReadAt: olderRead }).catch((error: unknown) => error);
+
+    assert.ok(refusal instanceof ValidationPublicationRefusedError);
+    assert.equal(refusal.reason, 'refused_superseded');
+    assert.equal(refusal.supersededByRunId, RUN_ID);
+    assert.deepEqual(publishedState(db), newer);
+    assert.equal(db.runs.at(-1)?.status, 'failed');
+    assert.equal(db.publications.at(-1)?.outcome, 'refused_superseded');
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+  });
+
+  it('an exact replay after a lost response applies nothing again and records no activity twice', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const rpc = db.rpc.bind(db);
+    let lost = false;
+    db.rpc = async (name, args) => {
+      const response = await rpc(name, args);
+      if (name === 'publish_validation_run' && !lost) {
+        lost = true;
+        // Committed, but the response never arrived (no SQLSTATE).
+        return { data: null, error: { code: '', message: 'fetch failed' } };
+      }
+      return response;
+    };
+
+    const result = await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '10' })],
+    })]), 'manual');
+
+    assert.equal(result.publication.status, 'already_published');
+    assert.equal(db.findings.filter((row) => row.run_id === RUN_ID).length, 1);
+    assert.equal(db.evidenceRows.length, 1);
+    assert.equal(db.publications.length, 1);
+    // The lost response did not lose the audit: it committed with the
+    // publication, exactly once, and the replay recorded nothing again.
+    const generated = activityEvents(db)
+      .filter((event) => event.event_type === 'validation_finding_generated');
+    assert.equal(generated.length, 1);
+    assert.equal(activityEvents(db).filter((event) => event.event_type === 'validation_run_completed').length, 1);
+  });
+
+  it('a person who resolves a carried finding during validation is never overridden', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    db.findings = [validationFinding({ id: 'person-finding', run_id: 'old-run' }) as unknown as Row];
+    db.evidenceRows = [{ id: 'person-evidence', finding_id: 'person-finding', evidence_type: 'fact', note: 'kept' }];
+    let first = true;
+    db.beforePublish = () => {
+      if (!first) return;
+      first = false;
+      // After this attempt read the finding, a person resolved it.
+      Object.assign(db.findings[0]!, { status: 'resolved', resolved_by_user_id: 'user-9', resolved_at: '2026-12-10T00:00:00.000Z' });
+    };
+
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({ severity: 'warning' })]), 'manual');
+
+    const person = db.findings.find((row) => row.id === 'person-finding');
+    assert.equal(person?.status, 'resolved');
+    assert.equal(person?.resolved_by_user_id, 'user-9');
+    assert.equal(person?.severity, 'critical');
+    assert.ok(db.evidenceRows.some((row) => row.id === 'person-evidence'));
+    assert.equal(db.runs[0]?.status, 'complete');
+  });
+
+  it('records a downstream synchronization failure, and recovery completes it idempotently', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(syncValidatorDecisions).mockRejectedValueOnce(new Error('decisions unavailable'));
+
+    const result = await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+
+    // Published, but synchronization is reported as failed, not complete.
+    assert.equal(db.runs[0]?.status, 'complete');
+    assert.equal(result.publication.downstream.status, 'failed');
+    assert.equal(db.publications[0]?.downstream_status, 'failed');
+    assert.match(String(db.publications[0]?.downstream_error), /decisions unavailable/);
+
+    vi.mocked(syncValidatorDecisions).mockClear();
+    const recovered = await recoverValidationDownstream();
+    assert.deepEqual(recovered.attempted.map((entry) => entry.status), ['complete']);
+    assert.equal(db.publications[0]?.downstream_status, 'complete');
+    assert.equal(db.publications[0]?.downstream_attempts, 2);
+    const decisionSync = vi.mocked(syncValidatorDecisions).mock.calls[0]?.[0];
+    assert.equal(decisionSync?.runId, RUN_ID);
+    assert.deepEqual(decisionSync?.findings.map((finding) => finding.check_key), ['FINANCIAL_UNIT_TYPE_MISMATCH:new-subject']);
+
+    // Nothing left to recover.
+    assert.deepEqual((await recoverValidationDownstream()).attempted, []);
+  });
+
+  it('a newer publication supersedes an older unfinished synchronization', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(syncValidatorDecisions).mockRejectedValueOnce(new Error('decisions unavailable'));
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+
+    assert.equal(db.publications[0]?.downstream_status, 'superseded');
+    assert.equal(db.publications[1]?.downstream_status, 'complete');
+    assert.deepEqual((await recoverValidationDownstream()).attempted, []);
+  });
+
+  it('reports a live claim as busy in a targeted dry run and leaves its ledger intact', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(syncValidatorDecisions).mockRejectedValueOnce(new Error('decisions unavailable'));
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    const row = db.publications[0]!;
+    Object.assign(row, { downstream_claim_token: 'live-claim', downstream_claimed_until: '2999-01-01T00:00:00.000Z' });
+    const before = { ...row };
+    const result = await recoverValidationDownstream({ runId: RUN_ID, dryRun: true });
+    assert.deepEqual(result.attempted, [{
+      runId: RUN_ID, projectId: PROJECT_ID, status: 'skipped', reason: 'busy',
+    }]);
+    assert.deepEqual(row, before);
+  });
+
+  it('reads every open finding past the 1000-row response cap and resolves all of them', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const total = 2345;
+    db.findings = Array.from({ length: total }, (_, index) => ({
+      ...db.findings[0],
+      id: `prior-${String(index).padStart(5, '0')}`,
+      check_key: `FINANCIAL_NTE_EXCEEDED:subject-${index}`,
+      subject_id: `subject-${index}`,
+    }));
+
+    await persistValidationRun(PROJECT_ID, validatorResult([]), 'manual');
+
+    assert.equal(db.findings.filter((row) => row.status === 'open').length, 0);
+    assert.equal(db.findings.filter((row) => row.status === 'resolved').length, total);
+    assert.equal(activityEvents(db).filter((event) => event.event_type === 'validation_finding_resolved').length, total);
+    assert.equal(db.publicationChanges.filter((row) => row.change_kind === 'resolved').length, total);
+  });
+
+  it('a partial read of open findings is refused, re-read, and never published as the complete population', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    db.findings.push({ ...db.findings[0], id: 'unread-finding', check_key: 'TICKET_ORPHANED_LOAD:t-1',
+      rule_id: 'TICKET_ORPHANED_LOAD', subject_id: 't-1' });
+    const publishes: string[] = [];
+    const rpc = db.rpc.bind(db);
+    db.rpc = async (name, args) => {
+      const response = await rpc(name, args);
+      if (name === 'publish_validation_run') publishes.push(response.error?.message ?? String((response.data as Row).status));
+      return response;
+    };
+    // The first read misses one open finding.
+    db.truncateOpenReads = 1;
+
+    await persistValidationRun(PROJECT_ID, validatorResult([]), 'manual');
+
+    assert.deepEqual(publishes, ['validation_publication_read_stale', 'published']);
+    // The re-read saw both; both producers ran, so both resolved.
+    assert.equal(db.findings.find((row) => row.id === 'unread-finding')?.status, 'resolved');
+    assert.equal(db.findings.find((row) => row.id === 'stale-finding')?.status, 'resolved');
+  });
+
+  it('a read that stays partial exhausts its attempts and publishes nothing', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    db.truncateOpenReads = 100;
+    const before = structuredClone({ findings: db.findings, project: db.projects[0] });
+
+    const refusal = await persistValidationRun(PROJECT_ID, validatorResult([]), 'manual').catch((error: unknown) => error);
+
+    assert.ok(refusal instanceof ValidationPublicationRefusedError);
+    assert.equal(refusal.reason, 'stale_read_exhausted');
+    assert.deepEqual(structuredClone({ findings: db.findings, project: db.projects[0] }), before);
+    assert.equal(db.publications.length, 0);
+    assert.equal(db.activity.length, 0);
+    assert.equal(db.runs[0]?.status, 'failed');
+  });
+
+  it('attributes publication activity to the run and records the evidence a carried finding replaced', async () => {
+    const db = new MockDatabase();
+    db.findings = [];
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      severity: 'warning',
+      evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '10' })],
+    })]), 'manual', 'user-1');
+    const firstRun = db.runs[0]!.id;
+    const findingId = String(db.findings[0]!.id);
+
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      severity: 'critical',
+      evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '12' })],
+    })]), 'document_processed', 'user-2');
+    const secondRun = db.runs[1]!.id;
+
+    const generated = activityEvents(db).find((event) => event.event_type === 'validation_finding_generated');
+    assert.equal(generated?.changed_by, 'user-1');
+    assert.equal(generated?.new_value?.run_id, firstRun);
+    const changed = activityEvents(db).find((event) => event.event_type === 'validation_finding_changed');
+    assert.equal(changed?.entity_id, findingId);
+    assert.equal(changed?.changed_by, 'user-2');
+    assert.equal(changed?.new_value?.run_id, secondRun);
+    const completed = activityEvents(db).filter((event) => event.event_type === 'validation_run_completed');
+    assert.deepEqual(completed.map((event) => [event.entity_id, event.changed_by]), [[firstRun, 'user-1'], [secondRun, 'user-2']]);
+
+    const carried = db.publicationChanges.find((row) => row.run_id === secondRun && row.finding_id === findingId);
+    assert.equal(carried?.change_kind, 'carried');
+    assert.equal(carried?.previous_run_id, firstRun);
+    assert.deepEqual((carried?.replaced_evidence as Row[]).map((row) => row.field_value), ['10']);
+    assert.deepEqual(db.evidenceRows.filter((row) => row.finding_id === findingId).map((row) => row.field_value), ['12']);
+  });
+
+  it('overlapping recovery sweeps synchronize a publication once', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(syncValidatorDecisions).mockRejectedValueOnce(new Error('decisions unavailable'));
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    assert.equal(db.publications[0]?.downstream_status, 'failed');
+    vi.mocked(syncValidatorDecisions).mockClear();
+    vi.mocked(syncExecutionItems).mockClear();
+
+    const [first, second] = await Promise.all([recoverValidationDownstream(), recoverValidationDownstream()]);
+
+    const statuses = [...first.attempted, ...second.attempted].map((entry) => entry.reason ?? entry.status).sort();
+    assert.ok(statuses.includes('complete'), JSON.stringify(statuses));
+    assert.ok(statuses.every((status) => status === 'complete' || status === 'busy'), JSON.stringify(statuses));
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 1);
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 1);
+    assert.equal(db.publications[0]?.downstream_status, 'complete');
+    assert.equal(db.publications[0]?.downstream_claim_token, null);
+  });
+
+  it('an older synchronization stops before its next step once a newer publication is accepted', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    let checks = 0;
+    db.beforeClaimCheck = (args) => {
+      checks += 1;
+      if (checks !== 2) return;
+      // Between the older synchronization's steps, a newer publication commits
+      // (publish_validation_run marks the older unfinished one superseded).
+      const older = db.publications.find((row) => row.run_id === args.p_run_id)!;
+      older.downstream_status = 'superseded';
+      db.publications.push({ ...older, run_id: 'newer-run', downstream_status: 'pending', downstream_claim_token: null,
+        downstream_claimed_until: null, downstream_updated_at: '2026-01-01T00:00:00.000Z', decided_at: db.clock() });
+      db.runs.push({ id: 'newer-run', project_id: PROJECT_ID, status: 'complete', rules_applied: [...VALIDATOR_PACKS] });
+    };
+
+    const result = await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+
+    assert.equal(result.publication.downstream.status, 'superseded');
+    // It ran the held-link read, then stopped: no decision or execution-item step of the older result.
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    // And it handed the project over at once: the newer synchronization claims without waiting.
+    assert.equal(db.publications[0]?.downstream_claim_token, null);
+    db.beforeClaimCheck = null;
+    const recovered = await recoverValidationDownstream({ runId: 'newer-run' });
+    assert.deepEqual(recovered.attempted.map((entry) => entry.status), ['complete']);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls[0]?.[0].runId, 'newer-run');
+  });
+
+  it('a synchronization never starts while another holds the project, and is not reported complete', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    vi.mocked(syncValidatorDecisions).mockClear();
+    // An older synchronization (superseded, still finishing a step) holds the project.
+    Object.assign(db.publications[0]!, { downstream_status: 'superseded', downstream_claim_token: 'older-claim',
+      downstream_claimed_until: '2999-01-01T00:00:00.000Z' });
+    db.publications.push({ ...db.publications[0]!, run_id: 'newer-run', downstream_status: 'pending',
+      downstream_claim_token: null, downstream_claimed_until: null });
+
+    const outcome = await runValidationDownstream({
+      projectId: PROJECT_ID,
+      project: { id: PROJECT_ID, organization_id: 'org-1', name: 'Golden Project', code: 'GOLDEN' },
+      runId: 'newer-run',
+      effectiveResult: validatorResult(),
+      findings: [],
+      claimant: 'test',
+      claimWaitMs: 0,
+    });
+
+    assert.equal(outcome.status, 'pending');
+    assert.match(outcome.errors[0] ?? '', /holds the project/);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    assert.equal(db.publications[1]?.downstream_status, 'pending');
+  });
+
+  it('a publishing request waits for an older synchronization to hand the project over', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    Object.assign(db.publications[0]!, { downstream_status: 'pending', downstream_claim_token: 'older-claim',
+      downstream_claimed_until: '2999-01-01T00:00:00.000Z' });
+    let attempts = 0;
+    db.beforeClaim = () => {
+      attempts += 1;
+      // The older holder reaches its next step, sees it is superseded and releases.
+      if (attempts === 2) Object.assign(db.publications[0]!, { downstream_claim_token: null, downstream_claimed_until: null });
+    };
+    vi.mocked(syncValidatorDecisions).mockClear();
+
+    const result = await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+
+    assert.equal(attempts, 2);
+    assert.equal(result.publication.downstream.status, 'complete');
+    assert.equal(db.publications[0]?.downstream_status, 'superseded');
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 1);
   });
 });

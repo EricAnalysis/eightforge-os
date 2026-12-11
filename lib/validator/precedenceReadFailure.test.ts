@@ -63,7 +63,10 @@ function database(options: Readonly<{ failRelationships: boolean; relationshipsE
       });
       return chain;
     },
-    rpc: async () => ({ data: [], error: null }),
+    // The input-read clock (20261210010000) answers; every other rpc is empty.
+    rpc: async (name: string) => (name === 'mark_validation_inputs_read'
+      ? { data: '2026-12-10T00:00:00.000Z', error: null }
+      : { data: [], error: null }),
   };
 }
 

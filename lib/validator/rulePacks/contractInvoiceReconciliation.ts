@@ -1,3 +1,4 @@
+import { readInvoiceRateMatchInput, resolveManualRateLinkOverride } from '@/lib/validator/invoiceRateMatchInput';
 import {
   describeInvoiceReconciliation,
   findHumanInvoiceAmount,
@@ -10,8 +11,8 @@ import {
   reviewedInvoiceAdjustment,
 } from '@/lib/invoices/invoiceReconciliation';
 import {
-  deriveBillingKeysForInvoiceLine,
   deriveInvoiceRateKey,
+  hasComparableContractRate,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
 } from '@/lib/validator/billingKeys';
@@ -113,29 +114,6 @@ const INVOICE_PERIOD_END_KEYS = [
 ] as const;
 
 const INVOICE_LINE_ID_KEYS = ['id', 'invoice_line_id', 'line_id'] as const;
-const INVOICE_LINE_RATE_CODE_KEYS = [
-  'rate_code',
-  'contract_rate_code',
-  'item_code',
-  'service_code',
-  'code',
-  'line_code',
-  'clin',
-  'rate_item_code',
-  'service_item_code',
-  'line_item_code',
-] as const;
-const INVOICE_LINE_DESCRIPTION_KEYS = [
-  'description',
-  'rate_description',
-  'item_description',
-  'line_description',
-  'service_item',
-  'service_description',
-  'name',
-  'item',
-  'rate_raw',
-] as const;
 const INVOICE_LINE_RATE_KEYS = [
   'billed_rate',
   'unit_rate',
@@ -168,12 +146,6 @@ const INVOICE_LINE_QUANTITY_KEYS = [
   'volume',
   'cubic_yards',
   'tons',
-] as const;
-const INVOICE_LINE_MATERIAL_KEYS = ['material', 'material_type', 'debris_type'] as const;
-const INVOICE_LINE_SERVICE_ITEM_KEYS = [
-  'service_item',
-  'service_item_code',
-  'line_service_item',
 ] as const;
 const INVOICE_LINE_TOTAL_KEYS = [
   'line_total',
@@ -234,6 +206,9 @@ type CanonicalInvoiceLine = {
   rejected_unit_price: number | null;
   quantity: number | null;
   line_total: number | null;
+  /** Stated haul route and unit: independent dimensions the matcher discriminates on. */
+  route: string | null;
+  unit_type: string | null;
   row: InvoiceLineRow;
   billing_rate_key: string | null;
   description_match_key: string | null;
@@ -647,16 +622,7 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
 
   for (const row of input.invoiceLines) {
     const metadata = pickInvoiceMetadata(row, indexes);
-    const rateCodeRaw = readRowString(row, INVOICE_LINE_RATE_CODE_KEYS);
-    const descriptionRaw = readRowString(row, INVOICE_LINE_DESCRIPTION_KEYS);
-    const serviceItemRaw = readRowString(row, INVOICE_LINE_SERVICE_ITEM_KEYS);
-    const materialRaw = readRowString(row, INVOICE_LINE_MATERIAL_KEYS);
-    const keys = deriveBillingKeysForInvoiceLine({
-      rate_code: rateCodeRaw,
-      description: descriptionRaw,
-      service_item: serviceItemRaw,
-      material: materialRaw,
-    });
+    const matchInput = readInvoiceRateMatchInput(row);
     const invoiceNoForKey =
       readRowString(row, ['invoice_number', 'invoice_no']) ?? metadata.invoice_number;
 
@@ -668,19 +634,13 @@ function buildInvoiceMetadata(input: ProjectValidatorInput): InvoiceMetadata[] {
       invoice_number:
         readRowString(row, ['invoice_number', 'invoice_no'])
         ?? metadata.invoice_number,
-      rate_code: rateCodeRaw,
-      description: descriptionRaw,
-      service_item: serviceItemRaw,
-      material: materialRaw,
+      ...matchInput,
       unit_price: readSemanticInvoiceUnitPrice(row),
       rejected_unit_price: readRowNumber(row, ['rejected_unit_price']),
       quantity: readRowNumber(row, INVOICE_LINE_QUANTITY_KEYS),
       line_total: readRowNumber(row, INVOICE_LINE_TOTAL_KEYS),
       row,
-      billing_rate_key: keys.billing_rate_key,
-      description_match_key: keys.description_match_key,
-      site_material_key: keys.site_material_key,
-      invoice_rate_key: deriveInvoiceRateKey(invoiceNoForKey, keys.billing_rate_key),
+      invoice_rate_key: deriveInvoiceRateKey(invoiceNoForKey, matchInput.billing_rate_key),
     });
   }
 
@@ -1158,10 +1118,19 @@ export function evaluateContractInvoiceReconciliation(
     }
 
     for (const line of invoice.line_items) {
-      const { candidates: scheduleCandidates, match: scheduleItem } =
-        matchRateScheduleItemForInvoiceLine(line, scheduleIndex);
+      const manual = resolveManualRateLinkOverride(line.line_id, input.manualRateLinkOverrides);
+      const { candidates: scheduleCandidates, match: scheduleItem } = manual
+        ? {
+            candidates: [manual],
+            match: hasComparableContractRate(manual) ? manual : null,
+          }
+        : matchRateScheduleItemForInvoiceLine({
+            ...readInvoiceRateMatchInput(line.row),
+            unit_price: line.unit_price,
+          }, scheduleIndex);
 
-      if (scheduleCandidates.length > 0) {
+      // Only a selected row is a match; unseparated candidates are not.
+      if (scheduleItem) {
         matchedInvoiceLines += 1;
       } else {
         unmatchedInvoiceLines += 1;

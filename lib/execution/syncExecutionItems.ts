@@ -139,6 +139,7 @@ type ExecutionItemRecord = Omit<
  */
 export const ADVISORY_REVIEWABLE_RULE_IDS: ReadonlySet<string> = new Set([
   'SOURCES_REFERENCED_AMENDMENT_MISSING',
+  'SOURCES_CITED_INSTRUMENT_UNLINKED',
 ]);
 
 /**
@@ -357,6 +358,11 @@ export async function syncExecutionItems(params: {
   runId: string;
   actorId?: string;
   findings: readonly PersistableValidationFinding[];
+  /**
+   * Items of open findings this run did not evaluate (skipped or failed
+   * rules): kept as they are, never superseded as stale.
+   */
+  preserveExecutionItemIds?: ReadonlySet<string>;
 }): Promise<SyncExecutionItemsResult> {
   const { admin, projectId, organizationId, runId, actorId } = params;
   const now = new Date().toISOString();
@@ -601,6 +607,7 @@ export async function syncExecutionItems(params: {
     if (row.source_type !== 'validator_finding') continue;
     if (currentSourceKeys.has(row.source_key)) continue;
     if (row.status === 'resolved' || row.status === 'superseded') continue;
+    if (params.preserveExecutionItemIds?.has(row.id)) continue;
 
     const { error } = await admin
       .from('execution_items')

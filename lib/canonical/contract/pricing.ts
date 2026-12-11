@@ -70,6 +70,8 @@ export type CanonicalPricingSourceFamily = {
   readonly logicalSourceIdentity?: string | null;
   /** Sorted physical document records retained behind the logical source. */
   readonly physicalDocumentIds?: readonly string[];
+  /** Physical document from which this row was assembled, when known. */
+  readonly sourceDocumentId?: string | null;
 };
 
 /**

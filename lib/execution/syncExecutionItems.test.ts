@@ -407,7 +407,7 @@ describe('syncExecutionItems', () => {
   });
 
   it('decides execution items only for blocking actionable findings and the explicit advisory opt-in', () => {
-    expect([...ADVISORY_REVIEWABLE_RULE_IDS]).toEqual(['SOURCES_REFERENCED_AMENDMENT_MISSING']);
+    expect([...ADVISORY_REVIEWABLE_RULE_IDS]).toEqual(['SOURCES_REFERENCED_AMENDMENT_MISSING', 'SOURCES_CITED_INSTRUMENT_UNLINKED']);
     expect(executionItemInitialStatus(makeFinding())).toBe('open');
     expect(executionItemInitialStatus(makeFinding({ action_eligible: false }))).toBeNull();
     expect(executionItemInitialStatus(makeFinding({ status: 'dismissed' }))).toBeNull();

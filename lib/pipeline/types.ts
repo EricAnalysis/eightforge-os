@@ -92,6 +92,7 @@ export interface PipelineNodeTrace {
 }
 
 export interface ExtractedNodeDocument {
+  correspondence?: boolean;
   document_id: string;
   document_type: string | null;
   document_name: string;

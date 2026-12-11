@@ -2442,7 +2442,7 @@ function detectRateSchedule(text: string): boolean {
 
 function detectTandM(text: string): boolean {
   const t = text.toLowerCase();
-  return t.includes('time and material') || t.includes('time & material') ||
+  return /\btime[\s-]*(?:and|&)[\s-]*materials?\b/.test(t) ||
     t.includes('t&m') || t.includes('time-and-material');
 }
 

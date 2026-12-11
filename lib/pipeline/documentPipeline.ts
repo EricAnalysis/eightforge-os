@@ -1,3 +1,4 @@
+import { proofBearingRateRowCounts } from '@/lib/contracts/rateAuthority';
 import { actionNode } from '@/lib/pipeline/nodes/actionNode';
 import { auditNode } from '@/lib/pipeline/nodes/auditNode';
 import { decisionNode } from '@/lib/pipeline/nodes/decisionNode';
@@ -122,6 +123,31 @@ function toIssues(decisions: GeneratedDecision[]): IntelligenceIssue[] {
     }));
 }
 
+export { proofBearingRateRowCounts } from '@/lib/contracts/rateAuthority';
+
+/** The persisted count follows the canonical rows, never an earlier assembly stage. */
+function withCanonicalRateRowCount<
+  T extends ReturnType<typeof applyContractorIdentityResolutionToNormalizedDocument>,
+>(document: T, counts: { proven: number; review: number }): T {
+  const fact = document.fact_map.rate_row_count;
+  const count = counts.proven;
+  if (!fact || (fact.value === count && counts.review === 0)) return document;
+  const counted = {
+    ...fact,
+    value: count,
+    display_value: String(count),
+    missing_source_context: counts.review > 0
+      ? [...fact.missing_source_context,
+        `${counts.review} review-only rate candidate(s) withheld: no proven rate; not counted.`]
+      : fact.missing_source_context,
+  };
+  return {
+    ...document,
+    facts: document.facts.map((entry) => (entry.key === 'rate_row_count' ? counted : entry)),
+    fact_map: { ...document.fact_map, rate_row_count: counted },
+  };
+}
+
 export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineResult {
   const extracted = extractNode(input);
   const normalized = normalizeNode(extracted);
@@ -181,9 +207,22 @@ export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineRe
       })()
     : null;
 
+  const rateRowCounts = contractAnalysis
+    ? proofBearingRateRowCounts(contractAnalysis.rate_schedule_rows)
+    : null;
   const analyzed = {
     ...normalized,
-    primaryDocument,
+    ...(rateRowCounts
+      ? {
+          facts: {
+            ...normalized.facts,
+            rate_row_count: rateRowCounts.proven,
+          },
+        }
+      : {}),
+    primaryDocument: rateRowCounts
+      ? withCanonicalRateRowCount(primaryDocument, rateRowCounts)
+      : primaryDocument,
     relatedDocuments,
     contractAnalysis,
   };
@@ -222,7 +261,9 @@ export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineRe
 
   return {
     ...audited,
-    handled: audited.primaryDocument.family !== 'generic',
+    handled:
+      audited.primaryDocument.family !== 'generic'
+      || audited.primaryDocument.correspondence === true,
   };
 }
 

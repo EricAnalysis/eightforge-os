@@ -266,7 +266,7 @@ export function adaptAssembledPricingRow(
     pricingDimensionSources: row.pricingDimensionSources ?? null,
     equipmentType: null,
     personnelClassification: null,
-    sizeOrDiameterBand: null,
+    sizeOrDiameterBand: nonEmpty(row.sizeBand),
 
     quantity,
     totalAmount,
@@ -291,6 +291,9 @@ export function adaptAssembledPricingRow(
         : {}),
       ...(row.sourceAliasDocumentIds != null
         ? { physicalDocumentIds: [...row.sourceAliasDocumentIds] }
+        : {}),
+      ...(row.sourceDocumentId != null
+        ? { sourceDocumentId: row.sourceDocumentId }
         : {}),
     },
     rawValues: {

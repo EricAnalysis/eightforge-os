@@ -1,3 +1,5 @@
+import { hasComparableContractRate, rateScheduleDimensionFilter } from '@/lib/validator/billingKeys';
+import { canonicalInvoiceRateLinkSubjectId, readInvoiceRateMatchInput } from '@/lib/validator/invoiceRateMatchInput';
 import {
   buildInvoiceLineToRateMap,
   loadProjectValidatorInput,
@@ -43,11 +45,6 @@ export class ManualRateLinkOptionsError extends Error {
   }
 }
 
-function canonicalInvoiceLineSubjectId(value: string): string {
-  const typed = /^typed:(.+):invoice:line:(\d+)$/u.exec(value);
-  return typed ? `fact:${typed[1]}:line:${typed[2]}` : value;
-}
-
 function lineSubjectId(line: InvoiceLineRow): string {
   return rowIdentifier(line, INVOICE_LINE_ID_KEYS, 'invoice_line');
 }
@@ -85,11 +82,11 @@ export function manualRateLinkOptionsFromInput(
   input: Awaited<ReturnType<typeof loadProjectValidatorInput>>,
   invoiceLineSubjectId: string,
 ): ManualRateLinkOptionsResult {
-  const params = { invoiceLineSubjectId };
-  const canonicalSubjectId = canonicalInvoiceLineSubjectId(params.invoiceLineSubjectId);
-  const line = input.invoiceLines.find((candidate) =>
-    canonicalInvoiceLineSubjectId(lineSubjectId(candidate)) === canonicalSubjectId,
+  const canonicalSubjectId = canonicalInvoiceRateLinkSubjectId(invoiceLineSubjectId);
+  const matchingLines = input.invoiceLines.filter((candidate) =>
+    canonicalInvoiceRateLinkSubjectId(lineSubjectId(candidate)) === canonicalSubjectId,
   );
+  const line = matchingLines.length === 1 ? matchingLines[0] : null;
   if (!line) {
     throw new ManualRateLinkOptionsError('Invoice line not found in canonical project truth', 404);
   }
@@ -100,14 +97,28 @@ export function manualRateLinkOptionsFromInput(
     input.factLookups.rateScheduleItems,
   ).get(resolvedLineId) ?? null;
   const activeMatch = input.invoiceLineToRateMap.get(resolvedLineId) ?? null;
-  const invoiceDocumentId = readRowString(line, ['source_document_id', 'document_id'])
-    ?? /^fact:(.+):line:\d+$/u.exec(canonicalSubjectId)?.[1]
-    ?? null;
+  const invoiceDocumentId = readRowString(line, ['source_document_id', 'document_id']);
   if (!invoiceDocumentId) {
     throw new ManualRateLinkOptionsError('Invoice line has no source document', 409);
   }
 
-  const options = input.factLookups.rateScheduleItems
+  // FRI acceptance (V1-08/V1-11): only current governing, party-consistent
+  // rows with a proven rate can be chosen; an unpriced (withheld or
+  // role-unproven) row never becomes applicable through a manual link.
+  const currentSources = input.sourceRevisionTimestampByDocument;
+  const compatible = rateScheduleDimensionFilter(readInvoiceRateMatchInput(line));
+  const options = (currentSources?.has(invoiceDocumentId) ? input.factLookups.rateScheduleItems : [])
+    .filter((item) => {
+      const requiredDocs = [
+        item.source_document_id,
+        ...(item.physical_source_document_id ? [item.physical_source_document_id] : []),
+        ...(item.physical_source_document_ids ?? []),
+      ];
+      return requiredDocs.every((documentId) => currentSources?.has(documentId))
+        && !item.authored_unverified
+        && hasComparableContractRate(item)
+        && compatible(item);
+    })
     .map(optionFromRateItem)
     .sort((left, right) =>
       (left.rateCode ?? '').localeCompare(right.rateCode ?? '', 'en-US')
@@ -117,12 +128,14 @@ export function manualRateLinkOptionsFromInput(
 
   return {
     options,
-    recommendedRecordId: automatedMatch?.record_id ?? null,
+    recommendedRecordId: automatedMatch && options.some((option) =>
+      option.documentId === automatedMatch.source_document_id && option.recordId === automatedMatch.record_id)
+      ? automatedMatch.record_id : null,
     activeManualLinkRecordId:
       activeMatch?.match_source_kind === 'manual_link' ? activeMatch.record_id : null,
     invoiceLine: {
       documentId: invoiceDocumentId,
-      subjectId: params.invoiceLineSubjectId,
+      subjectId: invoiceLineSubjectId,
       lineNumber: readRowString(line, ['line_number', 'line_no', 'item_number']),
       description: readRowString(line, ['description', 'item_description', 'service_description']),
       billingCode: readRowString(line, ['rate_code', 'line_code', 'billing_code', 'code']),

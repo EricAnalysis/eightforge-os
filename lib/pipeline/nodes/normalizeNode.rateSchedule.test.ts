@@ -165,9 +165,44 @@ function makeAssemblyRow(params: {
   };
 }
 
-function normalizeInvoiceFromPersistedDiagnostics() {
+function normalizeInvoiceFromPersistedDiagnostics(options: {
+  extraPricedContractId?: string;
+  invoiceText?: string;
+  contractText?: string;
+} = {}) {
   const invoiceId = 'invoice-diff-test';
   const contractId = 'contract-diff-test';
+  const pricedContract = (id: string) => ({
+    id,
+    document_type: 'contract',
+    name: 'contract-diff.pdf',
+    title: 'Contract Diff',
+    extraction: {
+      fields: { typed_fields: {} },
+      extraction: {
+        text_preview: id === contractId ? options.contractText ?? '' : '',
+        evidence_v1: { structured_fields: {}, section_signals: {} },
+        diagnostics: {
+          canonicalContractRateScheduleAssembly: {
+            rows: [
+              makeAssemblyRow({
+                documentId: id,
+                rowId: id === contractId ? 'contract:r1' : `${id}:r1`,
+                sourceFamily: 'contract',
+                description: 'Vegetative debris collection 0-15 Miles from ROW to DMS',
+                category: 'Vegetative',
+                unit: 'Cubic Yard',
+                unitPrice: 6.9,
+                mileageTier: '0-15',
+                siteType: 'ROW_to_DMS',
+              }),
+            ],
+          },
+        },
+        content_layers_v1: { pdf: { evidence: [] } },
+      },
+    },
+  });
   const extracted = extractNode({
     documentId: invoiceId,
     documentType: 'invoice',
@@ -177,7 +212,7 @@ function normalizeInvoiceFromPersistedDiagnostics() {
     extractionData: {
       fields: { typed_fields: {} },
       extraction: {
-        text_preview: '',
+        text_preview: options.invoiceText ?? '',
         evidence_v1: { structured_fields: {}, section_signals: {} },
         diagnostics: {
           canonicalOperationalTableRowAssembly: {
@@ -200,37 +235,8 @@ function normalizeInvoiceFromPersistedDiagnostics() {
       },
     },
     relatedDocs: [
-      {
-        id: contractId,
-        document_type: 'contract',
-        name: 'contract-diff.pdf',
-        title: 'Contract Diff',
-        extraction: {
-          fields: { typed_fields: {} },
-          extraction: {
-            text_preview: '',
-            evidence_v1: { structured_fields: {}, section_signals: {} },
-            diagnostics: {
-              canonicalContractRateScheduleAssembly: {
-                rows: [
-                  makeAssemblyRow({
-                    documentId: contractId,
-                    rowId: 'contract:r1',
-                    sourceFamily: 'contract',
-                    description: 'Vegetative debris collection 0-15 Miles from ROW to DMS',
-                    category: 'Vegetative',
-                    unit: 'Cubic Yard',
-                    unitPrice: 6.9,
-                    mileageTier: '0-15',
-                    siteType: 'ROW_to_DMS',
-                  }),
-                ],
-              },
-            },
-            content_layers_v1: { pdf: { evidence: [] } },
-          },
-        },
-      },
+      pricedContract(contractId),
+      ...(options.extraPricedContractId ? [pricedContract(options.extraPricedContractId)] : []),
     ],
   });
 
@@ -840,6 +846,18 @@ describe('normalizeNode contract rate schedule qualification', () => {
       ],
     );
     assert.ok(assembly.rows?.every((row) => (row.evidence_refs ?? []).length > 0));
+  });
+
+  it('draws no rate diff when several priced contracts could apply (id order is not a binding)', () => {
+    const normalized = normalizeInvoiceFromPersistedDiagnostics({ extraPricedContractId: 'aaa-other-contract' });
+    assert.equal(normalized.extracted.canonicalOperationalRateDiff ?? null, null);
+  });
+
+  it('withholds the operational rate diff when the only priced contract has a different identifier', () => {
+    const normalized = normalizeInvoiceFromPersistedDiagnostics({
+      invoiceText: 'Contract No. 89633', contractText: 'Contract No. 77120',
+    });
+    assert.equal(normalized.extracted.canonicalOperationalRateDiff ?? null, null);
   });
 
   it('builds cross-document rate diff only from persisted assembly diagnostics', () => {

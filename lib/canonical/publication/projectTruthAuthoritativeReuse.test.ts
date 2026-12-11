@@ -136,3 +136,19 @@ describe('publisher reuse of the authoritative registry', () => {
     expect(Object.isFrozen(registry)).toBe(true);
   });
 });
+
+describe('governing pricing publication requires Validator authority', () => {
+  it('withholds raw assembled prices from the governing publication and preserves the observation count', () => {
+    const observed = publicationSource({ authoritativeRegistry: null });
+    const publication = adaptProjectTruthPublicationSource({
+      ...observed,
+      requirePricingPublicationAuthority: true,
+    });
+
+    expect(observed.assembledContractPricingRows.length).toBeGreaterThan(0);
+    expect(publication.inputCounts.assembledPricingRows).toBe(observed.assembledContractPricingRows.length);
+    expect(publication.outputCounts.pricingRows).toBe(0);
+    expect(publication.gaps.some((gap) =>
+      gap.detail === 'Governing pricing publication requires an established canonical Validator registry.')).toBe(true);
+  });
+});

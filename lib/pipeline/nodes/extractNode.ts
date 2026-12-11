@@ -1,3 +1,4 @@
+import { classifyContractualAuthority } from '@/lib/contracts/instrumentAuthority';
 import { withSourceDocument } from '@/lib/extraction/withSourceDocument';
 import { buildEvidenceMap } from '@/lib/extraction/pdf/buildEvidenceMap';
 import type { PdfFormField } from '@/lib/extraction/pdf/extractForms';
@@ -15,6 +16,10 @@ import {
   type PageSourceLayer,
   type PhysicalPageCoordinate,
 } from '@/lib/extraction/provenance/physicalPageCoordinate';
+import {
+  pageScopeApplies,
+  resolveProvenanceCaptureState,
+} from '@/lib/extraction/provenance/provenanceCaptureState';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value != null && typeof value === 'object' && !Array.isArray(value)
@@ -150,13 +155,15 @@ function parseEvidence(
   const extraction = asRecord(extractionData?.extraction);
   const evidenceV1 = asRecord(extraction?.evidence_v1);
   const pageText = asArray<Record<string, unknown>>(evidenceV1?.page_text);
-  const provenanceContainer = asRecord(extraction?.physical_page_provenance_v1);
+  const rawProvenanceContainer = extraction?.physical_page_provenance_v1;
+  const provenanceCaptureState = resolveProvenanceCaptureState(rawProvenanceContainer);
+  const provenanceContainer = asRecord(rawProvenanceContainer);
   // The extraction-level binding is independent evidence for validating each
   // persisted page row. Never derive this value from the coordinate under test.
   const persistedSourceArtifactId = typeof provenanceContainer?.source_artifact_id === 'string'
     ? provenanceContainer.source_artifact_id.trim()
     : '';
-  const requiresProvenance = provenanceContainer != null;
+  const requiresProvenance = pageScopeApplies(provenanceCaptureState);
   const coordinatesByPage = new Map<number, PhysicalPageCoordinate[]>();
   const pageCoordinate = (
     page: Record<string, unknown>,
@@ -268,6 +275,71 @@ function parseGaps(contentLayers: Record<string, unknown> | null): ExtractionGap
   return [...pdfGaps, ...spreadsheetGaps];
 }
 
+/**
+ * A source that produced nothing usable, or produced observations nothing acts
+ * on, is said out loud: what could not be established, why, where, and what the
+ * operator does next. Neither gap creates a value.
+ */
+function unconsumedSourceGaps(
+  extraction: Record<string, unknown> | null,
+  documentId: string,
+  documentName: string,
+): ExtractionGap[] {
+  const gaps: ExtractionGap[] = [];
+  if (extraction?.mode === 'binary_fallback') {
+    gaps.push({
+      id: `${documentId}:gap:format_not_read`,
+      category: 'format_not_read',
+      severity: 'critical',
+      source: 'pipeline',
+      message: `No content was read from "${documentName}" because this format is not extracted here. Its terms, amounts and parties are not established. Upload a PDF copy of the same document, or enter the needed facts with the source page cited.`,
+    });
+  }
+  const observations = asArray<Record<string, unknown>>(
+    asRecord(asRecord(extraction?.content_layers_v1)?.email_observations_v1)?.amendment_observations,
+  );
+  if (observations.length > 0) {
+    // V1-13: the gap cites the proposing sentences exactly (observation, signal
+    // and character range on the single email evidence page), the sections
+    // they name, and the first sentence as written.
+    const signals = asArray<Record<string, unknown>>(
+      asRecord(asRecord(extraction?.content_layers_v1)?.email_observations_v1)?.signals,
+    );
+    const signalById = new Map(signals.map((signal) => [String(signal.signal_id), signal]));
+    const evidenceRefs = observations.flatMap((observation) =>
+      asArray<unknown>(observation.proposal_signal_ids).flatMap((signalId) => {
+        const signal = signalById.get(String(signalId));
+        const range = Array.isArray(signal?.page_range) ? signal.page_range : null;
+        return signal
+          ? [`email_observations_v1:${String(observation.observation_id)}:${String(signalId)}${range ? `@${range[0]}-${range[1]}` : ''}`]
+          : [];
+      }));
+    const firstQuote = observations.flatMap((observation) =>
+      asArray<unknown>(observation.proposal_signal_ids).map((signalId) => signalById.get(String(signalId))?.quote))
+      .find((quote): quote is string => typeof quote === 'string' && quote.trim().length > 0);
+    const sections = [...new Set(observations.flatMap((observation) =>
+      asArray<unknown>(observation.referenced_sections).map(String)))];
+    const amounts = observations.flatMap((observation) =>
+      asArray<Record<string, unknown>>(observation.stated_amounts)
+        .map((amount) => amount.expression)
+        .filter((amount) => amount != null)
+        .map(String));
+    gaps.push({
+      id: `${documentId}:gap:correspondence_amendment_unconfirmed`,
+      category: 'correspondence_amendment_unconfirmed',
+      severity: 'critical',
+      source: 'pipeline',
+      // Native email renders as one evidence page (lib/server/documentExtraction.ts).
+      page: 1,
+      ...(sections.length > 0 ? { section: sections.map((section) => `Section ${section}`).join(', ') } : {}),
+      ...(firstQuote ? { nearby_text: firstQuote.trim().slice(0, 300) } : {}),
+      ...(evidenceRefs.length > 0 ? { evidence_refs: evidenceRefs } : {}),
+      message: `"${documentName}" is correspondence that proposes a contract change${amounts.length > 0 ? ` (amounts stated: ${amounts.join(', ')})` : ''}. It governs nothing, so the contract ceiling and rates are unchanged. Review the message against the related contract section, then obtain the formal amendment or record a human decision.`,
+    });
+  }
+  return gaps;
+}
+
 function parseConfidence(contentLayers: Record<string, unknown> | null): number {
   const pdfConfidence = asRecord(contentLayers?.pdf)?.confidence;
   if (typeof pdfConfidence === 'number') return pdfConfidence;
@@ -326,13 +398,21 @@ function buildDocument(params: {
   const extraction = asRecord(params.extractionData?.extraction);
   const contentLayers = asRecord(extraction?.content_layers_v1);
   const evidenceV1 = asRecord(extraction?.evidence_v1);
-  const typedFields = asRecord(asRecord(params.extractionData?.fields)?.typed_fields) ?? {};
+  const fields = asRecord(params.extractionData?.fields);
+  const typedFields = asRecord(fields?.typed_fields) ?? {};
   const structuredFields = asRecord(evidenceV1?.structured_fields) ?? {};
   const sectionSignals = asRecord(evidenceV1?.section_signals) ?? {};
   const evidence = parseEvidence(params.extractionData, contentLayers, params.id);
   const gaps = parseGaps(contentLayers);
+  const sourceGaps = unconsumedSourceGaps(extraction, params.id, params.documentName);
   const textPreview = typeof extraction?.text_preview === 'string' ? extraction.text_preview : '';
-  const family = inferFamily(params.documentType, contentLayers, params.extractionData);
+  const correspondence = extraction?.mode === 'email'
+    || extraction?.detected_document_type === 'email_correspondence'
+    || fields?.detected_document_type === 'email_correspondence'
+    || classifyContractualAuthority({
+      title: params.documentTitle, name: params.documentName, document_type: params.documentType,
+    }).authorityClass === 'correspondence';
+  const family = correspondence ? 'generic' : inferFamily(params.documentType, contentLayers, params.extractionData);
 
   return {
     document_id: params.id,
@@ -340,15 +420,16 @@ function buildDocument(params: {
     document_name: params.documentName,
     document_title: params.documentTitle,
     family,
+    correspondence,
     is_primary: params.isPrimary,
     extraction_data: params.extractionData,
-    typed_fields: typedFields,
-    structured_fields: structuredFields,
-    section_signals: sectionSignals,
+    typed_fields: correspondence ? {} : typedFields,
+    structured_fields: correspondence ? {} : structuredFields,
+    section_signals: correspondence ? {} : sectionSignals,
     text_preview: textPreview,
     evidence,
-    gaps: gaps.length > 0
-      ? gaps
+    gaps: sourceGaps.length > 0 || gaps.length > 0
+      ? [...sourceGaps, ...gaps]
       : textPreview
         ? []
         : [{
@@ -360,7 +441,7 @@ function buildDocument(params: {
           }],
     confidence: parseConfidence(contentLayers),
     content_layers: contentLayers,
-    extracted_record: buildExtractedRecord(contentLayers),
+    extracted_record: correspondence ? {} : buildExtractedRecord(contentLayers),
   };
 }
 

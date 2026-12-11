@@ -390,7 +390,7 @@ function emailFamiliesFromOperatorLinks(
   const joined = new Map<string, GoverningDocumentFamily>();
   for (const edge of relationships) {
     const type = canonicalizeRelationshipType(edge.relationship_type);
-    if (type !== 'amends' && type !== 'supersedes') continue;
+    if (type !== 'amends' && type !== 'supersedes' && type !== 'attached_to') continue;
     const source = byId.get(edge.source_document_id);
     const target = byId.get(edge.target_document_id);
     if (!source || !target || source.id === target.id || inferred.get(source.id) != null

@@ -82,6 +82,16 @@ promotion remain separate dependencies. The
 [readiness report](./backend-migration-readiness-332-334-2026-12-11.md) keeps
 the pre-authorization evidence.
 
+Canonical authority integration continues from this baseline. The
+[integration plan](../architecture/a1a2-canonical-authority-integration-plan.md)
+records owner decisions D1–D6 and the restamp map. The
+[S0 closure record](./canonical-authority-s0-closure-2026-12-11.md) holds the
+D1 preservation evidence, the recovery-secret proposal and the open production
+gates. S1 (input-revision fence and run leases,
+`20261211120000_validation_authority_input_fence.sql`) is a draft migration PR.
+It is unapplied and needs independent acceptance and explicit migration
+authorization. S2–S6 have not started.
+
 ### Contractual ceiling applicability
 
 [PR #324](https://github.com/EricAnalysis/eightforge-os/pull/324) was independently

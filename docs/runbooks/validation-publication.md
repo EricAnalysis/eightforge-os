@@ -187,7 +187,14 @@ Fencing these needs the deferred run-ownership and completion fences.
 ## Deferred dependencies
 
 These are not provided by this migration and are required before calling the
-publisher V1-qualified:
+publisher V1-qualified. None of them depends on the A1/A2 source-promotion
+tables (D2): the fence mechanisms run on main's own Validator input inventory.
+The first two are implemented, unapplied, by S1:
+`20261211120000_validation_authority_input_fence.sql`, a draft PR on
+`claude/eightforge-canonical-authority-2d23b6`. See the
+[integration plan](../architecture/a1a2-canonical-authority-integration-plan.md)
+and the [S0 closure record](../handoffs/canonical-authority-s0-closure-2026-12-11.md).
+Until S1 is applied, production behaves as described in this runbook:
 
 - **Input-revision freshness.** Supersession uses the time an attempt began
   reading its inputs, not a proof that the inputs it read are still current.

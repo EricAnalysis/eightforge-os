@@ -8,7 +8,11 @@ import {
   type DocumentPrecedenceRecord,
   type DocumentRelationshipRecord,
 } from '@/lib/documentPrecedence';
-import { resolveValidatorContractCeiling } from '@/lib/validator/projectValidator';
+import {
+  buildValidatorInputFromSourceSnapshot,
+  deriveValidatorSourceSnapshot,
+  resolveValidatorContractCeiling,
+} from '@/lib/validator/projectValidator';
 import { runFinancialIntegrityRules } from '@/lib/validator/rulePacks/financialIntegrity';
 import type {
   ProjectValidatorInput,
@@ -76,10 +80,23 @@ describe('classifyContractualAuthority', () => {
     expect(classify('Email chain re ceiling increase', 'chain.pdf').authorityClass).toBe('correspondence');
   });
 
-  it('an operator ranking decides title-derived classes, never correspondence', () => {
-    expect(classify('Amendment 2 (draft)', 'a.pdf', { operator_override_precedence: true }).authorityClass).toBe('amendment');
-    expect(classify('RE: Amendment No. 2', 're.pdf', { operator_override_precedence: true }).authorityClass)
-      .toBe('correspondence');
+  it('an operator ranking orders binding candidates and never promotes drafts, proposals, authorization records, or correspondence', () => {
+    expect(classify('Amendment 2 (draft)', 'a.pdf', { operator_override_precedence: true })).toMatchObject({
+      authorityClass: 'proposal',
+      binding: false,
+    });
+    expect(classify('Amendment 2', 'a.pdf', { authority_status: 'draft', operator_override_precedence: true })).toMatchObject({
+      authorityClass: 'proposal',
+      binding: false,
+    });
+    expect(classify('Board Minutes Aug 6 2026 DRAFT', 'm.pdf', { operator_override_precedence: true })).toMatchObject({
+      authorityClass: 'authorization_record',
+      binding: false,
+    });
+    expect(classify('RE: Amendment No. 2', 're.pdf', { operator_override_precedence: true })).toMatchObject({
+      authorityClass: 'correspondence',
+      binding: false,
+    });
   });
 });
 
@@ -287,11 +304,17 @@ describe('TDOT: MOUs under the SWC contract', () => {
     }
   });
 
-  it('an MOU the operator ranked to govern is the governing agreement', () => {
-    const ranked = { ...mouPhillips, operator_override_precedence: true, precedence_rank: 1 };
-    const { ceiling, chain } = determine({ documents: [ranked], facts });
-    expect(chain?.governor.id).toBe('mou-phillips');
-    expect(ceiling).toMatchObject({ status: 'selected', amount: 2_000_000 });
+  it('an MOU or change order ranked by an operator still cannot govern without a base agreement or displace one', () => {
+    const rankedOnly = { ...mouPhillips, operator_override_precedence: true, precedence_rank: 1 };
+    const withoutBase = determine({ documents: [rankedOnly], facts });
+    expect(withoutBase.precedenceFamilies.find((family) => family.family === 'contract')?.governing_document_id).toBeNull();
+    expect(withoutBase.chain).toBeNull();
+    expect(withoutBase.ceiling).toMatchObject({ status: 'unavailable', reason: 'no_governing_contract' });
+
+    const withBase = determine({ documents: [swc, rankedOnly], facts });
+    expect(withBase.precedenceFamilies.find((family) => family.family === 'contract')?.governing_document_id).toBe('swc');
+    expect(withBase.chain?.governor.id).toBe('swc');
+    expect(withBase.ceiling).toMatchObject({ status: 'selected', amount: 100_000_000 });
   });
 
   it("another contractor's MOU linked to the SWC contract is excluded on identity, not applied", () => {
@@ -331,10 +354,96 @@ describe('Escambia: draft board minutes and proposed authorizations', () => {
     expect(notes.proposed).toContain('This proposed or unexecuted instrument');
   });
 
-  it('a draft governing agreement establishes no ceiling', () => {
-    const { ceiling } = determine({ documents: [doc('draft', 'Draft Agreement (unsigned)')], facts: {
-      draft: { ...identity('Thompson Consulting Services, LLC', 'MVSU-1'), contract_ceiling: 25_255 },
-    } });
+  it('a draft governing agreement establishes no ceiling, even when ranked', () => {
+    const { ceiling } = determine({
+      documents: [doc('draft', 'Draft Agreement (unsigned)', { operator_override_precedence: true, precedence_rank: 1 })],
+      facts: {
+        draft: { ...identity('Thompson Consulting Services, LLC', 'MVSU-1'), contract_ceiling: 25_255 },
+      },
+    });
     expect(ceiling).toMatchObject({ status: 'unavailable', reason: 'no_governing_contract' });
+  });
+
+  it('correspondence, proposals, and draft authorizations never establish binding rates, even when attached or ranked', () => {
+    const attached = (from: string, to: string): DocumentRelationshipRecord => ({
+      project_id: PROJECT, source_document_id: from, target_document_id: to, relationship_type: 'attached_to',
+    });
+    const emailRates = doc('email-rates', 'Fw: Updated Rate Schedule', {
+      name: 'rates.eml', document_type: 'price_sheet', operator_override_precedence: true, precedence_rank: 1,
+    });
+    const draftRates = doc('draft-rates', 'Proposed Rate Schedule (DRAFT)', {
+      name: 'draft-rates.xlsx', document_type: 'price_sheet', operator_override_precedence: true, precedence_rank: 2,
+    });
+    const minutesRates = doc('minutes-rates', 'Board Minutes Aug 6 2026 DRAFT - Rate Increase', {
+      name: 'minutes-rates.pdf', document_type: 'price_sheet', operator_override_precedence: true, precedence_rank: 3,
+    });
+    const relationships = [
+      attached('email-rates', 'panhandle'),
+      attached('draft-rates', 'panhandle'),
+      attached('minutes-rates', 'panhandle'),
+    ];
+    const precedenceFamilies = resolveDocumentPrecedence({
+      documents: [panhandle, emailRates, draftRates, minutesRates],
+      relationships,
+    });
+    expect(precedenceFamilies.find((family) => family.family === 'rate_sheet')?.governing_document_id).toBeNull();
+    const categories = resolveDocumentTruthCategoryIds({ families: precedenceFamilies, relationships });
+    expect(categories.pricing).toEqual(['panhandle']);
+
+    const rateTrace = (rate: number) => ({
+      classification: { family: 'rate_sheet' },
+      facts: { rate_schedule_present: true, rate_row_count: 1 },
+      contract_analysis: {
+        pricing_model: { rate_schedule_present: { value: true, state: 'explicit' } },
+        rate_schedule_rows: [{
+          row_id: `row-${rate}`,
+          item_code: 'VEG-1',
+          description: 'Vegetative debris removal',
+          unit_raw: 'CY',
+          unit_normalized: 'cubic_yard',
+          rate_raw: `$${rate.toFixed(2)}`,
+          rate_numeric: rate,
+          source_page: 1,
+        }],
+      },
+    });
+    const snapshot = deriveValidatorSourceSnapshot({
+      project: { id: PROJECT, organization_id: 'org-1', name: 'Escambia', code: 'ESC' },
+      documents: [panhandle, emailRates, draftRates, minutesRates].map((entry) => ({
+        id: entry.id,
+        project_id: PROJECT,
+        organization_id: 'org-1',
+        title: entry.title,
+        name: entry.name,
+        document_type: entry.document_type,
+        created_at: entry.created_at,
+        ...(entry.id === 'panhandle' ? {} : { intelligence_trace: rateTrace(99.5) }),
+      })),
+      precedenceFamilies,
+      documentRelationships: relationships,
+      ruleStateByRuleId: new Map(),
+      mobileTickets: [],
+      loadTickets: [],
+      transactionData: null,
+      factRows: [emailRates, draftRates, minutesRates].map((entry) => ({
+        id: `${entry.id}:schedule`,
+        document_id: entry.id,
+        field_key: 'rate_schedule_items',
+        field_value_json: [{ code: 'VEG-1', description: 'Vegetative debris removal', unit_type: 'CY', rate_amount: 99.5 }],
+        field_type: 'json',
+        confidence: 0.99,
+        created_at: entry.created_at,
+      })) as never,
+      legacyRowsByDocumentId: new Map(),
+      overrideRows: [],
+      reviewRows: [],
+      regionAssertionRows: [],
+      sourceArtifactSnapshotResult: { entries: [], storeState: 'read', readError: null },
+      contractUploadGuidance: [],
+      invoiceLineRateLinkRows: [],
+    } as never);
+    const validatorInput = buildValidatorInputFromSourceSnapshot(snapshot);
+    expect(validatorInput.assembledContractPricingRows ?? []).toEqual([]);
+    expect(validatorInput.factLookups.rateScheduleItems).toEqual([]);
   });
 });

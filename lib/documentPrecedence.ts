@@ -831,6 +831,10 @@ function isContractGoverningCandidate(
   document: EnrichedDocument,
   relationshipStats: Map<string, RelationshipStats>,
 ): boolean {
+  const authority = classifyContractualAuthority(document);
+  if (authority.dependent || authority.authorityClass === 'correspondence' || authority.authorityClass === 'authorization_record') {
+    return false;
+  }
   switch (document.resolved_subtype) {
     case 'base_contract':
       return true;
@@ -839,7 +843,7 @@ function isContractGoverningCandidate(
         || Boolean(document.operator_override_precedence);
     case 'pricing_schedule':
     case 'compliance_requirements':
-      return Boolean(document.operator_override_precedence);
+      return Boolean(document.operator_override_precedence) && authority.binding;
     default:
       return false;
   }
@@ -875,6 +879,13 @@ function selectGoverningDocument(params: {
   );
   if (eligibleDocuments.length === 0) return null;
 
+  if (family === 'rate_sheet') {
+    const bindingRateSheets = eligibleDocuments.filter(
+      (document) => classifyContractualAuthority(document).binding,
+    );
+    return bindingRateSheets[0] ?? null;
+  }
+
   if (family !== 'contract') return eligibleDocuments[0] ?? null;
 
   const candidates = eligibleDocuments.filter((document) =>
@@ -905,28 +916,47 @@ export function resolveDocumentTruthCategoryIds(params: {
 }): ResolvedDocumentTruthCategoryIds {
   const { families, relationships = [] } = params;
   const familyByKey = new Map(families.map((family) => [family.family, family] as const));
+  const allPrecedenceById = new Map(
+    families.flatMap((family) => family.documents.map((document) => [document.id, document] as const)),
+  );
+  const authorityOf = (document: Pick<ResolvedDocumentPrecedenceRecord, 'title' | 'name' | 'document_type' | 'authority_status'>) =>
+    classifyContractualAuthority(document);
   const contractDocs = familyByKey.get('contract')?.documents ?? [];
   const rateDocs = familyByKey.get('rate_sheet')?.documents ?? [];
   const contractIdentity = orderedFamilyDocumentIds(
-    contractDocs.filter((document) =>
-      document.resolved_subtype === 'base_contract' ||
-      document.resolved_subtype === 'replacement_contract',
-    ),
+    contractDocs.filter((document) => {
+      const authority = authorityOf(document);
+      if (authority.dependent || authority.authorityClass === 'correspondence' || authority.authorityClass === 'authorization_record') {
+        return false;
+      }
+      return document.resolved_subtype === 'base_contract'
+        || document.resolved_subtype === 'replacement_contract';
+    }),
   );
   const amendmentIds = orderedFamilyDocumentIds(
-    contractDocs.filter((document) => document.resolved_subtype === 'amendment'),
+    contractDocs.filter((document) => {
+      const authority = authorityOf(document);
+      if (!authority.binding) return false;
+      return document.resolved_subtype === 'amendment' || authority.dependent;
+    }),
   );
   const complianceIds = orderedFamilyDocumentIds(
     contractDocs.filter((document) => document.resolved_subtype === 'compliance_requirements'),
   );
   const pricingIds = Array.from(new Set([
     ...orderedFamilyDocumentIds(
-      contractDocs.filter((document) => normalizeText(document.document_type) === 'price sheet'),
+      contractDocs.filter((document) =>
+        normalizeText(document.document_type) === 'price sheet' && authorityOf(document).binding,
+      ),
     ),
     ...orderedFamilyDocumentIds(
-      contractDocs.filter((document) => document.resolved_subtype === 'pricing_schedule'),
+      contractDocs.filter((document) =>
+        document.resolved_subtype === 'pricing_schedule' && authorityOf(document).binding,
+      ),
     ),
-    ...orderedFamilyDocumentIds(rateDocs),
+    ...orderedFamilyDocumentIds(
+      rateDocs.filter((document) => authorityOf(document).binding),
+    ),
   ]));
 
   const contractIdentitySet = new Set(contractIdentity);
@@ -968,9 +998,13 @@ export function resolveDocumentTruthCategoryIds(params: {
         .map((relationship) => relationship.source_document_id),
     ));
   };
-  const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']);
+  const isBindingKnownDocumentId = (documentId: string): boolean => {
+    const record = allPrecedenceById.get(documentId);
+    return record ? authorityOf(record).binding : true;
+  };
+  const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']).filter(isBindingKnownDocumentId);
   const linkedComplianceIds = relationshipLinkedDocumentIds(['supplements']);
-  const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']);
+  const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']).filter(isBindingKnownDocumentId);
 
   const duplicateDocumentIds = new Set(
     resolveDuplicateDocumentIdsForAuthority(
@@ -1050,13 +1084,12 @@ export function resolveContractCeilingChain(params: {
   const governor = family?.documents.find((document) => document.id === family.governing_document_id);
   if (!family || !governor || !governor.project_id
     || authorityTier(normalizeAuthorityStatus(governor.authority_status ?? null)) !== 0) return null;
-  // Only a base agreement governs the ceiling. A dependent instrument (MOU,
-  // change order, amendment) selected only because no base contract is in the
-  // project modifies an agreement that is missing: its amount is not published
-  // until the base contract is attached, unless the operator ranked it to govern.
+  // Only a binding base agreement governs the ceiling. A dependent instrument
+  // (MOU, change order, amendment) modifies an agreement that is missing when
+  // no base contract is present; neither upload recency nor operator ranking
+  // turns a dependent or non-binding record into a base agreement.
   const governorAuthority = classifyContractualAuthority(governor);
-  if (!governorAuthority.binding
-    || (governorAuthority.dependent && governor.operator_override_precedence !== true)) return null;
+  if (!governorAuthority.binding || governorAuthority.dependent) return null;
 
   const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
     [...relationships],

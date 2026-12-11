@@ -240,4 +240,22 @@ describe('SOURCES_CITED_INSTRUMENT_UNLINKED: contractual authority and identity'
       relationships: [], findings: findings.map(asProposalFinding),
     })).toEqual([]);
   });
+
+  it('bounds identifier count and page text scanning in linear time on large unlinked corpora', () => {
+    const baseText = Array.from({ length: 120 }, (_, idx) => `Contract No. EWA${String(10000 + idx)}-A`).join(' ');
+    const noisyPage = `${'A1-B2-C3-D4-E5-F6-G7-H8-I9-J0 '.repeat(900)} reference EWA10042-A end`;
+    const pages: Record<string, Array<[number, string]>> = {
+      base: [[1, baseText]],
+      co: Array.from({ length: 25 }, (_, idx) => [idx + 1, idx === 3 ? noisyPage : 'routine work description '.repeat(600)]),
+    };
+    const started = performance.now();
+    const findings = cited(runDocumentReferenceRules(input({
+      documents: DOCUMENTS,
+      contract: ['base', 'co'],
+      pages,
+    })));
+    const elapsedMs = performance.now() - started;
+    expect(elapsedMs).toBeLessThan(500);
+    expect(findings.map((finding) => finding.subject_id)).toEqual(['p1:instrument:co:cites:EWA10042-A']);
+  });
 });

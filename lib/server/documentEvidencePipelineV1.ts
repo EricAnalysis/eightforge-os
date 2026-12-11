@@ -11,7 +11,7 @@ import { CONTRACT_FAILURE_MODES } from '@/lib/extraction/failureModes/contractFa
 import { isPlausiblePartyName, trimPartyCapture } from '@/lib/invoices/invoiceFieldIdentity';
 import type { PhysicalPageCoordinate } from '@/lib/extraction/provenance/physicalPageCoordinate';
 
-export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text';
+export type EvidenceSourceMethod = 'pdf_text' | 'ocr' | 'text' | 'email';
 
 export type PageTextEvidence = {
   page_number: number; // 1-indexed

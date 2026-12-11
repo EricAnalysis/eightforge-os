@@ -1417,6 +1417,8 @@ export function buildContractIntelligencePricingSourcePreparation(
       scope,
       observationReasons: observations.map((observation) => observation.reason),
       rowCount: rows.length,
+      roleProvenRowCount: rows.filter((row) => !(row.rate_authority?.status === 'review_required'
+        && row.rate_authority.basis === 'column_roles_unverified')).length,
     }),
     scope,
     observationCount: observations.length,

@@ -879,6 +879,7 @@ describe('persistValidationRun core persistence', () => {
     await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})], {}, packs), 'manual');
 
     assert.equal(db.findings.find((finding) => finding.id === 'nte-finding')?.status, 'open');
+    assert.ok(vi.mocked(persistApprovalSnapshot).mock.calls[0]?.[3]?.findingIds?.includes('nte-finding'));
   });
 
   it('an unmapped rule is never resolved by absence, even when every known producer completed', async () => {
@@ -1952,6 +1953,22 @@ describe('atomic validation publication', () => {
     assert.equal(db.publications[1]?.downstream_status, 'complete');
     assert.deepEqual((await recoverValidationDownstream()).attempted, []);
   });
+
+  it('reports a live claim as busy in a targeted dry run and leaves its ledger intact', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    vi.mocked(syncValidatorDecisions).mockRejectedValueOnce(new Error('decisions unavailable'));
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual');
+    const row = db.publications[0]!;
+    Object.assign(row, { downstream_claim_token: 'live-claim', downstream_claimed_until: '2999-01-01T00:00:00.000Z' });
+    const before = { ...row };
+    const result = await recoverValidationDownstream({ runId: RUN_ID, dryRun: true });
+    assert.deepEqual(result.attempted, [{
+      runId: RUN_ID, projectId: PROJECT_ID, status: 'skipped', reason: 'busy',
+    }]);
+    assert.deepEqual(row, before);
+  });
+
   it('reads every open finding past the 1000-row response cap and resolves all of them', async () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);

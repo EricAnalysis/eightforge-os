@@ -662,7 +662,10 @@ describe('extractExhibitARateTableRows', () => {
 
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.row_id, 'rate_row:fallback:1');
-    assert.equal(rows[0]?.rate, 6.9);
+    // No rate column was established: the amount is a review candidate, never a rate.
+    assert.equal(rows[0]?.rate, null);
+    const authority = rows[0]?.rate_authority;
+    assert.equal(authority?.status === 'review_required' ? authority.candidate_rate : null, 6.9);
   });
 
   it('recovers the MDOT Section 905 bid schedule before OCR fallback can misread item numbers as prices', () => {
@@ -1011,7 +1014,10 @@ describe('extractExhibitARateTableRows', () => {
     });
 
     assert.deepEqual(rows.map((row) => row.page), [2, 9]);
-    assert.deepEqual(rows.map((row) => row.rate), [6.9, 135]);
+    // No rate column was established: the amount is a review candidate, never a rate.
+    assert.deepEqual(rows.map((row) => row.rate), [null, null]);
+    assert.deepEqual(rows.map((row) => (row.rate_authority?.status === 'review_required'
+      ? row.rate_authority.candidate_rate : null)), [6.9, 135]);
   });
 
   it('builds canonical rows from a clean structural page table in the Goodlettsville price sheet', async () => {
@@ -1149,10 +1155,8 @@ describe('extractExhibitARateTableRows', () => {
     const recovered = rows.filter((row) => row.source_kind === 'exhibit_a_text_recovery');
 
     assert.equal(recovered.length, 3);
-    assert.ok(rows.some((row) => row.rate === 13.5));
-    assert.ok(rows.some((row) => row.rate === 14.5));
-    assert.ok(rows.some((row) => row.rate === 95));
-    assert.ok(recovered.every((row) => row.confidence === 'medium'));
+    // Recovery locates rows; repository literals are never published as rates.
+    assert.ok(recovered.every((row) => row.rate === null && row.confidence === 'needs_review'));
     assert.ok(recovered.every((row) => row.page === 8 || row.page === 9));
     assert.ok(recovered.every((row) => row.source_anchor_ids.length > 0));
     assert.ok(recovered.every((row) => row.raw_text && row.raw_text.length > 0));
@@ -1198,10 +1202,10 @@ describe('extractExhibitARateTableRows', () => {
 
     assert.equal(recovered.length, 3);
     assert.deepEqual(
-      recovered.map((row) => row.rate).sort((left, right) => (left ?? 0) - (right ?? 0)),
-      [13.5, 14.5, 95],
+      recovered.map((row) => row.rate),
+      [null, null, null],
     );
-    assert.ok(recovered.every((row) => row.confidence === 'medium'));
+    assert.ok(recovered.every((row) => row.confidence === 'needs_review'));
     assert.ok(recovered.every((row) => row.sourceAnchor));
     assert.ok(recovered.every((row) => row.rawText));
   });
@@ -1244,8 +1248,8 @@ describe('extractExhibitARateTableRows', () => {
 
     assert.equal(recovered.length, 3);
     assert.deepEqual(
-      recovered.map((row) => row.rate).sort((left, right) => (left ?? 0) - (right ?? 0)),
-      [13.5, 14.5, 95],
+      recovered.map((row) => row.rate),
+      [null, null, null],
     );
     assert.ok(
       recovered.some((row) =>

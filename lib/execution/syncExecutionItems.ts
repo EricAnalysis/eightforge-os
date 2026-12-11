@@ -139,6 +139,7 @@ type ExecutionItemRecord = Omit<
  */
 export const ADVISORY_REVIEWABLE_RULE_IDS: ReadonlySet<string> = new Set([
   'SOURCES_REFERENCED_AMENDMENT_MISSING',
+  'SOURCES_CITED_INSTRUMENT_UNLINKED',
 ]);
 
 /**

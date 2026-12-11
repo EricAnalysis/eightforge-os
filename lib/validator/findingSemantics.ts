@@ -38,6 +38,14 @@ const RULE_SEMANTIC_OVERRIDES: Readonly<Record<string, RuleSemanticOverride>> = 
     impact:
       'Advisory: the referenced amendment may change rates, scope or terms, but its absence does not change approval status by itself.',
   },
+  // FRI V1-12: advisory. A cited-but-unlinked instrument is a proposal path, never authority.
+  SOURCES_CITED_INSTRUMENT_UNLINKED: {
+    business_severity: 'low',
+    source_family: 'contract',
+    approval_gate_effect: 'informational',
+    impact:
+      'Advisory: the instrument may change the cited document\'s amount, scope or terms, but it applies only after an operator links it and confirms its effective date.',
+  },
   FINANCIAL_RATE_BASED_SCHEDULE_REQUIRED: {
     source_family: 'contract',
   },
@@ -256,6 +264,9 @@ function semanticExpectedValue(finding: ValidationFinding): string | null {
 
 function semanticActualValue(finding: ValidationFinding): string | null {
   if (finding.rule_id === 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS') {
+    if (typeof finding.actual === 'string' && /contract rate rows fit this line and price it differently/.test(finding.actual)) {
+      return finding.actual;
+    }
     return finding.actual === 'Rate schedule exists but requires review before approval'
       ? finding.actual
       : 'No confident contract rate-row match found';

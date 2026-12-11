@@ -67,9 +67,11 @@ it fails as a whole and changes nothing; retry later.
 5. **Do not schedule the recovery sweep.** It stays operator-invoked until
    scheduling is separately authorized.
 
-If the application is deployed **before** the migration, the new path fails
-closed: the RPC is missing, the run is marked failed, and the published
-results are untouched. Apply the migration or revert the application.
+If the application is deployed **before** the migration, the required
+input-read RPC fails before the normal request creates a run. If the
+publication RPC is unavailable after run creation, the run is marked failed.
+Both cases leave the published results untouched. Restore the previous
+application until the required migration is authorized and verified.
 
 ## Compatibility matrix
 

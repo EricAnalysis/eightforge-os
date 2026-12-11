@@ -1,5 +1,10 @@
 import { createHash } from 'crypto';
 import type { RelatedDocInput } from '../documentIntelligence';
+import {
+  parseContractRateAuthority,
+  proofBearingRateRowCounts,
+  rateWithheldByAuthority,
+} from '../contracts/rateAuthority';
 import type { ContractAnalysisResult, ContractFieldAnalysis } from '../contracts/types';
 import type {
   DocumentExecutionTrace,
@@ -174,11 +179,13 @@ function persistCanonicalRateScheduleRows(
   const persistedRowById = new Map<string, { row: Record<string, unknown>; index: number }>();
 
   for (const [index, row] of (rows ?? []).entries()) {
+    const withheld = rateWithheldByAuthority(parseContractRateAuthority(row.rate_authority));
     const persistedRow = {
       ...row,
+      ...(withheld ? { rate: null } : {}),
       unit_of_measure: row.unit,
       unit_type: row.unit ?? row.unit_type,
-      rate_amount: row.rate_amount ?? row.rate,
+      rate_amount: withheld ? null : (row.rate_amount ?? row.rate),
     };
     const existing = persistedRowById.get(row.row_id);
     if (!existing) {
@@ -228,6 +235,7 @@ function canonicalizeContractFacts(params: {
   // Persist and count the same distinct canonical rows atomically so this fact
   // cannot drift to a table-detection estimate or a duplicate physical row.
   const persistedRateScheduleRows = persistCanonicalRateScheduleRows(rateScheduleRows);
+  const provenRateRowCount = proofBearingRateRowCounts(persistedRateScheduleRows).proven;
 
   if (facts.rate_schedule_present == null && typeof rateSchedulePresent === 'boolean') {
     facts.rate_schedule_present = rateSchedulePresent;
@@ -241,7 +249,7 @@ function canonicalizeContractFacts(params: {
   if (facts.rate_table == null && persistedRateScheduleRows.length > 0) {
     facts.rate_table = persistedRateScheduleRows;
   }
-  facts.rate_row_count = persistedRateScheduleRows.length;
+  facts.rate_row_count = provenRateRowCount;
 
   const governingRateTables = asRecord(facts.governing_rate_tables);
   if (governingRateTables) {
@@ -259,7 +267,7 @@ function canonicalizeContractFacts(params: {
       ...(persistedRateScheduleRows.length > 0
         ? {
             rate_schedule_rows: persistedRateScheduleRows,
-            rate_row_count: persistedRateScheduleRows.length,
+            rate_row_count: provenRateRowCount,
           }
         : {}),
     };

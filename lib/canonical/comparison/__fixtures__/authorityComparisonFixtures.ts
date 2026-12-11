@@ -108,6 +108,7 @@ export function pricingAssemblyRow(params: {
   return {
     ...(golden as unknown as Record<string, unknown>),
     row_id: params.rowId,
+    sourceDocumentId: CONTRACT_DOCUMENT_ID,
     description: params.description,
     // Production assembly always populates this, so the fixture must too:
     // these rows are readable, meaning the display value and the source value
@@ -358,8 +359,9 @@ export function buildComparisonSourceSnapshot(
     contractPricingDuplicateAuthority: [],
     pricingScheduleGovernance: null,
     precedenceFamilies: [],
-    documentRelationships: [...(options.documentRelationships ?? [])] as
-      ValidatorSourceSnapshot['documentRelationships'],
+    documentRelationships: (options.documentRelationships ?? []).map((relationship) => ({
+      ...relationship, project_id: options.projectId,
+    })),
     familyDocumentIds: {
       contract: [contractDocumentId],
       rate_sheet: [RATE_EXHIBIT_DOCUMENT_ID],
@@ -388,7 +390,9 @@ export function buildComparisonSourceSnapshot(
     allFacts: [],
     invoices: [...invoices],
     invoiceLines: [...invoiceLines],
-    assembledContractPricingRows: [...options.assembledContractPricingRows],
+    assembledContractPricingRows: options.assembledContractPricingRows.map((row) => ({
+      ...row, sourceDocumentId: row.sourceDocumentId ?? contractDocumentId,
+    })),
     contractValidationContext: {
       document_id: contractDocumentId,
       analysis: {} as never,
@@ -429,17 +433,15 @@ export function goldenProfile(): ValidatorSourceSnapshot {
 }
 
 /**
- * Profile 2 — cross-document. Legacy prices from a non-governing document while
- * canonical resolves the governing rate exhibit, the strongest cross-document
- * equivalent available from repository data.
+ * Profile 2 — a pricing difference between an incorporated exhibit and the base contract.
  */
 export function crossDocumentProfile(): ValidatorSourceSnapshot {
   return buildComparisonSourceSnapshot({
     projectId: 'fixture-cross-document',
     legacyRateScheduleItems: [
       rateItem({
-        documentId: INVOICE_DOCUMENT_ID,
-        recordId: 'legacy:non-governing',
+        documentId: RATE_EXHIBIT_DOCUMENT_ID,
+        recordId: 'legacy:rate-exhibit',
         rateCode: 'HAUL-0-15',
         description: 'HAUL 0-15 MILES',
         unit: 'cubic yard',
@@ -459,7 +461,7 @@ export function crossDocumentProfile(): ValidatorSourceSnapshot {
     documentRelationships: [{
       source_document_id: RATE_EXHIBIT_DOCUMENT_ID,
       target_document_id: CONTRACT_DOCUMENT_ID,
-      relationship_type: 'amends',
+      relationship_type: 'attached_to',
     }],
   });
 }

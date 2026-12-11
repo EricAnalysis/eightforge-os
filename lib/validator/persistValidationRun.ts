@@ -498,17 +498,12 @@ async function buildPublicationPlan(params: {
     suppressedFindingIds: new Set<string>(),
     executionItemIdsBySourceKey: new Map<string, string>(),
   });
-  const effectiveResult = buildEffectiveValidatorResult({
-    result: params.result,
-    findings: effectivePersistedFindings,
-    triggerSource: params.triggerSource,
-  });
   const currentOpenCheckKeys = new Set(
     effectivePersistedFindings
       .filter((finding) => finding.status === 'open')
       .map((finding) => finding.check_key),
   );
-  const coverage = ruleCoverageFromRulesApplied(params.result.rulesApplied);
+  const coverage = ruleCoverageFromRulesApplied(params.result.rulesApplied, params.result.skippedRuleIds);
   const absent = partitionAbsentFindings({ priorOpen, currentOpenCheckKeys, coverage });
   if (absent.held.length > 0) {
     console.info('[persistValidationRun] unevaluated findings held open (skipped, failed or unmapped producers)', {
@@ -525,6 +520,12 @@ async function buildPublicationPlan(params: {
   const heldFindingIds = priorOpen
     .map((finding) => finding.id)
     .filter((id) => !carriedIds.has(id) && !resolveIds.has(id));
+  const heldIds = new Set(heldFindingIds);
+  const effectiveResult = buildEffectiveValidatorResult({
+    result: params.result,
+    findings: [...effectivePersistedFindings, ...priorOpen.filter(({ id }) => heldIds.has(id))],
+    triggerSource: params.triggerSource,
+  });
 
   const activity = buildPublicationActivity({
     project: params.project,
@@ -614,6 +615,7 @@ async function closeSuppressedContractDecisions(params: {
   project: ProjectValidationActivityContext;
   projectId: string;
   result: ValidatorResult;
+  preserveDecisionIds: ReadonlySet<string>;
   actorId?: string;
 }): Promise<number> {
   const actorId = params.actorId;
@@ -646,7 +648,8 @@ async function closeSuppressedContractDecisions(params: {
 
   for (const issue of relevantIssues) {
     const decision = decisions.find((row) =>
-      !closedDecisionIds.has(row.id) && contractDecisionMatchesSuppressedIssue(row, issue),
+      !closedDecisionIds.has(row.id) && !params.preserveDecisionIds.has(row.id)
+      && contractDecisionMatchesSuppressedIssue(row, issue),
     );
     if (!decision) continue;
 
@@ -813,7 +816,7 @@ function buildPublicationActivity(params: {
     result: params.effectiveResult,
     findingSummary: summarizeFindings(params.effectivePersistedFindings),
     findingDiff: diffFindings({
-      currentFindings: params.effectivePersistedFindings,
+      currentFindings: params.effectiveResult.findings,
       previousFindings: params.previousFindings,
     }),
   }));
@@ -1118,6 +1121,7 @@ export async function runValidationDownstream(params: {
         project: params.project,
         projectId: params.projectId,
         result: params.effectiveResult,
+        preserveDecisionIds: held.decisionIds,
         actorId: params.actorId,
       });
     });
@@ -1320,7 +1324,7 @@ export async function persistValidationRun(
       const rollup = buildValidationFindingOperationalRollup({
         projectId,
         validationStatus: effectiveResult.status,
-        findings: effectivePersistedFindings,
+        findings: effectiveResult.findings,
       });
 
       let approvalSnapshot: Awaited<ReturnType<typeof persistApprovalSnapshot>> | null = null;
@@ -1333,7 +1337,7 @@ export async function persistValidationRun(
             runId: currentRunId,
             triggerEntity,
             createdBy: triggeredByUserId ?? null,
-            findingIds: effectivePersistedFindings
+            findingIds: effectiveResult.findings
               .filter((finding) => finding.status === 'open')
               .map((finding) => finding.id),
           },

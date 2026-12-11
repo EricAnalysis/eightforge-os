@@ -45,7 +45,7 @@ describe('ContractPricingAssemblySection', () => {
 
     expect(html).toContain('Contract Pricing Assembly');
     expect(html).toContain(
-      'Assembled pricing structures from the contract rate schedule. Used by validation to compare invoice work against governing contract pricing.',
+      'Pricing observed in this document. See project Validator for the governing rate and invoice eligibility.',
     );
     expect(html).toContain('2 rows');
     expect(html).toContain('1 needs review');
@@ -124,7 +124,7 @@ describe('ContractPricingAssemblySection', () => {
     expect(html).toContain('<table');
 
     // All review states preserved
-    expect(html).toContain('Confirmed');
+    expect(html).toContain('Source read');
     expect(html).toContain('Derived');
     expect(html).toContain('Needs review');
     expect(html).toContain('Missing evidence');

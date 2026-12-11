@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { classifyContractualAuthority } from '@/lib/contracts/instrumentAuthority';
 import {
+  CITED_INSTRUMENT_RULE_ID,
+  citedInstrumentCandidates,
   precedenceSnapshotDigest,
   REFERENCED_AMENDMENT_RULE_ID,
   referencedAmendmentCandidates,
@@ -50,10 +53,11 @@ export type RelationshipProposalReviewRow = Readonly<{
 const PROPOSAL_SELECT = 'id, project_id, source_document_id, target_document_id, relationship_type, proposal_kind, '
   + 'proposer, amendment_number, anchor_check_key, evidence, rationale, authority, created_at';
 
-async function loadOpenReferencedAmendmentFindings(admin: SupabaseClient, projectId: string): Promise<ReferencedAmendmentFinding[]> {
+async function loadOpenProposalFindings(admin: SupabaseClient, projectId: string,
+  ruleId: string): Promise<ReferencedAmendmentFinding[]> {
   const { data: findings, error } = await admin.from('project_validation_findings')
     .select('id, check_key, subject_id, created_at')
-    .eq('project_id', projectId).eq('rule_id', REFERENCED_AMENDMENT_RULE_ID).eq('status', 'open')
+    .eq('project_id', projectId).eq('rule_id', ruleId).eq('status', 'open')
     .order('created_at', { ascending: false });
   if (error) throw new Error(`Failed to read referenced-amendment findings: ${error.message}`);
   // Newest open finding per check key.
@@ -64,13 +68,13 @@ async function loadOpenReferencedAmendmentFindings(admin: SupabaseClient, projec
   const ids = [...latest.values()].map((row) => row.id);
   if (ids.length === 0) return [];
   const { data: evidence, error: evidenceError } = await admin.from('project_validation_evidence')
-    .select('finding_id, source_document_id, source_page, field_value')
+    .select('finding_id, source_document_id, source_page, field_name, field_value')
     .in('finding_id', ids);
   if (evidenceError) throw new Error(`Failed to read referenced-amendment evidence: ${evidenceError.message}`);
   const byFinding = new Map<string, ReferencedAmendmentFinding['evidence'][number][]>();
-  for (const row of (evidence ?? []) as Array<{ finding_id: string; source_document_id: string | null; source_page: number | null; field_value: string | null }>) {
+  for (const row of (evidence ?? []) as Array<{ finding_id: string; source_document_id: string | null; source_page: number | null; field_name?: string | null; field_value: string | null }>) {
     const entries = byFinding.get(row.finding_id) ?? [];
-    entries.push({ documentId: row.source_document_id, page: row.source_page, matchedText: row.field_value });
+    entries.push({ documentId: row.source_document_id, page: row.source_page, matchedText: row.field_value, fieldName: row.field_name ?? null });
     byFinding.set(row.finding_id, entries);
   }
   return [...latest.values()].map((row) => ({
@@ -84,9 +88,19 @@ export async function generateRelationshipProposals(admin: SupabaseClient, param
   organizationId: string; projectId: string; requestedBy: string;
 }>): Promise<Readonly<{ proposalIds: readonly string[]; created: number }>> {
   const snapshot = await loadProjectDocumentPrecedenceSnapshot(admin, params);
-  const findings = await loadOpenReferencedAmendmentFindings(admin, params.projectId);
+  const findings = await loadOpenProposalFindings(admin, params.projectId, REFERENCED_AMENDMENT_RULE_ID);
+  const citedFindings = await loadOpenProposalFindings(admin, params.projectId, CITED_INSTRUMENT_RULE_ID);
   const documents = snapshot.documents.map((document) => ({ id: document.id, title: document.title ?? null, name: document.name ?? null }));
-  const candidates = referencedAmendmentCandidates({ documents, relationships: snapshot.relationships, families: snapshot.families, findings });
+  // Authority inputs for the candidates only; the snapshot digest stays on id, title and name.
+  const proposalDocuments = snapshot.documents.map((document) => ({
+    id: document.id, title: document.title ?? null, name: document.name ?? null,
+    authority: classifyContractualAuthority(document),
+  }));
+  const candidates = [
+    ...referencedAmendmentCandidates({ documents: proposalDocuments, relationships: snapshot.relationships, families: snapshot.families, findings }),
+    // FRI V1-12: a change order citing a document's stated identifier.
+    ...citedInstrumentCandidates({ documents: proposalDocuments, relationships: snapshot.relationships, findings: citedFindings }),
+  ];
   const snapshotDigest = precedenceSnapshotDigest({ documents, relationships: snapshot.relationships, families: snapshot.families });
   const proposalIds: string[] = [];
   let created = 0;

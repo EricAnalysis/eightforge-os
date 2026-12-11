@@ -94,6 +94,43 @@ export type ContractExtraction = {
   date_roles?: ContractDateRoleObservation[];
   /** Source-backed duration, renewal and conditional-effectiveness statements, as written. */
   term_observations?: ContractTermStatement[];
+  /**
+   * Every identifier the document states, typed by the scheme its own label
+   * declares (Edison, SWC, agreement, memorandum, amendment, purchase order,
+   * unqualified contract number), each occurrence with context and physical
+   * page when known. Relationship evidence only; never an A2 candidate.
+   */
+  contract_identifiers?: ContractIdentifierObservationRecord[];
+  /**
+   * Base-contract schemes (Edison, SWC) the document states with two or more
+   * different values, each occurrence with its context and page. Routed to an
+   * authorized human decision; never resolved or ranked automatically.
+   */
+  identifier_conflicts?: ContractIdentifierConflictObservation[];
+};
+
+export type ContractIdentifierOccurrenceRecord = {
+  value: string;
+  context: string;
+  offset: number;
+  label_text?: string;
+  page?: number | null;
+  listed?: boolean;
+  list_truncated?: boolean;
+};
+
+export type ContractIdentifierObservationRecord = {
+  kind: 'edison' | 'swc' | 'agreement' | 'memorandum' | 'amendment' | 'purchase_order' | 'contract_number';
+  label: string;
+  value: string;
+  occurrences: ReadonlyArray<ContractIdentifierOccurrenceRecord>;
+};
+
+export type ContractIdentifierConflictObservation = {
+  kind: 'edison' | 'swc';
+  label: string;
+  values: readonly string[];
+  occurrences: ReadonlyArray<ContractIdentifierOccurrenceRecord>;
 };
 
 export type ContractDateRoleObservation = {

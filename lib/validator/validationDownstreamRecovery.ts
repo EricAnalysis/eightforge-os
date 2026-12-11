@@ -194,6 +194,9 @@ export async function recoverValidationDownstream(options: {
     if (row.downstream_status !== 'pending' && row.downstream_status !== 'failed') {
       return { attempted: [{ runId: row.run_id, projectId: row.project_id, status: 'skipped', reason: row.downstream_status }] };
     }
+    if (row.downstream_claimed_until != null && new Date(row.downstream_claimed_until).getTime() > now) {
+      return { attempted: [{ runId: row.run_id, projectId: row.project_id, status: 'skipped', reason: 'busy' }] };
+    }
     // An operator naming a run may retry a pending one before it is stale; a live claim still wins.
     candidates = [row];
   } else {

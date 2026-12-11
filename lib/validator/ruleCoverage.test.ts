@@ -42,9 +42,8 @@ describe('validator rule coverage', () => {
     'rulePacks/identityConsistency.ts': 'identity_consistency',
     'rulePacks/invoiceTransactionReconciliation.ts': 'invoice_transaction_reconciliation',
     'rulePacks/rateBasedContractValidation.ts': 'financial_integrity',
-    'rulePacks/requiredSources.ts': 'required_sources',
-    // #327: projectValidator records PACK_RATE_SCHEDULE_PARTY_PARTITION after running this module.
     'rulePacks/rateSchedulePartyPartition.ts': 'rate_schedule_party_partition',
+    'rulePacks/requiredSources.ts': 'required_sources',
     'rulePacks/ticketIntegrity.ts': 'ticket_integrity',
     'rulePacks/transactionGrainConflict.ts': 'transaction_grain_conflict',
     'exposure.ts': 'exposure',
@@ -65,8 +64,8 @@ describe('validator rule coverage', () => {
       const source = readFileSync(path.join(root, module), 'utf8');
       const ids = new Set([
         ...[...source.matchAll(/rule_?[Ii]d:\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
-        // Rule-id constants: FOO_RULE_ID = '...' and RULE_FOO = '...'.
-        ...[...source.matchAll(/(?:_RULE_ID|\bRULE_[A-Z0-9_]+)\s*=\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
+        ...[...source.matchAll(/_RULE_ID\s*=\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
+        ...[...source.matchAll(/const RULE_[A-Z0-9_]+\s*=\s*'([A-Z][A-Z0-9_]+)'/g)].map((match) => match[1]!),
       ]);
       for (const id of ids) {
         if (packForRule(id) !== producer) problems.push(`${module}: ${id} -> ${packForRule(id)} (expected ${producer})`);
@@ -108,10 +107,17 @@ describe('validator rule coverage', () => {
     expect(ruleWasEvaluated('UNMAPPED_FUTURE_RULE', coverage)).toBe(false);
   });
 
-  it('a rule from a pack main does not run yet clears only when that pack is recorded', () => {
-    expect(ruleWasEvaluated('MANUAL_RATE_LINK_HELD', ruleCoverageFromRulesApplied(VALIDATOR_PACKS))).toBe(false);
+  it('clears a party-partition finding only when the integrated producer completed', () => {
+    expect(ruleWasEvaluated('MANUAL_RATE_LINK_HELD', ruleCoverageFromRulesApplied(['required_sources']))).toBe(false);
     expect(ruleWasEvaluated('MANUAL_RATE_LINK_HELD',
-      ruleCoverageFromRulesApplied([...VALIDATOR_PACKS, 'rate_schedule_party_partition']))).toBe(true);
+      ruleCoverageFromRulesApplied(VALIDATOR_PACKS))).toBe(true);
+  });
+
+  it('preserves retired findings and skipped rules even when their former or current pack completed', () => {
+    const coverage = ruleCoverageFromRulesApplied(VALIDATOR_PACKS, ['SOURCES_NO_TICKET_DATA']);
+    expect(ruleWasEvaluated('SOURCES_NO_RATE_SCHEDULE', coverage)).toBe(false);
+    expect(ruleWasEvaluated('SOURCES_NO_TICKET_DATA', coverage)).toBe(false);
+    expect(ruleWasEvaluated('SOURCES_NO_CONTRACT', coverage)).toBe(true);
   });
 
   it('partitions absent open findings into resolvable and held; present ones are neither', () => {

@@ -190,6 +190,9 @@ export type ValidatorEvidenceResult = ValidationEvidence;
 /** Rate rows: raw fields preserved; canonical billing keys live in `@/lib/validator/billingKeys`. */
 export type RateScheduleItem = {
   source_document_id: string;
+  /** Physical document(s) from which this row was observed when different from governing `source_document_id`. */
+  physical_source_document_id?: string | null;
+  physical_source_document_ids?: readonly string[];
   record_id: string;
   rate_code: string | null;
   unit_type: string | null;
@@ -205,6 +208,11 @@ export type RateScheduleItem = {
    */
   source_description?: string | null;
   service_item?: string | null;
+  /** The route the source states for this row (e.g. `ROW to DMS`), when assembly read one. */
+  route?: string | null;
+  /** The haul-distance band assembly read for this row (e.g. `16 to 30 Miles`), when its category prices by distance. */
+  distance_band?: string | null;
+  size_ranges?: readonly import('@/lib/contracts/pricingDimensions').PricingSizeRange[];
   source_category?: string | null;
   canonical_category?: string | null;
   category_confidence?: number | null;
@@ -389,6 +397,8 @@ export type ProjectValidatorInput = {
   validationPhase: ProjectValidationPhase;
   documents: ValidatorDocumentRow[];
   assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
+  /** Subset of `assembledContractPricingRows` qualified by governing applicability and party partition. */
+  governingAssembledContractPricingRows?: readonly ContractPricingAssemblyRow[];
   sourceArtifactSnapshot: readonly ValidatorSourceArtifactSnapshotEntry[];
   documentRelationships: DocumentRelationshipRecord[];
   precedenceFamilies: ResolvedDocumentPrecedenceFamily[];
@@ -419,6 +429,11 @@ export type ProjectValidatorInput = {
    */
   projectTruthAuthority?: CanonicalProjectTruthExecutionContext;
   humanReviewDiagnostics?: HumanReviewDiagnostics;
+  /** V1-11: rate documents withheld from pricing because they belong to another party. */
+  rateSchedulePartyWithheld?: readonly import('@/lib/validator/rateSchedulePartyPartition').RateSchedulePartyWithheldDocument[];
+  /** FRI acceptance: manual rate links held for re-linking (never priced from their snapshot). */
+  sourceRevisionTimestampByDocument?: ReadonlyMap<string, number>;
+  manualRateLinksHeld?: readonly import('@/lib/validator/projectValidator').HeldManualRateLink[];
   /**
    * Page text per document, from the extraction this execution already loaded
    * (B7.1). Read only by the document-reference pack; absent when no page text
@@ -1310,6 +1325,7 @@ export function buildValidationSummary(
     && options.crossDocumentRateVerification.comparable_units > 0
     && options.crossDocumentRateVerification.matched_units === options.crossDocumentRateVerification.comparable_units
     && options.crossDocumentRateVerification.missing_contract_rate_units === 0
+    && (options.crossDocumentRateVerification.ambiguous_contract_rate_units ?? 0) === 0
     && options.crossDocumentRateVerification.category_mismatch_units === 0
     && options.crossDocumentRateVerification.rate_mismatch_units === 0
     && options.crossDocumentRateVerification.unsupported_work_units === 0;

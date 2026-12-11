@@ -23,6 +23,7 @@
 export const VALIDATOR_PACKS = [
   'authored_rate_row_quarantine',
   'human_review_integrity',
+  'rate_schedule_party_partition',
   'transaction_grain_conflict',
   'canonical_truth_integrity',
   'required_sources',
@@ -51,7 +52,6 @@ const EXACT_RULE_PACK: Readonly<Record<string, string>> = {
   SOURCES_NO_CONTRACT: 'required_sources',
   SOURCES_NO_INVOICE_DATA: 'required_sources',
   SOURCES_NO_TICKET_DATA: 'required_sources',
-  SOURCES_NO_RATE_SCHEDULE: 'required_sources',
   SOURCES_REFERENCED_AMENDMENT_MISSING: 'document_references',
   // #328 (contractual authority): cited-instrument findings, documentReferences pack.
   SOURCES_CITED_INSTRUMENT_UNLINKED: 'document_references',
@@ -96,7 +96,7 @@ export function mappedRulePacks(): ReadonlySet<string> {
 
 /** The producer (pack or exposure) of a rule, or null when no producer is mapped. */
 export function packForRule(ruleId: string): string | null {
-  const exact = EXACT_RULE_PACK[ruleId];
+  const exact = Object.hasOwn(EXACT_RULE_PACK, ruleId) ? EXACT_RULE_PACK[ruleId] : null;
   if (exact) return exact;
   for (const [prefix, pack] of PREFIX_RULE_PACK) {
     if (ruleId.startsWith(prefix)) return pack;
@@ -107,6 +107,7 @@ export function packForRule(ruleId: string): string | null {
 export type ValidationRuleCoverage = Readonly<{
   evaluated: ReadonlySet<string>;
   failed: ReadonlySet<string>;
+  skippedRules: ReadonlySet<string>;
   /**
    * Every producer main runs completed and none failed. Informational only:
    * it never makes an unmapped rule resolvable.
@@ -114,7 +115,10 @@ export type ValidationRuleCoverage = Readonly<{
   complete: boolean;
 }>;
 
-export function ruleCoverageFromRulesApplied(rulesApplied: readonly string[] | null | undefined): ValidationRuleCoverage {
+export function ruleCoverageFromRulesApplied(
+  rulesApplied: readonly string[] | null | undefined,
+  skippedRuleIds: readonly string[] = [],
+): ValidationRuleCoverage {
   const evaluated = new Set<string>();
   const failed = new Set<string>();
   for (const entry of rulesApplied ?? []) {
@@ -122,8 +126,10 @@ export function ruleCoverageFromRulesApplied(rulesApplied: readonly string[] | n
     else evaluated.add(entry);
   }
   for (const pack of failed) evaluated.delete(pack);
-  const complete = failed.size === 0 && VALIDATOR_PACKS.every((pack) => evaluated.has(pack));
-  return { evaluated, failed, complete };
+  const skippedRules = new Set(skippedRuleIds);
+  const complete = failed.size === 0 && skippedRules.size === 0
+    && VALIDATOR_PACKS.every((pack) => evaluated.has(pack));
+  return { evaluated, failed, skippedRules, complete };
 }
 
 /**
@@ -133,7 +139,8 @@ export function ruleCoverageFromRulesApplied(rulesApplied: readonly string[] | n
  */
 export function ruleWasEvaluated(ruleId: string, coverage: ValidationRuleCoverage): boolean {
   const pack = packForRule(ruleId);
-  return pack != null && coverage.evaluated.has(pack) && !coverage.failed.has(pack);
+  return pack != null && coverage.evaluated.has(pack) && !coverage.failed.has(pack)
+    && !coverage.skippedRules.has(ruleId);
 }
 
 /**

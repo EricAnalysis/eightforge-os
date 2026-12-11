@@ -1,9 +1,11 @@
+import { readInvoiceRateMatchInput, resolveManualRateLinkOverride } from '@/lib/validator/invoiceRateMatchInput';
 import {
   deriveBillingKeysForInvoiceLine,
   deriveBillingKeysForTransactionRecord,
   deriveInvoiceRateKey,
   indexRateScheduleItemsByCanonicalKeys,
   matchRateScheduleItemForInvoiceLine,
+  hasComparableContractRate,
   normalizeRateDescription,
   normalizeInvoiceNumber,
 } from '@/lib/validator/billingKeys';
@@ -52,23 +54,6 @@ const INVOICE_LINE_RATE_CODE_KEYS = [
   'rate_item_code',
   'line_item_code',
 ] as const;
-const INVOICE_LINE_DESCRIPTION_KEYS = [
-  'description',
-  'rate_description',
-  'item_description',
-  'line_description',
-  'service_item',
-  'service_description',
-  'name',
-  'item',
-  'rate_raw',
-] as const;
-const INVOICE_LINE_SERVICE_ITEM_KEYS = [
-  'service_item',
-  'service_item_code',
-  'line_service_item',
-] as const;
-const INVOICE_LINE_MATERIAL_KEYS = ['material', 'material_type', 'debris_type'] as const;
 const INVOICE_LINE_RATE_KEYS = [
   'billed_rate',
   'unit_rate',
@@ -83,7 +68,6 @@ const INVOICE_LINE_RATE_KEYS = [
   'uom_rate',
   'rate_raw',
 ] as const;
-const INVOICE_LINE_UNIT_KEYS = ['unit_type', 'unit', 'uom', 'unit_of_measure'] as const;
 const INVOICE_LINE_QUANTITY_KEYS = [
   'quantity',
   'qty',
@@ -135,6 +119,8 @@ type CanonicalInvoiceLine = {
   invoice_rate_key: string | null;
   invoice_rate: number | null;
   unit_type: string | null;
+  /** Stated haul route (PR #318 `route`): discriminates route-variant rows. */
+  route: string | null;
   quantity: number | null;
   line_total: number | null;
   canonical_category: string | null;
@@ -196,45 +182,21 @@ function recordId(row: StructuredRow | ValidatorTransactionDataRow): string | nu
 }
 
 function canonicalizeInvoiceLine(row: InvoiceLineRow): CanonicalInvoiceLine {
-  const rateCode = readRowString(row, INVOICE_LINE_RATE_CODE_KEYS);
-  const description = readRowString(row, INVOICE_LINE_DESCRIPTION_KEYS);
-  const serviceItem = readRowString(row, INVOICE_LINE_SERVICE_ITEM_KEYS);
-  const material = readRowString(row, INVOICE_LINE_MATERIAL_KEYS);
-  const unitType = readRowString(row, INVOICE_LINE_UNIT_KEYS);
+  const matchInput = readInvoiceRateMatchInput(row);
   const invoiceNumber = readRowString(row, INVOICE_LINE_INVOICE_NUMBER_KEYS);
-  const keys = deriveBillingKeysForInvoiceLine({
-    rate_code: rateCode,
-    description,
-    service_item: serviceItem,
-    material,
-  });
-  const categoryResolution = resolveCanonicalRateCategory({
-    sourceCategory: material,
-    sourceDescriptors: [serviceItem, description, rateCode],
-    existingCanonicalCategory: readRowString(row, ['canonical_category']),
-    existingConfidence: readRowNumber(row, ['category_confidence']),
-  });
 
   return {
     line_id: rowIdentifier(row, INVOICE_LINE_ID_KEYS, 'invoice_line'),
     invoice_number: invoiceNumber,
     normalized_invoice_number: normalizeInvoiceNumber(invoiceNumber),
     source_document_id: readRowString(row, ['source_document_id', 'document_id']),
-    rate_code: rateCode,
-    description,
-    service_item: serviceItem,
-    material,
-    billing_rate_key: readRowString(row, ['billing_rate_key']) ?? keys.billing_rate_key,
+    ...matchInput,
     invoice_rate_key:
       readRowString(row, ['invoice_rate_key'])
-      ?? deriveInvoiceRateKey(invoiceNumber, keys.billing_rate_key),
+      ?? deriveInvoiceRateKey(invoiceNumber, matchInput.billing_rate_key),
     invoice_rate: readRowNumber(row, INVOICE_LINE_RATE_KEYS),
-    unit_type: unitType,
     quantity: readRowNumber(row, INVOICE_LINE_QUANTITY_KEYS),
     line_total: readRowNumber(row, INVOICE_LINE_TOTAL_KEYS),
-    canonical_category: categoryResolution.canonical_category,
-    category_confidence: categoryResolution.category_confidence,
-    category_basis: categoryResolution.basis,
     row,
   };
 }
@@ -516,6 +478,8 @@ function canonicalCategoriesAlign(
 function classifyComparison(params: {
   line: CanonicalInvoiceLine;
   contractItem: RateScheduleItem | null;
+  ambiguousCandidates: readonly RateScheduleItem[];
+  withheldCandidates: readonly RateScheduleItem[];
   supportMatch: SupportMatch;
   supportCategories: readonly string[];
 }): {
@@ -535,6 +499,27 @@ function classifyComparison(params: {
     return {
       status: 'needs_review',
       reason: 'Invoice line category could not be resolved confidently through the shared taxonomy.',
+    };
+  }
+
+  if (!params.contractItem && params.ambiguousCandidates.length > 1) {
+    // The contract may well price this line: it prices it more than one way and
+    // nothing on the line says which. That is not a missing rate.
+    return {
+      status: 'ambiguous_contract_rate',
+      reason: `${params.ambiguousCandidates.length} contract rate rows fit this line and price it differently (${
+        params.ambiguousCandidates.map((candidate) => (
+          candidate.rate_amount == null ? 'unstated' : candidate.rate_amount.toFixed(2)
+        )).join(', ')
+      }); link the governing row.`,
+    };
+  }
+
+  if ((!params.contractItem && params.withheldCandidates.length > 0)
+    || (params.contractItem && !hasComparableContractRate(params.contractItem))) {
+    return {
+      status: 'needs_review',
+      reason: 'An applicable contract row was read, but its unit rate is withheld pending verification.',
     };
   }
 
@@ -570,7 +555,11 @@ function classifyComparison(params: {
     };
   }
 
-  if (params.line.invoice_rate != null && params.contractItem.rate_amount != null) {
+  if (params.line.invoice_rate == null) {
+    return { status: 'needs_review', reason: 'The billed unit rate is unavailable for comparison.' };
+  }
+
+  if (params.contractItem.rate_amount != null) {
     const rateDelta = Math.abs(params.line.invoice_rate - params.contractItem.rate_amount);
     if (rateDelta > RATE_TOLERANCE) {
       return {
@@ -688,7 +677,7 @@ function findingForUnit(
   input: ProjectValidatorInput,
   unit: CrossDocumentRateValidationUnit,
   line: CanonicalInvoiceLine,
-  contractItem: RateScheduleItem | null,
+  contractItems: readonly RateScheduleItem[],
   supportRows: readonly CanonicalSupportRow[],
 ): ValidatorFindingResult | null {
   if (unit.comparison_status === 'match') return null;
@@ -715,7 +704,7 @@ function findingForUnit(
       actual:
         unit.support_observed_categories.length > 0
           ? unit.support_observed_categories.join(', ')
-          : contractCategoryResolution(contractItem).canonical_category
+          : contractCategoryResolution(contractItems[0] ?? null).canonical_category
             ?? unit.contract_source_category,
     },
     missing_contract_rate: {
@@ -727,6 +716,15 @@ function findingForUnit(
         (input.factLookups.rateRowCount ?? 0) > 0 && input.factLookups.rateScheduleItems.length === 0
           ? 'Rate schedule exists but requires review before approval'
           : 'No confident contract rate-row match found',
+    },
+    // Same rule (and the same operator rate-link action) as a missing rate: no
+    // governing row is established. The values say why.
+    ambiguous_contract_rate: {
+      ruleId: 'CROSS_DOCUMENT_CONTRACT_RATE_EXISTS',
+      severity: 'critical',
+      field: 'contract_rate',
+      expected: 'One governing contract schedule row for this billed line',
+      actual: unit.reason,
     },
     missing_support: {
       ruleId: 'CROSS_DOCUMENT_TICKET_SUPPORT_EXISTS',
@@ -751,7 +749,11 @@ function findingForUnit(
     },
   };
 
-  const config = ruleByStatus[unit.comparison_status];
+  const withheldContractRate = unit.comparison_status === 'needs_review'
+    && !unit.contract_rate_found && contractItems.length > 0;
+  const config = withheldContractRate
+    ? { ...ruleByStatus.missing_contract_rate, actual: unit.reason }
+    : ruleByStatus[unit.comparison_status];
   if (!isRuleEnabled(input.ruleStateByRuleId, config.ruleId)) return null;
 
   const invoiceLineContextEvidence = [
@@ -822,7 +824,7 @@ function findingForUnit(
         },
         note: 'Invoice line evaluated through cross-document rate verification.',
       }),
-      ...contractEvidence(contractItem),
+      ...contractItems.flatMap(contractEvidence),
       ...supportEvidence(supportRows),
     ],
   });
@@ -837,6 +839,7 @@ function buildSummary(
     rate_mismatch_units: units.filter((unit) => unit.comparison_status === 'rate_mismatch').length,
     category_mismatch_units: units.filter((unit) => unit.comparison_status === 'category_mismatch').length,
     missing_contract_rate_units: units.filter((unit) => unit.comparison_status === 'missing_contract_rate').length,
+    ambiguous_contract_rate_units: units.filter((unit) => unit.comparison_status === 'ambiguous_contract_rate').length,
     missing_support_units: units.filter((unit) => unit.comparison_status === 'missing_support').length,
     unsupported_work_units: units.filter((unit) => unit.comparison_status === 'unsupported_work').length,
     needs_review_units: units.filter((unit) => unit.comparison_status === 'needs_review').length,
@@ -854,26 +857,25 @@ export function evaluateCrossDocumentRateVerification(
   const units: CrossDocumentRateValidationUnit[] = [];
 
   for (const line of invoiceLines) {
-    const manualRateLink = input.manualRateLinkOverrides?.get(line.line_id) ?? null;
-    const contractItem = manualRateLink
-      ?? matchRateScheduleItemForInvoiceLine({
-        rate_code: line.rate_code,
-        description: line.description,
-        service_item: line.service_item,
-        material: line.material,
-        unit_price: line.invoice_rate,
-        unit_type: line.unit_type,
-        canonical_category: line.canonical_category,
-        quantity: line.quantity,
-        line_total: line.line_total,
-        billing_rate_key: line.billing_rate_key,
-      }, scheduleIndex).match
-      ?? null;
+    const manualRateLink = resolveManualRateLinkOverride(line.line_id, input.manualRateLinkOverrides);
+    const automated = manualRateLink ? null : matchRateScheduleItemForInvoiceLine({
+      ...line,
+      unit_price: line.invoice_rate,
+    }, scheduleIndex);
+    // Only the selected row counts as the contract item; candidate presence is not a match.
+    const contractItem = (manualRateLink && hasComparableContractRate(manualRateLink) ? manualRateLink : null)
+      ?? automated?.match ?? null;
+    const ambiguousCandidates = automated?.ambiguous ? automated.candidates : [];
+    const withheldCandidates = contractItem ? [] : (automated?.candidates ?? [manualRateLink])
+      .filter((item): item is RateScheduleItem => item != null && !hasComparableContractRate(item));
+    const evidenceItems = contractItem ? [contractItem] : [...new Set([...ambiguousCandidates, ...withheldCandidates])];
     const supportMatch = chooseSupportRows(input, line, supportRows, contractItem);
     const observedSupportCategories = supportCategories(supportMatch.rows);
     const classification = classifyComparison({
       line,
       contractItem,
+      ambiguousCandidates,
+      withheldCandidates,
       supportMatch,
       supportCategories: observedSupportCategories,
     });
@@ -906,14 +908,23 @@ export function evaluateCrossDocumentRateVerification(
       reason: classification.reason,
       source_documents: {
         invoice_document_id: line.source_document_id,
-        contract_document_ids: uniqueStrings(contractItem ? [contractItem.source_document_id] : []),
+        contract_document_ids: uniqueStrings(evidenceItems.map((item) => item.source_document_id)),
         support_document_ids: uniqueStrings(supportMatch.rows.map((row) => row.document_id)),
       },
       source_rows: {
         invoice_record_id: recordId(line.row) ?? line.line_id,
-        contract_record_ids: uniqueStrings(contractItem ? [contractItem.record_id] : []),
+        contract_record_ids: uniqueStrings(evidenceItems.map((item) => item.record_id)),
         support_record_ids: uniqueStrings(supportMatch.rows.map((row) => row.row_id)),
       },
+      ...(classification.status === 'ambiguous_contract_rate'
+        ? {
+            contract_candidates: ambiguousCandidates.map((candidate) => ({
+              record_id: candidate.record_id,
+              rate: candidate.rate_amount ?? null,
+              description: candidate.description ?? candidate.rate_code ?? null,
+            })),
+          }
+        : {}),
     };
 
     // Preserve the contract category calculation in the unit metadata when the invoice
@@ -929,7 +940,7 @@ export function evaluateCrossDocumentRateVerification(
       input,
       unit,
       line,
-      contractItem,
+      evidenceItems,
       supportMatch.rows,
     );
     if (finding) findings.push(finding);

@@ -1,3 +1,5 @@
+import { canonicalTaxonomyKeyForAllowedCategory } from '@/lib/validator/rateTaxonomy';
+import { readContractPricingSizeEvidence } from '@/lib/contracts/pricingDimensions';
 /**
  * The single canonical-to-validator projection.
  *
@@ -105,12 +107,16 @@ function projectRow(
 
   const rateCode = authoritativeString(row.rateCode);
   const unitType = authoritativeString(row.unit);
-  const rateAmount = authoritativeNumber(row.rate);
   const materialType = authoritativeString(row.materialType);
   const description = authoritativeString(row.description);
   const sourceDescription = nonEmptyOrNull(row.sourceDescription);
+  const sizeRanges = readContractPricingSizeEvidence(
+    authoritativeString(row.sizeOrDiameterBand), sourceDescription, row.rawValues.rawText,
+  );
+  const rateAmount = sizeRanges == null ? null : authoritativeNumber(row.rate);
   const serviceItem = authoritativeString(row.serviceType);
   const sourceCategory = authoritativeString(row.category);
+  const taxonomyKey = canonicalTaxonomyKeyForAllowedCategory(sourceCategory);
 
   const core = {
     rate_code: rateCode,
@@ -142,8 +148,23 @@ function projectRow(
     authoredValueCorrection: row.authoredCorrection,
   });
 
+  const physicalSourceDocumentIds = [...new Set(
+    [
+      row.sourceFamily.sourceDocumentId ?? null,
+      row.rate.governingSource?.documentId ?? null,
+      ...row.rate.supportingEvidence.map((entry) => entry.documentId),
+      ...(row.sourceFamily.physicalDocumentIds ?? []),
+    ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0),
+  )];
+
   return {
     source_document_id: sourceDocumentId,
+    ...(physicalSourceDocumentIds.length > 0
+      ? {
+          physical_source_document_id: physicalSourceDocumentIds[0]!,
+          physical_source_document_ids: physicalSourceDocumentIds,
+        }
+      : {}),
     // Canonical row identity is the authoritative record id so evidence
     // anchors and downstream matching stay traceable to the registry.
     record_id: row.rowId,
@@ -154,9 +175,12 @@ function projectRow(
     description,
     source_description: sourceDescription,
     service_item: serviceItem,
+    route: authoritativeString(row.route),
+    distance_band: authoritativeString(row.distanceBand),
+    size_ranges: sizeRanges ?? [],
     source_category: sourceCategory,
-    canonical_category: sourceCategory,
-    category_confidence: row.category.confidence,
+    canonical_category: taxonomyKey ?? sourceCategory,
+    category_confidence: taxonomyKey ? 1 : row.category.confidence,
     source_kind: row.sourceFamily.adapterId,
     source_quality: row.resolution.state,
     confidence: row.rate.state,

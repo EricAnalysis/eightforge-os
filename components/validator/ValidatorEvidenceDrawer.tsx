@@ -320,6 +320,15 @@ function resolveFixSteps(finding: ValidationFinding): string[] {
     ];
   }
 
+  // FRI V1-12: a proposal path, not missing invoice support.
+  if (finding.rule_id === 'SOURCES_CITED_INSTRUMENT_UNLINKED') {
+    return [
+      'Open the instrument page and the cited document page, and confirm both state the same identifier.',
+      'Check the contractor and the instrument\'s effective date.',
+      nextAction,
+    ];
+  }
+
   if (
     finding.category === 'required_sources'
     || subject.includes('support')

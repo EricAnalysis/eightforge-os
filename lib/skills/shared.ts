@@ -1,10 +1,13 @@
 import { qualifiedEvidenceKey } from '@/lib/extraction/claimEvidence/evidenceIdentity';
+import { canSupplyStandaloneContractPricing } from '@/lib/contracts/instrumentAuthority';
+import { identifierConflictsFromTypedFields } from '@/lib/extraction/contractIdentifiers';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import type {
   NormalizedNodeDocument,
   PipelineDecision,
   PipelineFact,
 } from '@/lib/pipeline/types';
+import { normalizeVendorName } from '@/lib/validator/shared';
 import type {
   DecisionAction,
   DecisionActionTargetType,
@@ -68,6 +71,154 @@ export function findRelatedDocument(
   family: NormalizedNodeDocument['family'],
 ): NormalizedNodeDocument | null {
   return documents.find((document) => document.family === family) ?? null;
+}
+
+/**
+ * Contract-reference namespaces. A contract number, a purchase-order number,
+ * a bid / solicitation number and a Statewide Contract (SWC) number are
+ * different identifiers even when their digits coincide.
+ */
+export type ContractReferenceNamespace = 'contract' | 'edison' | 'po' | 'bid' | 'swc';
+
+// Run on whitespace-collapsed text so optional separators cannot repeatedly
+// scan the same whitespace run.
+const STATED_NUMBER_RE =
+  /\b(edison(?: contracts?)?|statewide contracts?|swc|contract|agreement|p\.? ?o\.?|purchase order|bid|solicitation) ?(?:no\.?|number|num\.?|#) ?[:#]? ?([A-Z0-9][A-Z0-9./-]{2,})/gi;
+
+function referenceNamespace(label: string): ContractReferenceNamespace {
+  const normalized = label.toLowerCase().replace(/[^a-z]/g, '');
+  if (normalized === 'contract' || normalized === 'agreement') return 'contract';
+  if (normalized.startsWith('edison')) return 'edison';
+  if (normalized === 'po' || normalized === 'purchaseorder') return 'po';
+  if (normalized === 'swc' || normalized.startsWith('statewide')) return 'swc';
+  return 'bid';
+}
+
+/**
+ * Contract, agreement, PO, bid or SWC numbers a document states in its own
+ * text, normalized and namespaced (`contract:89633`, `po:89633`). Read only
+ * from labelled references: a bare number is not a contract number, and a PO
+ * number never matches a contract number with the same digits.
+ */
+export function statedContractReferences(document: NormalizedNodeDocument): Set<string> {
+  const texts = [
+    document.text_preview ?? '',
+    ...(document.evidence ?? []).map((evidence) => evidence.text ?? ''),
+  ];
+  const references = new Set<string>();
+  for (const text of texts) {
+    for (const match of text.replace(/\s+/g, ' ').matchAll(STATED_NUMBER_RE)) {
+      const raw = match[2]!;
+      const namespace = referenceNamespace(match[1]!);
+      if (raw.length > 64) {
+        references.add(`${namespace}:`);
+        continue;
+      }
+      const value = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      // At least one digit: "Contract No. Agreement" is not a number.
+      if (value.length >= 3 && /\d/.test(value)) references.add(`${namespace}:${value}`);
+    }
+  }
+  return references;
+}
+
+function referenceNamespaces(references: Set<string>): Set<string> {
+  return new Set([...references].map((reference) => reference.split(':')[0]!));
+}
+
+function hasUnresolvedReferences(references: Set<string>): boolean {
+  return [...references].some((reference) => reference.endsWith(':'))
+    || referenceNamespaces(references).size !== references.size;
+}
+
+/**
+ * Same legal party: equal once normalized with the Validator's vendor-name
+ * normalizer (the comparator the rate-schedule party partition uses), so the
+ * binding and the Validator never disagree about who a party is. An
+ * abbreviated substring of a different entity is not the same party.
+ */
+function sameBindingParty(left: string, right: string): boolean {
+  const normalized = normalizeVendorName(left);
+  return normalized != null && normalized === normalizeVendorName(right);
+}
+
+/**
+ * The contract an invoice bills against, or null. In order:
+ * 1. an explicit contract / PO / bid / SWC number the invoice states that
+ *    exactly one contract states too, in the same namespace;
+ * 2. the billed party, when exactly one contract names the same legal entity;
+ * 3. the only contract, when it names no contractor and the invoice states no
+ *    number it fails to carry.
+ * A contract that states a different number in a namespace the invoice states
+ * is contradicted and is never reached through the party: a wrong identity
+ * does not fall through to a weaker claim. A number and a party that point at
+ * different contracts, or several candidates, leave the invoice unbound. It is
+ * never bound by upload or id order; an unbound invoice is a visible gap, not
+ * a guess.
+ *
+ * Provenance: claude/field-relational-intelligence a3ec591, cd62a5a (binding
+ * part), 7615202.
+ */
+export function findBoundContract(
+  primary: NormalizedNodeDocument,
+  related: NormalizedNodeDocument[],
+): NormalizedNodeDocument | null {
+  const party = (document: NormalizedNodeDocument): string => {
+    const value = document.fact_map.contractor_name?.value;
+    return typeof value === 'string' ? value.trim() : '';
+  };
+  const invoiceReferences = statedContractReferences(primary);
+  const invoiceNamespaces = referenceNamespaces(invoiceReferences);
+  if (hasUnresolvedReferences(invoiceReferences)) return null;
+  const allContracts = related.filter((document) => document.family === 'contract' && !document.correspondence
+    && canSupplyStandaloneContractPricing({
+      title: document.document_title, name: document.document_name, document_type: document.document_type,
+    }));
+  const identifiedContracts = allContracts.map((document) => ({
+    document,
+    references: statedContractReferences(document),
+  }));
+  const eligible = identifiedContracts.filter(({ document, references }) =>
+    !hasUnresolvedReferences(references) && identifierConflictsFromTypedFields(document.typed_fields).length === 0);
+  const billed = party(primary);
+
+  if (invoiceReferences.size > 0) {
+    const numberMatches = identifiedContracts.filter(({ references }) =>
+      [...references].some((reference) => invoiceReferences.has(reference)));
+    if (numberMatches.length === 1) {
+      const match = numberMatches[0]!;
+      if (!eligible.includes(match)) return null;
+      const byNumberParty = party(match.document);
+      // The number decides unless the billed party contradicts it.
+      const partyContradicted = billed !== '' && byNumberParty !== '' && !sameBindingParty(byNumberParty, billed);
+      const referenceContradicted = [...match.references].some((reference) =>
+        invoiceNamespaces.has(reference.split(':')[0]!) && !invoiceReferences.has(reference));
+      const missingBaseReference = [...invoiceReferences].some((reference) =>
+        /^(?:contract|edison|swc):/.test(reference) && !match.references.has(reference));
+      return partyContradicted || referenceContradicted || missingBaseReference ? null : match.document;
+    }
+    if (numberMatches.length > 1) return null;
+    if (['contract', 'edison', 'swc'].some((namespace) => invoiceNamespaces.has(namespace))) return null;
+  }
+
+  // No number matched: a contract stating a different number in a namespace
+  // the invoice also states is contradicted, not a party fallback.
+  const contracts = eligible.filter(({ references }) =>
+    ![...referenceNamespaces(references)].some((namespace) => invoiceNamespaces.has(namespace)))
+    .map(({ document }) => document);
+  if (contracts.length === 0) return null;
+
+  if (!billed) {
+    return allContracts.length === 1 && contracts.length === 1 && invoiceReferences.size === 0 ? contracts[0]! : null;
+  }
+  const partyMatches = contracts.filter((document) => {
+    const name = party(document);
+    return name !== '' && sameBindingParty(name, billed);
+  });
+  if (partyMatches.length === 1) return partyMatches[0]!;
+  // A single contract naming no contractor does not contradict the invoice.
+  return allContracts.length === 1 && contracts.length === 1 && invoiceReferences.size === 0
+    && !party(contracts[0]!) ? contracts[0]! : null;
 }
 
 export function evidenceForFact(

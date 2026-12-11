@@ -165,6 +165,7 @@ const crossDocumentRateComparisonStatusValues = [
   'rate_mismatch',
   'category_mismatch',
   'missing_contract_rate',
+  'ambiguous_contract_rate',
   'missing_support',
   'unsupported_work',
   'needs_review',
@@ -192,6 +193,7 @@ export const crossDocumentRateVerificationSummarySchema: z.ZodType<CrossDocument
     rate_mismatch_units: z.number().int().nonnegative(),
     category_mismatch_units: z.number().int().nonnegative(),
     missing_contract_rate_units: z.number().int().nonnegative(),
+    ambiguous_contract_rate_units: z.number().int().nonnegative().optional(),
     missing_support_units: z.number().int().nonnegative(),
     unsupported_work_units: z.number().int().nonnegative(),
     needs_review_units: z.number().int().nonnegative(),
@@ -226,6 +228,11 @@ export const crossDocumentRateVerificationSummarySchema: z.ZodType<CrossDocument
         contract_record_ids: z.array(z.string()),
         support_record_ids: z.array(z.string()),
       }),
+      contract_candidates: z.array(z.object({
+        record_id: z.string(),
+        rate: z.number().finite().nullable(),
+        description: z.string().nullable(),
+      })).optional(),
     })),
   });
 

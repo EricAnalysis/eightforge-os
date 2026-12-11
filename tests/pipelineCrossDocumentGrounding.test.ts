@@ -38,8 +38,12 @@ describe('pipeline cross-document grounding (persisted canonical path)', () => {
       relatedDocs: [],
     });
     const intel = pipelineResultToIntelligence(result);
-    const rates = intel.decisions.find((d) => d.rule_id === 'contract_rate_schedule_confirmed');
+    // FRI V1-08: no rate row was read from the cited Exhibit A, so the schedule
+    // is not confirmed; the unproven-rows decision carries the same grounding.
+    assert.equal(intel.decisions.find((d) => d.rule_id === 'contract_rate_schedule_confirmed'), undefined);
+    const rates = intel.decisions.find((d) => d.rule_id === 'contract_rate_schedule_rows_unproven');
     assert.ok(rates);
+    assert.match(String(rates?.detail ?? ''), /no rate row was read/);
     assert.equal(rates?.reconciliation_scope, 'single_document');
     const refs = rates?.source_refs ?? [];
     assert.ok(refs.some((r) => r.includes('evidence_v1.section_signals.rate_section_pages')));

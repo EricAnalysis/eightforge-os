@@ -199,11 +199,11 @@ describe('gate 3 — governing pricing difference', () => {
     expect(references.every((reference) => reference!.detail != null)).toBe(true);
   });
 
-  it('records that canonical priced from the contract while legacy priced from the invoice', async () => {
+  it('records that canonical priced from the contract while legacy priced from an incorporated exhibit', async () => {
     const comparison = await compare(crossDocumentProfile());
 
     expect(comparison.legacy.governingPricing.map((row) => row.governingDocumentId))
-      .toEqual(['fixture-invoice']);
+      .toEqual(['fixture-rate-exhibit']);
     expect(comparison.canonical.governingPricing.map((row) => row.governingDocumentId))
       .toEqual(['fixture-contract']);
   });

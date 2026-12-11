@@ -263,7 +263,7 @@ describe('normalized pricing', () => {
     const legacy = alignedPricingReferences(aligned, 'legacy')[0]!;
     const canonical = alignedPricingReferences(aligned, 'canonical')[0]!;
 
-    expect(legacy.governingDocumentId).toBe('fixture-invoice');
+    expect(legacy.governingDocumentId).toBe(RATE_EXHIBIT_DOCUMENT_ID);
     expect(canonical.governingDocumentId).toBe('fixture-contract');
     expect(legacy.pricingKey).not.toBe(canonical.pricingKey);
   });

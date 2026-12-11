@@ -379,8 +379,10 @@ describe('validator synthetic reconstruction carries physical page provenance', 
       .toEqual(['authoritative_scope_match']);
     expect(eligibility?.canonicalEligibleCount).toBe(1);
     expect(eligibility?.diagnosticOnlyCount).toBe(0);
-    expect(eligibility?.canonicalOutcome).toBe('canonical_rows_present');
-    expect(context?.analysis.rate_schedule_rows?.map((row) => row.rate)).toEqual([11]);
+    expect(eligibility?.canonicalOutcome).toBe('candidate_rows_role_unproven');
+    expect(context?.analysis.rate_schedule_rows?.map((row) => (row.rate_authority?.status === 'review_required'
+      ? row.rate_authority.candidate_rate : row.rate))).toEqual([11]);
+    expect(context?.analysis.rate_schedule_rows?.map((row) => row.rate)).toEqual([null]);
   });
 
   it.each([

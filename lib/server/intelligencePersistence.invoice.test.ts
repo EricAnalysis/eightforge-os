@@ -186,7 +186,10 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
     }]);
   });
 
-  it('persists shadow rate diff after invoice and contract assembly snapshots exist', async () => {
+  it.each([
+    { invoiceReference: 'Contract No. 89633', bound: true },
+    { invoiceReference: 'Contract No. 77120', bound: false },
+  ])('persists an assembly comparison only for a bound contract ($invoiceReference)', async ({ invoiceReference, bound }) => {
     const invoiceAssembly = {
       rows: [{
         row_id: 'invoice:r1',
@@ -246,6 +249,7 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
         raw_fragments: [],
       }],
     };
+    const contractExtraction = { extraction: { diagnostics: { canonicalContractRateScheduleAssembly: contractAssembly } } };
     let extractionData: Record<string, unknown> = {
       fields: { typed_fields: {} },
       extraction: { diagnostics: {} },
@@ -258,6 +262,15 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
     vi.doMock('@/lib/pipeline/documentPipeline', () => ({
       runDocumentPipeline: vi.fn(() => ({
         handled: true,
+        primaryDocument: { family: 'invoice', text_preview: invoiceReference, fact_map: {} },
+        relatedDocuments: [{
+          family: 'contract',
+          document_id: 'contract-doc',
+          document_type: 'contract',
+          text_preview: 'Contract No. 89633',
+          fact_map: {},
+          extraction_data: contractExtraction,
+        }],
         extracted: { canonicalOperationalTableRowAssembly: invoiceAssembly },
       })),
       pipelineResultToIntelligence: vi.fn((result) => ({
@@ -301,13 +314,7 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
         name: 'contract.pdf',
         title: 'Contract',
         is_governing: true,
-        extraction: {
-          extraction: {
-            diagnostics: {
-              canonicalContractRateScheduleAssembly: contractAssembly,
-            },
-          },
-        },
+        extraction: contractExtraction,
       }]),
     }));
     vi.doMock('@/lib/server/transactionDataPersistence', () => ({
@@ -325,8 +332,10 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
 
     const diagnostics = (extractionData.extraction as Record<string, unknown>).diagnostics as Record<string, unknown>;
     const diff = diagnostics.canonicalOperationalRateDiff as { summary?: { rows_exceeding_contract_ceiling?: number } };
-    assert.equal(diff.summary?.rows_exceeding_contract_ceiling, 1);
-    assert.deepEqual(diagnostics.canonicalOperationalRateDiffWarnings, []);
+    assert.equal(diff?.summary?.rows_exceeding_contract_ceiling, bound ? 1 : undefined);
+    assert.deepEqual(diagnostics.canonicalOperationalRateDiffWarnings, bound ? [] : [
+      'canonicalOperationalRateDiff skipped: no governing contract binding',
+    ]);
     assert.ok(updates.length >= 2);
   });
 
@@ -404,9 +413,9 @@ describe('generateAndPersistCanonicalIntelligence invoice intelligence', () => {
 
     const diagnostics = (extractionData.extraction as Record<string, unknown>).diagnostics as Record<string, unknown>;
     assert.deepEqual(diagnostics.canonicalOperationalRateDiffWarnings, [
-      'canonicalOperationalRateDiff skipped: contract assembly snapshot missing',
+      'canonicalOperationalRateDiff skipped: no governing contract binding',
     ]);
-    assert.equal(diagnostics.canonicalOperationalRateDiff, undefined);
+    assert.equal(diagnostics.canonicalOperationalRateDiff, null);
     assert.ok(updates.length >= 2);
   });
 });

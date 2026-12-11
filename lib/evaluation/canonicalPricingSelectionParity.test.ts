@@ -13,8 +13,9 @@ describe('canonical pricing selection shadow parity', () => {
       'utf8',
     );
 
-    assert.match(reconciliation, /scheduleCandidates\.length\s*>\s*0/);
-    assert.match(verification, /matchRateScheduleItemForInvoiceLine\([\s\S]{0,1000}\)\.match/);
+    // Only a selected row counts as matched (V1-10).
+    assert.match(reconciliation, /if \(scheduleItem\) \{\s*matchedInvoiceLines \+= 1;/);
+    assert.match(verification, /const automated = [^;]*matchRateScheduleItemForInvoiceLine\([\s\S]{0,300}\);[\s\S]{0,350}automated\?\.match/);
     assert.doesNotMatch(reconciliation, /canonical\/reconciliation\/pricingMatch/);
     assert.doesNotMatch(verification, /canonical\/reconciliation\/pricingMatch/);
   });

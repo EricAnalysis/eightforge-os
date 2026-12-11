@@ -20,6 +20,8 @@ export type ProjectTruthPublicationSource = {
   readonly contractTermReferences?: readonly string[];
   /** Exact object retained by validator-input construction; never recomputed here. */
   readonly assembledContractPricingRows: readonly ContractPricingAssemblyRow[];
+  /** Subset of `assembledContractPricingRows` qualified by governing applicability and party partition. */
+  readonly governingAssembledContractPricingRows?: readonly ContractPricingAssemblyRow[];
   readonly pricingContext?: {
     readonly documentId: string | null;
     readonly scheduleId?: string | null;
@@ -52,4 +54,6 @@ export type ProjectTruthPublicationSource = {
    * Null in legacy mode, where no authoritative registry exists.
    */
   readonly authoritativeRegistry?: CanonicalProjectTruth | null;
+  /** The live publication path requires a qualified registry to publish governing rates. */
+  readonly requirePricingPublicationAuthority?: boolean;
 };

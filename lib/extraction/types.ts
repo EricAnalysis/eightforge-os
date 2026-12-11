@@ -14,6 +14,8 @@ export interface ExtractionGap {
   section?: string;
   label?: string;
   nearby_text?: string;
+  /** Machine citations for what the gap is about (e.g. `email_observations_v1:obs-1:sig-2@120-260`). */
+  evidence_refs?: string[];
 }
 
 export interface EvidenceLocation {

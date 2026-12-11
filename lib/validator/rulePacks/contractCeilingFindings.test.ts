@@ -406,6 +406,7 @@ describe('contract ceiling findings', () => {
     ['effective_date', 'open_evidence_inspector', 'fieldKey=effective_date'],
     ['ceiling_basis', 'open_evidence_inspector', 'fieldKey=contract_ceiling'],
     ['ceiling_instrument_identity', 'open_evidence_inspector', 'tab=facts'],
+    ['ceiling_change_authority', 'open_evidence_inspector', '/platform/documents/co1'],
   ])('routes %s to the existing operator action', (field, kind, location) => {
     const [action] = resolveValidatorRuleActions({
       projectId: PROJECT, ruleId: 'FINANCIAL_NTE_FACT_MISSING', findingId: 'finding', field,

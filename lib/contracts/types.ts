@@ -261,6 +261,9 @@ export interface ContractRateScheduleRow {
    * whose authority is `review_required` publishes no rate, and no consumer
    * may re-derive one from `rate_raw` / `raw_text`.
    */
+  /** Size or diameter from the row's own structured field, when present. */
+  size_band?: string | null;
+  diameter_band?: string | null;
   rate_authority?: import('@/lib/contracts/rateAuthority').ContractRateAuthority;
   authoredValueCorrection?: boolean;
   recovery_reason?: string;

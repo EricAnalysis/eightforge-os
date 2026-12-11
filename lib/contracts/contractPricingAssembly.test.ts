@@ -17,7 +17,7 @@ import { buildTableCellGeometry, type TableCellGeometry } from '@/lib/extraction
 
 function row(overrides: Partial<ContractRateScheduleRow> = {}): ContractRateScheduleRow {
   return {
-    row_id: 'rate_row:fallback:2',
+    row_id: 'rate_row:structured:2',
     description: 'Vegetative Collect, Remove & Haul from Unincorporated Neighborhood ROW to DMS 0 to 15 Miles',
     unit: 'Cubic Yard',
     rate: 6.9,
@@ -53,7 +53,7 @@ describe('assembleContractPricingRows', () => {
     const rows = [
       row(),
       row({
-        row_id: 'rate_row:fallback:3',
+        row_id: 'rate_row:structured:3',
         description: 'Vegetative Collect, Remove & Haul from Rural Areas ROW to DMS 0 to 15 Miles',
         rate: 13.5,
         rate_amount: 13.5,
@@ -72,14 +72,14 @@ describe('assembleContractPricingRows', () => {
       id, category, description, unit, rate,
     })), [
       {
-        id: 'rate_row:fallback:2',
+        id: 'rate_row:structured:2',
         category: 'Vegetative Collect, Remove & Haul',
         description: 'from Unincorporated Neighborhood ROW to DMS 0 to 15 Miles',
         unit: 'Cubic Yard',
         rate: 6.9,
       },
       {
-        id: 'rate_row:fallback:3',
+        id: 'rate_row:structured:3',
         category: 'Vegetative Collect, Remove & Haul',
         description: 'from Rural Areas ROW to DMS 0 to 15 Miles',
         unit: 'Cubic Yard',
@@ -268,7 +268,7 @@ describe('assembleContractPricingRows', () => {
 
   it('retains candidates that full-set deduplication discards from selected rows', () => {
     const duplicate = row({
-      row_id: 'rate_row:fallback:duplicate',
+      row_id: 'rate_row:structured:duplicate',
       source_anchor_ids: ['pdf:text:p8:b13'],
     });
     const result = assembleContractPricingRowsWithCandidates([row(), duplicate], {
@@ -280,7 +280,7 @@ describe('assembleContractPricingRows', () => {
     assert.equal(result.selectedRows.length, 1);
     assert.deepEqual(
       candidates.map((candidate) => candidate.id).sort(),
-      ['rate_row:fallback:2', 'rate_row:fallback:duplicate'],
+      ['rate_row:structured:2', 'rate_row:structured:duplicate'],
     );
     assert.equal(
       result.selectedRows[0]?.mergeDiagnostics?.some(
@@ -1888,7 +1888,7 @@ describe('assembleContractPricingRows', () => {
     assert.equal(rows.length, 0);
   });
 
-  it('prefers a clean canonical row over a noisy fallback row for the same pricing item', () => {
+  it('keeps fallback evidence when a clean canonical row prices the same item', () => {
     const rows = assembleContractPricingRows(
       [
         row({
@@ -1923,11 +1923,13 @@ describe('assembleContractPricingRows', () => {
       },
     );
 
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0]?.id, 'contract:pdf_table_p8_t1:p8:r1');
-    assert.equal(rows[0]?.sourceKind, 'canonical');
-    assert.equal(rows[0]?.sourceQuality, 'clean');
-    assert.equal(rows[0]?.confidence, 'high');
+    const preferred = rows.find((row) => row.id === 'contract:pdf_table_p8_t1:p8:r1');
+    const fallback = rows.find((row) => row.id === 'rate_row:fallback:99');
+    assert.equal(preferred?.sourceKind, 'canonical');
+    assert.equal(preferred?.sourceQuality, 'clean');
+    assert.equal(preferred?.confidence, 'high');
+    assert.equal(fallback?.rate, null);
+    assert.equal(fallback?.rateAuthority?.status, 'review_required');
   });
 
   it('prefers structured Exhibit A rows over matching fallback duplicates', () => {

@@ -248,7 +248,7 @@ describe('resolveDocumentPrecedence', () => {
       documents: [
         buildDocument({
           id: 'base-contract',
-          title: 'MVSU Draft Contract',
+          title: 'MVSU Executed Contract',
           name: 'mvsu-contract.pdf',
           document_subtype: 'base_contract',
         }),
@@ -304,7 +304,7 @@ describe('resolveDocumentPrecedence', () => {
       documents: [
         buildDocument({
           id: 'base-contract',
-          title: 'MVSU Draft Contract',
+          title: 'MVSU Executed Contract',
           name: 'mvsu-contract.pdf',
           document_subtype: 'base_contract',
           created_at: '2026-03-10T00:00:00Z',
@@ -339,7 +339,7 @@ describe('resolveDocumentPrecedence', () => {
       documents: [
         buildDocument({
           id: 'base-contract',
-          title: 'MVSU Draft Contract',
+          title: 'MVSU Executed Contract',
           name: 'mvsu-contract.pdf',
           document_subtype: 'base_contract',
           operator_override_precedence: true,
@@ -366,7 +366,7 @@ describe('resolveDocumentPrecedence', () => {
       documents: [
         buildDocument({
           id: 'base-contract',
-          title: 'MVSU Draft Contract',
+          title: 'MVSU Executed Contract',
           name: 'mvsu-contract.pdf',
           document_subtype: 'base_contract',
           effective_date: '2026-02-01',
@@ -401,7 +401,7 @@ describe('resolveDocumentPrecedence', () => {
       documents: [
         buildDocument({
           id: 'base-contract',
-          title: 'MVSU Draft Contract',
+          title: 'MVSU Executed Contract',
           name: 'mvsu-contract.pdf',
           document_subtype: 'base_contract',
         }),
@@ -460,7 +460,7 @@ describe('resolveDocumentPrecedence', () => {
       documents: [
         buildDocument({
           id: 'base-contract',
-          title: 'MVSU Draft Contract',
+          title: 'MVSU Executed Contract',
           name: 'mvsu-contract.pdf',
           document_subtype: 'base_contract',
         }),
@@ -540,8 +540,8 @@ describe('resolveDocumentPrecedence', () => {
     const documents: DocumentPrecedenceRecord[] = [
       buildDocument({
         id: 'base-contract',
-        title: 'MVSU Draft Contract',
-        name: 'mvsu-draft-contract.pdf',
+        title: 'MVSU Executed Contract',
+        name: 'mvsu-executed-contract.pdf',
         document_subtype: 'base_contract',
         effective_date: '2026-01-01',
       }),

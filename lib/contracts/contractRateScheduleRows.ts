@@ -906,7 +906,66 @@ function recoverMissingExhibitATextRows(params: {
     existingKeys.add(candidateKey);
   }
 
-  return recoveredRows;
+  // Recovery locates a row; the amount written here is repository data, not a
+  // reading of this document, so it is neither published nor offered.
+  return recoveredRows.map((row) => ({
+    ...row,
+    rate: null,
+    rate_amount: null,
+    rate_raw: '',
+    confidence: 'needs_review' as const,
+    rate_authority: {
+      status: 'review_required' as const,
+      basis: 'column_roles_unverified' as const,
+      candidate_rate: null,
+      candidate_rate_raw: '',
+    },
+  }));
+}
+
+/**
+ * Pages that state wages, not billing rates, and clauses that state damages or
+ * penalties, not prices. Money there is never a contract rate, so the producers
+ * that read text without a proven rate column do not offer it at all.
+ */
+const WAGE_BULLETIN_PAGE_RE = /\bliving\s+wage\s+(?:ordinance|bulletin|adjustment)\b|\bprevailing\s+wage\s+(?:determination|decision)\b|\b(?:employee|worker)s?\s+(?:shall\s+)?(?:be\s+paid\s+)?(?:a\s+)?living\s+wage\b/i;
+const DAMAGES_CLAUSE_RE = /\bliquidated\s+damages\b|\bpenalt(?:y|ies)\b/i;
+
+function billingSourceEntries(
+  sourceEntries: readonly ContractRateScheduleSourceEntry[],
+): ContractRateScheduleSourceEntry[] {
+  const wagePages = new Set(sourceEntries
+    .filter((entry) => entry.page != null && WAGE_BULLETIN_PAGE_RE.test(normalizeWhitespace(entry.text)))
+    .map((entry) => entry.page));
+  return sourceEntries.filter((entry) => {
+    const text = normalizeWhitespace(entry.text);
+    return !(entry.page != null && wagePages.has(entry.page))
+      && !WAGE_BULLETIN_PAGE_RE.test(text)
+      && !DAMAGES_CLAUSE_RE.test(text);
+  });
+}
+
+/**
+ * A reader that found a number but could not establish that it sits in a rate
+ * column has found a candidate, never a rate. The same rule the positional
+ * structural reader applies: the amount is kept for the reviewer and withheld.
+ */
+function withholdUnprovenRate(row: ContractRateScheduleRow): ContractRateScheduleRow {
+  const candidate = row.rate_authority?.status === 'review_required'
+    ? row.rate_authority.candidate_rate
+    : row.rate_amount ?? row.rate ?? null;
+  return {
+    ...row,
+    rate: null,
+    rate_amount: null,
+    confidence: 'needs_review',
+    rate_authority: {
+      status: 'review_required',
+      basis: 'column_roles_unverified',
+      candidate_rate: candidate,
+      candidate_rate_raw: row.rate_raw ?? '',
+    },
+  };
 }
 
 function findMatchingSourceContext(params: {
@@ -914,7 +973,6 @@ function findMatchingSourceContext(params: {
   sourceEntries: readonly ContractRateScheduleSourceEntry[];
   rateSchedulePages: readonly number[];
   rateSchedulePagePreferencePages: readonly number[];
-  defaultAnchorIds: readonly string[];
 }): {
   page: number | null;
   sourceAnchorIds: string[];
@@ -948,24 +1006,9 @@ function findMatchingSourceContext(params: {
     }
   }
 
-  if (params.rateSchedulePages.length === 1) {
-    const page = params.rateSchedulePages[0] ?? null;
-    const pageEntries = orderedEntries.filter((entry) => entry.page === page);
-    return {
-      page,
-      sourceAnchorIds:
-        pageEntries
-          .map((entry) => entry.id ?? null)
-          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-          .slice(0, 1)
-          .concat(params.defaultAnchorIds.slice(0, 1)),
-    };
-  }
-
-  return {
-    page: null,
-    sourceAnchorIds: [...params.defaultAnchorIds.slice(0, 1)],
-  };
+  // No source text states this row: it has no anchor. Borrowing another
+  // passage's anchor would present evidence that does not prove the value.
+  return { page: null, sourceAnchorIds: [] };
 }
 
 function buildStructuredRow(params: {
@@ -1057,7 +1100,6 @@ function normalizeTypedRateTableRows(params: {
   sourceEntries: readonly ContractRateScheduleSourceEntry[];
   rateSchedulePages: readonly number[];
   rateSchedulePagePreferencePages: readonly number[];
-  defaultAnchorIds: readonly string[];
 }): ContractRateScheduleRow[] {
   if (!Array.isArray(params.rateTable)) return [];
 
@@ -1104,7 +1146,6 @@ function normalizeTypedRateTableRows(params: {
       sourceEntries: params.sourceEntries,
       rateSchedulePages: params.rateSchedulePages,
       rateSchedulePagePreferencePages: params.rateSchedulePagePreferencePages,
-      defaultAnchorIds: params.defaultAnchorIds,
     });
 
     const row = buildStructuredRow({
@@ -1119,7 +1160,7 @@ function normalizeTypedRateTableRows(params: {
       page: page ?? matchedSource.page,
       sourceAnchorIds: matchedSource.sourceAnchorIds,
     });
-    if (row) rows.push(row);
+    if (row) rows.push(description ? row : withholdUnprovenRate(row));
   }
 
   return rows;
@@ -1609,8 +1650,6 @@ export function buildContractRateScheduleRows(
   // header makes that choice unsafe. The source-bound reader can still select
   // an explicitly marked contract-price column in a mixed table.
   const pdfTables = params.pdfTables?.filter((table) => !table.headers.some((header) => WAGE_RATE_HEADER_RE.test(header)));
-  const defaultAnchorIds = [...(params.defaultAnchorIds ?? [])]
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
 
   const professionalServicesRows = buildProfessionalServicesFeeRows({
     documentType: params.documentType,
@@ -1663,26 +1702,31 @@ export function buildContractRateScheduleRows(
     return cleanStructuralRows;
   }
 
+  const billingEntries = billingSourceEntries(sourceEntries);
   const structuredRows = normalizeTypedRateTableRows({
     rateTable: params.rateTable,
-    sourceEntries,
+    sourceEntries: billingEntries,
     rateSchedulePages,
     rateSchedulePagePreferencePages,
-    defaultAnchorIds,
-  });
+  }).filter((row) => !DAMAGES_CLAUSE_RE.test(row.rate_raw ?? ''));
   if (structuredRows.length > 0) {
     return structuredRows;
   }
 
   const canonicalRows = normalizeCanonicalRateScheduleRows(params.canonicalRateScheduleAssembly);
   if (canonicalRows.length > 0) {
-    return canonicalRows;
+    const wagePages = new Set(sourceEntries
+      .filter((entry) => WAGE_BULLETIN_PAGE_RE.test(normalizeWhitespace(entry.text)))
+      .map((entry) => entry.page));
+    return canonicalRows
+      .filter((row) => !(row.page != null && wagePages.has(row.page))
+        && !DAMAGES_CLAUSE_RE.test(`${row.rate_raw ?? ''} ${row.description ?? ''}`));
   }
 
   return buildFallbackRowsFromSourceEntries({
-    sourceEntries,
+    sourceEntries: billingEntries,
     rateSchedulePages,
     rateSchedulePagePreferencePages,
     allowUnscopedCompatibility: params.allowUnscopedCompatibility !== false,
-  });
+  }).map(withholdUnprovenRate);
 }

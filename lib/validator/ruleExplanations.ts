@@ -98,6 +98,13 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     requiredAction: 'Upload the referenced amendment and identify it by its number, or confirm the reference does not require the document.',
     actions: ['open_evidence_inspector', 'upload_document', 'open_linked_documents'],
   },
+  SOURCES_CITED_INSTRUMENT_UNLINKED: {
+    title: 'Instrument cites a document it is not linked to',
+    category: SOURCE_DOCUMENTS,
+    explanation: 'A change order, amendment or modification cites the identifier another project document states as its own, but the two are not linked. Until an operator links them, the instrument does not change that document\'s amount, scope or terms.',
+    requiredAction: 'Open the cited pages, then review the proposed amends link in Document precedence: link it if the instrument amends that document and confirm its effective date, or reject the proposal with a reason.',
+    actions: ['open_evidence_inspector', 'open_linked_documents'],
+  },
 
   // Rate-based contract validation
   FINANCIAL_RATE_BASED_SCHEDULE_REQUIRED: {
@@ -463,6 +470,22 @@ export const VALIDATOR_RULE_EXPLANATIONS: Readonly<Record<string, ValidatorRuleE
     explanation: 'This load ticket is not linked to any mobile ticket, so it cannot be traced to recorded work.',
     requiredAction: 'Link the load ticket to the correct mobile ticket or remove it from approval support.',
     actions: ['open_evidence_inspector'],
+  },
+
+  RATE_DOCUMENT_WITHHELD_FOR_PARTY: {
+    title: 'Rate document withheld: different party',
+    category: CONTRACT,
+    explanation: 'Rate documents in this project name more than one contractor, for example price sheets from several bidders. Only rates of the project contractor price this run. The rates on this document were withheld because its contractor differs, is not named, or the project contractor is not established.',
+    requiredAction: 'Check the contractor named on this document. If it is wrong or missing, correct its contractor_name fact; if the project contractor is unknown, set it on the governing contract. The next validation selects rates again.',
+    actions: ['open_evidence_inspector', 'open_linked_documents'],
+  },
+
+  MANUAL_RATE_LINK_HELD: {
+    title: 'Manual rate link needs to be chosen again',
+    category: CONTRACT,
+    explanation: 'An operator linked this invoice line to a rate row that is no longer one of the governing, party-consistent rates, has no proven rate, or changed price. The link is kept as history but does not price the line.',
+    requiredAction: 'Open the rate link for this invoice line and choose from the current governing rates, or resolve why the original row was withheld.',
+    actions: ['open_manual_rate_link', 'open_evidence_inspector'],
   },
 
   // Human-review integrity

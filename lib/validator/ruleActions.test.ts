@@ -21,7 +21,11 @@ describe('Validator rule action vocabulary', () => {
     const offering = Object.entries(VALIDATOR_RULE_EXPLANATIONS)
       .filter(([, entry]) => entry.actions.includes('open_manual_rate_link'))
       .map(([ruleId]) => ruleId).sort();
-    expect(offering).toEqual([...MANUAL_RATE_LINK_RULE_IDS].sort());
+    // MANUAL_RATE_LINK_HELD (FRI V1-11) offers a re-link but is not in the
+    // closure set: an existing link record (the held link itself) must never
+    // count as operator clearance; the finding clears when a re-link
+    // supersedes the held link and the Validator reruns.
+    expect(offering).toEqual([...MANUAL_RATE_LINK_RULE_IDS, 'MANUAL_RATE_LINK_HELD'].sort());
   });
 });
 

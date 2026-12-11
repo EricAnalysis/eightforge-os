@@ -169,4 +169,54 @@ describe('intelligence adapter contract rate schedule persistence', () => {
       /Conflicting canonical rate_schedule_rows for row_id "rate_row:1" at indexes 0 and 1/,
     );
   });
+
+  it('counts only proof-bearing rows when withheld rate candidates are persisted alongside or alone', () => {
+    const intelligence = buildContractIntelligenceOutput();
+    const provenRow = CONTRACT_ANALYSIS.rate_schedule_rows?.[0];
+    assert.ok(provenRow);
+    const withheldCandidate = {
+      ...provenRow,
+      row_id: 'rate_row:withheld:1',
+      rate: 29,
+      rate_amount: 29,
+      rate_authority: {
+        status: 'review_required' as const,
+        basis: 'column_roles_unverified' as const,
+        candidate_rate: 29,
+        candidate_rate_raw: '$29.00',
+      },
+    };
+    intelligence.contractAnalysis = {
+      ...CONTRACT_ANALYSIS,
+      rate_schedule_rows: [provenRow, withheldCandidate],
+    } as ContractAnalysisResult;
+
+    const mixed = mapIntelligenceToPersistenceRows({
+      documentId: 'mixed-rate-authority-doc',
+      organizationId: 'org-1',
+      intelligence,
+    });
+    const mixedFacts = mixed.executionTrace.facts as Record<string, unknown>;
+    const mixedTables = mixedFacts.governing_rate_tables as Record<string, unknown>;
+    assert.equal(mixedFacts.rate_row_count, 1);
+    assert.equal(mixedTables.rate_row_count, 1);
+    const persistedTable = mixedFacts.rate_table as Array<Record<string, unknown>>;
+    assert.equal(persistedTable.length, 2);
+    assert.equal(persistedTable[1]?.rate, null);
+    assert.equal(persistedTable[1]?.rate_amount, null);
+
+    intelligence.contractAnalysis = {
+      ...CONTRACT_ANALYSIS,
+      rate_schedule_rows: [withheldCandidate],
+    } as ContractAnalysisResult;
+    const withheldOnly = mapIntelligenceToPersistenceRows({
+      documentId: 'withheld-only-rate-doc',
+      organizationId: 'org-1',
+      intelligence,
+    });
+    const withheldFacts = withheldOnly.executionTrace.facts as Record<string, unknown>;
+    const withheldTables = withheldFacts.governing_rate_tables as Record<string, unknown>;
+    assert.equal(withheldFacts.rate_row_count, 0);
+    assert.equal(withheldTables.rate_row_count, 0);
+  });
 });

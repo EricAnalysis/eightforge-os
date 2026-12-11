@@ -43,6 +43,7 @@ function validatorInput() {
       description: 'Hazardous limb removal',
     }],
     factLookups: { rateScheduleItems: [automated, active] },
+    sourceRevisionTimestampByDocument: new Map([['invoice-doc-1', 1], ['pricing-doc-1', 1]]),
     invoiceLineToRateMap: new Map([['typed:invoice-doc-1:invoice:line:6', active]]),
   };
 }

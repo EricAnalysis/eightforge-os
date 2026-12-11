@@ -1,4 +1,5 @@
 import { contractCeilingDay, type ContractCeilingDetermination } from '@/lib/contracts/contractCeilingApplicability';
+import { classifyContractualAuthority, contractualAuthorityLabel } from '@/lib/contracts/instrumentAuthority';
 import type { CeilingBilling } from '@/lib/validator/exposure';
 import {
   isRuleEnabled, makeEvidenceInput, makeFinding, readRowNumber, readRowString, rowIdentifier,
@@ -62,9 +63,25 @@ export function runContractCeilingRules(input: ProjectValidatorInput, options: {
       ...(reviewRequired ? { approvalGateEffect: 'requires_operator_review' as const } : {}),
     }));
   };
+  const recordById = new Map((input.precedenceFamilies ?? []).flatMap((family) => family.documents)
+    .map((document) => [document.id, document] as const));
   for (const excluded of ceiling.excluded) {
     if (excluded.reason === 'not_yet_effective') continue;
-    if (excluded.reason === 'correspondence') continue;
+    if (excluded.reason === 'correspondence' || excluded.reason === 'not_binding') {
+      // A proposed change is not a change: the governing ceiling stands. The
+      // operator is pointed at the instrument that would carry it.
+      const record = recordById.get(excluded.documentId);
+      const label = record ? contractualAuthorityLabel(classifyContractualAuthority(record)) : 'document';
+      const note = `This ${label} states a ceiling change but does not establish contractual authority, so the governing ceiling is unchanged. `
+        + 'Attach the executed amendment or change order and link it with Modifies Contract in Linked Documents, or record the decision on this finding.';
+      gap({
+        subjectType: 'document', subjectId: excluded.documentId, field: 'ceiling_change_authority',
+        expected: 'Executed instrument linked to the governing contract',
+        actual: excluded.amount == null ? 'Ceiling change stated without a revised total' : `Proposed amount ${money(excluded.amount)}`,
+        note, evidence: [documentEvidence(excluded.documentId, 'ceiling_change_authority', note)], info: true,
+      });
+      continue;
+    }
     const link = excluded.reason === 'not_linked';
     const field = link ? 'amendment_link' : 'ceiling_instrument_identity';
     const note = link

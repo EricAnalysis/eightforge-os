@@ -546,6 +546,7 @@ describe('resolveCanonicalProjectFacts', () => {
         id: 'contract-doc-1',
         title: 'Golden Project Governing Contract',
         name: 'golden-contract.pdf',
+        document_type: 'contract',
       }],
       transactionDatasets: [{
         document_id: 'tx-doc-1',
@@ -2059,8 +2060,8 @@ describe('resolveCanonicalProjectFacts', () => {
         {
           id: 'base-contract',
           project_id: 'project-1',
-          title: 'MVSU Draft Contract',
-          name: 'mvsu-draft-contract.pdf',
+          title: 'MVSU Executed Contract',
+          name: 'mvsu-executed-contract.pdf',
           created_at: '2026-04-01T09:00:00Z',
           document_type: 'contract',
           document_role: 'base_contract',
@@ -2138,7 +2139,7 @@ describe('resolveCanonicalProjectFacts', () => {
     });
 
     const contractRows = sections.find((section) => section.key === 'contract')?.rows ?? [];
-    assert.equal(contractRows.find((row) => row.key === 'governing_contract')?.value, 'MVSU Draft Contract');
+    assert.equal(contractRows.find((row) => row.key === 'governing_contract')?.value, 'MVSU Executed Contract');
     assert.equal(
       contractRows.find((row) => row.key === 'rate_schedule')?.value,
       'Rate schedule present. Activation or eligibility language may require operator review.',
@@ -2150,6 +2151,28 @@ describe('resolveCanonicalProjectFacts', () => {
       'Federal Guidance Requirements',
     );
     assert.equal(contractRows.find((row) => row.key === 'amendment_context')?.value, 'Amendment 1');
+  });
+
+  it('withholds a recorded draft contract and its terms until a binding agreement is available', () => {
+    const sections = resolveCanonicalProjectTruthSections({
+      validationStatus: 'FINDINGS_OPEN',
+      validationSummary: {
+        contract_validation_context: {
+          document_id: 'draft-contract',
+          analysis: { pricing_model: { rate_schedule_present: { value: true, state: 'explicit' } } },
+        },
+      },
+      documents: [{
+        id: 'draft-contract',
+        title: 'Draft Contract',
+        name: 'draft-contract.pdf',
+        document_type: 'contract',
+        operator_override_precedence: true,
+      }],
+    });
+    const rows = sections.find((section) => section.key === 'contract')?.rows ?? [];
+    assert.equal(rows.find((row) => row.key === 'governing_contract')?.value, 'Unavailable');
+    assert.equal(rows.find((row) => row.key === 'rate_schedule')?.value, 'Unavailable');
   });
 
   it('marks supporting data as not expected during contract setup', () => {

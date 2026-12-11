@@ -1,3 +1,9 @@
+import {
+  canSupplyStandaloneContractPricing,
+  classifyContractualAuthority,
+  type ContractualAuthorityClass,
+} from '@/lib/contracts/instrumentAuthority';
+
 export const DOCUMENT_ROLE_VALUES = [
   'base_contract',
   'contract_amendment',
@@ -588,6 +594,27 @@ function rolePriority(
   }
 }
 
+/**
+ * Contractual authority from the document's own identity
+ * (lib/contracts/instrumentAuthority.ts) bounds its rank in the contract
+ * family: a change order, amendment or memorandum of understanding filed as a
+ * contract ranks as an amendment, and correspondence, proposals and
+ * authorization records rank as supporting documents. A later upload of one of
+ * them never outranks the base contract it depends on. Operator overrides sort
+ * ahead of role priority and are unaffected.
+ */
+function contractAuthorityPriority(
+  document: DocumentPrecedenceRecord,
+  family: GoverningDocumentFamily,
+  priority: number,
+): number {
+  if (family !== 'contract') return priority;
+  const authority = classifyContractualAuthority(document);
+  if (!authority.binding) return Math.max(priority, rolePriority('contract', 'supporting_attachment', 'supporting_document'));
+  if (authority.dependent) return Math.max(priority, rolePriority('contract', 'contract_amendment', 'amendment'));
+  return priority;
+}
+
 function compareStrings(left: string, right: string): number {
   return left.localeCompare(right, 'en-US');
 }
@@ -765,15 +792,13 @@ function isContractGoverningCandidate(
   document: EnrichedDocument,
   relationshipStats: Map<string, RelationshipStats>,
 ): boolean {
+  if (!canSupplyStandaloneContractPricing(document)) return false;
   switch (document.resolved_subtype) {
     case 'base_contract':
       return true;
     case 'replacement_contract':
       return (relationshipStats.get(document.id)?.outgoing_supersedes ?? 0) > 0
         || Boolean(document.operator_override_precedence);
-    case 'pricing_schedule':
-    case 'compliance_requirements':
-      return Boolean(document.operator_override_precedence);
     default:
       return false;
   }
@@ -809,6 +834,11 @@ function selectGoverningDocument(params: {
   );
   if (eligibleDocuments.length === 0) return null;
 
+  if (family === 'rate_sheet') {
+    const bindingRateSheets = eligibleDocuments.filter(canSupplyStandaloneContractPricing);
+    return bindingRateSheets[0] ?? null;
+  }
+
   if (family !== 'contract') return eligibleDocuments[0] ?? null;
 
   const candidates = eligibleDocuments.filter((document) =>
@@ -839,28 +869,44 @@ export function resolveDocumentTruthCategoryIds(params: {
 }): ResolvedDocumentTruthCategoryIds {
   const { families, relationships = [] } = params;
   const familyByKey = new Map(families.map((family) => [family.family, family] as const));
+  const allPrecedenceById = new Map(
+    families.flatMap((family) => family.documents.map((document) => [document.id, document] as const)),
+  );
+  const authorityOf = (document: Pick<ResolvedDocumentPrecedenceRecord, 'title' | 'name' | 'document_type' | 'authority_status'>) =>
+    classifyContractualAuthority(document);
   const contractDocs = familyByKey.get('contract')?.documents ?? [];
   const rateDocs = familyByKey.get('rate_sheet')?.documents ?? [];
   const contractIdentity = orderedFamilyDocumentIds(
-    contractDocs.filter((document) =>
-      document.resolved_subtype === 'base_contract' ||
-      document.resolved_subtype === 'replacement_contract',
-    ),
+    contractDocs.filter((document) => {
+      if (!canSupplyStandaloneContractPricing(document)) return false;
+      return document.resolved_subtype === 'base_contract'
+        || document.resolved_subtype === 'replacement_contract';
+    }),
   );
   const amendmentIds = orderedFamilyDocumentIds(
-    contractDocs.filter((document) => document.resolved_subtype === 'amendment'),
+    contractDocs.filter((document) => {
+      const authority = authorityOf(document);
+      if (!authority.binding) return false;
+      return document.resolved_subtype === 'amendment' || authority.dependent;
+    }),
   );
   const complianceIds = orderedFamilyDocumentIds(
     contractDocs.filter((document) => document.resolved_subtype === 'compliance_requirements'),
   );
   const pricingIds = Array.from(new Set([
     ...orderedFamilyDocumentIds(
-      contractDocs.filter((document) => normalizeText(document.document_type) === 'price sheet'),
+      contractDocs.filter((document) =>
+        normalizeText(document.document_type) === 'price sheet' && canSupplyStandaloneContractPricing(document),
+      ),
     ),
     ...orderedFamilyDocumentIds(
-      contractDocs.filter((document) => document.resolved_subtype === 'pricing_schedule'),
+      contractDocs.filter((document) =>
+        document.resolved_subtype === 'pricing_schedule' && canSupplyStandaloneContractPricing(document),
+      ),
     ),
-    ...orderedFamilyDocumentIds(rateDocs),
+    ...orderedFamilyDocumentIds(
+      rateDocs.filter(canSupplyStandaloneContractPricing),
+    ),
   ]));
 
   const contractIdentitySet = new Set(contractIdentity);
@@ -902,9 +948,16 @@ export function resolveDocumentTruthCategoryIds(params: {
         .map((relationship) => relationship.source_document_id),
     ));
   };
-  const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']);
+  const isBindingKnownDocumentId = (documentId: string): boolean => {
+    const record = allPrecedenceById.get(documentId);
+    return record ? authorityOf(record).binding : true;
+  };
+  const linkedPricingIds = relationshipLinkedDocumentIds(['attached_to']).filter((id) => {
+    const document = allPrecedenceById.get(id);
+    return document == null || canSupplyStandaloneContractPricing(document);
+  });
   const linkedComplianceIds = relationshipLinkedDocumentIds(['supplements']);
-  const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']);
+  const linkedAmendmentIds = relationshipLinkedDocumentIds(['amends']).filter(isBindingKnownDocumentId);
 
   const duplicateDocumentIds = new Set(
     resolveDuplicateDocumentIdsForAuthority(
@@ -953,15 +1006,12 @@ export type ContractCeilingChain = Readonly<{
   unlinkedDocumentIds: readonly string[];
   /** Amendment-classified correspondence (an email or letter): a proposal, never an instrument. */
   correspondenceDocumentIds: readonly string[];
+  /**
+   * Proposed, draft or unexecuted instruments and authorization records
+   * (minutes, agendas, resolutions): never an instrument, even when linked.
+   */
+  nonBindingDocumentIds?: readonly string[];
 }>;
-
-const CORRESPONDENCE_DOCUMENT_TYPES = new Set(['email', 'e mail', 'correspondence', 'letter']);
-const CORRESPONDENCE_FILE_RE = /\.(?:eml|msg)$/i;
-
-function isCorrespondenceDocument(document: DocumentPrecedenceRecord): boolean {
-  return CORRESPONDENCE_DOCUMENT_TYPES.has(normalizeText(document.document_type))
-    || CORRESPONDENCE_FILE_RE.test(document.name ?? '');
-}
 
 /**
  * The structure a contract ceiling may follow: the governing contract and the
@@ -970,6 +1020,13 @@ function isCorrespondenceDocument(document: DocumentPrecedenceRecord): boolean {
  * relationship (operator-confirmed or accepted from a proposal), never because
  * it was uploaded last. Only same-project, active, non-duplicate amendments
  * count; superseded, archived, draft and reference-only records never do.
+ *
+ * Contractual authority comes from the document's own identity
+ * (lib/contracts/instrumentAuthority.ts): correspondence, proposals and
+ * authorization records never govern and never join the chain. A change
+ * order, amendment or memorandum of understanding filed as a base contract is
+ * a dependent instrument, not a competing governing contract: it joins only
+ * through an `amends` link.
  */
 export function resolveContractCeilingChain(params: {
   families: readonly ResolvedDocumentPrecedenceFamily[];
@@ -978,8 +1035,14 @@ export function resolveContractCeilingChain(params: {
   const { families, relationships = [] } = params;
   const family = families.find((entry) => entry.family === 'contract');
   const governor = family?.documents.find((document) => document.id === family.governing_document_id);
-  if (!family || !governor || !governor.project_id || isCorrespondenceDocument(governor)
+  if (!family || !governor || !governor.project_id
     || authorityTier(normalizeAuthorityStatus(governor.authority_status ?? null)) !== 0) return null;
+  // Only a binding base agreement governs the ceiling. A dependent instrument
+  // (MOU, change order, amendment) modifies an agreement that is missing when
+  // no base contract is present; neither upload recency nor operator ranking
+  // turns a dependent or non-binding record into a base agreement.
+  const governorAuthority = classifyContractualAuthority(governor);
+  if (!governorAuthority.binding || governorAuthority.dependent) return null;
 
   const duplicateIds = new Set(resolveDuplicateDocumentIdsForAuthority(
     [...relationships],
@@ -989,9 +1052,11 @@ export function resolveContractCeilingChain(params: {
     edge.project_id === governor.project_id && edge.source_document_id === governor.id
       && canonicalizeRelationshipType(edge.relationship_type) === 'supersedes')
     .map((edge) => edge.target_document_id));
+  const authority = new Map(family.documents.map((document) =>
+    [document.id, classifyContractualAuthority(document).authorityClass] as const));
   const competingGovernorIds = family.documents.filter((document) =>
     document.id !== governor.id && document.project_id === governor.project_id
-      && document.resolved_subtype === 'base_contract' && !isCorrespondenceDocument(document)
+      && document.resolved_subtype === 'base_contract' && authority.get(document.id) === 'unclassified'
       && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
       && !duplicateIds.has(document.id) && !superseded.has(document.id)
       && (!governor.operator_override_precedence || (document.operator_override_precedence
@@ -1002,16 +1067,20 @@ export function resolveContractCeilingChain(params: {
     .map((document) => document.id).sort(compareStrings);
   const amendmentCandidates = family.documents.filter((document) =>
     document.id !== governor.id
-      && document.resolved_subtype === 'amendment'
+      && (document.resolved_subtype === 'amendment'
+        || (document.resolved_subtype === 'base_contract' && authority.get(document.id) !== 'unclassified'))
       && document.project_id != null
       && document.project_id === governor.project_id
       && authorityTier(normalizeAuthorityStatus(document.authority_status ?? null)) === 0
       && !duplicateIds.has(document.id));
-  const correspondenceDocumentIds = amendmentCandidates
-    .filter(isCorrespondenceDocument)
+  const idsOf = (classes: readonly ContractualAuthorityClass[]) => amendmentCandidates
+    .filter((document) => classes.includes(authority.get(document.id)!))
     .map((document) => document.id)
     .sort(compareStrings);
-  const amendments = amendmentCandidates.filter((document) => !isCorrespondenceDocument(document));
+  const correspondenceDocumentIds = idsOf(['correspondence']);
+  const nonBindingDocumentIds = idsOf(['proposal', 'authorization_record']);
+  const amendments = amendmentCandidates.filter((document) =>
+    !['correspondence', 'proposal', 'authorization_record'].includes(authority.get(document.id)!));
   const amendmentIds = new Set(amendments.map((document) => document.id));
   const scoped = relationships.filter((edge) =>
     edge.project_id === governor.project_id
@@ -1053,6 +1122,7 @@ export function resolveContractCeilingChain(params: {
       .map((document) => document.id)
       .sort(compareStrings),
     correspondenceDocumentIds,
+    nonBindingDocumentIds,
   };
 }
 
@@ -1086,7 +1156,7 @@ export function resolveDocumentPrecedence(params: {
       resolved_role: resolvedRole,
       resolved_subtype: resolvedSubtype,
       authority_tier: authorityTier(normalizedAuthorityStatus),
-      role_priority: rolePriority(family, resolvedRole, resolvedSubtype),
+      role_priority: contractAuthorityPriority(document, family, rolePriority(family, resolvedRole, resolvedSubtype)),
       effective_timestamp: parseTimestamp(document.effective_date ?? null),
       created_timestamp: parseTimestamp(document.created_at) ?? 0,
     };

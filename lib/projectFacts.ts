@@ -1,3 +1,4 @@
+import { canSupplyStandaloneContractPricing } from '@/lib/contracts/instrumentAuthority';
 import { ceilingAvailabilityMessage, type ProjectContractCeiling } from '@/lib/contracts/contractCeilingApplicability';
 import type {
   ContractInvoiceReconciliationSummary,
@@ -1919,7 +1920,8 @@ function resolveContractRelationshipContextDocuments(
       );
 
   return {
-    pricing: resolveDocumentsForRelationshipType('attached_to'),
+    pricing: resolveDocumentsForRelationshipType('attached_to').filter((document) =>
+      truthCategoryDocumentIds.pricing.includes(document.id)),
     compliance: resolveDocumentsForRelationshipType('supplements'),
     amendments: resolveDocumentsForRelationshipType('amends'),
   };
@@ -2077,22 +2079,16 @@ function selectContractTruthDocument(params: {
   documents: readonly CanonicalProjectTruthDocumentInput[];
   documentRelationships?: readonly CanonicalProjectDocumentRelationshipInput[];
 }): CanonicalProjectTruthDocumentInput | null {
-  if (params.facts.contract_document_id) {
-    const linkedDocument = params.documents.find(
-      (candidate) => candidate.id === params.facts.contract_document_id,
-    ) ?? null;
-    if (linkedDocument) return linkedDocument;
-  }
-
   const precedenceContext = resolveProjectDocumentPrecedenceContext({
     documents: params.documents,
     documentRelationships: params.documentRelationships,
   });
   const governingDocument = governingFamilyDocument(precedenceContext, 'contract');
-  if (governingDocument) return governingDocument;
+  if (precedenceContext.familiesByKey.has('contract')) return governingDocument;
 
-  const contractDocuments = params.documents.filter(isContractTruthDocument);
-  return contractDocuments.length === 1 ? contractDocuments[0] ?? null : null;
+  const legacyContracts = params.documents.filter((document) =>
+    isContractTruthDocument(document) && canSupplyStandaloneContractPricing(document));
+  return legacyContracts.length === 1 ? legacyContracts[0] ?? null : null;
 }
 
 function invoiceApprovalState(
@@ -3148,7 +3144,12 @@ function resolveContractTruthRows(params: {
   const pricingContextTruth = resolvePricingContextTruth(
     relationshipContextDocuments.pricing,
   );
-  const analysis = readContractAnalysis(params.validationSummary) ?? readDocumentContractAnalysis(contractDocument);
+  const recordedContext = readContractContext(params.validationSummary);
+  const recordedDocumentId = readString(recordedContext?.document_id) ?? params.facts.contract_document_id;
+  const useRecordedAnalysis = (contractDocument != null && (recordedDocumentId == null || recordedDocumentId === contractDocument.id))
+    || params.documents.length === 0;
+  const analysis = (useRecordedAnalysis ? readContractAnalysis(params.validationSummary) : null)
+    ?? readDocumentContractAnalysis(contractDocument);
   const rateScheduleField = readContractField(analysis, 'pricing_model', 'rate_schedule_present');
   const pricingApplicabilityField = readContractField(analysis, 'pricing_model', 'pricing_applicability');
   const effectiveDateField = readContractField(analysis, 'contract_identity', 'effective_date');
@@ -3165,11 +3166,12 @@ function resolveContractTruthRows(params: {
         : representativeInvoiceDocumentsByNumber(invoiceDocumentContext.invoice_documents),
   });
 
+  const recordedContractSelected = params.facts.contract_document_id != null
+    && (contractDocument?.id === params.facts.contract_document_id || params.documents.length === 0);
   const governingContractValue =
-    documentLabelById(params.facts.contract_document_id, params.documents)
-    ?? contractDocument?.title?.trim()
+    contractDocument?.title?.trim()
     ?? contractDocument?.name
-    ?? (params.facts.contract_document_id ? 'Linked governing contract' : null);
+    ?? (recordedContractSelected ? 'Linked governing contract' : null);
   const ceiling = params.contractualCeiling;
   const rateSchedulePresentFromContract = readContractBoolean(rateScheduleField);
   const rateSchedulePresent =
@@ -3195,10 +3197,10 @@ function resolveContractTruthRows(params: {
           label: 'Governing Contract',
           value: governingContractValue,
           source_label:
-            params.facts.contract_document_id
+            recordedContractSelected
               ? 'Validator-backed project facts'
               : documentSourceLabel(contractDocument, 'Project truth'),
-          state: params.facts.contract_document_id ? 'resolved' : 'derived',
+          state: recordedContractSelected ? 'resolved' : 'derived',
         })
       : unavailableTruthRow('governing_contract', 'Governing Contract', 'Project truth'),
     {

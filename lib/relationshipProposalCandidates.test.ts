@@ -61,3 +61,25 @@ describe('referenced-amendment relationship candidates (P3.2 V1)', () => {
     expect(relationshipProposalDigest('p1', candidate!, changed)).not.toBe(relationshipProposalDigest('p1', candidate!, digest));
   });
 });
+
+describe('referenced amendment proposals: contractual authority', () => {
+  it('a reply or draft naming the amendment is not the amendment and proposes nothing', () => {
+    const finding = {
+      checkKey: 'SOURCES_REFERENCED_AMENDMENT_MISSING:p:amendment:2',
+      subjectId: 'p:amendment:2',
+      evidence: [{ documentId: 'base', page: 4, matchedText: 'as revised by Amendment No. 2' }],
+    };
+    const families = [{ family: 'contract', governing_document_id: 'base' }];
+    const documents = [
+      { id: 'base', title: 'Agreement', name: 'agreement.pdf' },
+      { id: 'reply', title: 'RE: Amendment No. 2', name: 'reply.pdf' },
+      { id: 'draft', title: 'Amendment No. 2 (draft)', name: 'draft.pdf' },
+    ];
+    expect(referencedAmendmentCandidates({ documents, relationships: [], families, findings: [finding] })).toEqual([]);
+    const executed = referencedAmendmentCandidates({
+      documents: [...documents, { id: 'a2', title: 'Amendment No. 2', name: 'a2.pdf' }],
+      relationships: [], families, findings: [finding],
+    });
+    expect(executed.map((candidate) => [candidate.sourceDocumentId, candidate.targetDocumentId])).toEqual([['a2', 'base']]);
+  });
+});

@@ -3,10 +3,15 @@
 Migration `supabase/migrations/20261210010000_validation_run_atomic_publication.sql`
 and the server path that calls it (`lib/validator/persistValidationRun.ts`).
 
-**Status: gated.** The migration is not authorized for any hosted database.
-Applying it, deploying the application change, and scheduling the recovery
-sweep each need the owner's explicit authorization. This publisher is the
-main-adapted version. It is **not** V1-qualified: see [Deferred dependencies](#deferred-dependencies).
+**Status: applied in production on 2026-12-11 under owner authorization.** The
+migration was recorded once in the production ledger by the Supabase GitHub
+integration on merge `07c4d83`. The application was promoted as
+`dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF`. See the
+[release record](../handoffs/atomic-persistence-migrations-release-2026-12-11.md).
+Scheduling the recovery sweep still needs separate authorization. The
+production deployment has no `CRON_SECRET`, so the recovery route answers
+`503 recovery_not_configured` until the owner configures one. This publisher is
+the main-adapted version. It is **not** V1-qualified: see [Deferred dependencies](#deferred-dependencies).
 
 ## What the migration adds
 
@@ -137,7 +142,16 @@ claim admits one synchronization per project (C4, PB12, and the unit test
    ```
 4. **Verify** (PR2–PR4 prove each of these):
    - `to_regprocedure('public.publish_validation_run(uuid,uuid,uuid,timestamptz,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)')` is null.
-   - No `%validation_publication_authority` trigger remains.
+   - The authority function and all four triggers are gone. The four trigger
+     names do not share one suffix, so check by function, not by name pattern:
+     ```sql
+     SELECT to_regprocedure('public.enforce_validation_publication_authority()') AS fn,  -- expect null
+            (SELECT count(*) FROM pg_trigger
+              WHERE tgname IN ('projects_validation_publication_authority',
+                               'project_validation_runs_publication_authority',
+                               'project_validation_findings_publication_authority',
+                               'project_validation_evidence_publication_authority')) AS triggers;  -- expect 0
+     ```
    - The row counts of both tables and of the publications' activity events are unchanged.
 
 The rollback **removes** the functions and the authority triggers. Member write
@@ -173,7 +187,14 @@ Fencing these needs the deferred run-ownership and completion fences.
 ## Deferred dependencies
 
 These are not provided by this migration and are required before calling the
-publisher V1-qualified:
+publisher V1-qualified. None of them depends on the A1/A2 source-promotion
+tables (D2): the fence mechanisms run on main's own Validator input inventory.
+The first two are implemented, unapplied, by S1:
+`20261211120000_validation_authority_input_fence.sql`, a draft PR on
+`claude/eightforge-canonical-authority-2d23b6`. See the
+[integration plan](../architecture/a1a2-canonical-authority-integration-plan.md)
+and the [S0 closure record](../handoffs/canonical-authority-s0-closure-2026-12-11.md).
+Until S1 is applied, production behaves as described in this runbook:
 
 - **Input-revision freshness.** Supersession uses the time an attempt began
   reading its inputs, not a proof that the inputs it read are still current.

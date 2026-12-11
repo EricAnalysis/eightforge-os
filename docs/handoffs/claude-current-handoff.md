@@ -47,6 +47,51 @@ migration, extraction change, canonical publication change, autonomous AI
 execution change and unresolved security-sensitive change retains its own
 qualification and applicable production gate.
 
+### Consolidated backend release and separate migration readiness
+
+The December 11 [release record](./consolidated-backend-release-2026-12-11.md)
+pins the deployed tree for PR #335 and records the authenticated production
+smoke, initial database timeouts, and verified rollback. PRs #326 through #331
+and #333 are in the release. Paid Vercel Agent reviews and native email
+extraction remain disabled.
+
+### Atomic persistence migrations released
+
+The owner authorized #332 and #334, and both shipped on December 11. See the
+[release record](./atomic-persistence-migrations-release-2026-12-11.md).
+
+- **Phase 1:** migration `20261205010000` was applied by the Supabase
+  integration on merge `aea9ca3`, tree `db78140`. Deployment
+  `dpl_ASPrtDb5fTXZBvguxwMnnBvdGyod` is its rollback target.
+- **Phase 2:** migration `20261210010000` was applied on merge `07c4d83`, tree
+  `e5c9f27`. Production serves `dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF`.
+- The ledger head is `20261210010000` with 148 rows.
+- The authenticated read-only smoke passed on Golden Project Overview,
+  Validator, the resolution queue and invoice 2026-003 Facts. All API requests
+  returned 200, and there were no runtime errors.
+
+Open gates:
+
+- the first live publication check, from the next authorized or natural
+  validation run;
+- an owner decision on configuring the absent production `CRON_SECRET`.
+
+Recovery stays unscheduled. This is not V1 publication authority. Input
+freshness, run leases, approval fencing, server-role write fencing and A1/A2
+promotion remain separate dependencies. The
+[readiness report](./backend-migration-readiness-332-334-2026-12-11.md) keeps
+the pre-authorization evidence.
+
+Canonical authority integration continues from this baseline. The
+[integration plan](../architecture/a1a2-canonical-authority-integration-plan.md)
+records owner decisions D1–D6 and the restamp map. The
+[S0 closure record](./canonical-authority-s0-closure-2026-12-11.md) holds the
+D1 preservation evidence, the recovery-secret proposal and the open production
+gates. S1 (input-revision fence and run leases,
+`20261211120000_validation_authority_input_fence.sql`) is a draft migration PR.
+It is unapplied and needs independent acceptance and explicit migration
+authorization. S2–S6 have not started.
+
 ### Contractual ceiling applicability
 
 [PR #324](https://github.com/EricAnalysis/eightforge-os/pull/324) was independently

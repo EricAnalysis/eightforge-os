@@ -17,7 +17,8 @@ import {
 } from '@/lib/server/documentPrecedence';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { persistValidationRun } from '@/lib/validator/persistValidationRun';
+import { persistValidationRun, type ValidationDownstreamOutcome } from '@/lib/validator/persistValidationRun';
+import { markProjectValidationInputsRead } from '@/lib/validator/validationPublication';
 import {
   runProjectValidation,
   type ValidatorSourceSnapshot,
@@ -393,6 +394,12 @@ export type TriggerProjectValidationResult =
       status: 'triggered';
       mode: 'sync' | 'background';
       inputsSnapshotHash: string;
+      /**
+       * Sync mode only: whether post-commit synchronization (execution items,
+       * validator decisions) completed. 'failed' is recorded for recovery and
+       * is not a completed synchronization.
+       */
+      downstreamStatus?: ValidationDownstreamOutcome['status'];
     }
   | {
       status: 'skipped';
@@ -471,7 +478,7 @@ export async function runValidationFlow(params: {
   userId?: string;
   inputsSnapshotHash: string;
   triggerEntity?: ValidationTriggerEntity;
-}): Promise<void> {
+}): Promise<{ downstreamStatus: ValidationDownstreamOutcome['status'] }> {
   const freshnessAuditTask = reportValidatorFreshnessShadow(params.projectId).catch((error) => {
     console.error('[validatorFreshnessAudit] non-fatal audit failure', {
       mode: 'shadow',
@@ -490,6 +497,9 @@ export async function runValidationFlow(params: {
       error: error instanceof Error ? error.message : String(error),
     });
   }
+  // Database clock before any input is read: orders this attempt against
+  // every other publication for the project (supersession guard).
+  const inputsReadAt = await markProjectValidationInputsRead(params.projectId);
   const { result, input, sourceSnapshot } = await runProjectValidation(params.projectId);
   // The execution context assembled during validation carries the authority
   // identity. It is threaded here rather than recomputed, so the persisted
@@ -505,6 +515,7 @@ export async function runValidationFlow(params: {
     params.inputsSnapshotHash,
     params.triggerEntity,
     authorityMetadata,
+    { inputsReadAt },
   );
   scheduleCanonicalProjectTruthShadowPublication({
     projectId: params.projectId,
@@ -526,6 +537,7 @@ export async function runValidationFlow(params: {
     projectId: params.projectId,
     sourceSnapshot,
   });
+  return { downstreamStatus: persisted.publication.downstream.status };
 }
 
 /**
@@ -690,7 +702,7 @@ export async function triggerProjectValidation(
       mode: 'sync',
       triggerEntity: options.triggerEntity,
     });
-    await runValidationFlow({
+    const flow = await runValidationFlow({
       projectId,
       source,
       userId,
@@ -701,6 +713,7 @@ export async function triggerProjectValidation(
       status: 'triggered',
       mode: 'sync',
       inputsSnapshotHash: triggerMetrics.inputsSnapshotHash,
+      downstreamStatus: flow.downstreamStatus,
     };
   } catch (error) {
     console.error('[triggerProjectValidation] validation trigger failed', {

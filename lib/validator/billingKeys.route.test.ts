@@ -60,6 +60,12 @@ describe('rate matcher dimensions beyond the code', () => {
     expect(result.match).toBeNull();
   });
 
+  it('holds an unreadable stated unit instead of treating it as missing', () => {
+    const unreadable = `per ${' '.repeat(140)}TON`;
+    expect(match([a], { route: 'ROW to DMS', unit_type: unreadable }).id).toBeNull();
+    expect(match([{ ...a, unit_type: unreadable }], { route: 'ROW to DMS', unit_type: 'CY' }).id).toBeNull();
+  });
+
   it('the stated unit separates rows of one code and rejects incompatible rows', () => {
     const perTon = { ...a, record_id: 'ton', unit_type: 'TON', rate_amount: 40 };
     expect(match([a, perTon], { route: 'ROW to DMS', unit_type: 'TON', unit_price: 27 }))

@@ -747,8 +747,10 @@ function categoriesCompatible(line: InvoiceLineMatchable, item: RateScheduleMatc
 }
 
 function unitsCompatible(line: InvoiceLineMatchable, item: RateScheduleMatchable): boolean {
-  const lineUnit = normalizeUnitEquivalenceClass(line.unit_type ?? line.unit);
+  const statedLineUnit = line.unit_type ?? line.unit;
+  const lineUnit = normalizeUnitEquivalenceClass(statedLineUnit);
   const itemUnit = normalizeUnitEquivalenceClass(item.unit_type);
+  if ((statedLineUnit?.trim() && !lineUnit) || (item.unit_type?.trim() && !itemUnit)) return false;
   return !lineUnit || !itemUnit || lineUnit === itemUnit;
 }
 

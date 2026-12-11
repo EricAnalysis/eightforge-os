@@ -18,6 +18,10 @@ You now have a clean, layered reviewer system:
 All reviewers inherit the Shared EightForge Doctrine:
 canonical truth, evidence anchoring, auditability, deterministic workflows, minimal-diff architecture, and operator-first operational clarity.
 
+## Material risk and proportionality
+
+For consequential engineering work, apply the Material Risk and Proportionality guidance in the [Improvement Orchestrator system prompt](lib/server/ai/orchestratorSystemPrompt.ts). In Phase A, assess the credible failure path, evidence limits, consequences, and existing safeguards. In Phase B, choose the smallest sufficient correction, focused investigation, safe operator path, or deferral. In Phase C, verify the affected invariant in proportion to the risk. Keep confidence separate from severity and preserve existing authorization gates.
+
 ## PRODUCTION MIGRATION APPROVAL
 
 The Supabase GitHub integration may apply production migrations when a PR is

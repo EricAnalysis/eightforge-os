@@ -26,6 +26,15 @@ export const VALIDATION_PUBLICATION_STALE_READ = 'validation_publication_read_st
  * during execution: the first, then bounded re-executions from a fresh binding.
  */
 export const VALIDATION_INPUT_FENCE_MAX_EXECUTIONS = 3;
+/**
+ * Wall-clock budget for one validation request, first execution included. A
+ * re-execution starts only if the time already spent plus the previous
+ * execution's duration still fits: no execution starts that the request
+ * cannot be expected to finish. It sits inside the 300 s duration the
+ * Validator's longest server route declares (validation-downstream-recovery)
+ * and far inside the 15-minute run lease.
+ */
+export const VALIDATION_REQUEST_EXECUTION_BUDGET_MS = 240_000;
 /** Bounded optimistic retries when another publication commits between read and publish. */
 export const VALIDATION_PUBLICATION_MAX_ATTEMPTS = 3;
 
@@ -167,6 +176,33 @@ export class ValidationPublicationRefusedError extends Error {
   ) {
     super(`Validation publication refused (${reason}) for run ${runId}`);
     this.name = 'ValidationPublicationRefusedError';
+  }
+}
+
+/**
+ * Re-execution stopped while the project's inputs kept changing. Every
+ * execution was refused with nothing applied, so the previously published
+ * validation result, its findings and its status stand. The message reaches
+ * the operator as is (revalidate route, Validator tab).
+ */
+export class ValidationInputsUnsettledError extends Error {
+  readonly code = 'VALIDATION_INPUTS_CHANGING';
+  constructor(
+    /** executions_exhausted: the bounded count was reached; deadline_reached: another execution would not fit the request budget. */
+    readonly stoppedBy: 'executions_exhausted' | 'deadline_reached',
+    /** The refused runs, oldest first; each has its refused_inputs_changed ledger row. */
+    readonly refusedRunIds: readonly string[],
+    readonly lastRefusal: ValidationPublicationRefusedError,
+  ) {
+    const executions = refusedRunIds.length;
+    super(
+      `Validation did not publish: project inputs changed while it ran (${executions} `
+      + `${executions === 1 ? 'execution' : 'executions'}; ${stoppedBy === 'deadline_reached'
+        ? 'request time limit reached' : 'retry limit reached'}). The previously published validation results, `
+      + 'findings and status are unchanged. Run validation again once document, fact or relationship edits on '
+      + 'this project have finished.',
+    );
+    this.name = 'ValidationInputsUnsettledError';
   }
 }
 

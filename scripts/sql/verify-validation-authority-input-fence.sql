@@ -29,6 +29,10 @@
 -- IF12 completed runs are final for the server role.
 -- IF13 execution grants.
 -- IF14 TRUNCATE of an inventory table bumps every project.
+-- IF15 terminal outcome: the server records only worker_failed on its own
+--      running run; database-decided reasons cannot be written, and a run with
+--      a recorded terminal reason cannot be reopened or relabelled. A run
+--      from before the fence fails as the previous application fails it.
 \set ON_ERROR_STOP 1
 BEGIN;
 
@@ -45,7 +49,7 @@ END $$;
 CREATE TEMP TABLE if_ids (k text PRIMARY KEY, id uuid NOT NULL DEFAULT gen_random_uuid());
 INSERT INTO if_ids(k) SELECT unnest(ARRAY['org', 'org2', 'project', 'project_q', 'project_r', 'project_m', 'actor', 'actor2',
   'doc_p', 'doc_p2', 'doc_q', 'doc_r', 'doc_move', 'doc_new', 'run_legacy', 'run_unbound', 'f_legacy', 'f_new',
-  'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l']);
+  'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o']);
 CREATE FUNCTION pg_temp.id(p_k text) RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT id FROM if_ids WHERE k = p_k $$;
 CREATE FUNCTION pg_temp.rev(p_k text) RETURNS bigint LANGUAGE sql AS $$
   SELECT authority_input_revision FROM public.projects WHERE id = pg_temp.id(p_k) $$;
@@ -494,6 +498,52 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.projects p WHERE p.authority_input_revision <> (v_before->>p.id::text)::bigint + 1) THEN
     RAISE EXCEPTION 'IF14 truncate'; END IF;
   RAISE NOTICE 'IF14 PASS TRUNCATE bumps every project';
+END $$;
+
+-- IF15 terminal outcome ownership.
+DO $$
+DECLARE v_r text; v_refused uuid; v_before jsonb;
+BEGIN
+  -- Database-decided reasons cannot be written by the server, on insert or update.
+  v_r := pg_temp.refusal(format(
+    'INSERT INTO public.project_validation_runs(id, project_id, triggered_by, rule_version, status, terminal_reason) VALUES (%L, %L, %L, %L, %L, %L)',
+    pg_temp.id('m'), pg_temp.id('project'), 'manual', '1.0.0', 'failed', 'superseded'));
+  IF v_r <> '42501: validation run terminal reason is database-owned' THEN RAISE EXCEPTION 'IF15 insert %', v_r; END IF;
+  PERFORM pg_temp.new_run('m'); PERFORM pg_temp.mark('m');
+  FOREACH v_r IN ARRAY ARRAY[
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L, terminal_reason = %L WHERE id = %L', 'failed', 'lease_expired', pg_temp.id('m'))),
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L, terminal_reason = %L WHERE id = %L', 'failed', 'inputs_changed', pg_temp.id('m'))),
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET terminal_reason = %L WHERE id = %L', 'worker_failed', pg_temp.id('m')))] LOOP
+    IF v_r <> '42501: validation run terminal reason is database-owned' THEN RAISE EXCEPTION 'IF15 server-written reason %', v_r; END IF;
+  END LOOP;
+  -- The application's markRunFailed: its own running run, worker_failed.
+  IF pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L, completed_at = clock_timestamp(), terminal_reason = %L WHERE id = %L AND status = %L',
+       'failed', 'worker_failed', pg_temp.id('m'), 'running')) <> 'ok' THEN RAISE EXCEPTION 'IF15 markRunFailed refused'; END IF;
+  -- A recorded terminal outcome is final: worker_failed and database-decided alike.
+  SELECT id INTO v_refused FROM public.project_validation_runs
+   WHERE project_id = pg_temp.id('project') AND terminal_reason = 'inputs_changed' LIMIT 1;
+  IF v_refused IS NULL THEN RAISE EXCEPTION 'IF15 setup: no refused run'; END IF;
+  SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) INTO v_before FROM public.project_validation_runs r WHERE r.id IN (v_refused, pg_temp.id('m'));
+  FOREACH v_r IN ARRAY ARRAY[
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L WHERE id = %L', 'running', v_refused)),
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET terminal_reason = %L WHERE id = %L', 'worker_failed', v_refused)),
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L WHERE id = %L', 'running', pg_temp.id('m'))),
+    pg_temp.refusal(format('UPDATE public.project_validation_runs SET terminal_reason = %L WHERE id = %L', 'lease_expired', pg_temp.id('m')))] LOOP
+    IF v_r <> '23001: validation run terminal outcome is final' THEN RAISE EXCEPTION 'IF15 reopen or relabel %', v_r; END IF;
+  END LOOP;
+  -- The stale worker's reopened run could not have published anyway; the rows are unchanged.
+  IF (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM public.project_validation_runs r WHERE r.id IN (v_refused, pg_temp.id('m'))) IS DISTINCT FROM v_before THEN
+    RAISE EXCEPTION 'IF15 terminal rows changed'; END IF;
+  -- A run from before the fence (no terminal reason) fails as before, with or without a reason.
+  INSERT INTO public.project_validation_runs(id, project_id, triggered_by, rule_version, status) VALUES
+    (pg_temp.id('n'), pg_temp.id('project'), 'manual', '1.0.0', 'running'),
+    (pg_temp.id('o'), pg_temp.id('project'), 'manual', '1.0.0', 'running');
+  IF pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L, completed_at = clock_timestamp() WHERE id = %L AND status = %L',
+       'failed', pg_temp.id('n'), 'running')) <> 'ok'
+     OR pg_temp.refusal(format('UPDATE public.project_validation_runs SET status = %L, completed_at = clock_timestamp(), terminal_reason = %L WHERE id = %L AND status = %L',
+       'failed', 'worker_failed', pg_temp.id('o'), 'running')) <> 'ok' THEN
+    RAISE EXCEPTION 'IF15 legacy run failure refused'; END IF;
+  RAISE NOTICE 'IF15 PASS the server records only worker_failed; database-decided terminal outcomes cannot be written, reopened or relabelled';
 END $$;
 
 ROLLBACK;

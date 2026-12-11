@@ -92,6 +92,10 @@
 --     one and no other publication committed since the binding. A refusal
 --     records its outcome on the ledger, fails only the run, and changes no
 --     finding, evidence, resolution, project state or activity.
+--   * Terminal outcomes are database-owned: lease_expired, inputs_changed and
+--     superseded are written only by the fence functions; the server records
+--     only worker_failed on its own running run; a run with a recorded
+--     terminal reason is final (a stale worker cannot reopen or relabel it).
 --   * An input writer that commits first is seen; one in flight holds the
 --     project row lock, so the publisher waits and then sees its bump; one
 --     that starts after the publisher locked the row waits for it, and its
@@ -304,9 +308,9 @@ CREATE TRIGGER authority_input_revision_owner_guard_upd BEFORE UPDATE ON public.
   FOR EACH ROW WHEN (NEW.authority_input_revision IS DISTINCT FROM OLD.authority_input_revision)
   EXECUTE FUNCTION public.authority_input_revision_owner_guard();
 
--- Run binding, identity and completion. Fence columns are written once, by a
--- trusted writer. Only a trusted writer (the publisher) moves a run into
--- 'complete', and never without a bound revision.
+-- Run binding, identity, terminal outcome and completion. Fence columns are
+-- written once, by a trusted writer. Only a trusted writer (the publisher)
+-- moves a run into 'complete', and never without a bound revision.
 CREATE FUNCTION public.project_validation_run_fence_binding()
 RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE v_trusted boolean := public.authority_fence_trusted_writer(TG_RELID);
@@ -316,6 +320,10 @@ BEGIN
         OR NEW.inputs_publication_run_id IS NOT NULL OR NEW.lease_token IS NOT NULL OR NEW.lease_expires_at IS NOT NULL) THEN
       RAISE EXCEPTION 'validation run input binding is database-owned' USING ERRCODE = 'insufficient_privilege',
         DETAIL = 'bind it with public.mark_validation_inputs_read';
+    END IF;
+    IF NOT v_trusted AND NEW.terminal_reason IS NOT NULL THEN
+      RAISE EXCEPTION 'validation run terminal reason is database-owned' USING ERRCODE = 'insufficient_privilege',
+        DETAIL = 'a run is created without one';
     END IF;
   ELSE
     IF (OLD.inputs_read_at IS NOT NULL AND NEW.inputs_read_at IS DISTINCT FROM OLD.inputs_read_at)
@@ -336,6 +344,23 @@ BEGIN
         OR NEW.inputs_snapshot_hash IS DISTINCT FROM OLD.inputs_snapshot_hash) THEN
       RAISE EXCEPTION 'validation run identity is database-owned' USING ERRCODE = 'insufficient_privilege',
         DETAIL = 'project_id and inputs_snapshot_hash are fixed when the run is created';
+    END IF;
+    -- Terminal outcome. lease_expired, inputs_changed and superseded are
+    -- decided by the database (mark_validation_inputs_read,
+    -- publish_validation_run); the server records only its own failure of a
+    -- running run (worker_failed). A run with a recorded terminal reason is
+    -- final: a stale worker cannot reopen or relabel a refused or retired run.
+    -- Runs without a terminal reason (every run from before this migration)
+    -- keep their previous behaviour.
+    IF NOT v_trusted AND OLD.terminal_reason IS NOT NULL
+       AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.terminal_reason IS DISTINCT FROM OLD.terminal_reason) THEN
+      RAISE EXCEPTION 'validation run terminal outcome is final' USING ERRCODE = 'restrict_violation',
+        DETAIL = 'its status and terminal reason were recorded when it ended';
+    END IF;
+    IF NOT v_trusted AND OLD.terminal_reason IS NULL AND NEW.terminal_reason IS NOT NULL
+       AND (NEW.terminal_reason <> 'worker_failed' OR OLD.status <> 'running' OR NEW.status <> 'failed') THEN
+      RAISE EXCEPTION 'validation run terminal reason is database-owned' USING ERRCODE = 'insufficient_privilege',
+        DETAIL = 'the server records only worker_failed, when it fails its own running run';
     END IF;
   END IF;
   IF NEW.status = 'complete' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'complete') THEN

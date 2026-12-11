@@ -204,3 +204,132 @@ Until S1 is applied, production behaves as described in this runbook:
   run after the commit, best-effort. They are not fenced to the publication
   they follow.
 - **Server-role write fencing.** See the authority boundary above.
+
+## S1: authority-input fence and run leases (20261211120000)
+
+**Status: draft, unapplied.** Applying this migration to production needs
+independent acceptance and explicit owner authorization of the exact
+migration. A merge to `main` may apply it through the Supabase integration.
+
+### What it adds
+
+- **Authority-input revision.** `projects.authority_input_revision` is bumped
+  in the writer's own transaction by statement triggers on the 13 Validator
+  input tables, and by the project-row trigger on `validation_phase` and
+  `organization_id`. The bump applies to every write path: PostgREST, RPCs
+  such as `record_document_fact_anchor`, cascades and TRUNCATE.
+- **Run binding and lease.** The server creates the run, then
+  `mark_validation_inputs_read(org, project, run)` binds it before any input
+  is read. The binding records the database clock, the current revision, the
+  latest publication, a lease token and a lease of 15 minutes. In the same
+  call it retires the project's runs whose lease expired
+  (`terminal_reason = lease_expired`, with a `status_changed` activity event).
+- **Publication fence.** `publish_validation_run` takes a lease token instead
+  of `p_inputs_read_at`. It refuses in these cases, and each refusal fails
+  only the run and is recorded in the ledger:
+  - `refused_lease_expired` when the lease ended;
+  - `refused_inputs_changed` when the revision moved or another publication
+    committed after the binding.
+
+  A wrong or missing token, an unbound run and a run that is not running are
+  refused (55000) with nothing recorded. Findings, evidence, resolutions,
+  project state and activity never change on refusal.
+- **Ownership.** The following are database-owned:
+  - the binding, lease, revision, run identity and completion;
+  - the terminal reasons `lease_expired`, `inputs_changed` and `superseded`.
+
+  The server records only `worker_failed` on its own running run. A completed
+  run, and a run with a recorded terminal reason, is final for the server
+  role.
+
+### Application behavior
+
+`runValidationFlow` creates and binds a run before reading inputs, then
+publishes under that binding.
+
+- **Re-execution:** only on `refused_inputs_changed` where the revision moved.
+  - At most **3 executions** per request (`VALIDATION_INPUT_FENCE_MAX_EXECUTIONS`).
+  - A re-execution starts only while the time already spent plus the previous
+    execution's duration fits **240 s** (`VALIDATION_REQUEST_EXECUTION_BUDGET_MS`).
+  - Within each execution, the existing stale-read re-plan makes at most 3
+    publish calls (`VALIDATION_PUBLICATION_MAX_ATTEMPTS`). The bound is 3 runs
+    and 9 publish calls per request.
+- **When the attempts run out:** the request fails with code
+  `VALIDATION_INPUTS_CHANGING`. The message names the stop reason and says the
+  published result stands; the Validator tab shows it to the operator.
+- **Not re-executed:**
+  - superseded, lease expired or stale-read exhausted;
+  - a publication that intervened without an input change: it published the
+    same authority inputs;
+  - authorization (42501) and every other error.
+- **No duplicate side effects:** a refused run applies nothing. Decisions,
+  execution items, approvals and the canonical shadow run only after the one
+  successful publication.
+
+### Pre-apply checks (read-only)
+
+```sql
+-- Ledger head must be 20261210010000 (S1 sorts after it).
+SELECT max(version) FROM supabase_migrations.schema_migrations;
+-- In-flight runs. Old-application runs that are still running when the
+-- migration applies cannot publish afterwards (validation_inputs_unfenced).
+-- Drain recent ones, or accept that they fail closed. Historical orphans are
+-- left as they are.
+SELECT id, run_at, now() - run_at AS age FROM public.project_validation_runs
+ WHERE status = 'running' ORDER BY run_at DESC;
+```
+
+### Deployment order and compatibility
+
+| Database | Application | Behavior |
+| --- | --- | --- |
+| #334 | #334 | Current production. |
+| S1 | #334 (old) | Fails closed. A new request's two-argument `mark_validation_inputs_read` call fails before any run is created. A request already in flight fails at its `timestamptz` publish call, and its run is marked failed. Nothing is published, and the previous published result stands. |
+| S1 | S1 | Fenced publication. |
+| #334, after the S1 rollback | S1 | Fails closed. The binding RPC is missing, so the run fails (`worker_failed`) and nothing is published. |
+| #334, after the S1 rollback | #334 | Works. A run bound under S1 and in flight at the rollback still publishes through the restored publisher (RB3). |
+
+Apply the migration, then promote the S1 build. Between the two steps,
+validations fail closed. Existing runs are not rewritten:
+
+- Complete runs keep a NULL bound revision ("completed before the fence").
+- Running runs without a lease, including historical orphans, are never
+  retired by a binding and cannot publish.
+
+The migration's NOTICE reports both counts.
+
+### Post-apply verification (read-only)
+
+```sql
+SELECT version FROM supabase_migrations.schema_migrations WHERE version = '20261211120000';
+SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'authority_input_fence_%' AND NOT tgisinternal;  -- 53 (13 tables x 4, plus the project row)
+SELECT pg_get_function_identity_arguments('public.mark_validation_inputs_read'::regproc);           -- p_organization_id uuid, p_project_id uuid, p_run_id uuid
+SELECT has_function_privilege('authenticated', 'public.publish_validation_run(uuid,uuid,uuid,uuid,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)', 'EXECUTE');  -- false
+```
+
+The first S1 publication is checked like the #334 first publication (step 4
+above). Expect `inputs_authority_revision` and `decided_authority_revision` on
+its ledger row.
+
+### Rollback
+
+1. Roll traffic back to the #334-era build. On the migrated database it fails
+   closed, so step 2 follows promptly.
+2. Run, as one transaction:
+
+   ```
+   psql --single-transaction -v ON_ERROR_STOP=1 -f scripts/sql/rollback-20261211120000-validation-authority-input-fence.sql
+   ```
+
+   It drops the fence triggers and functions and restores the 20261210010000
+   `mark_validation_inputs_read(uuid, uuid)` and `publish_validation_run`
+   bodies byte for byte, with their grants. It keeps:
+   - every S1 column;
+   - every ledger row, including `refused_inputs_changed` and
+     `refused_lease_expired`, under the widened constraint;
+   - every change-history row and activity event.
+
+   No row is deleted or rewritten (RB1–RB3). The migration re-applies cleanly
+   afterwards (RB4).
+3. A git revert of the merge does not roll back the database. Schema rollback
+   needs separate authorization.

@@ -222,7 +222,9 @@ export function runDocumentPipeline(input: ExtractNodeInput): DocumentPipelineRe
 
   return {
     ...audited,
-    handled: audited.primaryDocument.family !== 'generic',
+    handled:
+      audited.primaryDocument.family !== 'generic'
+      || audited.primaryDocument.correspondence === true,
   };
 }
 

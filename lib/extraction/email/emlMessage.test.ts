@@ -259,4 +259,38 @@ describe('helpers', () => {
   it('html_to_text drops unclosed scripts and keeps literal less-than signs as text', () => {
     assert.equal(htmlToEmailText('a &lt; b<br>c<script>never'), 'a < b\nc');
   });
+
+  it('processes adversarial unclosed HTML tags, long whitespace MIME parameters, and deep forwarded threads in linear time', () => {
+    const startHtml = performance.now();
+    const unclosedHtml = `<p>Visible</p>${'<script type="text/javascript">var x = 1;'.repeat(10_000)}`;
+    assert.equal(htmlToEmailText(unclosedHtml), 'Visible');
+    assert.ok(performance.now() - startHtml < 250, 'unclosed dropped HTML tags must scan linearly');
+
+    const startMime = performance.now();
+    const adversarialParam = `Content-Type: text/plain; ${' '.repeat(12_000)}broken_param_without_equals; charset="utf-8"`;
+    const adversarialFrom = `From: user@${'sub.'.repeat(2_000)}1`;
+    const mimeRes = parsed(enc(crlf([adversarialFrom, adversarialParam, '', 'Plain body', ''])));
+    assert.ok(mimeRes.text.includes('Plain body'));
+    assert.ok(performance.now() - startMime < 250, 'MIME header parameter and domain parsing must run linearly');
+
+    const startThread = performance.now();
+    const manySegments: string[] = ['Top note: working on a formal amendment.'];
+    for (let idx = 0; idx < 300; idx += 1) {
+      manySegments.push(
+        '',
+        'Begin forwarded message:',
+        `From: Sender ${idx} <s${idx}@party${idx}.example>`,
+        'Date: August 12, 2026 at 1:05:16 PM CDT',
+        '',
+        `We propose to increase the not-to-exceed amount in Section 3.1 to $1.5 million (step ${idx}).`,
+      );
+    }
+    const threadRes = parsed(enc(crlf(['From: top@outer.example', 'Content-Type: text/plain; charset=utf-8', '', ...manySegments])));
+    assert.equal(threadRes.layer.thread_segments.length, EML_LIMITS.maxThreadSegments);
+    assert.ok(threadRes.gaps.includes('email_segments_truncated'));
+    const obs = buildEmailObservations(threadRes.text, threadRes.layer);
+    assert.ok(obs.signals.length <= 256 && obs.signals.length > 0);
+    assert.equal(obs.amendment_observations[0]?.canonical, false);
+    assert.ok(performance.now() - startThread < 500, 'thread segmentation and observation lookup must run linearly');
+  });
 });

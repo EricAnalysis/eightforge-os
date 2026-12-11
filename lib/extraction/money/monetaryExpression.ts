@@ -189,7 +189,7 @@ function qualifiersFor(text: string, anchor: number, amountStart: number): Monet
     return cut >= 0 ? anchor - window.length + cut + 1 : Math.max(0, anchor - 160);
   })();
   const before = text.slice(sentenceStart, anchor);
-  const between = text.slice(anchor, amountStart);
+  const between = text.slice(Math.max(anchor, amountStart - 256), amountStart);
   const found = new Set<MonetaryQualifier>();
   const add = (word: string | undefined) => {
     const w = (word ?? '').toLowerCase();
@@ -247,7 +247,7 @@ export function readMonetaryExpressionAt(
   if (/\d/.test(previous) || (previous === '.' && /\d/.test(text[captureStart - 2] ?? ''))) {
     return withheld('truncated_number');
   }
-  const next = text.slice(end);
+  const next = text.slice(end, end + 64);
   if (/^\d/.test(next) || /^[.,]\d/.test(next)) return withheld('truncated_number');
   // Closure: the digit group continues past the capture ("$500 000", "$500'000").
   if (GROUP_SEPARATOR_AFTER_RE.test(next) || (!digits.includes('.') && PLAIN_SPACE_GROUP_AFTER_RE.test(next))
@@ -284,7 +284,7 @@ export function readMonetaryExpressionAt(
     if (unsupported) return withheld('unsupported_magnitude', end + unsupported[0].length);
   }
 
-  const after = text.slice(exprEnd);
+  const after = text.slice(exprEnd, exprEnd + 64);
   if (prefixAmbiguous || FOREIGN_CODE_AFTER_RE.test(after) || GLUED_USD_AFTER_RE.test(after) || UPPER_CODE_AFTER_RE.test(after)) {
     return withheld('ambiguous_currency', exprEnd, magnitude);
   }

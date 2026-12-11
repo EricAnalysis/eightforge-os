@@ -35,6 +35,8 @@ export const EML_LIMITS = Object.freeze({
   maxParts: 200,
   maxMultipartDepth: 8,
   maxTextChars: 1_000_000,
+  maxHtmlChars: 1_000_000,
+  maxThreadSegments: 256,
 });
 
 export type EmailRejectionReason =
@@ -58,7 +60,8 @@ export type EmailGap =
   | 'email_embedded_message_not_extracted'
   | 'email_unsafe_controls_removed'
   | 'email_bidi_controls_present'
-  | 'email_text_truncated';
+  | 'email_text_truncated'
+  | 'email_segments_truncated';
 
 type PartRole = 'container' | 'body_text' | 'body_html' | 'body_alternative_unused' | 'attachment' | 'inline'
   | 'embedded_message';
@@ -238,25 +241,38 @@ function decodeHeaderValue(rawLatin1: string, gaps: Set<EmailGap>): string {
   return decoded.replace(UNSAFE_CONTROLS_RE, ' ').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 }
 
+const MAX_HEADER_PARAM_CHARS = 16_384;
+const MAX_HEADER_PARAM_COUNT = 32;
+
 function headerParams(value: string): { main: string; params: Record<string, string> } {
+  const bounded = value.length > MAX_HEADER_PARAM_CHARS ? value.slice(0, MAX_HEADER_PARAM_CHARS) : value;
   const parts: string[] = [];
   let cur = '';
   let quoted = false;
-  for (const ch of value) {
+  for (const ch of bounded) {
     if (ch === '"') quoted = !quoted;
-    if (ch === ';' && !quoted) { parts.push(cur); cur = ''; continue; }
+    if (ch === ';' && !quoted) {
+      parts.push(cur);
+      cur = '';
+      if (parts.length > MAX_HEADER_PARAM_COUNT) break;
+      continue;
+    }
     cur += ch;
   }
-  parts.push(cur);
-  const params: Record<string, string> = {};
-  for (const p of parts.slice(1)) {
-    const m = /^\s*([^=\s]+)\s*=\s*(.*?)\s*$/.exec(p);
-    if (!m) continue;
-    let v = m[2]!;
-    if (v.startsWith('"') && v.endsWith('"') && v.length >= 2) v = v.slice(1, -1).replace(/\\(.)/g, '$1');
-    params[m[1]!.toLowerCase()] = v;
+  if (parts.length <= MAX_HEADER_PARAM_COUNT) {
+    parts.push(cur);
   }
-  return { main: parts[0]!.trim().toLowerCase(), params };
+  const params: Record<string, string> = {};
+  for (const p of parts.slice(1, MAX_HEADER_PARAM_COUNT + 1)) {
+    const eq = p.indexOf('=');
+    if (eq <= 0) continue;
+    const rawKey = p.slice(0, eq).trim();
+    if (!rawKey || /\s/.test(rawKey)) continue;
+    let v = p.slice(eq + 1).trim();
+    if (v.startsWith('"') && v.endsWith('"') && v.length >= 2) v = v.slice(1, -1).replace(/\\(.)/g, '$1');
+    params[rawKey.toLowerCase()] = v;
+  }
+  return { main: (parts[0] ?? '').trim().toLowerCase(), params };
 }
 
 function transferDecode(body: string, encoding: string | null): Uint8Array | 'unsupported' | 'invalid' {
@@ -421,7 +437,10 @@ const ZONE_ABBREVIATIONS: Record<string, number> = {
 };
 
 export function parseEmailTimestamp(raw: string): EmailTimestamp {
-  const s = raw.replace(/[   ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (raw.length > 256) {
+    return Object.freeze({ raw: raw.slice(0, 256), utc: null, tz: 'unresolved' });
+  }
+  const s = raw.replace(/[ \u00a0\u202f\u2009]/g, ' ').replace(/\s+/g, ' ').trim();
   const zoneRe = '(?:\\s*([+-]\\d{4}|[A-Z]{1,4}))?(?:\\s*\\([^)]*\\))?';
   const time = '(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(AM|PM|am|pm)?';
   const dayFirst = new RegExp(`^(?:[A-Za-z]+,\\s*)?(\\d{1,2})\\s+([A-Za-z]+)\\.?,?\\s+(\\d{4}),?\\s+(?:at\\s+)?${time}${zoneRe}$`);
@@ -460,34 +479,50 @@ export function parseEmailTimestamp(raw: string): EmailTimestamp {
 
 // ---------------------------------------------------------------- segments
 
-const domainOf = (value: string | null): string | null => {
-  const m = value ? /@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/.exec(value) : null;
+const CLAIMED_DOMAIN_RE = /@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,63})(?![A-Za-z0-9.-])/;
+
+export function extractClaimedDomain(value: string | null): string | null {
+  if (!value) return null;
+  const bounded = value.length > 1024 ? value.slice(0, 1024) : value;
+  const m = CLAIMED_DOMAIN_RE.exec(bounded);
   return m ? m[1]!.toLowerCase() : null;
-};
+}
+
+const domainOf = extractClaimedDomain;
 
 function claimedHeaders(text: string, from: number, end: number): Record<string, string> {
   const out: Record<string, string> = {};
-  const lines = text.slice(from, end).split('\n');
+  const lines = text.slice(from, Math.min(end, from + 4096)).split('\n');
   let seen = 0;
   for (const line of lines.slice(0, 14)) {
-    const m = /^(From|Sent|Date|To|Cc|CC|Subject):\s*(.*)$/.exec(line.trim());
-    if (m) { out[m[1]!.toLowerCase()] = m[2]!.trim(); seen += 1; continue; }
-    if (line.trim() === '' && seen > 0) break;
+    const trimmed = line.trim();
+    const colon = trimmed.indexOf(':');
+    if (colon > 0) {
+      const key = trimmed.slice(0, colon);
+      if (/^(?:From|Sent|Date|To|Cc|CC|Subject)$/.test(key)) {
+        out[key.toLowerCase()] = trimmed.slice(colon + 1).trim();
+        seen += 1;
+        continue;
+      }
+    }
+    if (trimmed === '' && seen > 0) break;
   }
   return out;
 }
 
-function findSegments(text: string, bodyStart: number, bodyEnd: number): EmailThreadSegmentV1[] {
+function findSegments(text: string, bodyStart: number, bodyEnd: number, gaps?: Set<EmailGap>): EmailThreadSegmentV1[] {
   const body = text.slice(bodyStart, bodyEnd);
   const found: Array<{ start: number; headerFrom: number; rule: EmailThreadSegmentV1['marker_rule']; onWrote?: RegExpExecArray }> = [];
   // outlook_forward@1: a "From:" line directly followed by a "Sent:" line, with an underscore or
   // "Original Message" separator line right above it when present.
   for (const m of body.matchAll(/^From:[^\n]*\nSent:[^\n]*$/gm)) {
     const lineStart = m.index!;
-    const prev = body.slice(0, lineStart).replace(/\n$/, '');
-    const prevLineStart = prev.lastIndexOf('\n') + 1;
-    const prevLine = prev.slice(prevLineStart);
-    const start = /^(_{8,}|-{3,}\s*Original Message\s*-{3,})\s*$/.test(prevLine) ? prevLineStart : lineStart;
+    const prevEnd = lineStart > 0 && body.charCodeAt(lineStart - 1) === 10 ? lineStart - 1 : lineStart;
+    const prevLineStart = prevEnd > 0 ? body.lastIndexOf('\n', prevEnd - 1) + 1 : 0;
+    const prevLine = body.slice(prevLineStart, prevEnd);
+    const start = prevLine.length <= 256 && /^(_{8,}|-{3,}\s*Original Message\s*-{3,})\s*$/.test(prevLine)
+      ? prevLineStart
+      : lineStart;
     found.push({ start: bodyStart + start, headerFrom: bodyStart + lineStart, rule: 'outlook_forward@1' });
   }
   // apple_forwarded@1: Apple/iOS "Begin forwarded message:" or a "Forwarded message" rule line.
@@ -499,8 +534,14 @@ function findSegments(text: string, bodyStart: number, bodyEnd: number): EmailTh
     found.push({ start: bodyStart + m.index!, headerFrom: bodyStart + m.index!, rule: 'on_wrote@1', onWrote: m });
   }
   found.sort((a, b) => a.start - b.start);
-  return found.map((f, i) => {
-    const end = i + 1 < found.length ? found[i + 1]!.start : bodyEnd;
+  const capped = found.length > EML_LIMITS.maxThreadSegments
+    ? (() => {
+        gaps?.add('email_segments_truncated');
+        return found.slice(0, EML_LIMITS.maxThreadSegments);
+      })()
+    : found;
+  return capped.map((f, i) => {
+    const end = i + 1 < capped.length ? capped[i + 1]!.start : bodyEnd;
     let claimed: EmailThreadSegmentV1['claimed'];
     if (f.rule === 'on_wrote@1') {
       const line = f.onWrote![1]!.replace(/\n/g, ' ');
@@ -571,6 +612,10 @@ export function parseEmlMessage(input: ArrayBuffer | Uint8Array): EmlParseResult
     let partText = decoded.text;
     const transforms: string[] = [];
     if (node.contentType === 'text/html') {
+      if (partText.length > EML_LIMITS.maxHtmlChars) {
+        partText = partText.slice(0, EML_LIMITS.maxHtmlChars);
+        ctx.gaps.add('email_text_truncated');
+      }
       partText = htmlToEmailText(partText);
       transforms.push('html_to_text@1');
       ctx.gaps.add('email_html_derived_text');
@@ -609,7 +654,7 @@ export function parseEmlMessage(input: ArrayBuffer | Uint8Array): EmlParseResult
   walk(root.node);
 
   const bodyEnd = Math.min(text.length, rendered.filter((r) => r.kind === 'body').reduce((e, r) => Math.max(e, r.page_range[1]), bodyStart));
-  const segments = findSegments(text, bodyStart, bodyEnd);
+  const segments = findSegments(text, bodyStart, bodyEnd, ctx.gaps);
   const date = decodedOuter('date');
   const outerDate = date ? parseEmailTimestamp(date) : null;
   const allResolved = [outerDate, ...segments.map((s) => s.claimed.date)].every((t) => t !== null && t.utc !== null);

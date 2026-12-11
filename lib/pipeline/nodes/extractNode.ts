@@ -1,3 +1,4 @@
+import { classifyContractualAuthority } from '@/lib/contracts/instrumentAuthority';
 import { withSourceDocument } from '@/lib/extraction/withSourceDocument';
 import { buildEvidenceMap } from '@/lib/extraction/pdf/buildEvidenceMap';
 import type { PdfFormField } from '@/lib/extraction/pdf/extractForms';
@@ -15,6 +16,10 @@ import {
   type PageSourceLayer,
   type PhysicalPageCoordinate,
 } from '@/lib/extraction/provenance/physicalPageCoordinate';
+import {
+  pageScopeApplies,
+  resolveProvenanceCaptureState,
+} from '@/lib/extraction/provenance/provenanceCaptureState';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value != null && typeof value === 'object' && !Array.isArray(value)
@@ -150,13 +155,15 @@ function parseEvidence(
   const extraction = asRecord(extractionData?.extraction);
   const evidenceV1 = asRecord(extraction?.evidence_v1);
   const pageText = asArray<Record<string, unknown>>(evidenceV1?.page_text);
-  const provenanceContainer = asRecord(extraction?.physical_page_provenance_v1);
+  const rawProvenanceContainer = extraction?.physical_page_provenance_v1;
+  const provenanceCaptureState = resolveProvenanceCaptureState(rawProvenanceContainer);
+  const provenanceContainer = asRecord(rawProvenanceContainer);
   // The extraction-level binding is independent evidence for validating each
   // persisted page row. Never derive this value from the coordinate under test.
   const persistedSourceArtifactId = typeof provenanceContainer?.source_artifact_id === 'string'
     ? provenanceContainer.source_artifact_id.trim()
     : '';
-  const requiresProvenance = provenanceContainer != null;
+  const requiresProvenance = pageScopeApplies(provenanceCaptureState);
   const coordinatesByPage = new Map<number, PhysicalPageCoordinate[]>();
   const pageCoordinate = (
     page: Record<string, unknown>,
@@ -391,14 +398,21 @@ function buildDocument(params: {
   const extraction = asRecord(params.extractionData?.extraction);
   const contentLayers = asRecord(extraction?.content_layers_v1);
   const evidenceV1 = asRecord(extraction?.evidence_v1);
-  const typedFields = asRecord(asRecord(params.extractionData?.fields)?.typed_fields) ?? {};
+  const fields = asRecord(params.extractionData?.fields);
+  const typedFields = asRecord(fields?.typed_fields) ?? {};
   const structuredFields = asRecord(evidenceV1?.structured_fields) ?? {};
   const sectionSignals = asRecord(evidenceV1?.section_signals) ?? {};
   const evidence = parseEvidence(params.extractionData, contentLayers, params.id);
   const gaps = parseGaps(contentLayers);
   const sourceGaps = unconsumedSourceGaps(extraction, params.id, params.documentName);
   const textPreview = typeof extraction?.text_preview === 'string' ? extraction.text_preview : '';
-  const family = inferFamily(params.documentType, contentLayers, params.extractionData);
+  const correspondence = extraction?.mode === 'email'
+    || extraction?.detected_document_type === 'email_correspondence'
+    || fields?.detected_document_type === 'email_correspondence'
+    || classifyContractualAuthority({
+      title: params.documentTitle, name: params.documentName, document_type: params.documentType,
+    }).authorityClass === 'correspondence';
+  const family = correspondence ? 'generic' : inferFamily(params.documentType, contentLayers, params.extractionData);
 
   return {
     document_id: params.id,
@@ -406,11 +420,12 @@ function buildDocument(params: {
     document_name: params.documentName,
     document_title: params.documentTitle,
     family,
+    correspondence,
     is_primary: params.isPrimary,
     extraction_data: params.extractionData,
-    typed_fields: typedFields,
-    structured_fields: structuredFields,
-    section_signals: sectionSignals,
+    typed_fields: correspondence ? {} : typedFields,
+    structured_fields: correspondence ? {} : structuredFields,
+    section_signals: correspondence ? {} : sectionSignals,
     text_preview: textPreview,
     evidence,
     gaps: sourceGaps.length > 0 || gaps.length > 0
@@ -426,7 +441,7 @@ function buildDocument(params: {
           }],
     confidence: parseConfidence(contentLayers),
     content_layers: contentLayers,
-    extracted_record: buildExtractedRecord(contentLayers),
+    extracted_record: correspondence ? {} : buildExtractedRecord(contentLayers),
   };
 }
 

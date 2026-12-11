@@ -63,7 +63,7 @@ export function correspondenceAmendmentReview(
     title: 'Correspondence proposes a contract change',
     detail: gap.message,
     reason:
-      'Rule contract_correspondence_amendment_review: correspondence governs nothing; the contract ceiling and rates stay as the governing documents state until a formal amendment or a recorded human decision.',
+      'Rule contract_correspondence_amendment_review: correspondence governs nothing; the contract ceiling and rates require an executed instrument with verified applicability. Record the review decision if the instrument is still missing.',
     confidence: 0.5,
     fact_refs: [],
     evidence_objects: evidence,
@@ -84,7 +84,7 @@ export function correspondenceAmendmentReview(
       type: 'confirm',
       target_object_type: 'contract',
       description: 'Compare the message with the contract section it changes, then attach the executed amendment or record the decision.',
-      expected_outcome: 'The proposed change is either backed by an executed amendment or recorded as a human decision.',
+      expected_outcome: 'The reviewer identifies the executed amendment or records the unresolved proposal.',
     }),
   });
   return {
@@ -96,7 +96,7 @@ export function correspondenceAmendmentReview(
       verb: 'confirm',
       entity_type: 'contract',
       flow_type: 'validation',
-      expected_outcome: 'Formal amendment attached or human decision recorded.',
+      expected_outcome: 'Executed amendment identified or unresolved proposal recorded.',
       source_decision_ids: [CORRESPONDENCE_REVIEW_DECISION_ID],
     })],
   };

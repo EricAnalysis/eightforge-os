@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { extractDocument } from '@/lib/server/documentExtraction';
 import { resolveDocumentPrecedence, resolveDocumentTruthCategoryIds, inferGoverningDocumentFamily } from '@/lib/documentPrecedence';
+import { pipelineResultToIntelligence, runDocumentPipeline } from '@/lib/pipeline/documentPipeline';
+import { mapIntelligenceToPersistenceRows } from '@/lib/server/intelligenceAdapter';
+import { CORRESPONDENCE_REVIEW_DECISION_ID, CORRESPONDENCE_REVIEW_TASK_ID } from '@/lib/skills/correspondenceReview';
 
 // V1 native email (flag EIGHTFORGE_EMAIL_EXTRACTION_ENABLED, default off).
 // Synthetic correspondence only; the real reference email is exercised by the
@@ -41,9 +44,34 @@ async function extract(name: string, mime: string, documentType: string | null =
 afterEach(() => { delete process.env.EIGHTFORGE_EMAIL_EXTRACTION_ENABLED; });
 
 describe('native email extraction (flag-gated)', { timeout: 60000 }, () => {
-  it('flag off: an .eml keeps today\'s paths (message/rfc822 -> binary_fallback, text/plain -> text)', async () => {
-    expect((await extract('update.eml', 'message/rfc822')).extraction.mode).toBe('binary_fallback');
-    expect((await extract('update.eml', 'text/plain')).extraction.mode).toBe('text');
+  it('withholds email content with the flag off even when an upload declares text/plain', async () => {
+    for (const mime of ['message/rfc822', 'text/plain']) {
+      const payload = await extract('update.eml', mime);
+      expect(payload.extraction).toMatchObject({
+        mode: 'binary_fallback', text_preview: null, detected_document_type: 'email_correspondence',
+      });
+      expect(payload.fields.typed_fields ?? null).toBeNull();
+      expect(payload.extraction.content_layers_v1?.email_message_v1).toBeUndefined();
+    }
+  });
+
+  it('keeps older printed correspondence with typed fields out of contract normalization', () => {
+    const result = runDocumentPipeline({
+      documentId: 'old-message',
+      documentTitle: 'Fw: Agreement Update - Compensation',
+      documentName: 'forwarded-email.pdf',
+      documentType: 'contract',
+      projectName: 'Test project',
+      relatedDocs: [],
+      extractionData: {
+        fields: { typed_fields: { contract_ceiling: 1500000, contractor_name: 'Example Hauling' } },
+        extraction: { text_preview: 'We mutually accept the amendment increasing compensation.' },
+      },
+    });
+    expect(result.handled).toBe(true);
+    expect(result.primaryDocument.family).toBe('generic');
+    expect(result.primaryDocument.facts).toEqual([]);
+    expect(result.contractAnalysis ?? null).toBeNull();
   });
 
   it('flag on: one evidence page from the parsed message, provenance layer, no typed fields', async () => {
@@ -90,6 +118,42 @@ describe('native email extraction (flag-gated)', { timeout: 60000 }, () => {
     expect(payload.extraction.evidence_v1.page_text).toEqual([]);
     expect(payload.extraction.content_layers_v1.document_text_coverage_v1).toMatchObject({ complete: false, gaps: ['email_header_malformed'] });
     expect(payload.extraction.content_layers_v1.email_message_v1.rejected).toBe('email_header_malformed');
+  });
+
+  it('flag on: real extracted .eml flows end-to-end through runDocumentPipeline and persistence mapping with zero canonical facts', async () => {
+    process.env.EIGHTFORGE_EMAIL_EXTRACTION_ENABLED = '1';
+    for (const documentType of ['other', 'contract'] as const) {
+      const payload = await extract('Fw_ Agreement Update.eml', 'message/rfc822', documentType);
+      expect(payload.extraction.physical_page_provenance_v1).toMatchObject({
+        capture_state: 'not_applicable_non_paginated',
+      });
+      const pipelineResult = runDocumentPipeline({
+        documentId: 'doc-1',
+        documentType,
+        documentName: 'Fw_ Agreement Update.eml',
+        documentTitle: 'Fw: Agreement Update - Compensation',
+        projectName: 'Neenah',
+        extractionData: payload,
+        relatedDocs: [],
+      });
+      expect(pipelineResult.handled).toBe(true);
+      expect(pipelineResult.facts).toEqual({});
+      expect(pipelineResult.primaryDocument.facts).toEqual([]);
+      expect(pipelineResult.contractAnalysis ?? null).toBeNull();
+      expect(pipelineResult.decisions.map((decision) => decision.id)).toContain(CORRESPONDENCE_REVIEW_DECISION_ID);
+      expect(pipelineResult.actions.map((action) => action.id)).toContain(CORRESPONDENCE_REVIEW_TASK_ID);
+
+      const intelligence = pipelineResultToIntelligence(pipelineResult);
+      const mapped = mapIntelligenceToPersistenceRows({
+        documentId: 'doc-1',
+        organizationId: 'org-1',
+        intelligence,
+        relatedDocs: [],
+      });
+      expect(mapped.executionTrace.facts).toEqual({});
+      expect(mapped.decisions).toHaveLength(1);
+      expect(mapped.tasks).toHaveLength(1);
+    }
   });
 });
 

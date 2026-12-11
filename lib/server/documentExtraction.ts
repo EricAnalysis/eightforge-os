@@ -1809,7 +1809,15 @@ export async function extractDocument(
     return attachLocatedOcrObservations(payload, { pages: [] });
   };
 
-  if (process.env.EIGHTFORGE_EMAIL_EXTRACTION_ENABLED === '1' && isEmailDocument(fileName, mimeType)) {
+  if (isEmailDocument(fileName, mimeType)) {
+    if (process.env.EIGHTFORGE_EMAIL_EXTRACTION_ENABLED !== '1') {
+      const payload = buildBase(metadata, 'binary_fallback', null);
+      payload.file.mime_type = mimeType;
+      payload.file.size_bytes = size;
+      payload.extraction.detected_document_type = 'email_correspondence';
+      payload.fields.detected_document_type = 'email_correspondence';
+      return withoutLocatedOcrObservations(payload);
+    }
     // V1 native email (flag-gated, before the text path so raw MIME never
     // becomes evidence text). One evidence page rendered from the parsed
     // message, an email_message_v1 provenance layer and non-canonical

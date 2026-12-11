@@ -3,6 +3,7 @@
 This repository is EightForge, an operational intelligence platform where correctness, traceability, canonical truth integrity, and auditability are mandatory.
 
 Before editing code, read and apply `AGENTS.md`.
+For consequential engineering decisions, follow its [material risk and proportionality guidance](AGENTS.md#material-risk-and-proportionality).
 
 ## Required operating mode
 

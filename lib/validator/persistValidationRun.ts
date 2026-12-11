@@ -19,6 +19,7 @@ import { emitValidationFindingLifecycleActivity } from '@/lib/validator/validati
 import type { ValidationTriggerEntity } from '@/lib/validator/validationTriggerAttribution';
 import type { ProjectValidatorSummarySnapshot } from '@/lib/projectOverview';
 import { syncValidatorDecisions } from '@/lib/validator/validatorDecisionSync';
+import { partitionAbsentFindings, ruleCoverageFromRulesApplied } from '@/lib/validator/ruleCoverage';
 import { buildValidationSummary } from '@/lib/validator/shared';
 import { buildValidationFindingOperationalRollup } from '@/lib/validator/validationFindingOperationalRollup';
 import {
@@ -475,21 +476,46 @@ async function persistFinding(params: {
   return data.id;
 }
 
+type StaleFindingResolution = {
+  /** Open findings absent from this run whose rule did not run here: kept open. */
+  held: ExistingOpenFindingRow[];
+};
+
+/**
+ * Resolves, as not observed, only the open findings this run positively
+ * evaluated and no longer observed. A finding whose rule was skipped (the
+ * required-sources gate), whose pack failed, or whose rule is unmapped on a
+ * partial run is held open: a check that did not run is not evidence of
+ * resolution (76ae6ce audit DL-2; lib/validator/ruleCoverage.ts).
+ */
 async function markStaleOpenFindingsResolved(params: {
   project: ProjectValidationActivityContext;
   projectId: string;
   currentOpenCheckKeys: Set<string>;
+  rulesApplied: readonly string[];
   actorId?: string;
   runId: string;
   triggerSource: ValidationTriggerSource;
-}) {
+}): Promise<StaleFindingResolution> {
   const admin = requireAdminClient();
   const existingOpenFindings = await loadAllExistingOpenFindings(params.projectId);
-  const staleFindingIds = existingOpenFindings
-    .filter((finding) => !params.currentOpenCheckKeys.has(finding.check_key))
-    .map((finding) => finding.id);
+  const coverage = ruleCoverageFromRulesApplied(params.rulesApplied);
+  const absent = partitionAbsentFindings({
+    priorOpen: existingOpenFindings,
+    currentOpenCheckKeys: params.currentOpenCheckKeys,
+    coverage,
+  });
+  if (absent.held.length > 0) {
+    console.info('[persistValidationRun] unevaluated findings held open (skipped, failed or unmapped rules)', {
+      projectId: params.projectId,
+      runId: params.runId,
+      held: absent.held.map((finding) => finding.check_key),
+      failedPacks: [...coverage.failed],
+    });
+  }
+  const staleFindingIds = absent.resolvable.map((finding) => finding.id);
 
-  if (staleFindingIds.length === 0) return;
+  if (staleFindingIds.length === 0) return { held: absent.held };
 
   const now = new Date().toISOString();
   const { data: transitionedRows, error } = await admin
@@ -539,6 +565,7 @@ async function markStaleOpenFindingsResolved(params: {
       });
     }
   }
+  return { held: absent.held };
 }
 
 function localDecisionIdForSuppressedIssue(issueId: string): string {
@@ -1064,10 +1091,11 @@ export async function persistValidationRun(
       previousFindings,
     });
 
-    await markStaleOpenFindingsResolved({
+    const staleResolution = await markStaleOpenFindingsResolved({
       project,
       projectId,
       currentOpenCheckKeys,
+      rulesApplied: result.rulesApplied,
       actorId: triggeredByUserId,
       runId,
       triggerSource,
@@ -1078,6 +1106,16 @@ export async function persistValidationRun(
       result: effectiveResult,
       actorId: triggeredByUserId,
     });
+
+    // A finding held open keeps its execution item and validator decision:
+    // the downstream syncs never supersede or dismiss what this run did not
+    // evaluate, so every reader sees the same open finding and its follow-ups.
+    const heldExecutionItemIds = new Set(
+      staleResolution.held.flatMap((finding) => (finding.linked_action_id ? [finding.linked_action_id] : [])),
+    );
+    const heldDecisionIds = new Set(
+      staleResolution.held.flatMap((finding) => (finding.linked_decision_id ? [finding.linked_decision_id] : [])),
+    );
 
     await markRunComplete(runId, effectivePersistedFindings);
     await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
@@ -1093,6 +1131,7 @@ export async function persistValidationRun(
         runId: completedRunId,
         actorId: triggeredByUserId,
         findings: persistedFindings,
+        preserveExecutionItemIds: heldExecutionItemIds,
       });
 
       if (executionItemSync.executionItemIdsBySourceKey.size === 0) return;
@@ -1129,6 +1168,7 @@ export async function persistValidationRun(
         runId: completedRunId,
         result: effectiveResult,
         findings: effectivePersistedFindings,
+        preserveDecisionIds: heldDecisionIds,
       });
     });
 

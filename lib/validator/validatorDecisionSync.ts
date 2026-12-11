@@ -1077,6 +1077,11 @@ export async function syncValidatorDecisions(params: {
   runId: string;
   result: ValidatorResult;
   findings: PersistableValidationFinding[];
+  /**
+   * Decisions of open findings this run did not evaluate (skipped or failed
+   * rules): kept as they are, never dismissed as stale.
+   */
+  preserveDecisionIds?: ReadonlySet<string>;
 }): Promise<SyncValidatorDecisionsResult> {
   const { admin, projectId, organizationId, runId, result, findings, projectContext } = params;
   const records = buildValidatorDecisionRecords({
@@ -1225,6 +1230,7 @@ export async function syncValidatorDecisions(params: {
   for (const row of existing) {
     if (matchedIds.has(row.id)) continue;
     if (isOperatorManagedDecision(row)) continue;
+    if (params.preserveDecisionIds?.has(row.id)) continue;
 
     const { error } = await admin
       .from('decisions')

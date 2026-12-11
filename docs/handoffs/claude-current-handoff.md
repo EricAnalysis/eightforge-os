@@ -66,10 +66,12 @@ The owner authorized #332 and #334, and both shipped on December 11. See the
 - **Phase 2:** migration `20261210010000` was applied on merge `07c4d83`, tree
   `e5c9f27`. Production serves `dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF`.
 - The ledger head is `20261210010000` with 148 rows.
+- The authenticated read-only smoke passed on Golden Project Overview,
+  Validator, the resolution queue and invoice 2026-003 Facts. All API requests
+  returned 200, and there were no runtime errors.
 
 Open gates:
 
-- an authenticated read-only browser smoke;
 - the first live publication check, from the next authorized or natural
   validation run;
 - an owner decision on configuring the absent production `CRON_SECRET`.

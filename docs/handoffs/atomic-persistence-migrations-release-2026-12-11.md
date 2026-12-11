@@ -118,13 +118,39 @@ No production validation run was submitted, and no anchor was created or
 replaced. No data was mutated, no hosted reprocessing or provider calls ran,
 and recovery was not scheduled.
 
+**Authenticated read-only smoke.** It ran on
+`dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF` from 16:17 to 16:18 UTC, after the owner
+signed in to the built-in browser. No control that writes was used: not
+Revalidate, Reprocess, Move, Remove or any resolution action.
+
+- **Golden Project Overview:** approval gate Approved and $815,559.35 billed.
+  Invoices 2026-002 ($534,757.10) and 2026-003 ($280,802.25) both MATCH with
+  $0 at risk. The ceiling is unresolved pending a verified effective date.
+  These values match the #324 and #335 records.
+- **Validator:** gate Clear, 0 blockers and 339 of 339 stored findings
+  resolved, rendered from the existing runs and evidence through the newly
+  fenced tables.
+- **Resolution queue:** loaded with nothing to resolve.
+- **Document:** invoice 2026-003 opened. Its Facts ledger showed 26 facts,
+  including human overrides with actor, machine value and per-fact anchor
+  counts.
+- **Requests:** every API request returned 200. These were session
+  capabilities, operations, actionable summary, contract ceiling, approval
+  status and history, resolution cases, the document, diagnostics, region
+  assertions and the file. One contract-ceiling request was aborted as a
+  duplicate client fetch, and its retry returned 200. Supabase recorded 283 of
+  287 edge requests at 200 after 16:04 UTC, with no 5xx, no statement timeout
+  and no authority refusal.
+- **Runtime logs:** no errors. The warnings were the known
+  `state-projection-shadow-mismatch` backlog, legacy decisions without
+  `project_id` being omitted from the execution queue, and PDF.js
+  `@napi-rs/canvas` polyfill notices. The shadow mismatch is the operational
+  backlog item already recorded in the current handoff. The PDF.js notice also
+  appears in the previous #335 deployment's logs. The legacy-decision notice is
+  read-path filtering of existing rows. Neither migration touches that path.
+
 ## Open gates and findings
 
-- **Authenticated browser smoke has not run.** The built-in browser profile was
-  signed out, and this session does not enter credentials. An operator should
-  open, read-only, Golden Project Validator, a document's Facts panel and the
-  resolution queue on `dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF`, and confirm the
-  stored findings render.
 - **The publication path has not run in production.** `project_validation_publications` is empty.
   The next authorized or naturally triggered validation run is the first live
   publication. Check it with runbook step 4 and expect `published`,

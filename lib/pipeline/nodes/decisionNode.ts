@@ -1,5 +1,6 @@
 import { buildDocumentQualifiedEvidenceIndex } from '@/lib/extraction/claimEvidence/evidenceIdentity';
 import { contractSkill } from '@/lib/skills/contractSkill';
+import { CORRESPONDENCE_REVIEW_DECISION_ID, correspondenceAmendmentReview } from '@/lib/skills/correspondenceReview';
 import { invoiceSkill } from '@/lib/skills/invoiceSkill';
 import { paymentRecommendationSkill } from '@/lib/skills/paymentRecommendationSkill';
 import { ticketSkill } from '@/lib/skills/ticketSkill';
@@ -53,11 +54,14 @@ export function finalizePipelineDecision(decision: PipelineDecision): PipelineDe
 export function decisionNode(input: NormalizeNodeOutput, invoiceOverrides?: readonly AnchoredInvoiceOverride[]): DecisionNodeOutput {
   const skill = SKILLS[input.primaryDocument.family] ?? null;
   if (!skill) {
+    // V1-13: correspondence proposing a contract change is reviewed whatever
+    // family it was filed under; no family skill does not mean no decision.
+    const correspondence = correspondenceAmendmentReview(input.primaryDocument, input.relatedDocuments);
     return {
       ...input,
       skill: null,
-      decisions: [],
-      actions: [],
+      decisions: correspondence.decisions.map(finalizePipelineDecision),
+      actions: correspondence.actions,
       audit_notes: [
         {
           id: 'audit:no_skill',
@@ -79,12 +83,17 @@ export function decisionNode(input: NormalizeNodeOutput, invoiceOverrides?: read
     contractAnalysis: input.contractAnalysis ?? null,
     invoiceOverrides,
   });
+  // V1-13: a family skill other than the contract skill does not read
+  // correspondence; add the shared review when it has not.
+  const correspondence = execution.decisions.some((decision) => decision.id === CORRESPONDENCE_REVIEW_DECISION_ID)
+    ? { decisions: [], actions: [] }
+    : correspondenceAmendmentReview(input.primaryDocument, input.relatedDocuments);
 
   return {
     ...input,
     skill,
-    decisions: execution.decisions.map(finalizePipelineDecision),
-    actions: execution.actions,
+    decisions: [...execution.decisions, ...correspondence.decisions].map(finalizePipelineDecision),
+    actions: [...execution.actions, ...correspondence.actions],
     audit_notes: execution.audit_notes,
   };
 }

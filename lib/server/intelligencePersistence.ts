@@ -46,6 +46,7 @@ import type {
   DocumentIntelligenceOutput,
 } from '@/lib/types/documentIntelligence';
 import { supportsCanonicalIntelligencePersistence } from '@/lib/canonicalIntelligenceFamilies';
+import { CORRESPONDENCE_REVIEW_DECISION_ID } from '@/lib/skills/correspondenceReview';
 import {
   INTELLIGENCE_PERSISTENCE_GENERATOR,
   INTELLIGENCE_PERSISTENCE_VERSION,
@@ -1480,7 +1481,8 @@ export async function generateAndPersistCanonicalIntelligence(params: {
   });
 
   const transactionDataDocument = isTransactionDataExtracted(pipelineResult.extracted);
-  const invoiceDocument = isInvoiceDocumentType(buildContext.buildParams.documentType);
+  const invoiceDocument = pipelineResult.primaryDocument?.correspondence !== true
+    && isInvoiceDocumentType(buildContext.buildParams.documentType);
   if (invoiceDocument) {
     const rateDiffResult = await persistOperationalRateDiffFromInspectionSnapshots(params.admin, {
       documentId: params.documentId,
@@ -1603,8 +1605,14 @@ export async function generateAndPersistCanonicalIntelligence(params: {
   });
   const validatorManagedPrimaryFamily =
     params.projectId != null && isContractInvoicePrimaryFamily(family);
+  const hasCorrespondenceReviewPersistence =
+    family === 'generic'
+    && pipelineResult.handled
+    && (intelligence.normalizedDecisions?.some(
+      (decision) => decision.id === CORRESPONDENCE_REVIEW_DECISION_ID,
+    ) ?? false);
 
-  if (!supportsCanonicalIntelligencePersistence(family)) {
+  if (!supportsCanonicalIntelligencePersistence(family) && !hasCorrespondenceReviewPersistence) {
     const executionTraceResult = await persistDocumentExecutionTrace(params.admin, {
       documentId: params.documentId,
       organizationId: params.organizationId,

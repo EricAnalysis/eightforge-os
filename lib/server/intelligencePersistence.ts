@@ -65,6 +65,7 @@ import { withStageTimeout } from '@/lib/server/stageTimeout';
 import {
   buildCanonicalOperationalRateDiff,
 } from '@/lib/operationalTables/canonicalOperationalRateDiff';
+import { findBoundContract } from '@/lib/skills/shared';
 import type {
   CanonicalOperationalTableRow,
 } from '@/lib/operationalTables/canonicalOperationalTableRowAssembler';
@@ -425,7 +426,7 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
   params: {
     documentId: string;
     projectId?: string | null;
-    relatedDocs: RelatedDocInput[];
+    boundContract: NormalizedNodeDocument | null;
     extracted: unknown;
   },
 ): Promise<{
@@ -447,24 +448,14 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
     warnings.push('canonicalOperationalRateDiff skipped: invoice assembly snapshot missing');
   }
 
-  const contract = params.relatedDocs
-    .filter((document) => (document.document_type ?? '').toLowerCase().includes('contract'))
-    .map((document) => ({
-      document,
-      rows: canonicalAssemblyRowsFromExtractionData(
-        document.extraction,
-        'canonicalContractRateScheduleAssembly',
-      ),
-    }))
-    .filter((entry) => entry.rows.length > 0)
-    .sort((left, right) => {
-      const leftGoverning = left.document.is_governing ? 0 : 1;
-      const rightGoverning = right.document.is_governing ? 0 : 1;
-      if (leftGoverning !== rightGoverning) return leftGoverning - rightGoverning;
-      return left.document.id.localeCompare(right.document.id);
-    })[0] ?? null;
-
+  const contract = params.boundContract;
+  const contractRows = canonicalAssemblyRowsFromExtractionData(
+    contract?.extraction_data,
+    'canonicalContractRateScheduleAssembly',
+  );
   if (!contract) {
+    warnings.push('canonicalOperationalRateDiff skipped: no governing contract binding');
+  } else if (contractRows.length === 0) {
     warnings.push('canonicalOperationalRateDiff skipped: contract assembly snapshot missing');
   }
 
@@ -477,6 +468,7 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
       extractionSnapshotId: latestInvoiceSnapshot.id,
       extractionData: latestInvoiceSnapshot.data,
       diagnosticsPatch: {
+        canonicalOperationalRateDiff: null,
         canonicalOperationalRateDiffWarnings: warnings,
       },
       logLabel: 'rate diff warnings',
@@ -487,9 +479,9 @@ async function persistOperationalRateDiffFromInspectionSnapshots(
   const diff = buildCanonicalOperationalRateDiff({
     project_id: params.projectId ?? null,
     invoice_document_id: params.documentId,
-    contract_document_id: contract.document.id,
+    contract_document_id: contract.document_id,
     invoice_rows: invoiceRows,
-    contract_rows: contract.rows,
+    contract_rows: contractRows,
   });
 
   await persistExtractionDiagnostics(admin, {
@@ -1487,15 +1479,16 @@ export async function generateAndPersistCanonicalIntelligence(params: {
     const rateDiffResult = await persistOperationalRateDiffFromInspectionSnapshots(params.admin, {
       documentId: params.documentId,
       projectId: params.projectId ?? null,
-      relatedDocs: buildContext.buildParams.relatedDocs,
+      boundContract: pipelineResult.primaryDocument
+        ? findBoundContract(pipelineResult.primaryDocument, pipelineResult.relatedDocuments)
+        : null,
       extracted: pipelineResult.extracted,
     });
     const extractedRecord = asRecord(pipelineResult.extracted);
-    if (extractedRecord && rateDiffResult.diff) {
-      extractedRecord.canonicalOperationalRateDiff = rateDiffResult.diff;
-    }
-    if (extractedRecord && rateDiffResult.warnings.length > 0) {
-      extractedRecord.canonicalOperationalRateDiffWarnings = rateDiffResult.warnings;
+    if (extractedRecord) {
+      if (rateDiffResult.diff) extractedRecord.canonicalOperationalRateDiff = rateDiffResult.diff;
+      else delete extractedRecord.canonicalOperationalRateDiff;
+      if (rateDiffResult.warnings.length > 0) extractedRecord.canonicalOperationalRateDiffWarnings = rateDiffResult.warnings;
     }
   }
   let transactionDataPersisted: boolean | null = transactionDataDocument ? false : null;

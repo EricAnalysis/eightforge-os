@@ -61,6 +61,17 @@ describe('contract identifiers are typed by the scheme their label declares', ()
       .filter((i) => i.kind === 'edison');
     expect(edison.flatMap((i) => i.occurrences.map((o) => o.page))).toEqual([1, 1]);
   });
+
+  it('retains bounded source evidence for a long list of identifiers', () => {
+    const values = Array.from({ length: 60 }, (_, index) => String(85000 + index));
+    const text = `Edison Contracts #${values.join(', #')}. Edison Contract #85059.`;
+    const occurrences = findContractIdentifiers(text).flatMap((identifier) => identifier.occurrences);
+    expect(occurrences).toHaveLength(9);
+    expect(occurrences[0]).toMatchObject({ value: '85000', listed: true, list_truncated: true });
+    expect(occurrences[1]!.offset).toBeGreaterThan(occurrences[0]!.offset);
+    expect(occurrences.every((occurrence) => occurrence.context.length <= 190)).toBe(true);
+    expect(findContractIdentifierConflicts(text)).toEqual([]);
+  });
 });
 
 describe('conflicting base-contract identifiers', () => {

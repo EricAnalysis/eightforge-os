@@ -116,6 +116,7 @@ export type ContractIdentifierOccurrenceRecord = {
   label_text?: string;
   page?: number | null;
   listed?: boolean;
+  list_truncated?: boolean;
 };
 
 export type ContractIdentifierObservationRecord = {

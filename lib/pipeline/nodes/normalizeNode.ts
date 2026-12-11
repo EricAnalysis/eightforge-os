@@ -1,4 +1,5 @@
 import { hasContractDateResolution } from '@/lib/extraction/contractDateRoles';
+import { findBoundContract } from '@/lib/skills/shared';
 import { isPlausiblePartyName } from '@/lib/invoices/invoiceFieldIdentity';
 import { hasInspectableValue } from '@/lib/extraction/evidenceValueMatch';
 import {
@@ -49,6 +50,7 @@ import type {
   ExtractedNodeDocument,
   FactDerivationDependency,
   DerivationStatus,
+  NormalizedNodeDocument,
   NormalizeNodeOutput,
   PipelineFact,
 } from '@/lib/pipeline/types';
@@ -4962,8 +4964,8 @@ function normalizeDocument(document: ExtractedNodeDocument): { facts: PipelineFa
 }
 
 function buildInvoiceOperationalRateDiffFromPersistedSnapshots(params: {
-  primaryDocument: ExtractedNodeDocument;
-  relatedDocuments: readonly ExtractedNodeDocument[];
+  primaryDocument: NormalizedNodeDocument;
+  relatedDocuments: NormalizedNodeDocument[];
 }): CanonicalOperationalRateDiff | null {
   if (params.primaryDocument.family !== 'invoice') return null;
   const invoiceRows = canonicalAssemblyRowsFromDiagnostics(
@@ -4972,28 +4974,19 @@ function buildInvoiceOperationalRateDiffFromPersistedSnapshots(params: {
   );
   if (invoiceRows.length === 0) return null;
 
-  const pricedContracts = params.relatedDocuments
-    .filter((document) => document.family === 'contract')
-    .map((document) => ({
-      document,
-      rows: canonicalAssemblyRowsFromDiagnostics(
-        document.extraction_data,
-        'canonicalContractRateScheduleAssembly',
-      ),
-    }))
-    .filter((entry) => entry.rows.length > 0);
-
-  // Document id order is not a binding: with several priced contracts no
-  // operational rate diff is drawn (claude/field-relational-intelligence a3ec591).
-  const contract = pricedContracts.length === 1 ? pricedContracts[0] : null;
+  const contract = findBoundContract(params.primaryDocument, params.relatedDocuments);
   if (!contract) return null;
+  const contractRows = canonicalAssemblyRowsFromDiagnostics(
+    contract.extraction_data, 'canonicalContractRateScheduleAssembly',
+  );
+  if (contractRows.length === 0) return null;
 
   return buildCanonicalOperationalRateDiff({
     project_id: null,
     invoice_document_id: params.primaryDocument.document_id,
-    contract_document_id: contract.document.document_id,
+    contract_document_id: contract.document_id,
     invoice_rows: invoiceRows,
-    contract_rows: contract.rows,
+    contract_rows: contractRows,
   });
 }
 
@@ -5003,13 +4996,6 @@ function factMap(facts: PipelineFact[]): Record<string, PipelineFact> {
 
 export function normalizeNode(input: ExtractNodeOutput): NormalizeNodeOutput {
   const primaryNormalized = normalizeDocument(input.primaryDocument);
-  const canonicalOperationalRateDiff = buildInvoiceOperationalRateDiffFromPersistedSnapshots({
-    primaryDocument: input.primaryDocument,
-    relatedDocuments: input.relatedDocuments,
-  });
-  if (canonicalOperationalRateDiff) {
-    primaryNormalized.extracted.canonicalOperationalRateDiff = canonicalOperationalRateDiff;
-  }
   attachCanonicalPersistenceMetadata(
     input.primaryDocument,
     primaryNormalized.facts,
@@ -5031,6 +5017,12 @@ export function normalizeNode(input: ExtractNodeOutput): NormalizeNodeOutput {
       fact_map: factMap(normalized.facts),
     };
   });
+  const canonicalOperationalRateDiff = buildInvoiceOperationalRateDiffFromPersistedSnapshots({
+    primaryDocument, relatedDocuments,
+  });
+  if (canonicalOperationalRateDiff) {
+    primaryNormalized.extracted.canonicalOperationalRateDiff = canonicalOperationalRateDiff;
+  }
 
   const facts = Object.fromEntries(
     primaryDocument.facts.map((fact) => [fact.key, fact.value]),

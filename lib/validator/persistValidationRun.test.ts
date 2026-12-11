@@ -136,6 +136,10 @@ class MockQuery {
     return this;
   }
 
+  range() {
+    return this;
+  }
+
   limit() {
     return this;
   }
@@ -557,6 +561,7 @@ describe('persistValidationRun core persistence', () => {
     await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})], {}, packs), 'manual');
 
     assert.equal(db.findings.find((finding) => finding.id === 'nte-finding')?.status, 'open');
+    assert.ok(vi.mocked(persistApprovalSnapshot).mock.calls[0]?.[3]?.findingIds?.includes('nte-finding'));
   });
 
   it('an unmapped rule is never resolved by absence, even when every known producer completed', async () => {

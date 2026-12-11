@@ -70,6 +70,23 @@ describe('invoice to contract binding', () => {
     expect(findBoundContract(doc('inv', 'invoice', 'Phillips Heavy Inc', 'PO Number: 4500123'),
       [doc('a', 'contract', 'Ash Britt'), doc('b', 'contract', 'Phillips Heavy, Inc.', 'Contract No. 89633')])?.document_id).toBe('b');
   });
+
+  it('holds a cited base contract even when the contractor agrees', () => {
+    const invoice = doc('invoice', 'invoice', 'Phillips Heavy Inc', 'Contract No. 89633; PO No. 4500123');
+    expect(findBoundContract(invoice, [
+      doc('contract', 'contract', 'Phillips Heavy Inc', 'PO No. 4500123'),
+    ])).toBeNull();
+  });
+
+  it('refuses a contradictory number and a dependent instrument', () => {
+    const invoice = doc('invoice', 'invoice', undefined, 'Edison Contract #85445');
+    expect(findBoundContract(invoice, [
+      doc('contract', 'contract', undefined, 'Edison Contract #85445; Edison Contract #85444'),
+    ])).toBeNull();
+    expect(findBoundContract(invoice, [
+      { ...doc('mou', 'contract', undefined, 'Edison Contract #85445'), document_title: 'MOU #4' },
+    ])).toBeNull();
+  });
 });
 
 describe('contract reference namespaces', () => {
@@ -77,6 +94,12 @@ describe('contract reference namespaces', () => {
     const references = statedContractReferences(doc('x', 'invoice', undefined,
       'Contract No. 89633; PO Number: 89633; Bid # B-2026-14; SWC No. 820'));
     expect([...references].sort()).toEqual(['bid:B202614', 'contract:89633', 'po:89633', 'swc:820']);
+  });
+
+  it('reads qualified base references from whitespace-normalized source evidence', () => {
+    const references = statedContractReferences(doc('x', 'invoice', undefined,
+      'Edison\n Contract  No. 85444; Statewide Contract #820; Contract #85444'));
+    expect([...references].sort()).toEqual(['contract:85444', 'edison:85444', 'swc:820']);
   });
 
   it('an SWC number never binds to a contract number with the same digits', () => {

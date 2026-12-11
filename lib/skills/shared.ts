@@ -1,4 +1,6 @@
 import { qualifiedEvidenceKey } from '@/lib/extraction/claimEvidence/evidenceIdentity';
+import { canSupplyStandaloneContractPricing } from '@/lib/contracts/instrumentAuthority';
+import { identifierConflictsFromTypedFields } from '@/lib/extraction/contractIdentifiers';
 import type { EvidenceObject } from '@/lib/extraction/types';
 import type {
   NormalizedNodeDocument,
@@ -76,16 +78,19 @@ export function findRelatedDocument(
  * a bid / solicitation number and a Statewide Contract (SWC) number are
  * different identifiers even when their digits coincide.
  */
-export type ContractReferenceNamespace = 'contract' | 'po' | 'bid' | 'swc';
+export type ContractReferenceNamespace = 'contract' | 'edison' | 'po' | 'bid' | 'swc';
 
+// Run on whitespace-collapsed text so optional separators cannot repeatedly
+// scan the same whitespace run.
 const STATED_NUMBER_RE =
-  /\b(contract|agreement|p\.?\s?o\.?|purchase\s+order|bid|solicitation|swc)\s*(?:no\.?|number|num\.?|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9./-]{2,})/gi;
+  /\b(edison(?: contracts?)?|statewide contracts?|swc|contract|agreement|p\.? ?o\.?|purchase order|bid|solicitation) ?(?:no\.?|number|num\.?|#) ?[:#]? ?([A-Z0-9][A-Z0-9./-]{2,})/gi;
 
 function referenceNamespace(label: string): ContractReferenceNamespace {
   const normalized = label.toLowerCase().replace(/[^a-z]/g, '');
   if (normalized === 'contract' || normalized === 'agreement') return 'contract';
+  if (normalized.startsWith('edison')) return 'edison';
   if (normalized === 'po' || normalized === 'purchaseorder') return 'po';
-  if (normalized === 'swc') return 'swc';
+  if (normalized === 'swc' || normalized.startsWith('statewide')) return 'swc';
   return 'bid';
 }
 
@@ -102,10 +107,16 @@ export function statedContractReferences(document: NormalizedNodeDocument): Set<
   ];
   const references = new Set<string>();
   for (const text of texts) {
-    for (const match of text.matchAll(STATED_NUMBER_RE)) {
-      const value = (match[2] ?? '').replace(/[.\-/]+$/, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    for (const match of text.replace(/\s+/g, ' ').matchAll(STATED_NUMBER_RE)) {
+      const raw = match[2]!;
+      const namespace = referenceNamespace(match[1]!);
+      if (raw.length > 64) {
+        references.add(`${namespace}:`);
+        continue;
+      }
+      const value = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
       // At least one digit: "Contract No. Agreement" is not a number.
-      if (value.length >= 3 && /\d/.test(value)) references.add(`${referenceNamespace(match[1] ?? '')}:${value}`);
+      if (value.length >= 3 && /\d/.test(value)) references.add(`${namespace}:${value}`);
     }
   }
   return references;
@@ -113,6 +124,11 @@ export function statedContractReferences(document: NormalizedNodeDocument): Set<
 
 function referenceNamespaces(references: Set<string>): Set<string> {
   return new Set([...references].map((reference) => reference.split(':')[0]!));
+}
+
+function hasUnresolvedReferences(references: Set<string>): boolean {
+  return [...references].some((reference) => reference.endsWith(':'))
+    || referenceNamespaces(references).size !== references.size;
 }
 
 /**
@@ -153,29 +169,43 @@ export function findBoundContract(
   };
   const invoiceReferences = statedContractReferences(primary);
   const invoiceNamespaces = referenceNamespaces(invoiceReferences);
-  const allContracts = related.filter((document) => document.family === 'contract');
+  if (hasUnresolvedReferences(invoiceReferences)) return null;
+  const allContracts = related.filter((document) => document.family === 'contract' && !document.correspondence
+    && canSupplyStandaloneContractPricing({
+      title: document.document_title, name: document.document_name, document_type: document.document_type,
+    }));
+  const identifiedContracts = allContracts.map((document) => ({
+    document,
+    references: statedContractReferences(document),
+  }));
+  const eligible = identifiedContracts.filter(({ document, references }) =>
+    !hasUnresolvedReferences(references) && identifierConflictsFromTypedFields(document.typed_fields).length === 0);
   const billed = party(primary);
 
   if (invoiceReferences.size > 0) {
-    const numberMatches = allContracts.filter((document) =>
-      [...statedContractReferences(document)].some((reference) => invoiceReferences.has(reference)));
+    const numberMatches = identifiedContracts.filter(({ references }) =>
+      [...references].some((reference) => invoiceReferences.has(reference)));
     if (numberMatches.length === 1) {
-      const byNumber = numberMatches[0]!;
-      const byNumberParty = party(byNumber);
+      const match = numberMatches[0]!;
+      if (!eligible.includes(match)) return null;
+      const byNumberParty = party(match.document);
       // The number decides unless the billed party contradicts it.
-      const contradicted = billed !== '' && byNumberParty !== '' && !sameBindingParty(byNumberParty, billed);
-      return contradicted ? null : byNumber;
+      const partyContradicted = billed !== '' && byNumberParty !== '' && !sameBindingParty(byNumberParty, billed);
+      const referenceContradicted = [...match.references].some((reference) =>
+        invoiceNamespaces.has(reference.split(':')[0]!) && !invoiceReferences.has(reference));
+      const missingBaseReference = [...invoiceReferences].some((reference) =>
+        /^(?:contract|edison|swc):/.test(reference) && !match.references.has(reference));
+      return partyContradicted || referenceContradicted || missingBaseReference ? null : match.document;
     }
     if (numberMatches.length > 1) return null;
+    if (['contract', 'edison', 'swc'].some((namespace) => invoiceNamespaces.has(namespace))) return null;
   }
 
   // No number matched: a contract stating a different number in a namespace
   // the invoice also states is contradicted, not a party fallback.
-  const contracts = allContracts.filter((document) => {
-    if (invoiceNamespaces.size === 0) return true;
-    const own = referenceNamespaces(statedContractReferences(document));
-    return ![...own].some((namespace) => invoiceNamespaces.has(namespace));
-  });
+  const contracts = eligible.filter(({ references }) =>
+    ![...referenceNamespaces(references)].some((namespace) => invoiceNamespaces.has(namespace)))
+    .map(({ document }) => document);
   if (contracts.length === 0) return null;
 
   if (!billed) {
@@ -187,7 +217,8 @@ export function findBoundContract(
   });
   if (partyMatches.length === 1) return partyMatches[0]!;
   // A single contract naming no contractor does not contradict the invoice.
-  return allContracts.length === 1 && contracts.length === 1 && !party(contracts[0]!) ? contracts[0]! : null;
+  return allContracts.length === 1 && contracts.length === 1 && invoiceReferences.size === 0
+    && !party(contracts[0]!) ? contracts[0]! : null;
 }
 
 export function evidenceForFact(

@@ -94,6 +94,7 @@ import {
   findFirstStringFact,
   normalizeCode,
   readRowNumber,
+  isRuleEnabled,
   readRowString,
   rowIdentifier,
   sortFindings,
@@ -4396,6 +4397,7 @@ function finalizeResult(
   findings: readonly ValidatorFindingResult[],
   rulesApplied: readonly string[],
   options: {
+    skippedRuleIds?: readonly string[];
     contractInvoiceReconciliation?: ContractInvoiceReconciliationSummary | null;
     invoiceTransactionReconciliation?: InvoiceTransactionReconciliationSummary | null;
     crossDocumentRateVerification?: CrossDocumentRateVerificationSummary | null;
@@ -4438,6 +4440,7 @@ function finalizeResult(
     findings: orderedFindings,
     summary,
     rulesApplied: [...rulesApplied],
+    ...(options.skippedRuleIds?.length ? { skippedRuleIds: options.skippedRuleIds } : {}),
     validator_status: summary.validator_status,
     validator_open_items: summary.validator_open_items,
     validator_blockers: summary.validator_blockers,
@@ -4476,6 +4479,7 @@ export function executeProjectValidation(
 ): { result: ValidatorResult; input: ProjectValidatorInput } {
   const findings: ValidatorFindingResult[] = [];
   const rulesApplied: string[] = [];
+  const skippedRuleIds = [...input.ruleStateByRuleId.keys()].filter((id) => !isRuleEnabled(input.ruleStateByRuleId, id));
   let contractInvoiceReconciliation: ContractInvoiceReconciliationSummary | null = null;
   let invoiceTransactionReconciliation: InvoiceTransactionReconciliationSummary | null = null;
   let crossDocumentRateVerification: CrossDocumentRateVerificationSummary | null = null;
@@ -4527,6 +4531,7 @@ export function executeProjectValidation(
       return {
         input,
         result: finalizeResult(labelHumanReviewedRateEvidence(findings, input.factLookups.rateScheduleItems), rulesApplied, {
+          skippedRuleIds,
           contractInvoiceReconciliation,
           invoiceTransactionReconciliation,
           crossDocumentRateVerification,
@@ -4616,6 +4621,7 @@ export function executeProjectValidation(
   return {
     input,
     result: finalizeResult(labelHumanReviewedRateEvidence(findings, input.factLookups.rateScheduleItems), rulesApplied, {
+      skippedRuleIds,
       contractInvoiceReconciliation,
       invoiceTransactionReconciliation,
       crossDocumentRateVerification,

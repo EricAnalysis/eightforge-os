@@ -386,6 +386,7 @@ export type ValidatorResult = {
   findings: ValidationFinding[];
   summary: ValidationSummary;
   rulesApplied: string[];
+  skippedRuleIds?: readonly string[];
   validator_status: ValidatorStatus;
   validator_open_items: ValidatorSummaryItem[];
   validator_blockers: ValidatorSummaryItem[];

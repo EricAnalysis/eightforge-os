@@ -43,6 +43,8 @@ export type ContractIdentifierOccurrence = Readonly<{
   page?: number | null;
   /** The occurrence lists several values of its scheme (a plural heading or list). */
   listed?: boolean;
+  /** The source lists additional values beyond the retained evidence. */
+  list_truncated?: boolean;
 }>;
 
 export type ContractIdentifierObservation = Readonly<{
@@ -116,6 +118,7 @@ const QUALIFIER_BEFORE = /\b(?:Edison|Statewide|SWC|State\s+wide)\s*$/i;
 
 const CONTEXT_RADIUS = 80;
 const MAX_OCCURRENCES_PER_KIND = 20;
+const MAX_VALUES_PER_LIST = 8;
 
 function collapse(text: string): string {
   return text.replace(/\s+/g, ' ');
@@ -148,45 +151,69 @@ export function findContractIdentifiers(
   const flatPages = pages
     .filter((page) => typeof page?.text === 'string' && page.text.length > 0)
     .map((page) => ({ page_number: page.page_number, flat: collapse(page.text) }));
-  const claimed: Array<[number, number]> = [];
-  const overlaps = (start: number, end: number) => claimed.some(([s, e]) => start < e && end > s);
+  let claimed: Array<[number, number]> = [];
   const byKey = new Map<string, { kind: ContractIdentifierKind; label: string; value: string; occurrences: ContractIdentifierOccurrence[] }>();
   const perKind = new Map<ContractIdentifierKind, number>();
 
   for (const { kind, label, re, list } of PATTERNS) {
+    const matched: Array<[number, number]> = [];
+    let claimedIndex = 0;
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = re.exec(flat)) !== null) {
       const start = m.index;
       const end = m.index + m[0].length;
-      if (overlaps(start, end)) continue;
+      while (claimedIndex < claimed.length && claimed[claimedIndex]![1] <= start) claimedIndex++;
+      if (claimedIndex < claimed.length && claimed[claimedIndex]![0] < end) continue;
       if (kind === 'contract_number' && QUALIFIER_BEFORE.test(flat.slice(Math.max(0, start - 24), start))) continue;
-      claimed.push([start, end]);
-      if ((perKind.get(kind) ?? 0) >= MAX_OCCURRENCES_PER_KIND) continue;
-      perKind.set(kind, (perKind.get(kind) ?? 0) + 1);
+      matched.push([start, end]);
+      const used = perKind.get(kind) ?? 0;
+      if (used >= MAX_OCCURRENCES_PER_KIND) continue;
 
-      const values = [m[1]!.toUpperCase()];
+      const first = m[1]!;
+      const firstOffset = start + m[0].indexOf(first);
+      const values = new Map([[first.toUpperCase(), firstOffset]]);
+      const listLimit = Math.min(MAX_VALUES_PER_LIST, MAX_OCCURRENCES_PER_KIND - used);
+      let listTruncated = false;
       if (list && m[2]) {
-        for (const extra of m[2].matchAll(/\d{4,8}/g)) values.push(extra[0]);
+        const tailOffset = end - m[2].length;
+        for (const extra of m[2].matchAll(/\d{4,8}/g)) {
+          if (values.has(extra[0])) continue;
+          if (values.size >= listLimit) {
+            listTruncated = true;
+            break;
+          }
+          values.set(extra[0], tailOffset + extra.index!);
+        }
       }
-      const listed = values.length > 1;
-      const context = flat.slice(Math.max(0, start - CONTEXT_RADIUS), Math.min(flat.length, end + CONTEXT_RADIUS)).trim();
-      const page = locatePage(m[0], context, flatPages);
-      const labelText = m[0].slice(0, m[0].indexOf(m[1]!)).trim();
-      for (const value of [...new Set(values)]) {
+      perKind.set(kind, used + values.size);
+      const listed = values.size > 1 || listTruncated;
+      const labelText = flat.slice(start, firstOffset).trim();
+      for (const [value, valueOffset] of values) {
+        const offset = valueOffset === firstOffset ? start : valueOffset;
+        const valueEnd = valueOffset + value.length;
+        const context = flat.slice(Math.max(0, offset - CONTEXT_RADIUS), valueEnd + CONTEXT_RADIUS).trim();
+        const pageProbe = valueOffset === firstOffset
+          ? flat.slice(start, valueEnd)
+          : flat.slice(Math.max(start, offset - 12), valueEnd + 12).trim();
+        const page = locatePage(pageProbe, context, flatPages);
         const key = `${kind}:${value}`;
         const entry = byKey.get(key) ?? { kind, label, value, occurrences: [] };
         entry.occurrences.push({
           value,
           context,
-          offset: start,
+          offset,
           label_text: labelText,
           ...(flatPages.length > 0 ? { page } : {}),
           ...(listed ? { listed: true } : {}),
+          ...(listTruncated ? { list_truncated: true } : {}),
         });
         byKey.set(key, entry);
       }
     }
+    // Both input streams have non-overlapping spans. Sorting their union once
+    // per scheme allows a forward scan for the next scheme.
+    claimed = claimed.concat(matched).sort(([left], [right]) => left - right);
   }
 
   return [...byKey.values()].sort((a, b) => a.occurrences[0]!.offset - b.occurrences[0]!.offset);
@@ -211,11 +238,14 @@ export function contractIdentifierConflictsFrom(
   const byKind = new Map<ContractIdentifierKind, ContractIdentifierObservation[]>();
   for (const observation of observations) {
     if (!CONFLICT_KINDS.has(observation.kind)) continue;
-    byKind.set(observation.kind, [...(byKind.get(observation.kind) ?? []), observation]);
+    const entries = byKind.get(observation.kind) ?? [];
+    entries.push(observation);
+    byKind.set(observation.kind, entries);
   }
   const conflicts: ContractIdentifierConflict[] = [];
   for (const [kind, entries] of byKind) {
     if (entries.length < 2) continue;
+    if (entries.some((entry) => entry.occurrences.some((occurrence) => occurrence.list_truncated))) continue;
     const declared = new Set(
       entries.filter((entry) => entry.occurrences.some((o) => o.listed)).map((entry) => entry.value),
     );

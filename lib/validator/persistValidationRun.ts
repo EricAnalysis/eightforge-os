@@ -350,17 +350,23 @@ async function loadAllExistingOpenFindings(
   projectId: string,
 ): Promise<ExistingOpenFindingRow[]> {
   const admin = requireAdminClient();
-  const { data, error } = await admin
-    .from('project_validation_findings')
-    .select('*')
-    .eq('project_id', projectId)
-    .eq('status', 'open');
-
-  if (error) {
-    throw new Error(`Failed to load open validation findings for ${projectId}: ${error.message}`);
+  const rows: ExistingOpenFindingRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await admin
+      .from('project_validation_findings')
+      .select('*')
+      .eq('project_id', projectId)
+      .eq('status', 'open')
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      throw new Error(`Failed to load open validation findings for ${projectId}: ${error.message}`);
+    }
+    const page = (data ?? []) as ExistingOpenFindingRow[];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
   }
-
-  return (data ?? []) as ExistingOpenFindingRow[];
 }
 
 async function insertFindingEvidence(
@@ -493,13 +499,14 @@ async function markStaleOpenFindingsResolved(params: {
   projectId: string;
   currentOpenCheckKeys: Set<string>;
   rulesApplied: readonly string[];
+  skippedRuleIds?: readonly string[];
   actorId?: string;
   runId: string;
   triggerSource: ValidationTriggerSource;
 }): Promise<StaleFindingResolution> {
   const admin = requireAdminClient();
   const existingOpenFindings = await loadAllExistingOpenFindings(params.projectId);
-  const coverage = ruleCoverageFromRulesApplied(params.rulesApplied);
+  const coverage = ruleCoverageFromRulesApplied(params.rulesApplied, params.skippedRuleIds);
   const absent = partitionAbsentFindings({
     priorOpen: existingOpenFindings,
     currentOpenCheckKeys: params.currentOpenCheckKeys,
@@ -629,6 +636,7 @@ async function closeSuppressedContractDecisions(params: {
   project: ProjectValidationActivityContext;
   projectId: string;
   result: ValidatorResult;
+  preserveDecisionIds: ReadonlySet<string>;
   actorId?: string;
 }): Promise<number> {
   const actorId = params.actorId;
@@ -661,7 +669,8 @@ async function closeSuppressedContractDecisions(params: {
 
   for (const issue of relevantIssues) {
     const decision = decisions.find((row) =>
-      !closedDecisionIds.has(row.id) && contractDecisionMatchesSuppressedIssue(row, issue),
+      !closedDecisionIds.has(row.id) && !params.preserveDecisionIds.has(row.id)
+      && contractDecisionMatchesSuppressedIssue(row, issue),
     );
     if (!decision) continue;
 
@@ -1075,37 +1084,25 @@ export async function persistValidationRun(
       suppressedFindingIds: new Set<string>(),
       executionItemIdsBySourceKey: new Map<string, string>(),
     });
-    const effectiveResult = buildEffectiveValidatorResult({
-      result,
-      findings: effectivePersistedFindings,
-      triggerSource,
-    });
     const currentOpenCheckKeys = new Set(
       effectivePersistedFindings
         .filter((finding) => finding.status === 'open')
         .map((finding) => finding.check_key),
     );
     const findingSummary = summarizeFindings(effectivePersistedFindings);
-    const findingDiff = diffFindings({
-      currentFindings: effectivePersistedFindings,
-      previousFindings,
-    });
-
     const staleResolution = await markStaleOpenFindingsResolved({
       project,
       projectId,
       currentOpenCheckKeys,
       rulesApplied: result.rulesApplied,
+      skippedRuleIds: result.skippedRuleIds,
       actorId: triggeredByUserId,
       runId,
       triggerSource,
     });
-    await closeSuppressedContractDecisions({
-      project,
-      projectId,
-      result: effectiveResult,
-      actorId: triggeredByUserId,
-    });
+    const effectiveOpenState = [...effectivePersistedFindings, ...staleResolution.held];
+    const effectiveResult = buildEffectiveValidatorResult({ result, findings: effectiveOpenState, triggerSource });
+    const findingDiff = diffFindings({ currentFindings: effectiveOpenState, previousFindings });
 
     // A finding held open keeps its execution item and validator decision:
     // the downstream syncs never supersede or dismiss what this run did not
@@ -1116,6 +1113,13 @@ export async function persistValidationRun(
     const heldDecisionIds = new Set(
       staleResolution.held.flatMap((finding) => (finding.linked_decision_id ? [finding.linked_decision_id] : [])),
     );
+    await closeSuppressedContractDecisions({
+      project,
+      projectId,
+      result: effectiveResult,
+      preserveDecisionIds: heldDecisionIds,
+      actorId: triggeredByUserId,
+    });
 
     await markRunComplete(runId, effectivePersistedFindings);
     await updateProjectValidationState(projectId, effectiveResult, authorityMetadata);
@@ -1189,7 +1193,7 @@ export async function persistValidationRun(
     const rollup = buildValidationFindingOperationalRollup({
       projectId,
       validationStatus: effectiveResult.status,
-      findings: effectivePersistedFindings,
+      findings: effectiveOpenState,
     });
 
     let approvalSnapshot: Awaited<ReturnType<typeof persistApprovalSnapshot>> | null = null;
@@ -1202,7 +1206,7 @@ export async function persistValidationRun(
           runId: completedRunId,
           triggerEntity,
           createdBy: triggeredByUserId ?? null,
-          findingIds: effectivePersistedFindings
+          findingIds: effectiveOpenState
             .filter((finding) => finding.status === 'open')
             .map((finding) => finding.id),
         },

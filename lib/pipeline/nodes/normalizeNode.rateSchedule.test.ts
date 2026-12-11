@@ -165,7 +165,11 @@ function makeAssemblyRow(params: {
   };
 }
 
-function normalizeInvoiceFromPersistedDiagnostics(options: { extraPricedContractId?: string } = {}) {
+function normalizeInvoiceFromPersistedDiagnostics(options: {
+  extraPricedContractId?: string;
+  invoiceText?: string;
+  contractText?: string;
+} = {}) {
   const invoiceId = 'invoice-diff-test';
   const contractId = 'contract-diff-test';
   const pricedContract = (id: string) => ({
@@ -176,7 +180,7 @@ function normalizeInvoiceFromPersistedDiagnostics(options: { extraPricedContract
     extraction: {
       fields: { typed_fields: {} },
       extraction: {
-        text_preview: '',
+        text_preview: id === contractId ? options.contractText ?? '' : '',
         evidence_v1: { structured_fields: {}, section_signals: {} },
         diagnostics: {
           canonicalContractRateScheduleAssembly: {
@@ -208,7 +212,7 @@ function normalizeInvoiceFromPersistedDiagnostics(options: { extraPricedContract
     extractionData: {
       fields: { typed_fields: {} },
       extraction: {
-        text_preview: '',
+        text_preview: options.invoiceText ?? '',
         evidence_v1: { structured_fields: {}, section_signals: {} },
         diagnostics: {
           canonicalOperationalTableRowAssembly: {
@@ -846,6 +850,13 @@ describe('normalizeNode contract rate schedule qualification', () => {
 
   it('draws no rate diff when several priced contracts could apply (id order is not a binding)', () => {
     const normalized = normalizeInvoiceFromPersistedDiagnostics({ extraPricedContractId: 'aaa-other-contract' });
+    assert.equal(normalized.extracted.canonicalOperationalRateDiff ?? null, null);
+  });
+
+  it('withholds the operational rate diff when the only priced contract has a different identifier', () => {
+    const normalized = normalizeInvoiceFromPersistedDiagnostics({
+      invoiceText: 'Contract No. 89633', contractText: 'Contract No. 77120',
+    });
     assert.equal(normalized.extracted.canonicalOperationalRateDiff ?? null, null);
   });
 

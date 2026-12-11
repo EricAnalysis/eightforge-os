@@ -47,6 +47,13 @@ migration, extraction change, canonical publication change, autonomous AI
 execution change and unresolved security-sensitive change retains its own
 qualification and applicable production gate.
 
+### Backend qualification for PRs #326 through #329
+
+The December 11 qualification handoff pins [the four backend candidates and
+the combined tree](./backend-pr-326-329-qualification-2026-12-11.md). It records
+CI, the remaining Security Review gate, and the staged promotion sequence.
+Production still serves the accepted contractual ceiling release documented below.
+
 ### Contractual ceiling applicability
 
 [PR #324](https://github.com/EricAnalysis/eightforge-os/pull/324) was independently

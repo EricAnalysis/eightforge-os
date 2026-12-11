@@ -19,9 +19,19 @@ vi.mock('@/lib/validator/projectValidator', () => ({
 }));
 vi.mock('@/lib/validator/persistValidationRun', () => ({
   persistValidationRun: mocks.persist,
-}));
-vi.mock('@/lib/validator/validationPublication', () => ({
-  markProjectValidationInputsRead: vi.fn(async () => '2026-12-10T00:00:00.000Z'),
+  // The run is created and bound before validation reads its inputs.
+  startValidationRun: vi.fn(async () => ({
+      runId: 'run-started',
+      organizationId: 'org-1',
+      binding: {
+        inputsReadAt: '2026-12-10T00:00:00.000Z',
+        inputsAuthorityRevision: 0,
+        inputsPublicationRunId: null,
+        leaseToken: 'lease-1',
+        leaseExpiresAt: '2026-12-10T00:15:00.000Z',
+      },
+    })),
+  failStartedValidationRun: vi.fn(),
 }));
 vi.mock('@/lib/canonical/publication/publishProjectTruthShadow', () => ({
   scheduleCanonicalProjectTruthShadowPublication: mocks.schedulePublication,
@@ -65,8 +75,8 @@ describe('validator freshness shadow wiring', () => {
       // Authority metadata: null here because this harness stubs validation and
       // returns no execution context.
       null,
-      // The attempt's input-read mark, taken before validation loaded inputs.
-      { inputsReadAt: '2026-12-10T00:00:00.000Z' },
+      // The run started and bound before validation loaded its inputs.
+      { started: expect.objectContaining({ runId: 'run-started', binding: expect.objectContaining({ leaseToken: 'lease-1' }) }) },
     );
     expect(mocks.schedulePublication).toHaveBeenCalledWith({
       projectId: 'project-1',

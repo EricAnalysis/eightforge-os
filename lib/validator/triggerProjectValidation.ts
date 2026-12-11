@@ -17,8 +17,19 @@ import {
 } from '@/lib/server/documentPrecedence';
 import { logActivityEvent } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { persistValidationRun, type ValidationDownstreamOutcome } from '@/lib/validator/persistValidationRun';
-import { markProjectValidationInputsRead } from '@/lib/validator/validationPublication';
+import {
+  failStartedValidationRun,
+  persistValidationRun,
+  startValidationRun,
+  type ValidationDownstreamOutcome,
+} from '@/lib/validator/persistValidationRun';
+import {
+  VALIDATION_INPUT_FENCE_MAX_EXECUTIONS,
+  VALIDATION_REQUEST_EXECUTION_BUDGET_MS,
+  ValidationInputsUnsettledError,
+  type ValidationPublicationRefusedError,
+  shouldReexecuteAfterRefusal,
+} from '@/lib/validator/validationPublication';
 import {
   runProjectValidation,
   type ValidatorSourceSnapshot,
@@ -408,6 +419,8 @@ export type TriggerProjectValidationResult =
   | {
       status: 'failed';
       error: string;
+      /** VALIDATION_INPUTS_CHANGING: nothing published, the previous result stands; run again once edits settle. */
+      code?: 'VALIDATION_INPUTS_CHANGING';
     };
 
 export type TriggerProjectValidationOptions = {
@@ -497,26 +510,52 @@ export async function runValidationFlow(params: {
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  // Database clock before any input is read: orders this attempt against
-  // every other publication for the project (supersession guard).
-  const inputsReadAt = await markProjectValidationInputsRead(params.projectId);
-  const { result, input, sourceSnapshot } = await runProjectValidation(params.projectId);
-  // The execution context assembled during validation carries the authority
-  // identity. It is threaded here rather than recomputed, so the persisted
-  // metadata describes the exact registry that governed this run.
-  const authorityMetadata = input.projectTruthAuthority
-    ? buildProjectTruthAuthorityMetadata(input.projectTruthAuthority)
-    : null;
-  const persisted = await persistValidationRun(
-    params.projectId,
-    result,
-    params.source,
-    params.userId,
-    params.inputsSnapshotHash,
-    params.triggerEntity,
-    authorityMetadata,
-    { inputsReadAt },
-  );
+  // Each execution creates its run and binds its inputs before reading any:
+  // database clock, authority-input revision, latest publication and this
+  // worker's lease (20261211120000). If an input changes before publication,
+  // the database refuses it with nothing applied and the run is executed again
+  // from a fresh binding: at most VALIDATION_INPUT_FENCE_MAX_EXECUTIONS
+  // executions, and only while another one fits the request budget. Only a
+  // moved revision is retried (shouldReexecuteAfterRefusal); every other
+  // refusal or failure, authorization included, ends the request at once.
+  const requestStartedAt = Date.now();
+  const refusedRunIds: string[] = [];
+  let execution: Awaited<ReturnType<typeof executeAndPersistValidation>>;
+  for (let attempt = 1; ; attempt += 1) {
+    const executionStartedAt = Date.now();
+    try {
+      execution = await executeAndPersistValidation(params);
+      break;
+    } catch (error) {
+      if (!shouldReexecuteAfterRefusal(error)) throw error;
+      const refusal = error as ValidationPublicationRefusedError;
+      refusedRunIds.push(refusal.runId);
+      const now = Date.now();
+      const stoppedBy = attempt >= VALIDATION_INPUT_FENCE_MAX_EXECUTIONS
+        ? 'executions_exhausted' as const
+        : now - requestStartedAt + (now - executionStartedAt) > VALIDATION_REQUEST_EXECUTION_BUDGET_MS
+          ? 'deadline_reached' as const
+          : null;
+      if (stoppedBy) {
+        const unsettled = new ValidationInputsUnsettledError(stoppedBy, refusedRunIds, refusal);
+        console.warn('[triggerProjectValidation] validation inputs kept changing; nothing published', {
+          projectId: params.projectId,
+          source: params.source,
+          stoppedBy,
+          refusedRunIds,
+          elapsedMs: now - requestStartedAt,
+        });
+        throw unsettled;
+      }
+      console.info('[triggerProjectValidation] validation inputs changed during execution; executing again', {
+        projectId: params.projectId,
+        source: params.source,
+        attempt,
+        refusedRunId: refusal.runId,
+      });
+    }
+  }
+  const { result, input, sourceSnapshot, persisted } = execution;
   scheduleCanonicalProjectTruthShadowPublication({
     projectId: params.projectId,
     runId: persisted.runId,
@@ -538,6 +577,47 @@ export async function runValidationFlow(params: {
     sourceSnapshot,
   });
   return { downstreamStatus: persisted.publication.downstream.status };
+}
+
+async function executeAndPersistValidation(params: {
+  projectId: string;
+  source: ValidationTriggerSource;
+  userId?: string;
+  inputsSnapshotHash: string;
+  triggerEntity?: ValidationTriggerEntity;
+}) {
+  const started = await startValidationRun({
+    projectId: params.projectId,
+    triggerSource: params.source,
+    triggeredByUserId: params.userId,
+    inputsSnapshotHash: params.inputsSnapshotHash,
+  });
+  let execution: Awaited<ReturnType<typeof runProjectValidation>>;
+  try {
+    execution = await runProjectValidation(params.projectId);
+  } catch (error) {
+    // The run was created and bound; it must not stay running until its lease ends.
+    await failStartedValidationRun(started.runId);
+    throw error;
+  }
+  const { result, input, sourceSnapshot } = execution;
+  // The execution context assembled during validation carries the authority
+  // identity. It is threaded here rather than recomputed, so the persisted
+  // metadata describes the exact registry that governed this run.
+  const authorityMetadata = input.projectTruthAuthority
+    ? buildProjectTruthAuthorityMetadata(input.projectTruthAuthority)
+    : null;
+  const persisted = await persistValidationRun(
+    params.projectId,
+    result,
+    params.source,
+    params.userId,
+    params.inputsSnapshotHash,
+    params.triggerEntity,
+    authorityMetadata,
+    { started },
+  );
+  return { result, input, sourceSnapshot, persisted };
 }
 
 /**
@@ -725,6 +805,7 @@ export async function triggerProjectValidation(
     return {
       status: 'failed',
       error: error instanceof Error ? error.message : 'Unknown validation trigger error',
+      ...(error instanceof ValidationInputsUnsettledError ? { code: error.code } : {}),
     };
   }
 }

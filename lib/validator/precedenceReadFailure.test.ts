@@ -1,10 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: vi.fn() }));
-vi.mock('@/lib/validator/persistValidationRun', () => ({ persistValidationRun: vi.fn() }));
+vi.mock('@/lib/validator/persistValidationRun', () => ({
+  persistValidationRun: vi.fn(),
+  // 20261211120000: the run is created and bound before any input is read.
+  startValidationRun: vi.fn(async () => ({
+    runId: 'run-1',
+    organizationId: 'org-1',
+    binding: {
+      inputsReadAt: '2026-12-11T00:00:00.000Z', inputsAuthorityRevision: 0, inputsPublicationRunId: null,
+      leaseToken: 'lease-1', leaseExpiresAt: '2026-12-11T00:15:00.000Z',
+    },
+  })),
+  failStartedValidationRun: vi.fn(async () => undefined),
+}));
 
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { persistValidationRun } from '@/lib/validator/persistValidationRun';
+import { failStartedValidationRun, persistValidationRun, startValidationRun } from '@/lib/validator/persistValidationRun';
 import {
   buildDocumentIdsByFamily,
   buildExcludedValidationDocumentIds,
@@ -63,10 +75,8 @@ function database(options: Readonly<{ failRelationships: boolean; relationshipsE
       });
       return chain;
     },
-    // The input-read clock (20261210010000) answers; every other rpc is empty.
-    rpc: async (name: string) => (name === 'mark_validation_inputs_read'
-      ? { data: '2026-12-10T00:00:00.000Z', error: null }
-      : { data: [], error: null }),
+    // Run start and binding are mocked above; every rpc is empty.
+    rpc: async () => ({ data: [], error: null }),
   };
 }
 
@@ -103,10 +113,14 @@ describe('a failed precedence read during validation', () => {
     await expect(runProjectValidation(PROJECT_ID)).rejects.toThrow(QUERY_TIMEOUT.message);
   });
 
-  it('saves nothing, so the last good run, its findings and its status stand', async () => {
+  it('publishes nothing, so the last good run, its findings and its status stand', async () => {
     useDatabase({ failRelationships: true });
     await expect(runValidationFlow({ projectId: PROJECT_ID, source: 'manual', inputsSnapshotHash: 'hash' }))
       .rejects.toThrow(QUERY_TIMEOUT.message);
+    // The run bound before the read; the failed read fails that run
+    // (worker_failed) and nothing reaches the publisher. Not re-executed.
+    expect(startValidationRun).toHaveBeenCalledTimes(1);
+    expect(failStartedValidationRun).toHaveBeenCalledWith('run-1');
     expect(persistValidationRun).not.toHaveBeenCalled();
   });
 

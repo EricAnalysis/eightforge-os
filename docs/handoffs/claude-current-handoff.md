@@ -51,7 +51,9 @@ qualification and applicable production gate.
 
 The December 11 qualification handoff pins [the four backend candidates and
 the combined tree](./backend-pr-326-329-qualification-2026-12-11.md). It records
-CI, the remaining Security Review gate, and the staged promotion sequence.
+CI, the staged promotion sequence, and the open Security Review gate. The
+team setting is disabled by owner direction, and the pinned candidates have
+no current Vercel Security Review result.
 Production still serves the accepted contractual ceiling release documented below.
 
 ### Contractual ceiling applicability

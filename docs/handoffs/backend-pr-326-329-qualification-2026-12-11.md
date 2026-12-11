@@ -44,7 +44,20 @@ Current main was `ebd318be8a121fa31a3bcffa1db1b0628d713d82`. The combined Git tr
 
 The Supabase Preview check was skipped for all four PRs. The batch contains no migration.
 
-Vercel preview success is recorded separately from Security Review. Earlier Security Review passed fixed pricing snapshots, and findings #11 through #14 are closed. No Security Review check appears on the final heads. The Vercel tracker still lists #20 for the earlier #326 prefix implementation, #15 for earlier #328 cited-instrument scanning, and #16 through #18 for earlier #329 parsers. The implementation changes and focused tests cover those defects. Obtain current Security Review disposition on the final heads and the tree selected for release.
+### Vercel Security Review
+
+The gate remains open. The December 11 follow-up confirmed that **Review Code Changes** is off in team Agent settings. The owner directed that it stay off. Saving the proposed EightForge-only scope would accept Vercel's Beta and AI Product Terms and enable usage billing. No settings were saved and no reviews were submitted. Vercel documents commit diff reviews as an automatic push-triggered check. Its CLI Deep Scan targets a default branch and cannot return the requested results for these five SHAs. [Team Agent settings](https://vercel.com/ericanalysis-projects/~/settings/agent) · [Security Review documentation](https://vercel.com/docs/agent/security-review)
+
+GitHub commit check runs and commit statuses contained no Security Review result for any of the four pinned PR heads or the combined candidate. Vercel's finding tracker still marks #15–#18 and #20 open on their original commits. The fixes below are ancestors of the affected final heads and the combined candidate. Existing focused tests and the combined CI run remain the verification evidence for the code changes. Findings #11–#14 are closed in Vercel.
+
+| Finding | Historical Security Review | Correction already in the final tree |
+| --- | --- | --- |
+| #20 · PR #326 | [Failed on `4356a27`](https://github.com/EricAnalysis/eightforge-os/runs/149355613255) | [Bounded linear unit-prefix handling](https://github.com/EricAnalysis/eightforge-os/commit/f887573) |
+| #15 · PR #328 | [Failed on `52f8fed`](https://github.com/EricAnalysis/eightforge-os/runs/149298813003) | [Bounded cited-instrument matching](https://github.com/EricAnalysis/eightforge-os/commit/4551592) |
+| #16–#17 · PR #329 | [Failed on `662ab20`](https://github.com/EricAnalysis/eightforge-os/runs/149330856486) | [Bounded HTML and MIME parameter parsing](https://github.com/EricAnalysis/eightforge-os/commit/425293e) |
+| #18 · PR #329 | [Failed on `1e186f2`](https://github.com/EricAnalysis/eightforge-os/runs/149334630555) | [Bounded forwarded-email segment lookup](https://github.com/EricAnalysis/eightforge-os/commit/425293e) |
+
+Keep promotion gated pending a current disposition for all five candidate SHAs. If the owner later authorizes Security Review and its billing, restrict coverage to EightForge and verify the Vercel check's head SHA and reviewed diff before recording each result. Preview status and ordinary CI have their own results in the table above.
 
 The optional Neenah private corpus was unavailable for the seven pinned tests. Keep native email extraction disabled for production, including user-facing enablement, through any release. Native source corpus validation and an authorized rollout decision remain prerequisites for enabling it. Older invoice extractions can lack route evidence, so the current matcher keeps conflicting prices unresolved. Historical production snapshots remain historical until an authorized validation or evidence refresh.
 

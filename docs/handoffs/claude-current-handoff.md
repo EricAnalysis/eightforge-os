@@ -55,9 +55,30 @@ smoke, initial database timeouts, and verified rollback. PRs #326 through #331
 and #333 are in the release. Paid Vercel Agent reviews and native email
 extraction remain disabled.
 
-The [migration readiness report](./backend-migration-readiness-332-334-2026-12-11.md)
-covers #332 and #334. Both await explicit owner authorization for merge and
-application. Keep recovery unscheduled.
+### Atomic persistence migrations released
+
+The owner authorized #332 and #334, and both shipped on December 11. See the
+[release record](./atomic-persistence-migrations-release-2026-12-11.md).
+
+- **Phase 1:** migration `20261205010000` was applied by the Supabase
+  integration on merge `aea9ca3`, tree `db78140`. Deployment
+  `dpl_ASPrtDb5fTXZBvguxwMnnBvdGyod` is its rollback target.
+- **Phase 2:** migration `20261210010000` was applied on merge `07c4d83`, tree
+  `e5c9f27`. Production serves `dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF`.
+- The ledger head is `20261210010000` with 148 rows.
+
+Open gates:
+
+- an authenticated read-only browser smoke;
+- the first live publication check, from the next authorized or natural
+  validation run;
+- an owner decision on configuring the absent production `CRON_SECRET`.
+
+Recovery stays unscheduled. This is not V1 publication authority. Input
+freshness, run leases, approval fencing, server-role write fencing and A1/A2
+promotion remain separate dependencies. The
+[readiness report](./backend-migration-readiness-332-334-2026-12-11.md) keeps
+the pre-authorization evidence.
 
 ### Contractual ceiling applicability
 

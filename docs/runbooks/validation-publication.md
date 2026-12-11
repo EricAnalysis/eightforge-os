@@ -3,10 +3,15 @@
 Migration `supabase/migrations/20261210010000_validation_run_atomic_publication.sql`
 and the server path that calls it (`lib/validator/persistValidationRun.ts`).
 
-**Status: gated.** The migration is not authorized for any hosted database.
-Applying it, deploying the application change, and scheduling the recovery
-sweep each need the owner's explicit authorization. This publisher is the
-main-adapted version. It is **not** V1-qualified: see [Deferred dependencies](#deferred-dependencies).
+**Status: applied in production on 2026-12-11 under owner authorization.** The
+migration was recorded once in the production ledger by the Supabase GitHub
+integration on merge `07c4d83`. The application was promoted as
+`dpl_HCXVgvBX9zeF67U9fXkcFAhECuWF`. See the
+[release record](../handoffs/atomic-persistence-migrations-release-2026-12-11.md).
+Scheduling the recovery sweep still needs separate authorization. The
+production deployment has no `CRON_SECRET`, so the recovery route answers
+`503 recovery_not_configured` until the owner configures one. This publisher is
+the main-adapted version. It is **not** V1-qualified: see [Deferred dependencies](#deferred-dependencies).
 
 ## What the migration adds
 
@@ -137,7 +142,16 @@ claim admits one synchronization per project (C4, PB12, and the unit test
    ```
 4. **Verify** (PR2–PR4 prove each of these):
    - `to_regprocedure('public.publish_validation_run(uuid,uuid,uuid,timestamptz,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)')` is null.
-   - No `%validation_publication_authority` trigger remains.
+   - The authority function and all four triggers are gone. The four trigger
+     names do not share one suffix, so check by function, not by name pattern:
+     ```sql
+     SELECT to_regprocedure('public.enforce_validation_publication_authority()') AS fn,  -- expect null
+            (SELECT count(*) FROM pg_trigger
+              WHERE tgname IN ('projects_validation_publication_authority',
+                               'project_validation_runs_publication_authority',
+                               'project_validation_findings_publication_authority',
+                               'project_validation_evidence_publication_authority')) AS triggers;  -- expect 0
+     ```
    - The row counts of both tables and of the publications' activity events are unchanged.
 
 The rollback **removes** the functions and the authority triggers. Member write

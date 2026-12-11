@@ -2,6 +2,11 @@
 
 December 11, 2026
 
+> **Superseded by the release.** The owner authorized both migrations, and
+> they were applied and promoted the same day. See the
+> [release record](./atomic-persistence-migrations-release-2026-12-11.md).
+> The text below is the pre-authorization readiness state.
+
 Both migrations require explicit owner authorization before merge or application. Neither migration is present in the non-migration release. The recovery endpoint has no schedule.
 
 | PR | Exact migration | Qualified SQL commit | Readiness |

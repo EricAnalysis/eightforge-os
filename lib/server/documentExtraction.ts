@@ -23,6 +23,11 @@ import {
   storedDateRoles,
   storedTermObservations,
 } from '@/lib/extraction/contractDateRoles';
+import {
+  contractIdentifierConflictsFrom,
+  findContractIdentifiers,
+  type ContractIdentifierPageText,
+} from '@/lib/extraction/contractIdentifiers';
 import { contractPriceText, findBoundedProvision } from '@/lib/extraction/contractProvisions';
 import {
   buildEvidenceV1,
@@ -645,8 +650,50 @@ function parseAmount(raw: string): number | null {
   return isNaN(num) ? null : num;
 }
 
+/** Per-page source text from the PDF content layer, when present. */
+function contentLayerPageTexts(contentLayers: Record<string, unknown> | null | undefined): ContractIdentifierPageText[] {
+  const pdf = contentLayers && typeof contentLayers.pdf === 'object' ? contentLayers.pdf as Record<string, unknown> : null;
+  const text = pdf && typeof pdf.text === 'object' ? pdf.text as Record<string, unknown> : null;
+  const pages = Array.isArray(text?.pages) ? text!.pages as unknown[] : [];
+  return pages.flatMap((page) => {
+    const row = page as { page_number?: unknown; text?: unknown };
+    return typeof row?.page_number === 'number' && typeof row.text === 'string'
+      ? [{ page_number: row.page_number, text: row.text }]
+      : [];
+  });
+}
+
+/**
+ * Typed contract identifiers and same-scheme base-contract conflicts, as
+ * written (claude/project-truth-corrective 21c0f80, 3cc1a27 identifier part).
+ * Observations only: nothing is selected, ranked or linked here.
+ */
+function contractIdentifierFields(
+  text: string,
+  contentLayers: Record<string, unknown> | null | undefined,
+): Pick<ContractExtraction, 'contract_identifiers' | 'identifier_conflicts'> {
+  const identifiers = findContractIdentifiers(text, contentLayerPageTexts(contentLayers));
+  return {
+    contract_identifiers: identifiers.map((identifier) => ({
+      kind: identifier.kind,
+      label: identifier.label,
+      value: identifier.value,
+      occurrences: identifier.occurrences.map((o) => ({ ...o })),
+    })),
+    identifier_conflicts: contractIdentifierConflictsFrom(identifiers).map((conflict) => ({
+      kind: conflict.kind as 'edison' | 'swc',
+      label: conflict.label,
+      values: conflict.values,
+      occurrences: conflict.occurrences.map((o) => ({ ...o })),
+    })),
+  };
+}
+
 /** Typed contract fields from the document text (exported for focused tests). */
-export function extractContractFields(text: string): ContractExtraction {
+export function extractContractFields(
+  text: string,
+  contentLayers?: Record<string, unknown> | null,
+): ContractExtraction {
   const lower = text.toLowerCase();
 
   // Vendor name
@@ -713,6 +760,9 @@ export function extractContractFields(text: string): ContractExtraction {
     bonding_requirements,
     date_roles: storedDateRoles(dateFields.roles),
     term_observations: storedTermObservations(findContractTermObservations(text)),
+    // Every typed identifier and the base-contract schemes stated with
+    // conflicting values, as written; never resolved here.
+    ...contractIdentifierFields(text, contentLayers),
   };
 }
 
@@ -783,7 +833,7 @@ function deriveTypedFields(
 ): TypedExtraction | null {
   if (!text || text.length === 0) return null;
   switch (documentType) {
-    case 'contract': return extractContractFields(text);
+    case 'contract': return extractContractFields(text, contentLayers);
     case 'invoice':  return extractInvoiceFields(text, contentLayers);
     case 'report':   return extractReportFields(text);
     default:         return null;

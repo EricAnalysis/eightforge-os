@@ -5,6 +5,7 @@ import type {
   PipelineDecision,
   PipelineFact,
 } from '@/lib/pipeline/types';
+import { normalizeVendorName } from '@/lib/validator/shared';
 import type {
   DecisionAction,
   DecisionActionTargetType,
@@ -68,6 +69,125 @@ export function findRelatedDocument(
   family: NormalizedNodeDocument['family'],
 ): NormalizedNodeDocument | null {
   return documents.find((document) => document.family === family) ?? null;
+}
+
+/**
+ * Contract-reference namespaces. A contract number, a purchase-order number,
+ * a bid / solicitation number and a Statewide Contract (SWC) number are
+ * different identifiers even when their digits coincide.
+ */
+export type ContractReferenceNamespace = 'contract' | 'po' | 'bid' | 'swc';
+
+const STATED_NUMBER_RE =
+  /\b(contract|agreement|p\.?\s?o\.?|purchase\s+order|bid|solicitation|swc)\s*(?:no\.?|number|num\.?|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9./-]{2,})/gi;
+
+function referenceNamespace(label: string): ContractReferenceNamespace {
+  const normalized = label.toLowerCase().replace(/[^a-z]/g, '');
+  if (normalized === 'contract' || normalized === 'agreement') return 'contract';
+  if (normalized === 'po' || normalized === 'purchaseorder') return 'po';
+  if (normalized === 'swc') return 'swc';
+  return 'bid';
+}
+
+/**
+ * Contract, agreement, PO, bid or SWC numbers a document states in its own
+ * text, normalized and namespaced (`contract:89633`, `po:89633`). Read only
+ * from labelled references: a bare number is not a contract number, and a PO
+ * number never matches a contract number with the same digits.
+ */
+export function statedContractReferences(document: NormalizedNodeDocument): Set<string> {
+  const texts = [
+    document.text_preview ?? '',
+    ...(document.evidence ?? []).map((evidence) => evidence.text ?? ''),
+  ];
+  const references = new Set<string>();
+  for (const text of texts) {
+    for (const match of text.matchAll(STATED_NUMBER_RE)) {
+      const value = (match[2] ?? '').replace(/[.\-/]+$/, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      // At least one digit: "Contract No. Agreement" is not a number.
+      if (value.length >= 3 && /\d/.test(value)) references.add(`${referenceNamespace(match[1] ?? '')}:${value}`);
+    }
+  }
+  return references;
+}
+
+function referenceNamespaces(references: Set<string>): Set<string> {
+  return new Set([...references].map((reference) => reference.split(':')[0]!));
+}
+
+/**
+ * Same legal party: equal once normalized with the Validator's vendor-name
+ * normalizer (the comparator the rate-schedule party partition uses), so the
+ * binding and the Validator never disagree about who a party is. An
+ * abbreviated substring of a different entity is not the same party.
+ */
+function sameBindingParty(left: string, right: string): boolean {
+  const normalized = normalizeVendorName(left);
+  return normalized != null && normalized === normalizeVendorName(right);
+}
+
+/**
+ * The contract an invoice bills against, or null. In order:
+ * 1. an explicit contract / PO / bid / SWC number the invoice states that
+ *    exactly one contract states too, in the same namespace;
+ * 2. the billed party, when exactly one contract names the same legal entity;
+ * 3. the only contract, when it names no contractor and the invoice states no
+ *    number it fails to carry.
+ * A contract that states a different number in a namespace the invoice states
+ * is contradicted and is never reached through the party: a wrong identity
+ * does not fall through to a weaker claim. A number and a party that point at
+ * different contracts, or several candidates, leave the invoice unbound. It is
+ * never bound by upload or id order; an unbound invoice is a visible gap, not
+ * a guess.
+ *
+ * Provenance: claude/field-relational-intelligence a3ec591, cd62a5a (binding
+ * part), 7615202.
+ */
+export function findBoundContract(
+  primary: NormalizedNodeDocument,
+  related: NormalizedNodeDocument[],
+): NormalizedNodeDocument | null {
+  const party = (document: NormalizedNodeDocument): string => {
+    const value = document.fact_map.contractor_name?.value;
+    return typeof value === 'string' ? value.trim() : '';
+  };
+  const invoiceReferences = statedContractReferences(primary);
+  const invoiceNamespaces = referenceNamespaces(invoiceReferences);
+  const allContracts = related.filter((document) => document.family === 'contract');
+  const billed = party(primary);
+
+  if (invoiceReferences.size > 0) {
+    const numberMatches = allContracts.filter((document) =>
+      [...statedContractReferences(document)].some((reference) => invoiceReferences.has(reference)));
+    if (numberMatches.length === 1) {
+      const byNumber = numberMatches[0]!;
+      const byNumberParty = party(byNumber);
+      // The number decides unless the billed party contradicts it.
+      const contradicted = billed !== '' && byNumberParty !== '' && !sameBindingParty(byNumberParty, billed);
+      return contradicted ? null : byNumber;
+    }
+    if (numberMatches.length > 1) return null;
+  }
+
+  // No number matched: a contract stating a different number in a namespace
+  // the invoice also states is contradicted, not a party fallback.
+  const contracts = allContracts.filter((document) => {
+    if (invoiceNamespaces.size === 0) return true;
+    const own = referenceNamespaces(statedContractReferences(document));
+    return ![...own].some((namespace) => invoiceNamespaces.has(namespace));
+  });
+  if (contracts.length === 0) return null;
+
+  if (!billed) {
+    return allContracts.length === 1 && contracts.length === 1 && invoiceReferences.size === 0 ? contracts[0]! : null;
+  }
+  const partyMatches = contracts.filter((document) => {
+    const name = party(document);
+    return name !== '' && sameBindingParty(name, billed);
+  });
+  if (partyMatches.length === 1) return partyMatches[0]!;
+  // A single contract naming no contractor does not contradict the invoice.
+  return allContracts.length === 1 && contracts.length === 1 && !party(contracts[0]!) ? contracts[0]! : null;
 }
 
 export function evidenceForFact(

@@ -2917,8 +2917,16 @@ WSLENV="${WSLENV:+${WSLENV}:}B42_DATABASE_URL" \
 # change history, downstream claims, organization and member authority
 # boundaries, ACL; then rollback retention and old-application compatibility;
 # then two real SQL sessions racing on the project lock and the downstream claim.
+# S1 authority-input fence (20261211120000): inventory revision bumps, run
+# binding and lease, stale-revision / stale-worker / read-back-summary
+# refusals preserving published state, legacy compatibility, completion and
+# result locks; then rollback retention, old-application compatibility and
+# re-apply; the race harness adds input writes, anchors and bindings racing
+# publication.
 "${psql[@]}" --file scripts/sql/verify-validation-run-atomic-publication.sql
 "${psql[@]}" --file scripts/sql/verify-validation-run-atomic-publication-rollback.sql
+"${psql[@]}" --file scripts/sql/verify-validation-authority-input-fence.sql
+"${psql[@]}" --file scripts/sql/verify-validation-authority-input-fence-rollback.sql
 PUBLICATION_DATABASE_URL="${replay_database_url}" \
 WSLENV="${WSLENV:+${WSLENV}:}PUBLICATION_DATABASE_URL" \
   npx --no-install vite-node --config vitest.config.ts \

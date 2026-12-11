@@ -6,6 +6,7 @@ import {
   extractUuidPrefix,
   persistValidationRun,
   runValidationDownstream,
+  startValidationRun,
 } from '@/lib/validator/persistValidationRun';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import { syncExecutionItems } from '@/lib/execution/syncExecutionItems';
@@ -206,6 +207,7 @@ class MockDatabase {
     code: 'GOLDEN',
     validation_status: null,
     validation_summary_json: null,
+    authority_input_revision: 0,
   }];
 
   runs: Row[] = [];
@@ -234,6 +236,18 @@ class MockDatabase {
   /** Called before each downstream claim check (supersession/race injection). */
   beforeClaimCheck: ((args: Row) => void) | null = null;
   private claimTokens = 0;
+  private leases = 0;
+  /** An input write (the fence trigger's revision bump), as another writer commits it. */
+  bumpInputs(projectId = PROJECT_ID): void {
+    const project = this.projects.find((row) => row.id === projectId)!;
+    project.authority_input_revision = Number(project.authority_input_revision ?? 0) + 1;
+  }
+  latestPublishedRunId(projectId: string): string | null {
+    return [...this.publications]
+      .filter((row) => row.project_id === projectId && row.outcome === 'published')
+      .sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)) || String(b.run_id).localeCompare(String(a.run_id)))[0]
+      ?.run_id as string | null ?? null;
+  }
   findings: Row[] = [
     {
       id: 'stale-finding',
@@ -267,11 +281,34 @@ class MockDatabase {
   async rpc(name: string, args: Row): Promise<{ data: unknown; error: { code: string; message: string } | null }> {
     const fail = (code: string, message: string) => ({ data: null, error: { code, message } });
     if (name === 'mark_validation_inputs_read') {
+      // JavaScript port of the 20261211120000 binding (lease retirement is
+      // qualified in PostgreSQL by verify-validation-authority-input-fence.sql).
       const project = this.projects.find((row) => row.id === args.p_project_id);
       if (!project || project.organization_id !== args.p_organization_id) {
         return fail('42501', 'validation_project_organization_mismatch');
       }
-      return { data: this.clock(), error: null };
+      const run = this.runs.find((row) => row.id === args.p_run_id && row.project_id === args.p_project_id
+        && row.status === 'running' && row.inputs_read_at == null);
+      if (!run) return fail('55000', 'validation_run_not_bindable');
+      const now = this.clock();
+      this.leases += 1;
+      Object.assign(run, {
+        inputs_read_at: now,
+        inputs_authority_revision: Number(project.authority_input_revision ?? 0),
+        inputs_publication_run_id: this.latestPublishedRunId(String(args.p_project_id)),
+        lease_token: `lease-${this.leases}`,
+        lease_expires_at: new Date(Date.parse(now) + 15 * 60_000).toISOString(),
+      });
+      return {
+        data: {
+          inputs_read_at: run.inputs_read_at,
+          inputs_authority_revision: run.inputs_authority_revision,
+          inputs_publication_run_id: run.inputs_publication_run_id,
+          lease_token: run.lease_token,
+          lease_expires_at: run.lease_expires_at,
+        },
+        error: null,
+      };
     }
     if (name === 'claim_validation_downstream') {
       this.beforeClaim?.(args);
@@ -337,7 +374,7 @@ class MockDatabase {
     return fail('42883', `function ${name} does not exist`);
   }
 
-  /** JavaScript port of publish_validation_run (20261210010000). */
+  /** JavaScript port of publish_validation_run (20261210010000, fenced by 20261211120000). */
   private publish(args: Row) {
     const raise = (code: string, message: string) => Object.assign(new Error(message), { code });
     const project = this.projects.find((row) => row.id === args.p_project_id);
@@ -348,7 +385,7 @@ class MockDatabase {
 
     const ledger = this.publications.find((row) => row.run_id === args.p_run_id);
     if (ledger) {
-      if (ledger.inputs_read_at !== args.p_inputs_read_at) throw raise('55000', 'validation_run_publication_conflict');
+      if (args.p_lease_token == null || run.lease_token !== args.p_lease_token) throw raise('55000', 'validation_run_publication_conflict');
       if (ledger.outcome === 'published') {
         return {
           status: 'already_published',
@@ -357,25 +394,45 @@ class MockDatabase {
           decided_at: ledger.decided_at,
         };
       }
-      return { status: ledger.outcome, superseded_by_run_id: ledger.superseded_by_run_id, findings: [], resolved: [], decided_at: ledger.decided_at };
+      return {
+        status: ledger.outcome, superseded_by_run_id: ledger.superseded_by_run_id,
+        inputs_authority_revision: ledger.inputs_authority_revision, current_authority_revision: ledger.decided_authority_revision,
+        findings: [], resolved: [], decided_at: ledger.decided_at,
+      };
     }
+    if (run.inputs_read_at == null || run.inputs_authority_revision == null || run.lease_token == null) {
+      throw raise('55000', 'validation_inputs_unfenced');
+    }
+    if (args.p_lease_token == null || run.lease_token !== args.p_lease_token) throw raise('55000', 'validation_run_lease_lost');
     if (run.status !== 'running') throw raise('55000', 'validation_run_not_running');
     const now = this.clock();
-    const published = this.publications.filter((row) => row.project_id === args.p_project_id && row.outcome === 'published');
-    const newer = published
-      .filter((row) => String(row.inputs_read_at) > String(args.p_inputs_read_at))
-      .sort((a, b) => String(b.inputs_read_at).localeCompare(String(a.inputs_read_at)))[0];
-    if (newer) {
-      Object.assign(run, { status: 'failed', completed_at: now });
+    const currentRevision = Number(project.authority_input_revision ?? 0);
+    const refuse = (outcome: string, terminalReason: string, supersededBy: unknown) => {
+      Object.assign(run, { status: 'failed', completed_at: now, terminal_reason: terminalReason });
       this.publications.push({
         run_id: args.p_run_id, project_id: args.p_project_id, organization_id: args.p_organization_id,
-        outcome: 'refused_superseded', inputs_read_at: args.p_inputs_read_at, decided_at: now,
-        superseded_by_run_id: newer.run_id, downstream_status: null,
+        outcome, inputs_read_at: run.inputs_read_at, decided_at: now, superseded_by_run_id: supersededBy ?? null,
+        inputs_authority_revision: run.inputs_authority_revision, decided_authority_revision: currentRevision,
+        inputs_publication_run_id: run.inputs_publication_run_id, downstream_status: null,
       });
-      return { status: 'refused_superseded', superseded_by_run_id: newer.run_id, findings: [], resolved: [], decided_at: now };
+      return {
+        status: outcome, superseded_by_run_id: supersededBy ?? null,
+        inputs_authority_revision: run.inputs_authority_revision, current_authority_revision: currentRevision,
+        findings: [], resolved: [], decided_at: now,
+      };
+    };
+    if (String(run.lease_expires_at) <= now) return refuse('refused_lease_expired', 'lease_expired', null);
+    const published = this.publications.filter((row) => row.project_id === args.p_project_id && row.outcome === 'published');
+    const newer = published
+      .filter((row) => String(row.inputs_read_at) > String(run.inputs_read_at))
+      .sort((a, b) => String(b.inputs_read_at).localeCompare(String(a.inputs_read_at)))[0];
+    if (newer) return refuse('refused_superseded', 'superseded', newer.run_id);
+    const latestRunId = this.latestPublishedRunId(String(args.p_project_id));
+    if (currentRevision !== run.inputs_authority_revision || latestRunId !== (run.inputs_publication_run_id ?? null)) {
+      return refuse('refused_inputs_changed', 'inputs_changed',
+        latestRunId !== (run.inputs_publication_run_id ?? null) ? latestRunId : null);
     }
-    const latest = [...published].sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)))[0];
-    if ((latest?.run_id ?? null) !== (args.p_read_publication_run_id ?? null)) {
+    if (latestRunId !== (args.p_read_publication_run_id ?? null)) {
       throw raise('55000', 'validation_publication_read_stale');
     }
 
@@ -387,7 +444,9 @@ class MockDatabase {
     const runRow = run;
     this.publications.push({
       run_id: args.p_run_id, project_id: args.p_project_id, organization_id: args.p_organization_id,
-      outcome: 'published', inputs_read_at: args.p_inputs_read_at, decided_at: now,
+      outcome: 'published', inputs_read_at: run.inputs_read_at, decided_at: now,
+      inputs_authority_revision: run.inputs_authority_revision, decided_authority_revision: currentRevision,
+      inputs_publication_run_id: run.inputs_publication_run_id,
       decided_by_user_id: runRow.triggered_by_user_id ?? null, superseded_by_run_id: null,
       activity_event_count: 0, downstream_status: 'pending', downstream_attempts: 0, downstream_error: null,
       downstream_updated_at: now, downstream_claim_token: null, downstream_claimed_until: null, downstream_claimed_by: null,
@@ -458,7 +517,7 @@ class MockDatabase {
     Object.assign(run, {
       status: 'complete', rules_applied: args.p_rules_applied, findings_count: counts.findings_count,
       critical_count: counts.critical_count, warning_count: counts.warning_count, info_count: counts.info_count,
-      completed_at: now,
+      completed_at: now, lease_expires_at: null,
     });
     // Durable audit: activity is written in the publication, attributed to the run's user.
     let runEvent = false;
@@ -1037,10 +1096,17 @@ describe('persistValidationRun core persistence', () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
 
-    await Promise.all([
+    const outcomes = await Promise.allSettled([
       persistValidationRun(PROJECT_ID, validatorResult(), 'manual'),
       persistValidationRun(PROJECT_ID, validatorResult(), 'document_processed'),
     ]);
+    // Both bound the same inputs; the second to publish read the summary the
+    // first replaced, so the fence refuses it (no input changed: nothing to re-execute).
+    assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ['fulfilled', 'rejected']);
+    const refusal = outcomes.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult;
+    assert.ok(refusal.reason instanceof ValidationPublicationRefusedError);
+    assert.equal(refusal.reason.reason, 'refused_inputs_changed');
+    assert.equal(refusal.reason.inputsChanged, false);
 
     const resolvedEvents = activityEvents(db)
       .filter((event) => event.event_type === 'validation_finding_resolved');
@@ -1827,6 +1893,7 @@ describe('atomic validation publication', () => {
       severity: 'warning',
       evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '99' })],
     })]), 'manual'));
+    assert.equal(db.runs.at(-1)?.terminal_reason, 'worker_failed');
 
     // Findings, their evidence and the project's published state are untouched,
     // and so are the audit records: no activity or history of an unpublished result.
@@ -1843,23 +1910,118 @@ describe('atomic validation publication', () => {
   it('an attempt that read its inputs before an already published one is refused as superseded', async () => {
     const db = new MockDatabase();
     vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
-    const olderRead = db.clock();
-    const newerRead = db.clock();
+    // Both runs bind before either publishes; the older bound first.
+    const older = await startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual' });
+    const newer = await startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual' });
     await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({ severity: 'warning' })]), 'manual',
-      undefined, null, undefined, null, { inputsReadAt: newerRead });
-    const newer = publishedState(db);
+      undefined, null, undefined, null, { started: newer });
+    const newerState = publishedState(db);
     vi.mocked(syncValidatorDecisions).mockClear();
 
     const refusal = await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({})]), 'manual',
-      undefined, null, undefined, null, { inputsReadAt: olderRead }).catch((error: unknown) => error);
+      undefined, null, undefined, null, { started: older }).catch((error: unknown) => error);
 
     assert.ok(refusal instanceof ValidationPublicationRefusedError);
     assert.equal(refusal.reason, 'refused_superseded');
-    assert.equal(refusal.supersededByRunId, RUN_ID);
-    assert.deepEqual(publishedState(db), newer);
-    assert.equal(db.runs.at(-1)?.status, 'failed');
+    assert.equal(refusal.supersededByRunId, newer.runId);
+    assert.deepEqual(publishedState(db), newerState);
+    const olderRun = db.runs.find((row) => row.id === older.runId);
+    assert.equal(olderRun?.status, 'failed');
+    assert.equal(olderRun?.terminal_reason, 'superseded');
     assert.equal(db.publications.at(-1)?.outcome, 'refused_superseded');
     assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+  });
+
+  // 20261211120000: the authority-input fence. The PostgreSQL behaviour is
+  // qualified by scripts/sql/verify-validation-authority-input-fence.sql and
+  // the two-session races by scripts/verify-validation-publication-concurrency.ts.
+  it('binds the run before validation reads its inputs and publishes with its lease', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const started = await startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual', inputsSnapshotHash: 'hash-1' });
+
+    const run = db.runs.find((row) => row.id === started.runId)!;
+    assert.equal(run.status, 'running');
+    assert.equal(run.inputs_snapshot_hash, 'hash-1');
+    assert.equal(run.lease_token, started.binding.leaseToken);
+    assert.equal(started.binding.inputsAuthorityRevision, 0);
+    assert.equal(started.organizationId, 'org-1');
+
+    await persistValidationRun(PROJECT_ID, validatorResult(), 'manual', undefined, 'hash-1', undefined, null, { started });
+
+    assert.equal(db.runs.length, 1);
+    assert.equal(run.status, 'complete');
+    assert.deepEqual(run.rules_applied, validatorResult().rulesApplied);
+    assert.equal(db.publications[0]?.outcome, 'published');
+    assert.equal(db.publications[0]?.inputs_authority_revision, 0);
+  });
+
+  it('an input written during execution refuses the publication and changes nothing published', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({
+      evidence: [evidence({ evidence_type: 'fact', field_name: 'total_amount', field_value: '10' })],
+    })]), 'manual');
+    const before = publishedState(db);
+    const activityBefore = structuredClone(db.activity);
+    vi.mocked(syncValidatorDecisions).mockClear();
+    vi.mocked(syncExecutionItems).mockClear();
+
+    const started = await startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual' });
+    // An operator override (or an anchor, a document, a relationship) commits meanwhile.
+    db.bumpInputs();
+    const refusal = await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({ severity: 'warning' })]), 'manual',
+      undefined, null, undefined, null, { started }).catch((error: unknown) => error);
+
+    assert.ok(refusal instanceof ValidationPublicationRefusedError);
+    assert.equal(refusal.reason, 'refused_inputs_changed');
+    assert.equal(refusal.inputsChanged, true);
+    assert.equal(refusal.supersededByRunId, null);
+    assert.deepEqual(publishedState(db), before);
+    assert.deepEqual(db.activity, activityBefore);
+    const run = db.runs.find((row) => row.id === started.runId);
+    assert.equal(run?.status, 'failed');
+    assert.equal(run?.terminal_reason, 'inputs_changed');
+    assert.equal(db.publications.at(-1)?.outcome, 'refused_inputs_changed');
+    assert.equal(db.publications.at(-1)?.decided_authority_revision, 1);
+    assert.equal(vi.mocked(syncValidatorDecisions).mock.calls.length, 0);
+    assert.equal(vi.mocked(syncExecutionItems).mock.calls.length, 0);
+
+    // The re-execution binds the new revision and publishes.
+    const again = await startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual' });
+    assert.equal(again.binding.inputsAuthorityRevision, 1);
+    const result = await persistValidationRun(PROJECT_ID, validatorResult([validationFinding({ severity: 'warning' })]), 'manual',
+      undefined, null, undefined, null, { started: again });
+    assert.equal(result.publication.status, 'published');
+  });
+
+  it('a worker whose lease expired publishes nothing', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const started = await startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual' });
+    db.runs.find((row) => row.id === started.runId)!.lease_expires_at = '2000-01-01T00:00:00.000Z';
+
+    const refusal = await persistValidationRun(PROJECT_ID, validatorResult(), 'manual',
+      undefined, null, undefined, null, { started }).catch((error: unknown) => error);
+
+    assert.ok(refusal instanceof ValidationPublicationRefusedError);
+    assert.equal(refusal.reason, 'refused_lease_expired');
+    assert.equal(db.projects[0]?.validation_status, null);
+    assert.equal(db.runs[0]?.terminal_reason, 'lease_expired');
+    assert.equal(db.findings.find((row) => row.id === 'stale-finding')?.status, 'open');
+  });
+
+  it('a run whose binding fails is failed, never left running', async () => {
+    const db = new MockDatabase();
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as AdminClient);
+    const rpc = db.rpc.bind(db);
+    db.rpc = async (name, args) => (name === 'mark_validation_inputs_read'
+      ? { data: null, error: { code: '55000', message: 'validation_run_not_bindable' } }
+      : rpc(name, args));
+
+    await assert.rejects(startValidationRun({ projectId: PROJECT_ID, triggerSource: 'manual' }), /validation_run_not_bindable/);
+    assert.equal(db.runs[0]?.status, 'failed');
+    assert.equal(db.runs[0]?.terminal_reason, 'worker_failed');
   });
 
   it('an exact replay after a lost response applies nothing again and records no activity twice', async () => {

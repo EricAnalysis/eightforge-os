@@ -14,7 +14,7 @@ INSERT INTO pb_ids VALUES
   ('doc', gen_random_uuid()),
   ('run1', gen_random_uuid()), ('run2', gen_random_uuid()), ('run3', gen_random_uuid()),
   ('run4', gen_random_uuid()), ('run5', gen_random_uuid()), ('run6', gen_random_uuid()),
-  ('run7', gen_random_uuid()), ('run_b', gen_random_uuid()), ('run_c', gen_random_uuid()),
+  ('run7', gen_random_uuid()), ('run_mark', gen_random_uuid()), ('run_b', gen_random_uuid()), ('run_c', gen_random_uuid()),
   ('f_carry', gen_random_uuid()), ('f_gone', gen_random_uuid()), ('f_held', gen_random_uuid()),
   ('f_person', gen_random_uuid()), ('f_new', gen_random_uuid()), ('f_new2', gen_random_uuid()),
   ('f_b', gen_random_uuid()), ('f_c', gen_random_uuid()),
@@ -81,10 +81,30 @@ CREATE FUNCTION pg_temp.finding_event(p_finding text, p_event text) RETURNS json
     'event_type', p_event, 'old_value', jsonb_build_object('status', 'open'),
     'new_value', jsonb_build_object('status', CASE WHEN p_event = 'validation_finding_resolved' THEN 'resolved' ELSE 'open' END)) $$;
 
+-- 20261211120000: a run publishes only after binding its inputs, and only by
+-- the holder of its lease token. These cases model #334's read-mark ordering,
+-- so the proof (the table owner, a trusted writer) binds a run lazily at the
+-- given time with the current revision and latest publication. A call naming
+-- a different read time models a different attempt: it holds no lease token.
+-- The real binding path is qualified by verify-validation-authority-input-fence.sql.
+CREATE FUNCTION pg_temp.bind(p_run text, p_read_at timestamptz) RETURNS void LANGUAGE sql AS $$
+  UPDATE public.project_validation_runs r SET
+    inputs_read_at = p_read_at,
+    inputs_authority_revision = (SELECT authority_input_revision FROM public.projects WHERE id = r.project_id),
+    inputs_publication_run_id = (SELECT run_id FROM public.project_validation_publications
+                                  WHERE project_id = r.project_id AND outcome = 'published'
+                                  ORDER BY decided_at DESC, run_id DESC LIMIT 1),
+    lease_token = gen_random_uuid(),
+    lease_expires_at = clock_timestamp() + interval '15 minutes'
+   WHERE r.id = pg_temp.id(p_run) AND r.inputs_read_at IS NULL $$;
+CREATE FUNCTION pg_temp.token(p_run text, p_read_at timestamptz) RETURNS uuid LANGUAGE sql AS $$
+  SELECT CASE WHEN inputs_read_at = p_read_at THEN lease_token ELSE gen_random_uuid() END
+    FROM public.project_validation_runs WHERE id = pg_temp.id(p_run) $$;
 CREATE FUNCTION pg_temp.publish(p_run text, p_read_at timestamptz, p_read_pub uuid, p_findings jsonb,
   p_resolve uuid[], p_org text DEFAULT 'org', p_status text DEFAULT 'BLOCKED',
   p_held uuid[] DEFAULT NULL, p_activity jsonb DEFAULT NULL) RETURNS jsonb LANGUAGE sql AS $$
-  SELECT public.publish_validation_run(pg_temp.id(p_org), pg_temp.id('project'), pg_temp.id(p_run), p_read_at, p_read_pub,
+  SELECT pg_temp.bind(p_run, p_read_at);
+  SELECT public.publish_validation_run(pg_temp.id(p_org), pg_temp.id('project'), pg_temp.id(p_run), pg_temp.token(p_run, p_read_at), p_read_pub,
     ARRAY['financial_integrity','ticket_integrity:failed'], p_status, jsonb_build_object('marker', p_run),
     '{"findings_count":2,"critical_count":1,"warning_count":1,"info_count":0}'::jsonb, p_findings, p_resolve,
     coalesce(p_held, ARRAY[pg_temp.id('f_held')]), coalesce(p_activity, jsonb_build_array(pg_temp.run_event(p_run)))) $$;
@@ -113,7 +133,7 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   BEGIN
-    PERFORM public.mark_validation_inputs_read(pg_temp.id('org2'), pg_temp.id('project'));
+    PERFORM public.mark_validation_inputs_read(pg_temp.id('org2'), pg_temp.id('project'), pg_temp.id('run2'));
     RAISE EXCEPTION 'PB1 other-organization mark accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
@@ -125,9 +145,12 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   IF pg_temp.state() <> (SELECT snap FROM pb_snap WHERE k = 'before') THEN RAISE EXCEPTION 'PB1 state changed'; END IF;
-  IF (SELECT public.mark_validation_inputs_read(pg_temp.id('org'), pg_temp.id('project'))) > clock_timestamp() THEN
+  PERFORM pg_temp.new_run('run_mark');
+  IF (SELECT (public.mark_validation_inputs_read(pg_temp.id('org'), pg_temp.id('project'), pg_temp.id('run_mark'))->>'inputs_read_at')::timestamptz)
+      > clock_timestamp() THEN
     RAISE EXCEPTION 'PB1 clock ahead';
   END IF;
+  UPDATE public.project_validation_runs SET status = 'failed' WHERE id = pg_temp.id('run_mark');
   RAISE NOTICE 'PB1 PASS cross-organization refusal';
 END $$;
 
@@ -537,8 +560,8 @@ DECLARE v_role text; v_fn text;
 BEGIN
   FOREACH v_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
     FOREACH v_fn IN ARRAY ARRAY[
-      'public.publish_validation_run(uuid,uuid,uuid,timestamptz,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)',
-      'public.mark_validation_inputs_read(uuid,uuid)',
+      'public.publish_validation_run(uuid,uuid,uuid,uuid,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)',
+      'public.mark_validation_inputs_read(uuid,uuid,uuid)',
       'public.claim_validation_downstream(uuid,text,integer)',
       'public.check_validation_downstream_claim(uuid,uuid)',
       'public.record_validation_downstream_outcome(uuid,uuid,text,text)',
@@ -550,7 +573,7 @@ BEGIN
       RAISE EXCEPTION 'PB9 % reads the ledger', v_role;
     END IF;
   END LOOP;
-  IF NOT has_function_privilege('service_role', 'public.publish_validation_run(uuid,uuid,uuid,timestamptz,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)', 'EXECUTE')
+  IF NOT has_function_privilege('service_role', 'public.publish_validation_run(uuid,uuid,uuid,uuid,uuid,text[],text,jsonb,jsonb,jsonb,uuid[],uuid[],jsonb)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.claim_validation_downstream(uuid,text,integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'PB9 service_role cannot publish or claim'; END IF;
   FOREACH v_role IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE'] LOOP

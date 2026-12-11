@@ -8,8 +8,14 @@
 --     outstanding claims and keeps the widened event-type constraint.
 -- PR4 member permissions return to exactly what the RLS policies define.
 -- PR5 the previous application's write sequence works after rollback.
+--
+-- Since 20261211120000 (S1) the database is one migration ahead: rollbacks run
+-- newest first, so S1's rollback runs first and these cases qualify the
+-- 20261210010000 rollback from exactly the state it leaves. S1's own rollback
+-- is qualified by verify-validation-authority-input-fence-rollback.sql.
 \set ON_ERROR_STOP 1
 BEGIN;
+\ir rollback-20261211120000-validation-authority-input-fence.sql
 CREATE TEMP TABLE pr_ids (k text PRIMARY KEY, id uuid NOT NULL);
 INSERT INTO pr_ids VALUES
   ('org', gen_random_uuid()), ('actor', gen_random_uuid()),

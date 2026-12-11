@@ -1,16 +1,19 @@
 // Main-adapted atomic Validator publication: the server side of
-// supabase/migrations/20261210010000_validation_run_atomic_publication.sql.
+// supabase/migrations/20261210010000_validation_run_atomic_publication.sql,
+// extended by 20261211120000_validation_authority_input_fence.sql (S1).
 //
 // persistValidationRun is the only caller of publish_validation_run. It
 // prepares the whole projection (finding ids included, because the published
 // project summary names them), then commits findings, evidence, resolutions,
 // the project's validation state and the run completion in one call.
 //
-// Protection boundaries are stated in the migration header: atomic and
+// Protection boundaries are stated in the migration headers: atomic and
 // concurrent publication, superseded-run refusal, exact replay, complete prior
-// reads, durable activity and exclusive downstream synchronization are
-// provided; run leases and input-revision freshness are not (deferred V1
-// fence).
+// reads, durable activity and exclusive downstream synchronization
+// (20261210010000); run ownership with a bounded lease, and input freshness
+// against the project's authority-input revision and its latest publication
+// (20261211120000). The run binds its inputs (markValidationInputsRead) before
+// any input is read; publication is refused if an input changed since.
 
 import type { ActivityInput } from '@/lib/server/activity/logActivityEvent';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
@@ -18,6 +21,11 @@ import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 type AdminClient = NonNullable<ReturnType<typeof getSupabaseAdmin>>;
 
 export const VALIDATION_PUBLICATION_STALE_READ = 'validation_publication_read_stale';
+/**
+ * Executions per request when publication is refused because an input changed
+ * during execution: the first, then bounded re-executions from a fresh binding.
+ */
+export const VALIDATION_INPUT_FENCE_MAX_EXECUTIONS = 3;
 /** Bounded optimistic retries when another publication commits between read and publish. */
 export const VALIDATION_PUBLICATION_MAX_ATTEMPTS = 3;
 
@@ -79,11 +87,25 @@ export function publicationActivity(event: ActivityInput): ValidationPublication
   };
 }
 
+/**
+ * A run's input binding (mark_validation_inputs_read): database clock, the
+ * project's authority-input revision and latest publication when the run began
+ * reading, and the lease that makes this worker the run's only publisher.
+ */
+export type ValidationInputsBinding = {
+  inputsReadAt: string;
+  inputsAuthorityRevision: number;
+  inputsPublicationRunId: string | null;
+  leaseToken: string;
+  leaseExpiresAt: string;
+};
+
 export type ValidationPublicationRequest = {
   organizationId: string;
   projectId: string;
   runId: string;
-  inputsReadAt: string;
+  /** The lease token the run's binding returned. */
+  leaseToken: string;
   readPublicationRunId: string | null;
   rulesApplied: readonly string[];
   validationStatus: string;
@@ -114,18 +136,45 @@ export type ValidationPublicationOutcome =
       findings: Array<{ check_key: string; id: string }>;
       decidedAt: string;
     }
-  | { status: 'refused_superseded'; supersededByRunId: string | null; decidedAt: string };
+  | { status: 'refused_superseded'; supersededByRunId: string | null; decidedAt: string }
+  | {
+      /**
+       * An input changed after the run bound its inputs (the revision moved),
+       * or another publication committed since (supersededByRunId names it).
+       */
+      status: 'refused_inputs_changed';
+      supersededByRunId: string | null;
+      inputsAuthorityRevision: number | null;
+      currentAuthorityRevision: number | null;
+      decidedAt: string;
+    }
+  | { status: 'refused_lease_expired'; decidedAt: string };
+
+export type ValidationPublicationRefusal =
+  | 'refused_superseded'
+  | 'refused_inputs_changed'
+  | 'refused_lease_expired'
+  | 'stale_read_exhausted';
 
 /** A publication the database refused: nothing it carried was applied. */
 export class ValidationPublicationRefusedError extends Error {
   constructor(
-    readonly reason: 'refused_superseded' | 'stale_read_exhausted',
+    readonly reason: ValidationPublicationRefusal,
     readonly runId: string,
     readonly supersededByRunId: string | null = null,
+    /** refused_inputs_changed only: an input changed (not only a publication intervened). */
+    readonly inputsChanged = false,
   ) {
     super(`Validation publication refused (${reason}) for run ${runId}`);
     this.name = 'ValidationPublicationRefusedError';
   }
+}
+
+/** Whether a refusal is cured by executing again from a fresh binding. */
+export function shouldReexecuteAfterRefusal(error: unknown): boolean {
+  return error instanceof ValidationPublicationRefusedError
+    && error.reason === 'refused_inputs_changed'
+    && error.inputsChanged;
 }
 
 type RpcError = { code?: string; message?: string } | null;
@@ -140,18 +189,33 @@ function isTransportError(error: RpcError): boolean {
   return Boolean(error) && !(typeof error?.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code));
 }
 
+/**
+ * Binds a created, running run's inputs, before any input is read. The
+ * database retires the project's runs whose lease expired, then records the
+ * binding once and returns it.
+ */
 export async function markValidationInputsRead(
   admin: AdminClient,
-  params: { organizationId: string; projectId: string },
-): Promise<string> {
+  params: { organizationId: string; projectId: string; runId: string },
+): Promise<ValidationInputsBinding> {
   const { data, error } = await admin.rpc('mark_validation_inputs_read', {
     p_organization_id: params.organizationId,
     p_project_id: params.projectId,
+    p_run_id: params.runId,
   });
-  if (error || typeof data !== 'string') {
-    throw new Error(`Failed to mark validation inputs read for ${params.projectId}: ${error?.message ?? 'no timestamp'}`);
+  const value = (data ?? null) as Record<string, unknown> | null;
+  const revision = Number(value?.inputs_authority_revision);
+  if (error || !value || typeof value.lease_token !== 'string' || typeof value.inputs_read_at !== 'string'
+      || !Number.isSafeInteger(revision)) {
+    throw new Error(`Failed to bind validation inputs for run ${params.runId}: ${error?.message ?? 'no binding'}`);
   }
-  return data;
+  return {
+    inputsReadAt: value.inputs_read_at,
+    inputsAuthorityRevision: revision,
+    inputsPublicationRunId: typeof value.inputs_publication_run_id === 'string' ? value.inputs_publication_run_id : null,
+    leaseToken: value.lease_token,
+    leaseExpiresAt: String(value.lease_expires_at ?? ''),
+  };
 }
 
 /** The project's most recent publication, read before the findings it is compared with. */
@@ -189,6 +253,19 @@ function parseOutcome(raw: unknown): ValidationPublicationOutcome {
   if (value.status === 'refused_superseded') {
     return { status: 'refused_superseded', supersededByRunId: (value.superseded_by_run_id as string | null) ?? null, decidedAt };
   }
+  if (value.status === 'refused_inputs_changed') {
+    const revision = (key: string) => (value[key] == null ? null : Number(value[key]));
+    return {
+      status: 'refused_inputs_changed',
+      supersededByRunId: (value.superseded_by_run_id as string | null) ?? null,
+      inputsAuthorityRevision: revision('inputs_authority_revision'),
+      currentAuthorityRevision: revision('current_authority_revision'),
+      decidedAt,
+    };
+  }
+  if (value.status === 'refused_lease_expired') {
+    return { status: 'refused_lease_expired', decidedAt };
+  }
   throw new Error(`Unexpected validation publication outcome: ${JSON.stringify(value.status ?? null)}`);
 }
 
@@ -204,7 +281,7 @@ export async function publishValidationRun(
     p_organization_id: request.organizationId,
     p_project_id: request.projectId,
     p_run_id: request.runId,
-    p_inputs_read_at: request.inputsReadAt,
+    p_lease_token: request.leaseToken,
     p_read_publication_run_id: request.readPublicationRunId,
     p_rules_applied: [...request.rulesApplied],
     p_validation_status: request.validationStatus,
@@ -310,24 +387,4 @@ export async function recordValidationDownstreamOutcome(
   });
   if (error) throw new Error(`Failed to record downstream outcome for run ${params.runId}: ${error.message}`);
   return data as ValidationDownstreamStatus | 'claim_lost';
-}
-
-/**
- * Marks, on the database clock, the moment an attempt for this project begins
- * reading its inputs. Called before any input is loaded.
- */
-export async function markProjectValidationInputsRead(projectId: string): Promise<string> {
-  const admin = getSupabaseAdmin();
-  if (!admin) throw new Error('Server validation client is not configured.');
-  const { data, error } = await admin
-    .from('projects')
-    .select('organization_id')
-    .eq('id', projectId)
-    .maybeSingle();
-  if (error) throw new Error(`Failed to load project organization: ${error.message}`);
-  const organizationId = (data as { organization_id?: unknown } | null)?.organization_id;
-  if (typeof organizationId !== 'string') {
-    throw new Error(`Project ${projectId} has no organization; validation cannot publish.`);
-  }
-  return markValidationInputsRead(admin, { organizationId, projectId });
 }

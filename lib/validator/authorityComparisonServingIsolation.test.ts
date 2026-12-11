@@ -34,9 +34,21 @@ const {
 vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('@/lib/server/supabaseAdmin', () => ({ getSupabaseAdmin: vi.fn(() => null) }));
 vi.mock('@/lib/validator/projectValidator', () => ({ runProjectValidation }));
-vi.mock('@/lib/validator/persistValidationRun', () => ({ persistValidationRun }));
-vi.mock('@/lib/validator/validationPublication', () => ({
-  markProjectValidationInputsRead: vi.fn(async () => '2026-12-10T00:00:00.000Z'),
+vi.mock('@/lib/validator/persistValidationRun', () => ({
+  persistValidationRun,
+  // The run is created and bound before validation reads its inputs.
+  startValidationRun: vi.fn(async () => ({
+      runId: 'run-started',
+      organizationId: 'org-1',
+      binding: {
+        inputsReadAt: '2026-12-10T00:00:00.000Z',
+        inputsAuthorityRevision: 0,
+        inputsPublicationRunId: null,
+        leaseToken: 'lease-1',
+        leaseExpiresAt: '2026-12-10T00:15:00.000Z',
+      },
+    })),
+  failStartedValidationRun: vi.fn(),
 }));
 vi.mock('@/lib/canonical/publication/publishProjectTruthShadow', () => ({
   scheduleCanonicalProjectTruthShadowPublication: schedulePublication,

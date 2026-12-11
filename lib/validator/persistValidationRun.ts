@@ -36,6 +36,7 @@ import {
   publishValidationRun,
   recordValidationDownstreamOutcome,
   type ValidationDownstreamClaim,
+  type ValidationInputsBinding,
   type ValidationPublicationActivity,
   type ValidationPublicationItem,
   type ValidationPublicationOutcome,
@@ -930,15 +931,22 @@ function buildEffectiveValidatorResult(params: {
 async function markRunFailed(runId: string): Promise<void> {
   const admin = requireAdminClient();
   // Only an unfinished run. A published run is never moved out of 'complete',
-  // and a run the database refused as superseded is already failed.
-  const { error } = await admin
+  // and a run the database refused (superseded, inputs changed, lease expired)
+  // is already failed with its own terminal reason.
+  const failed = { status: 'failed', completed_at: new Date().toISOString() };
+  let { error } = await admin
     .from('project_validation_runs')
-    .update({
-      status: 'failed',
-      completed_at: new Date().toISOString(),
-    })
+    .update({ ...failed, terminal_reason: 'worker_failed' })
     .eq('id', runId)
     .eq('status', 'running');
+  if (error && (error as { code?: unknown }).code === 'PGRST204') {
+    // terminal_reason is not in this database yet (migration ordering).
+    ({ error } = await admin
+      .from('project_validation_runs')
+      .update(failed)
+      .eq('id', runId)
+      .eq('status', 'running'));
+  }
 
   if (error) {
     console.error('[persistValidationRun] failed to mark run as failed', {
@@ -1212,6 +1220,53 @@ export async function runValidationDownstream(params: {
   return { status: outcome, errors };
 }
 
+/** Fails a started run whose execution ended before publication (terminal_reason worker_failed). */
+export async function failStartedValidationRun(runId: string): Promise<void> {
+  await markRunFailed(runId);
+}
+
+/** A created run whose inputs are bound: the worker holds its lease. */
+export type StartedValidationRun = {
+  runId: string;
+  organizationId: string;
+  binding: ValidationInputsBinding;
+};
+
+/**
+ * Creates the run and binds its inputs (mark_validation_inputs_read) before
+ * any input is read: database clock, the project's authority-input revision,
+ * its latest publication, and this worker's lease. Publication is refused if
+ * an input changes after this point. A binding failure fails the run.
+ */
+export async function startValidationRun(params: {
+  projectId: string;
+  triggerSource: ValidationTriggerSource;
+  triggeredByUserId?: string;
+  inputsSnapshotHash?: string | null;
+}): Promise<StartedValidationRun> {
+  const admin = requireAdminClient();
+  const project = await loadProjectValidationActivityContext(params.projectId);
+  const runId = await insertRunRow({
+    projectId: params.projectId,
+    triggerSource: params.triggerSource,
+    triggeredByUserId: params.triggeredByUserId,
+    // Written by the publication with the rules this execution applied.
+    rulesApplied: [],
+    inputsSnapshotHash: params.inputsSnapshotHash ?? null,
+  });
+  try {
+    const binding = await markValidationInputsRead(admin, {
+      organizationId: project.organization_id,
+      projectId: params.projectId,
+      runId,
+    });
+    return { runId, organizationId: project.organization_id, binding };
+  } catch (error) {
+    await markRunFailed(runId);
+    throw error;
+  }
+}
+
 export async function persistValidationRun(
   projectId: string,
   result: ValidatorResult,
@@ -1225,31 +1280,29 @@ export async function persistValidationRun(
    */
   authorityMetadata?: ProjectTruthAuthorityMetadata | null,
   /**
-   * When the attempt began reading its inputs (database clock, from
-   * markValidationInputsRead before the inputs were loaded). It orders
-   * publications: an attempt that read before an already published one is
-   * refused as superseded. Without it the read is marked here, which orders
-   * the attempt no earlier than its persistence.
+   * The run this execution started (startValidationRun) before reading its
+   * inputs; its binding orders and fences the publication. Without it the run
+   * is created and bound here, after the inputs were read: such a binding
+   * orders the attempt no earlier than its persistence and cannot see an
+   * input change made before it. runValidationFlow always passes it.
    */
-  publication: { inputsReadAt?: string | null } = {},
+  publication: { started?: StartedValidationRun | null } = {},
 ): Promise<PersistValidationRunResult> {
   const findings = persistableFindingsForResult(result);
-  let runId: string | null = null;
+  let runId: string | null = publication.started?.runId ?? null;
 
   try {
     const admin = requireAdminClient();
     const project = await loadProjectValidationActivityContext(projectId);
-    const inputsReadAt = publication.inputsReadAt
-      ?? await markValidationInputsRead(admin, { organizationId: project.organization_id, projectId });
-
-    runId = await insertRunRow({
+    const started = publication.started ?? await startValidationRun({
       projectId,
       triggerSource,
       triggeredByUserId,
-      rulesApplied: result.rulesApplied,
-      inputsSnapshotHash: inputsSnapshotHash ?? null,
+      inputsSnapshotHash,
     });
+    runId = started.runId;
     const currentRunId = runId;
+    const leaseToken = started.binding.leaseToken;
 
     // One atomic publication, its activity included. A stale read (another
     // publication committed after this attempt read the findings, a person
@@ -1272,7 +1325,7 @@ export async function persistValidationRun(
           organizationId: project.organization_id,
           projectId,
           runId: currentRunId,
-          inputsReadAt,
+          leaseToken,
           readPublicationRunId: plan.readPublicationRunId,
           rulesApplied: result.rulesApplied,
           validationStatus: plan.effectiveResult.status,
@@ -1295,6 +1348,21 @@ export async function persistValidationRun(
     if (outcome.status === 'refused_superseded') {
       // The database already failed the run and recorded the newer one.
       throw new ValidationPublicationRefusedError('refused_superseded', currentRunId, outcome.supersededByRunId);
+    }
+    if (outcome.status === 'refused_inputs_changed') {
+      // An input changed while this execution ran, or another publication
+      // committed since its binding. Nothing was applied; the database failed
+      // the run (terminal_reason inputs_changed) and recorded the refusal.
+      throw new ValidationPublicationRefusedError(
+        'refused_inputs_changed',
+        currentRunId,
+        outcome.supersededByRunId,
+        outcome.inputsAuthorityRevision !== outcome.currentAuthorityRevision,
+      );
+    }
+    if (outcome.status === 'refused_lease_expired') {
+      // This worker outlived its lease; another may own the project's work now.
+      throw new ValidationPublicationRefusedError('refused_lease_expired', currentRunId);
     }
 
     const effectivePersistedFindings = plan.effectivePersistedFindings;
